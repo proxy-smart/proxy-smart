@@ -37,7 +37,6 @@ Every discovery document advertises only what works through the proxy: the proxy
 |---|---|
 | `GET /auth/authorize` | Redirects to Keycloak's authorization endpoint |
 | `POST /auth/authorize` | The same, with the parameters as an `application/x-www-form-urlencoded` body (SMART `authorize-post`); answers with a 303 |
-| `GET /auth/login` | Simplified login redirect with sensible defaults for UI apps |
 | `GET /auth/logout` | Proxies logout to Keycloak with `id_token_hint` and redirect |
 | `GET /auth/signed-out` | Where a brokered identity provider returns the browser after its own sign-out (see `browserSignOut` in [Identity Providers](admin-ui/identity-providers)); continues to the app's post-logout address |
 | `GET /auth/identity-providers` | Public list of the identity providers shown as sign-in buttons (enabled, not hidden on the login page); alias, type and label only |
@@ -178,7 +177,7 @@ Keycloak records the revocation, so introspection reports the token inactive fro
 
 ## Keycloak Unavailability
 
-If Keycloak is unreachable when a user tries to authenticate, the proxy returns a friendly HTML error page (HTTP 503) with a retry button instead of a raw browser connection error. This applies to `/auth/authorize` and `/auth/login`.
+If Keycloak is unreachable when a user tries to authenticate, the proxy returns a friendly HTML error page (HTTP 503) with a retry button instead of a raw browser connection error. This applies to `/auth/authorize`.
 
 ## Environment Variables
 

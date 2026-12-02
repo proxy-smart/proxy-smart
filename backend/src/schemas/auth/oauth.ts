@@ -157,17 +157,6 @@ export const ConsentDecisionBody = t.Object({
   decision: t.Optional(t.String({ description: '"approve" or "deny"' })),
 }, { title: 'ConsentDecisionBody' })
 
-export const LoginQuery = t.Object({
-  client_id: t.Optional(t.String({ description: 'OAuth client ID (defaults to admin-ui)' })),
-  redirect_uri: t.Optional(t.String({ description: 'OAuth redirect URI (defaults to the admin UI)' })),
-  scope: t.Optional(t.String({ description: 'OAuth scope (defaults to openid profile email)' })),
-  state: t.Optional(t.String({ description: 'OAuth state parameter (auto-generated if not provided)' })),
-  code_challenge: t.Optional(t.String({ description: 'PKCE code challenge' })),
-  code_challenge_method: t.Optional(t.String({ description: 'PKCE code challenge method' })),
-  authorization_details: t.Optional(t.String({ description: 'Authorization details JSON string for multiple FHIR servers' }))
-}, { title: 'LoginQuery' })
-export type LoginQueryType = Static<typeof LoginQuery>
-
 export const LogoutQuery = t.Object({
   post_logout_redirect_uri: t.Optional(t.String({ description: 'Post-logout redirect URI (defaults to base URL)' })),
   id_token_hint: t.Optional(t.String({ description: 'ID token hint for logout' })),

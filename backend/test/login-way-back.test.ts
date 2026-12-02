@@ -122,32 +122,3 @@ describe('authorization steps in OAuth monitoring', () => {
     expect(recorded).toEqual([expect.objectContaining({ type: 'authorization', status: 'error', clientId: CLIENT_ID, errorCode: 'access_denied' })])
   })
 })
-
-const ELSEWHERE_ADMIN_UI = 'https://admin.example.test/webapp/'
-
-const loginRedirectUri = async (query = ''): Promise<string | null> => {
-  const res = await authRoutes.handle(testRequest(`/auth/login${query}`))
-  return new URL(res.headers.get('location') ?? '').searchParams.get('redirect_uri')
-}
-
-describe('the /auth/login defaults', () => {
-  describe('with the bundled admin UI', () => {
-    useTestEnv(BASE_TEST_ENV)
-
-    it('returns to the admin UI, where its client is registered', async () => {
-      expect(await loginRedirectUri()).toBe(`${TEST_BASE_URL}/webapp/`)
-    })
-
-    it('keeps a redirect_uri the caller names', async () => {
-      expect(await loginRedirectUri(`?${new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REGISTERED_REDIRECT })}`)).toBe(REGISTERED_REDIRECT)
-    })
-  })
-
-  describe('with the admin UI served elsewhere', () => {
-    useTestEnv({ ...BASE_TEST_ENV, ADMIN_UI_URL: ELSEWHERE_ADMIN_UI })
-
-    it('returns to that admin UI', async () => {
-      expect(await loginRedirectUri()).toBe(ELSEWHERE_ADMIN_UI)
-    })
-  })
-})
