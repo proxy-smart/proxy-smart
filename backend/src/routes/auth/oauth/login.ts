@@ -16,6 +16,7 @@ import { resolvePostLogoutUri } from '@proxy-smart/auth'
 import { LoginQuery, LogoutQuery, PublicIdentityProvidersResponse } from '@/schemas'
 import { isKeycloakReachable } from './shared'
 import { loginIdentityProviders } from '@/lib/idp-login-options'
+import { SIGNED_OUT_ROUTE,signedOutDestination, upstreamSignOutUrl } from '@/lib/upstream-sign-out'
 
 /** A JWT-shaped id_token_hint. Anything else is not worth a Keycloak round trip. */
 function isUsableIdTokenHint(hint: unknown): hint is string {
@@ -146,10 +147,21 @@ export const loginRoutes = new Elysia({ tags: ['authentication'] })
       return redirect(endSession.href)
     }
 
-    return redirect(postLogoutUri)
+    return redirect(await upstreamSignOutUrl(logoutClientId, postLogoutUri) ?? postLogoutUri)
   }, {
     query: LogoutQuery,
     detail: { summary: 'Logout Endpoint', description: 'Proxies logout to Keycloak server-side and redirects to post_logout_redirect_uri', tags: ['authentication'] }
+  })
+
+  .get(SIGNED_OUT_ROUTE, ({ query, redirect }) => redirect(signedOutDestination(query.state) ?? `${config.baseUrl}/`), {
+    query: t.Object({
+      state: t.Optional(t.String({ description: 'The value this proxy sent the identity provider with the sign-out.' })),
+    }),
+    detail: {
+      summary: 'Signed Out At The Identity Provider',
+      description: "Where a brokered identity provider returns the browser after its own sign-out. Continues to the application's post-logout address, once; anything else goes to the proxy root.",
+      tags: ['authentication'],
+    },
   })
 
   .get('/identity-providers', () => loginIdentityProviders.list(), {
