@@ -21,7 +21,7 @@ const SESSION_NOTE_PROTOCOL_MAPPER = 'oidc-usersessionmodel-note-mapper'
 const IDP_MAPPER_NAME = 'upstream-acr-session-note'
 const PROTOCOL_MAPPER_NAME = 'upstream-acr'
 const ACR_SCOPE = 'acr'
-const OIDC_PROVIDERS: ReadonlySet<string> = new Set(['oidc', 'keycloak-oidc'])
+export const OIDC_PROVIDERS: ReadonlySet<string> = new Set(['oidc', 'keycloak-oidc'])
 const ACR_LOA_MAP = 'acr.loa.map'
 /** Above any level a local flow reaches, so Keycloak's own acr claim never asserts an upstream value. */
 const UPSTREAM_LOA = 100

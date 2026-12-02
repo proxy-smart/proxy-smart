@@ -45,6 +45,7 @@ session survives it and the next sign-in comes straight back as the same account
 | `logoutUrl` | The provider's `end_session_endpoint` |
 | `backchannelSupported` | Keycloak calls `logoutUrl` itself on sign-out instead of redirecting the browser there |
 | `sendIdTokenOnLogout` | Passes the provider's id_token as `id_token_hint`, so a provider that keys its session on `sid` knows which one to end |
+| `browserSignOut` | Set to `true` and the browser also passes through `logoutUrl` after a sign-out, with `client_id`, a `state` and `post_logout_redirect_uri` set to this proxy's `/auth/signed-out`. Register that URL with the provider first. It ends a provider session the server-to-server call cannot name: one whose Keycloak session already expired, or one started by a later sign-in at the provider. Applies to apps whose **preferred identity provider** is this one |
 | `prompt` | Leave unset: Keycloak then forwards the app's own `prompt`. A fixed `select_account` or `login` makes every sign-in show the provider's form, even with a live session |
 | `acceptsPromptNoneForwardFromClient` | Forwards an app's silent sign-in (`prompt=none`) to the provider when the request names it, instead of answering `login_required` at once |
 

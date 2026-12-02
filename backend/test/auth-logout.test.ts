@@ -20,11 +20,33 @@ globalThis.fetch = fakeFetch(async (url: string) => {
     return new Response(null, { status: kcLogoutStatus })
   })
 
+const APP_CLIENT = 'patient-portal'
+const APP_HOME = 'https://app.example.com/'
+const UPSTREAM_ALIAS = 'upstream'
+const UPSTREAM_LOGOUT = 'https://idp.example.com/logout'
+
+interface Provider { enabled: boolean; providerId: string; config: Record<string, string> }
+const providers = new Map<string, Provider>()
+
 const adminLogouts: string[] = []
 mock.module('@/lib/kc-admin-factory', () => ({
-  getAdminClient: async () => ({ users: { logout: async ({ id }: { id: string }) => { adminLogouts.push(id) } } }),
+  getAdminClient: async () => ({
+    users: { logout: async ({ id }: { id: string }) => { adminLogouts.push(id) } },
+    identityProviders: { findOne: async ({ alias }: { alias: string }) => providers.get(alias) },
+  }),
   invalidateAdminToken: () => {},
   resetAdminClient: () => {},
+}))
+
+mock.module('@/lib/smart-client-config-cache', () => ({
+  getRegisteredRedirectUris: async (clientId: string) => (clientId === APP_CLIENT ? [APP_HOME] : []),
+  getPreferredIdentityProvider: async (clientId: string) => (clientId === APP_CLIENT ? UPSTREAM_ALIAS : undefined),
+  getClientHomeUrl: async () => undefined,
+  getRequiredAcr: async () => undefined,
+  getClientUserRestrictions: async () => ({ allowedFhirUserTypes: [], requiredRoles: [] }),
+  getSmartClientConfig: async () => ({ redirectUris: [] }),
+  invalidateClientConfig: () => {},
+  clearClientConfigCache: () => {},
 }))
 
 process.env.BASE_URL = 'http://localhost:8445'
@@ -93,5 +115,58 @@ describe('GET /auth/logout', () => {
     expect(location.href).toStartWith(KC_END_SESSION)
     expect(location.searchParams.get('id_token_hint')).toBe(hint)
     expect(location.searchParams.get('client_id')).toBe('patient-portal')
+  })
+})
+
+describe('sign-out at the brokered identity provider', () => {
+  const HINT = `${'a'.repeat(30)}.${'b'.repeat(30)}.${'c'.repeat(30)}`
+  const appSignOut = () => logout(`?${new URLSearchParams({ id_token_hint: HINT, client_id: APP_CLIENT, post_logout_redirect_uri: APP_HOME })}`)
+  const signedOut = (state: string) => authRoutes.handle(new Request(`http://localhost:8445/auth/signed-out?state=${state}`))
+  const oidcProvider = (config: Record<string, string>): Provider =>
+    ({ enabled: true, providerId: 'oidc', config: { clientId: 'proxy', logoutUrl: UPSTREAM_LOGOUT, ...config } })
+
+  beforeEach(async () => {
+    kcLogoutStatus = 204
+    providers.clear()
+    const { forgetUpstreamSignOutEndpoints } = await import('@/lib/upstream-sign-out')
+    forgetUpstreamSignOutEndpoints()
+  })
+
+  it('goes straight back to the app when the provider did not ask for the browser', async () => {
+    providers.set(UPSTREAM_ALIAS, oidcProvider({}))
+    expect(await appSignOut()).toBe(APP_HOME)
+  })
+
+  it('takes the browser through the provider, which returns it to the app', async () => {
+    providers.set(UPSTREAM_ALIAS, oidcProvider({ browserSignOut: 'true' }))
+
+    const upstream = new URL(await appSignOut())
+    expect(`${upstream.origin}${upstream.pathname}`).toBe(UPSTREAM_LOGOUT)
+    expect(upstream.searchParams.get('client_id')).toBe('proxy')
+    expect(upstream.searchParams.get('post_logout_redirect_uri')).toBe('http://localhost:8445/auth/signed-out')
+
+    const back = await signedOut(upstream.searchParams.get('state') ?? '')
+    expect(back.status).toBe(302)
+    expect(back.headers.get('location')).toBe(APP_HOME)
+  })
+
+  it('returns a browser to the app once, and an unknown return to the proxy', async () => {
+    providers.set(UPSTREAM_ALIAS, oidcProvider({ browserSignOut: 'true' }))
+    const state = new URL(await appSignOut()).searchParams.get('state') ?? ''
+    await signedOut(state)
+
+    for (const replayed of [state, 'never-issued']) {
+      expect((await signedOut(replayed)).headers.get('location')).toBe('http://localhost:8445/')
+    }
+  })
+
+  it('skips a provider that is disabled or has no sign-out address', async () => {
+    providers.set(UPSTREAM_ALIAS, { ...oidcProvider({ browserSignOut: 'true' }), enabled: false })
+    expect(await appSignOut()).toBe(APP_HOME)
+
+    const { forgetUpstreamSignOutEndpoints } = await import('@/lib/upstream-sign-out')
+    forgetUpstreamSignOutEndpoints()
+    providers.set(UPSTREAM_ALIAS, { enabled: true, providerId: 'oidc', config: { clientId: 'proxy', browserSignOut: 'true' } })
+    expect(await appSignOut()).toBe(APP_HOME)
   })
 })
