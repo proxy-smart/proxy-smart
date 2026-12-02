@@ -169,6 +169,9 @@ export async function parseFormBody(
 
 type RequestHeaders = Record<string, string | undefined>
 
+/** OIDC Core 3.1.2.6: a provider's answers to prompt=none when it would have to ask the user. The app then signs in as usual. */
+const SILENT_SIGN_IN_ANSWERS: ReadonlySet<unknown> = new Set(['login_required', 'interaction_required', 'consent_required', 'account_selection_required'])
+
 /** One OAuth flow step for the monitoring dashboard. Never throws: a metrics failure must not fail the response. */
 export async function logOAuthEvent(input: {
   type: 'authorization' | 'token'
@@ -185,11 +188,13 @@ export async function logOAuthEvent(input: {
   actorChain?: string[]
 }): Promise<void> {
   const { type, path, method = 'POST', clientId, grantType, scope, status, responseTime, headers, ipAddress, data, actorChain } = input
+  const declinedSilently = type === 'authorization' && SILENT_SIGN_IN_ANSWERS.has(data.error)
+  const failed = status >= 400 || (Boolean(data.error) && !declinedSilently)
 
   try {
     await oauthMetricsLogger.logEvent({
       type,
-      status: status < 400 && !data.error ? 'success' : 'error',
+      status: failed ? 'error' : 'success',
       clientId,
       clientName: clientId,
       scopes: scope ? scope.split(' ') : [],

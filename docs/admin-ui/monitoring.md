@@ -55,7 +55,7 @@ Tracks all OAuth 2.0 authorization flows: token requests, refresh grants, author
 
 ### Analytics Fields
 
-- `totalRequests`, `successfulRequests`, `failedRequests`, `successRate` -- counted over the last 24 hours
+- `totalRequests`, `successfulRequests`, `failedRequests`, `successRate` -- counted over the last 24 hours. A silent sign-in (`prompt=none`) the identity provider declines with `login_required`, `interaction_required`, `consent_required` or `account_selection_required` counts as successful: the app then shows its sign-in. The event keeps the code
 - `averageResponseTime`
 - `activeTokens` -- access tokens issued in the window that have not expired yet; revocations are not subtracted
 - `topClients` -- ranked by request count with per-client success rate

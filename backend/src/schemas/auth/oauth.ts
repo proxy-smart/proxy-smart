@@ -159,7 +159,7 @@ export const ConsentDecisionBody = t.Object({
 
 export const LoginQuery = t.Object({
   client_id: t.Optional(t.String({ description: 'OAuth client ID (defaults to admin-ui)' })),
-  redirect_uri: t.Optional(t.String({ description: 'OAuth redirect URI (defaults to base URL)' })),
+  redirect_uri: t.Optional(t.String({ description: 'OAuth redirect URI (defaults to the admin UI)' })),
   scope: t.Optional(t.String({ description: 'OAuth scope (defaults to openid profile email)' })),
   state: t.Optional(t.String({ description: 'OAuth state parameter (auto-generated if not provided)' })),
   code_challenge: t.Optional(t.String({ description: 'PKCE code challenge' })),
