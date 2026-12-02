@@ -85,6 +85,10 @@ export const config = {
   get adminUiUrl(): string | null {
     return process.env.ADMIN_UI_URL || null
   },
+  /** Where the admin UI answers, and so the redirect URI its client is registered with. */
+  get adminUiHome(): string {
+    return this.adminUiUrl ?? `${this.baseUrl}/webapp/`
+  },
   get deploymentStage(): DeploymentStage {
     return parseDeploymentStage(process.env.DEPLOYMENT_STAGE)
   },
