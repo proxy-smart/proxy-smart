@@ -34,14 +34,14 @@ runs:
   steps:
   - name: Checkout code
     if: inputs.checkout == 'true'
-    uses: actions/checkout@v6
+    uses: actions/checkout@v7
     with:
       fetch-depth: ${{ inputs.fetch-depth }}
       token: ${{ inputs.token }}
       ref: ${{ inputs.ref }}
 
   - name: Setup Node.js
-    uses: actions/setup-node@v6
+    uses: actions/setup-node@v7
     with:
       node-version: ${{ inputs.node-version }}
 
@@ -56,7 +56,7 @@ runs:
 
   - name: Cache Bun binary
     id: cache-bun
-    uses: actions/cache@v5
+    uses: actions/cache@v6
     with:
       path: ~/.bun
       key: ${{ runner.os }}-bun-binary-${{ steps.bun.outputs.version }}
@@ -69,7 +69,7 @@ runs:
       bun-version: ${{ steps.bun.outputs.version }}
 
   - name: Cache Bun dependencies
-    uses: actions/cache@v5
+    uses: actions/cache@v6
     with:
       # Cache ONLY bun's content-addressable global tarball/bunx caches, never the
       # project node_modules. Caching node_modules is fragile with bun's isolated
