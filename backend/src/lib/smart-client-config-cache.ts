@@ -126,7 +126,7 @@ export function createClientConfigCache(source: ClientLookupSource) {
 
   /** Lenient: an outage only means the sign-in is not steered, and the token endpoint still checks every grant. */
   async function signInSetting<T>(clientId: string, pick: (config: SmartClientConfig) => T | undefined): Promise<T | undefined> {
-    if (!clientId || isCimdClientId(clientId)) return undefined
+    if (!clientId) return undefined
     const result = await lookup(clientId)
     return result.status === 'found' ? pick(result.config) : undefined
   }

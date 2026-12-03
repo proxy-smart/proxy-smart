@@ -37,4 +37,14 @@ describe('the preferred identity provider of a SMART app', () => {
     expect(await cache.getPreferredIdentityProvider('aihr')).toBe('maxhealth')
     expect(await cache.getPreferredIdentityProvider('other')).toBeUndefined()
   })
+
+  it('set by an operator on the stand-in of a metadata-document client, steers that client too', async () => {
+    const cimd = 'https://client.example/oauth/client-metadata.json'
+    const cache = createClientConfigCache(async (clientId) => clientId === cimd
+      ? { status: 'found', config: { redirectUris: [], preferredIdentityProvider: 'maxhealth', userRestrictions: { allowedFhirUserTypes: [], requiredRoles: [], requiredAcr: 'phr' } } }
+      : { status: 'absent' })
+    expect(await cache.getPreferredIdentityProvider(cimd)).toBe('maxhealth')
+    expect(await cache.getRequiredAcr(cimd)).toBe('phr')
+    expect(await cache.getPreferredIdentityProvider('https://unknown.example/client.json')).toBeUndefined()
+  })
 })
