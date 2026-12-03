@@ -11,11 +11,10 @@ import { getClientHomeUrl, getRegisteredRedirectUris } from '@/lib/smart-client-
 import { resolveClientBrandColors } from '@/lib/org-branding'
 import { brandAccent } from '@/lib/brand-color'
 import { smartStore, keycloakAdapter } from '../smart-proxy-setup'
-import { kcUnavailablePage } from '@/web/status-pages'
 import { resolvePostLogoutUri } from '@proxy-smart/auth'
-import { LoginQuery, LogoutQuery, PublicIdentityProvidersResponse } from '@/schemas'
-import { isKeycloakReachable } from './shared'
+import { LogoutQuery, PublicIdentityProvidersResponse } from '@/schemas'
 import { loginIdentityProviders } from '@/lib/idp-login-options'
+import { SIGNED_OUT_ROUTE, signedOutDestination, upstreamSignOutUrl } from '@/lib/upstream-sign-out'
 
 /** A JWT-shaped id_token_hint. Anything else is not worth a Keycloak round trip. */
 function isUsableIdTokenHint(hint: unknown): hint is string {
@@ -60,27 +59,6 @@ export const loginRoutes = new Elysia({ tags: ['authentication'] })
       description: "Redirects to the client's registered home URL (or redirect-URI origin), else the site root. Never to an unregistered address.",
       tags: ['authentication'],
     },
-  })
-
-  .get('/login', async ({ query, redirect }) => {
-    if (!await isKeycloakReachable()) return kcUnavailablePage()
-
-    const url = new URL(keycloakAdapter.getAuthorizationUrl())
-    url.searchParams.set('response_type', 'code')
-    url.searchParams.set('client_id', query.client_id || config.keycloak.adminUiClientId)
-    url.searchParams.set('redirect_uri', query.redirect_uri || `${config.baseUrl}/`)
-    url.searchParams.set('scope', query.scope || 'openid profile email')
-    url.searchParams.set('state', query.state || crypto.randomUUID())
-
-    Object.entries(query).forEach(([k, v]) => {
-      if (!['state', 'client_id', 'redirect_uri', 'scope'].includes(k)) {
-        url.searchParams.set(k, v)
-      }
-    })
-    return redirect(url.href)
-  }, {
-    query: LoginQuery,
-    detail: { summary: 'Login Page Redirect', description: 'Simplified login endpoint that redirects to Keycloak with sensible defaults', tags: ['authentication'] }
   })
 
   .get('/logout', async ({ query, redirect }) => {
@@ -146,10 +124,21 @@ export const loginRoutes = new Elysia({ tags: ['authentication'] })
       return redirect(endSession.href)
     }
 
-    return redirect(postLogoutUri)
+    return redirect(await upstreamSignOutUrl(logoutClientId, postLogoutUri) ?? postLogoutUri)
   }, {
     query: LogoutQuery,
     detail: { summary: 'Logout Endpoint', description: 'Proxies logout to Keycloak server-side and redirects to post_logout_redirect_uri', tags: ['authentication'] }
+  })
+
+  .get(SIGNED_OUT_ROUTE, ({ query, redirect }) => redirect(signedOutDestination(query.state) ?? `${config.baseUrl}/`), {
+    query: t.Object({
+      state: t.Optional(t.String({ description: 'The value this proxy sent the identity provider with the sign-out.' })),
+    }),
+    detail: {
+      summary: 'Signed Out At The Identity Provider',
+      description: "Where a brokered identity provider returns the browser after its own sign-out. Continues to the application's post-logout address, once; anything else goes to the proxy root.",
+      tags: ['authentication'],
+    },
   })
 
   .get('/identity-providers', () => loginIdentityProviders.list(), {

@@ -102,4 +102,23 @@ describe('authorization steps in OAuth monitoring', () => {
       requestDetails: expect.objectContaining({ path: '/auth/smart-callback' }),
     })])
   })
+
+  async function callbackAnswering(error: string): Promise<void> {
+    const handOff = await authRoutes.handle(testRequest(`/auth/authorize?${new URLSearchParams(AUTHORIZE_PARAMS)}`))
+    const state = new URL(handOff.headers.get('location') ?? '').searchParams.get('state') ?? ''
+    recorded.length = 0
+    await authRoutes.handle(testRequest(`/auth/smart-callback?${new URLSearchParams({ state, error })}`))
+  }
+
+  it('does not count a silent sign-in the provider declined as a failure', async () => {
+    for (const answer of ['login_required', 'interaction_required', 'consent_required', 'account_selection_required']) {
+      await callbackAnswering(answer)
+      expect(recorded).toEqual([expect.objectContaining({ type: 'authorization', status: 'success', clientId: CLIENT_ID, errorCode: answer })])
+    }
+  })
+
+  it('still counts a sign-in the user was denied as a failure', async () => {
+    await callbackAnswering('access_denied')
+    expect(recorded).toEqual([expect.objectContaining({ type: 'authorization', status: 'error', clientId: CLIENT_ID, errorCode: 'access_denied' })])
+  })
 })
