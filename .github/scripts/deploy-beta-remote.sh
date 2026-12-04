@@ -42,13 +42,14 @@ export RESEND_API_KEY
 # ── 1. GHCR Login ──
 echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
 
-# ── 2. Caddy Proxy (keep running if healthy — avoids downtime) ──
+# ── 2. Caddy Proxy (keep running if healthy and current — avoids downtime) ──
 docker network create caddy 2>/dev/null || true
-if docker inspect caddy-proxy >/dev/null 2>&1 && \
-   docker inspect -f '{{.State.Running}}' caddy-proxy 2>/dev/null | grep -q true; then
+CADDY_IMAGE=$(docker compose -p caddy-proxy -f docker-compose.caddy.yml config --images)
+if docker inspect -f '{{.State.Running}}' caddy-proxy 2>/dev/null | grep -q true && \
+   [ "$(docker inspect -f '{{.Config.Image}}' caddy-proxy)" = "$CADDY_IMAGE" ]; then
   echo '✅ Caddy proxy already running — keeping it'
 else
-  echo '🔄 Caddy proxy not running — starting it'
+  echo "🔄 Caddy proxy not running or not on $CADDY_IMAGE — (re)starting it"
   docker rm -f caddy-proxy 2>/dev/null || true
   docker compose -p caddy-proxy -f docker-compose.caddy.yml up -d
 fi

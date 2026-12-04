@@ -92,7 +92,7 @@ Background poller that checks every registered FHIR server (configured or added 
 
 1. On startup, `FhirHealthLogger` initializes and replays recent checks from JSONL
 2. `start()` begins polling -- asks each server's `/metadata` live, never from the metadata cache, over the same upstream connection (and client certificate) the proxy uses
-3. Each check produces a `FhirHealthCheck` under the server's registered identifier, with its response time and status: `healthy` for a CapabilityStatement of a supported FHIR version, `degraded` for an answer the proxy cannot use, `unhealthy` for an HTTP error or no answer
+3. Each check produces a `FhirHealthCheck` under the server's registered identifier, with its response time and status: `healthy` for a CapabilityStatement of a supported FHIR version, `degraded` for an answer the proxy cannot use or one slower than `FHIR_SLOW_RESPONSE_MS` (1000 ms by default), `unhealthy` for an HTTP error or no answer
 4. Results are persisted to JSONL and broadcast to SSE subscribers
 5. After each full sweep, uptime summaries are computed and broadcast
 
@@ -108,8 +108,9 @@ Background poller that checks every registered FHIR server (configured or added 
 ### Summary Fields (per server)
 
 - `serverName`, `serverUrl`, `currentStatus`
-- `uptimePercent` -- percentage of healthy checks
-- `avgResponseTimeMs` -- average response time across all checks
+- `uptimePercent` -- percentage of checks the server answered, slowly or not
+- `avgResponseTimeMs`, `p95ResponseTimeMs` -- average and 95th percentile response time across all checks; one check in 20 was slower than the p95
+- `checksSlow` -- checks answered slower than `FHIR_SLOW_RESPONSE_MS`
 - `checksTotal`, `checksHealthy`
 - `lastChecked`, `lastError`
 - `recentChecks` -- last ~1 hour of individual check results
@@ -138,6 +139,10 @@ Tracks all proxied FHIR requests with per-request metrics.
 ### Tracked Fields
 
 Each proxied request logs: server name, HTTP method, resource path, resource type, status code, response time (ms), client ID, and error details (if any).
+
+### Speed
+
+Over the last 24 hours the analytics report `avgResponseTimeMs`, `p95ResponseTimeMs` and `maxResponseTimeMs`, and `slowRequestCount`: the requests slower than `slowResponseMs`, which is `FHIR_SLOW_RESPONSE_MS`. Each hour in `hourlyStats` carries its own `avgMs` and `p95Ms`, so a slow hour stands out even when the day's average does not.
 
 ## Auth Event Monitoring
 

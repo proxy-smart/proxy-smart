@@ -20,6 +20,7 @@ import { isCapabilityStatement } from './fhir-capability-statement'
 import { getAllServers, type FHIRServerInfo } from './fhir-server-store'
 import { upstreamFetch, type UpstreamFetch } from './upstream-fetch'
 import { matchesSchema } from './type-guards'
+import { percentile } from './events/aggregate'
 import {
   FhirHealthCheckSchema,
   type FhirHealthCheckSchemaType,
@@ -45,6 +46,8 @@ export interface FhirHealthLoggerOptions {
   /** The servers to check; defaults to every registered one. */
   servers?: () => Promise<FHIRServerInfo[]>
   fetch?: UpstreamFetch
+  /** Slower answers than this, in ms, make a working server degraded. Defaults to FHIR_SLOW_RESPONSE_MS. */
+  slowResponseMs?: number
 }
 
 export class FhirHealthLogger {
@@ -59,11 +62,14 @@ export class FhirHealthLogger {
 
   private readonly servers: () => Promise<FHIRServerInfo[]>
   private readonly fetch: UpstreamFetch
+  private readonly slowResponseMs: () => number
 
   constructor(options: FhirHealthLoggerOptions = {}) {
     this.logDir = options.logDir ?? join(process.cwd(), 'logs', 'fhir-health')
     this.servers = options.servers ?? getAllServers
     this.fetch = options.fetch ?? upstreamFetch
+    const slow = options.slowResponseMs
+    this.slowResponseMs = slow === undefined ? () => config.fhir.slowResponseMs : () => slow
     this.checksFile = join(this.logDir, 'health-checks.jsonl')
   }
 
@@ -140,13 +146,18 @@ export class FhirHealthLogger {
 
   private async checkServer(server: FHIRServerInfo): Promise<void> {
     const start = performance.now()
-    const outcome = await this.probe(server.url)
+    const answered = await this.probe(server.url)
+    const responseTimeMs = Math.round(performance.now() - start)
+    const limit = this.slowResponseMs()
+    const outcome = answered.status === 'healthy' && responseTimeMs > limit
+      ? { ...answered, status: 'degraded' as const, error: `Answered /metadata in ${responseTimeMs} ms, slower than the ${limit} ms limit` }
+      : answered
     const check: FhirHealthCheck = {
       id: `fhir-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       timestamp: new Date().toISOString(),
       serverName: server.identifier,
       serverUrl: server.url,
-      responseTimeMs: Math.round(performance.now() - start),
+      responseTimeMs,
       ...outcome,
     }
 
@@ -216,6 +227,7 @@ export class FhirHealthLogger {
       if (checks.length === 0) continue
       const latest = checks[0]
       const healthy = checks.filter(c => c.status === 'healthy').length
+      const answered = checks.filter(c => c.status !== 'unhealthy').length
       const totalResponseTime = checks.reduce((sum, c) => sum + c.responseTimeMs, 0)
       const lastErr = checks.find(c => c.error)
 
@@ -223,8 +235,10 @@ export class FhirHealthLogger {
         serverName: latest.serverName,
         serverUrl: url,
         currentStatus: latest.status,
-        uptimePercent: Math.round((healthy / checks.length) * 10000) / 100,
+        uptimePercent: Math.round((answered / checks.length) * 10000) / 100,
         avgResponseTimeMs: Math.round(totalResponseTime / checks.length),
+        p95ResponseTimeMs: percentile(checks.map(c => c.responseTimeMs), 95),
+        checksSlow: checks.filter(c => c.responseTimeMs > this.slowResponseMs()).length,
         checksTotal: checks.length,
         checksHealthy: healthy,
         lastChecked: latest.timestamp,
