@@ -326,6 +326,15 @@
       "checked": false
     },
     {
+      "name": "FHIR_SLOW_RESPONSE_MS",
+      "value": 1000,
+      "info": "A FHIR server answer slower than this, in milliseconds, counts as slow: the health check calls the server degraded, and monitoring counts slow requests.",
+      "example": "1000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#fhir",
+      "checked": false
+    },
+    {
       "name": "FHIR_ERASE_UNSIGNED_OWN_RECORDS",
       "value": false,
       "info": "Lets a patient erase, with $erase, a record that no added-by Provenance from this proxy covers, when the version it was created as is on their own chart, names no other author, and no clinician attested it. Off, only records the proxy signed as theirs can be erased. Accepts true or false; any other value stops the backend from starting.",
