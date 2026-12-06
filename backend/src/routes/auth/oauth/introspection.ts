@@ -160,13 +160,13 @@ export const introspectionRoutes = new Elysia({ tags: ['authentication'] })
 
   // ── User info ─────────────────────────────────────────────────────────
   .get('/userinfo', async ({ headers, set }) => {
-    if (!headers.authorization) {
+    const token = extractBearerToken(headers)
+    if (!token) {
       set.status = 401
       set.headers['WWW-Authenticate'] = `Bearer resource_metadata="${config.baseUrl}/.well-known/oauth-protected-resource"`
       return { error: 'Unauthorized' }
     }
 
-    const token = headers.authorization.replace('Bearer ', '')
     try {
       const payload = await validateToken(token)
       const displayName = payload.name ||

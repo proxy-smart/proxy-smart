@@ -8,12 +8,11 @@ import type { AdminAccess } from './admin-roles'
 
 type KeycloakUser = UserRepresentation
 
+/** The credential of a Bearer Authorization header; the scheme name is case-insensitive (RFC 7235 §2.1). */
 export function extractBearerToken(headers: Record<string, string | undefined>): string | null {
-  const authorization = headers.authorization
-  if (!authorization?.startsWith('Bearer ')) {
-    return null
-  }
-  return authorization.replace('Bearer ', '')
+  const header = headers.authorization ?? headers.Authorization
+  const match = header ? /^Bearer +(.+)$/i.exec(header.trim()) : null
+  return match ? match[1].trim() : null
 }
 
 export const UNAUTHORIZED_RESPONSE = {

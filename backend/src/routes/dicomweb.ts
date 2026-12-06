@@ -4,7 +4,7 @@
 import { Elysia, t, type Context } from 'elysia'
 import { validateToken } from '../lib/auth'
 import { getFhirResourceAudiences } from '../lib/token-audience'
-import { AuthenticationError, ConfigurationError } from '../lib/admin-utils'
+import { AuthenticationError, ConfigurationError, extractBearerToken } from '../lib/admin-utils'
 import { config } from '../config'
 import { getDicomViewerAppClientId } from '../lib/runtime-config'
 import { getDefaultDicomServer, getDicomServerById } from '../lib/dicom-server-config'
@@ -80,7 +80,7 @@ interface AuthenticatedCaller {
 /** DICOM imaging is a FHIR-resource-class endpoint: the token's aud is the FHIR resource server base. */
 async function authenticateCaller(request: Request, set: Context['set']): Promise<AuthenticatedCaller | { error: string; details?: { message: string } }> {
   const authHeader = request.headers.get('authorization') || ''
-  const token = authHeader.replace(/^Bearer\s+/i, '')
+  const token = extractBearerToken({ authorization: authHeader })
   if (!token) {
     set.status = 401
     return { error: 'Authentication required' }

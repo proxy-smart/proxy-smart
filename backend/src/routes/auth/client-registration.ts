@@ -3,13 +3,13 @@
 
 import { Elysia } from 'elysia'
 import { logger } from '@/lib/logger'
+import { extractBearerToken } from '@/lib/admin-utils'
 import { refreshCorsOrigins } from '@/lib/cors-origins'
 import { getServiceAccountAdmin } from '@/lib/service-account-admin'
 import { authEndpointRateLimit } from '@/lib/rate-limit'
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation'
 import {
   REGISTRATION_TOKEN_ATTRIBUTE,
-  bearerToken,
   generateRegistrationAccessToken,
   hashRegistrationAccessToken,
   registrationTokenMatches,
@@ -64,7 +64,7 @@ async function authenticateRegistration(
     error: { error: 'invalid_token', error_description: 'Invalid registration access token' },
     status: 401,
   }
-  const presented = bearerToken(headers)
+  const presented = extractBearerToken(headers)
   if (!presented) return unauthorized
 
   let client: ClientRepresentation | undefined
