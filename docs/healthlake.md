@@ -42,7 +42,8 @@ The issuer and key set location are read from Proxy Smart's SMART configuration 
 
 | Export | What it is |
 |---|---|
-| `createHealthLakeAuthorizer(config)` | The token-validation function for a data store behind Proxy Smart, configured by a `HealthLakeAuthorizerConfig`. |
+| `createHealthLakeAuthorizer(config)` | The token-validation function for a data store behind Proxy Smart, configured by a `HealthLakeAuthorizerConfig`; returns a `HealthLakeAuthorizer`. |
+| `HealthLakeAuthorizer` | The function HealthLake invokes, plus `prime()`, which discovers the issuer and fetches the keys ahead of the first request (the Lambda entry calls it during init). |
 | `HealthLakeAuthorizerConfig` | `fhirBaseUrl`, `roleArn`, optional `datastoreEndpoints`, `audience`, and the `fetchFn` / `now` seams for tests. |
 | `HealthLakeEvent` | What HealthLake sends: `datastoreEndpoint`, `operationName`, `bearerToken`. |
 | `HealthLakeResponse` | The answer: `authPayload` plus `iamRoleARN`, or an empty object. |

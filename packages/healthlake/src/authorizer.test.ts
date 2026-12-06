@@ -112,6 +112,23 @@ describe('HealthLake token validation for Proxy Smart tokens', () => {
   })
 })
 
+describe('priming', () => {
+  test('after prime, a request is verified without another network call', async () => {
+    const calls: string[] = []
+    const base = proxySmart()
+    const fetchFn = (async (input: RequestInfo | URL) => {
+      calls.push(String(input instanceof Request ? input.url : input))
+      return base(input)
+    }) as typeof fetch
+    const primed = authorizer({ fetchFn })
+    await primed.prime()
+    expect(calls).toEqual([`${BASE}/.well-known/smart-configuration`, JWKS_URI])
+    const answer = await primed({ datastoreEndpoint: DATASTORE, bearerToken: await token({ scope: 'patient/*.read' }) })
+    expect('authPayload' in answer && answer.authPayload.isAuthorized).toBe(true)
+    expect(calls).toHaveLength(2)
+  })
+})
+
 describe('resource scopes', () => {
   test('keeps SMART v1 and v2 resource scopes, with v2.2 filters, and drops the rest', () => {
     expect(resourceScopes('openid fhirUser launch/patient patient/Observation.read user/*.cruds system/Patient.rs?active=true offline_access'))

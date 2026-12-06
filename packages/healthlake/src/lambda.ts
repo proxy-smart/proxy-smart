@@ -24,3 +24,6 @@ export function configFromEnv(): HealthLakeAuthorizerConfig {
 
 /** The Lambda entry point HealthLake invokes. */
 export const handler = createHealthLakeAuthorizer(configFromEnv())
+
+// HealthLake allows a request under a second, so discovery and the key fetch happen during init.
+await handler.prime().catch(() => undefined)

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { createRemoteJWKSet, customFetch, jwtVerify, type JWTVerifyGetKey } from 'jose'
+import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose'
 import { discoverEndpoints } from '@babelfhir-ts/smart-auth'
 
 /** What HealthLake sends the token-validation function of a SMART-enabled data store. */
@@ -54,8 +54,14 @@ export function resourceScopes(scope: unknown): string[] {
 
 interface Verifier {
   issuer: string
-  keys: JWTVerifyGetKey
+  keys: ReturnType<typeof createRemoteJWKSet>
   expires: number
+}
+
+/** Validates one HealthLake request; `prime` discovers the issuer and fetches the keys ahead of the first one. */
+export interface HealthLakeAuthorizer {
+  (event: HealthLakeEvent): Promise<HealthLakeResponse>
+  prime(): Promise<void>
 }
 
 function denied(datastoreEndpoint: string, roleArn: string): HealthLakeResponse {
@@ -67,7 +73,7 @@ function denied(datastoreEndpoint: string, roleArn: string): HealthLakeResponse 
  * token Proxy Smart issued, verified against the keys Proxy Smart publishes, and hands HealthLake
  * the token's resource scopes; HealthLake then enforces them itself.
  */
-export function createHealthLakeAuthorizer(config: HealthLakeAuthorizerConfig): (event: HealthLakeEvent) => Promise<HealthLakeResponse> {
+export function createHealthLakeAuthorizer(config: HealthLakeAuthorizerConfig): HealthLakeAuthorizer {
   const base = trimSlash(config.fhirBaseUrl)
   const fetchFn = config.fetchFn ?? globalThis.fetch.bind(globalThis)
   const now = config.now ?? Date.now
@@ -87,7 +93,7 @@ export function createHealthLakeAuthorizer(config: HealthLakeAuthorizerConfig): 
     return next
   }
 
-  return async (event) => {
+  const authorize = async (event: HealthLakeEvent): Promise<HealthLakeResponse> => {
     const { datastoreEndpoint, bearerToken } = event
     if (!datastoreEndpoint || !bearerToken) return {}
     if (allowed.size > 0 && !allowed.has(trimSlash(datastoreEndpoint))) return denied(datastoreEndpoint, config.roleArn)
@@ -124,4 +130,10 @@ export function createHealthLakeAuthorizer(config: HealthLakeAuthorizerConfig): 
       return denied(datastoreEndpoint, config.roleArn)
     }
   }
+
+  return Object.assign(authorize, {
+    prime: async (): Promise<void> => {
+      await (await currentVerifier()).keys.reload()
+    },
+  })
 }
