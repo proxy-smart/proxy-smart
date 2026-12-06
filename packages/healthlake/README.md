@@ -4,7 +4,7 @@ Put an [AWS HealthLake](https://aws.amazon.com/healthlake/) data store behind Pr
 
 ## 1. The token-validation function
 
-Deploy `src/lambda.ts` (export `handler`, Node.js 22, bundled with esbuild) as a Lambda function. HealthLake invokes it for every request and allows it under one second, so give it provisioned concurrency.
+Deploy `src/lambda.ts` (export `handler`, Node.js 22, bundled with esbuild or `bun build --target node --format esm`) as a Lambda function with a 1-second timeout. HealthLake invokes it for every request and allows it under one second; a cold start (about 0.9 s) does not fit and fails with `424 Timeout during custom Idp execution`, so give it provisioned concurrency.
 
 | Variable | Meaning |
 |---|---|

@@ -6,7 +6,7 @@ Proxy Smart can sit in front of an [AWS HealthLake](https://aws.amazon.com/healt
 
 ## Set it up
 
-1. **Deploy the token-validation function.** Bundle the `handler` export of `@proxy-smart/healthlake/lambda` (Node.js 22) and deploy it as a Lambda function with provisioned concurrency: HealthLake allows it less than one second per request. Its resource policy must let `healthlake.amazonaws.com` invoke it. It reads:
+1. **Deploy the token-validation function.** Bundle the `handler` export of `@proxy-smart/healthlake/lambda` (Node.js 22, for example `bun build --target node --format esm`) and deploy it as a Lambda function with a 1-second timeout. Give it provisioned concurrency: HealthLake allows it less than one second per request, and a cold start (issuer discovery and the key fetch, about 0.9 s from us-east-1) does not fit, so a request that lands on one fails with `424 Timeout during custom Idp execution`. Its resource policy must let `healthlake.amazonaws.com` invoke it. It reads:
 
    | Variable | Meaning |
    |---|---|
@@ -37,6 +37,10 @@ Proxy Smart can sit in front of an [AWS HealthLake](https://aws.amazon.com/healt
 A request is authorized when its token is signed by a key Proxy Smart publishes, names Proxy Smart's issuer, has not expired, carries the configured audience if one is set, and holds at least one SMART resource scope. HealthLake receives only the resource scopes (v1 `patient/Observation.read`, v2 `patient/Observation.rs`, v2.2 filters such as `system/Patient.rs?active=true`), with `aud` set to the data store endpoint it named. Everything else gets `isAuthorized: false`; an event without a token or endpoint gets the empty answer.
 
 The issuer and key set location are read from Proxy Smart's SMART configuration and reused for ten minutes, so a moved issuer is followed without redeploying the function.
+
+## Verified against a real data store
+
+A SMART data store (Synthea preload) created from a Proxy Smart beta configuration served a Proxy Smart `client_credentials` token with `system/*.read`: reads returned 200 in about half a second, a write was refused by HealthLake with `Insufficient SMART scope permissions`, and a cold start failed with the timeout above.
 
 ## Reference
 
