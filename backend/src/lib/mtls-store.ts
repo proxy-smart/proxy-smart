@@ -4,7 +4,7 @@
 import { Type } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
 import { logger } from './logger'
-import { createSchema, getSharedPool, hasDatabaseUrl } from './pg-pool'
+import { getSharedPool, hasDatabaseUrl, schemaOnce } from './pg-pool'
 import { TtlCache } from './cache/ttl-cache'
 
 export interface MtlsConfig {
@@ -90,31 +90,23 @@ class PostgresMtlsStorage implements MtlsStorageBackend {
   private get pool() {
     return getSharedPool()
   }
-  private initialized = false
-
-  async initialize(): Promise<void> {
-    if (this.initialized) return
-
-    await createSchema(this.pool, 'mtls_configs', [
-      `CREATE TABLE IF NOT EXISTS mtls_configs (
-        server_id VARCHAR(255) PRIMARY KEY,
-        enabled BOOLEAN NOT NULL DEFAULT false,
-        client_cert TEXT,
-        client_key TEXT,
-        ca_cert TEXT,
-        cert_subject VARCHAR(1024),
-        cert_issuer VARCHAR(1024),
-        cert_valid_from TIMESTAMP WITH TIME ZONE,
-        cert_valid_to TIMESTAMP WITH TIME ZONE,
-        cert_fingerprint VARCHAR(128),
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-        updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-      )`,
-      'CREATE INDEX IF NOT EXISTS idx_mtls_cert_expiry ON mtls_configs(cert_valid_to) WHERE enabled = true',
-    ])
-    this.initialized = true
-    logger.info('security', 'PostgreSQL mTLS table initialized')
-  }
+  private readonly initialize = schemaOnce(getSharedPool, 'mtls_configs', [
+    `CREATE TABLE IF NOT EXISTS mtls_configs (
+      server_id VARCHAR(255) PRIMARY KEY,
+      enabled BOOLEAN NOT NULL DEFAULT false,
+      client_cert TEXT,
+      client_key TEXT,
+      ca_cert TEXT,
+      cert_subject VARCHAR(1024),
+      cert_issuer VARCHAR(1024),
+      cert_valid_from TIMESTAMP WITH TIME ZONE,
+      cert_valid_to TIMESTAMP WITH TIME ZONE,
+      cert_fingerprint VARCHAR(128),
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    )`,
+    'CREATE INDEX IF NOT EXISTS idx_mtls_cert_expiry ON mtls_configs(cert_valid_to) WHERE enabled = true',
+  ])
 
   async get(serverId: string): Promise<MtlsConfig | null> {
     await this.initialize()

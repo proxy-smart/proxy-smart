@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { join } from 'path'
 import { logger } from './logger'
 import { DATA_DIR } from './paths'
-import { createSchema, getSharedPool, hasDatabaseUrl } from './pg-pool'
+import { getSharedPool, hasDatabaseUrl, schemaOnce } from './pg-pool'
 import { isRecord } from './type-guards'
 
 /** Bounds how long a write on one task stays invisible to the others. */
@@ -81,21 +81,14 @@ class FileAdminConfigBackend implements AdminConfigBackend {
 }
 
 class PostgresAdminConfigBackend implements AdminConfigBackend {
-  private initialized = false
-
-  async initialize(): Promise<void> {
-    if (this.initialized) return
-    await createSchema(getSharedPool(), 'admin_config', [
-      `CREATE TABLE IF NOT EXISTS admin_config (
-        config_key TEXT PRIMARY KEY,
-        value JSONB NOT NULL,
-        updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-      )`,
-      'ALTER TABLE admin_config ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 1',
-    ])
-    this.initialized = true
-    logger.info('security', 'PostgreSQL admin_config table initialized')
-  }
+  private readonly initialize = schemaOnce(getSharedPool, 'admin_config', [
+    `CREATE TABLE IF NOT EXISTS admin_config (
+      config_key TEXT PRIMARY KEY,
+      value JSONB NOT NULL,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    )`,
+    'ALTER TABLE admin_config ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 1',
+  ])
 
   async load(key: string): Promise<AdminConfigValue | null> {
     await this.initialize()
