@@ -17,7 +17,9 @@ writeFileSync(join(dataDir, 'fhir-servers.json'), JSON.stringify({
 
 const UNKNOWN = 'Unknown FHIR Server'
 
+const realFhirUtils = await import('../src/lib/fhir-utils')
 mock.module('@/lib/fhir-utils', () => ({
+  ...realFhirUtils,
   UNKNOWN_SERVER_NAME: UNKNOWN,
   getFHIRServerInfo: async () => ({ fhirVersion: 'Unknown', serverName: UNKNOWN, supported: false }),
   getServerIdentifier: () => 'hapi-fhir',
