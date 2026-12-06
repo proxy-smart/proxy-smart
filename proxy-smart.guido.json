@@ -1260,6 +1260,15 @@
       "checked": false
     },
     {
+      "name": "MARKETPLACE_PRODUCT_CODE",
+      "value": "",
+      "info": "AWS Marketplace product code of a paid container listing. Set, the backend registers with AWS Marketplace metering at start (RegisterUsage, with the ECS task role in AWS_REGION) and refuses to start when metering refuses it; throttling is retried. Leave unset outside a Marketplace deployment.",
+      "example": "prod-abc123xyz",
+      "range": "string",
+      "link": "docs/environment-variables.md#aws-marketplace",
+      "checked": false
+    },
+    {
       "name": "UPSTREAM_MTLS_KEY_FILE",
       "value": "",
       "info": "Path to the PEM private key of UPSTREAM_MTLS_CERT_FILE.",
