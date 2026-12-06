@@ -13,7 +13,6 @@
  */
 
 import { Elysia, t } from 'elysia'
-import { validateToken } from '@/lib/auth'
 import { logger } from '@/lib/logger'
 import {
   ScopeSet,
@@ -23,8 +22,7 @@ import {
   ErrorResponse,
 } from '@/schemas'
 import {
-  loadScopeSets,
-  getScopeSet,
+  readScopeSets,
   createScopeSet,
   updateScopeSet,
   deleteScopeSet,
@@ -34,12 +32,8 @@ export const scopeSetsAdminRoutes = new Elysia({
   prefix: '/scope-sets',
   tags: ['scope-sets'],
 })
-  .get('/', async ({ headers }) => {
-    const authHeader = headers['authorization']
-    if (!authHeader?.startsWith('Bearer ')) throw new Error('Unauthorized')
-    await validateToken(authHeader.substring(7))
-
-    const scopeSets = loadScopeSets()
+  .get('/', async () => {
+    const scopeSets = await readScopeSets()
     return { scopeSets, total: scopeSets.length }
   }, {
     detail: {
@@ -50,14 +44,11 @@ export const scopeSetsAdminRoutes = new Elysia({
     response: { 200: ScopeSetListResponse, 401: ErrorResponse },
   })
 
-  .get('/:id', async ({ headers, params }) => {
-    const authHeader = headers['authorization']
-    if (!authHeader?.startsWith('Bearer ')) throw new Error('Unauthorized')
-    await validateToken(authHeader.substring(7))
-
-    const scopeSet = getScopeSet(params.id)
+  .get('/:id', async ({ params, set }) => {
+    const scopeSet = (await readScopeSets()).find((candidate) => candidate.id === params.id)
     if (!scopeSet) {
-      throw new Error('Scope set not found')
+      set.status = 404
+      return { error: 'Scope set not found' }
     }
     return scopeSet
   }, {
@@ -70,12 +61,8 @@ export const scopeSetsAdminRoutes = new Elysia({
     response: { 200: ScopeSet, 401: ErrorResponse, 404: ErrorResponse },
   })
 
-  .post('/', async ({ headers, body }) => {
-    const authHeader = headers['authorization']
-    if (!authHeader?.startsWith('Bearer ')) throw new Error('Unauthorized')
-    await validateToken(authHeader.substring(7))
-
-    const created = createScopeSet(body)
+  .post('/', async ({ body }) => {
+    const created = await createScopeSet(body)
     logger.server.info('Scope set created', { id: created.id, name: created.name, scopeCount: created.scopes.length })
     return created
   }, {
@@ -88,14 +75,11 @@ export const scopeSetsAdminRoutes = new Elysia({
     response: { 200: ScopeSet, 401: ErrorResponse },
   })
 
-  .put('/:id', async ({ headers, params, body }) => {
-    const authHeader = headers['authorization']
-    if (!authHeader?.startsWith('Bearer ')) throw new Error('Unauthorized')
-    await validateToken(authHeader.substring(7))
-
-    const updated = updateScopeSet(params.id, body)
+  .put('/:id', async ({ params, body, set }) => {
+    const updated = await updateScopeSet(params.id, body)
     if (!updated) {
-      throw new Error('Scope set not found or is a template (cannot edit)')
+      set.status = 404
+      return { error: 'Scope set not found or is a template (cannot edit)' }
     }
     logger.server.info('Scope set updated', { id: updated.id, name: updated.name })
     return updated
@@ -110,14 +94,11 @@ export const scopeSetsAdminRoutes = new Elysia({
     response: { 200: ScopeSet, 401: ErrorResponse, 404: ErrorResponse },
   })
 
-  .delete('/:id', async ({ headers, params }) => {
-    const authHeader = headers['authorization']
-    if (!authHeader?.startsWith('Bearer ')) throw new Error('Unauthorized')
-    await validateToken(authHeader.substring(7))
-
-    const deleted = deleteScopeSet(params.id)
+  .delete('/:id', async ({ params, set }) => {
+    const deleted = await deleteScopeSet(params.id)
     if (!deleted) {
-      throw new Error('Scope set not found or is a template (cannot delete)')
+      set.status = 404
+      return { error: 'Scope set not found or is a template (cannot delete)' }
     }
     logger.server.info('Scope set deleted', { id: params.id })
     return { success: true, message: 'Scope set deleted' }
