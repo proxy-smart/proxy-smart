@@ -28,6 +28,7 @@ function proxySmart(issuer = ISSUER): typeof fetch {
       return Response.json({
         issuer, jwks_uri: JWKS_URI, authorization_endpoint: `${ISSUER}/protocol/openid-connect/auth`,
         token_endpoint: `${ISSUER}/protocol/openid-connect/token`, capabilities: ['launch-ehr', 'client-public'],
+        code_challenge_methods_supported: ['S256'], response_types_supported: ['code'], registration_endpoint: `${ISSUER}/register`,
       })
     }
     if (url === JWKS_URI) return Response.json({ keys: [jwk] })
@@ -142,8 +143,27 @@ describe('identity provider configuration', () => {
     const config = await healthLakeIdentityProvider(BASE, 'arn:aws:lambda:us-east-1:123456789012:function:validate', { fetchFn: proxySmart() })
     expect(config).toMatchObject({ AuthorizationStrategy: 'SMART_ON_FHIR', FineGrainedAuthorizationEnabled: true })
     const metadata = JSON.parse(config.Metadata)
-    expect(metadata).toMatchObject({ issuer: ISSUER, jwks_uri: JWKS_URI, token_endpoint: `${ISSUER}/protocol/openid-connect/token` })
+    expect(metadata).toMatchObject({
+      issuer: ISSUER, jwks_uri: JWKS_URI, token_endpoint: `${ISSUER}/protocol/openid-connect/token`,
+      code_challenge_methods_supported: ['S256'], response_types_supported: ['code'], registration_endpoint: `${ISSUER}/register`,
+    })
     expect(metadata.capabilities).toEqual(['launch-ehr', 'client-public', 'permission-v2'])
+  })
+
+  test('carries the app state endpoint SMART lists under associated_endpoints, or drops the capability without one', async () => {
+    const withState = (associated: unknown) => (async (_input: RequestInfo | URL) => {
+      return Response.json({
+        issuer: ISSUER, jwks_uri: JWKS_URI, authorization_endpoint: 'https://a/authorize', token_endpoint: 'https://a/token',
+        code_challenge_methods_supported: ['S256'], capabilities: ['launch-ehr', 'smart-app-state'],
+        ...(associated === undefined ? {} : { associated_endpoints: associated }),
+      })
+    }) as typeof fetch
+    const listed = JSON.parse((await healthLakeIdentityProvider(BASE, 'arn:x', { fetchFn: withState([{ url: 'https://api.example.com/app-state', capabilities: ['smart-app-state'] }]) })).Metadata)
+    expect(listed.smart_app_state_endpoint).toBe('https://api.example.com/app-state')
+    expect(listed.capabilities).toContain('smart-app-state')
+    const unlisted = JSON.parse((await healthLakeIdentityProvider(BASE, 'arn:x', { fetchFn: withState(undefined) })).Metadata)
+    expect(unlisted.smart_app_state_endpoint).toBeUndefined()
+    expect(unlisted.capabilities).not.toContain('smart-app-state')
   })
 
   test('v1 only, when asked', async () => {
