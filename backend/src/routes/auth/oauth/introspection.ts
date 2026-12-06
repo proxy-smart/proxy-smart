@@ -17,7 +17,7 @@ import { realmRoles } from '@/lib/admin-roles'
 import { authEndpointRateLimit } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { optionalString, requireRecord } from '@/lib/type-guards'
-import { noStore, oauthError, type OAuthErrorBody } from '@/lib/oauth-errors'
+import { noStore, oauthError, type OAuthErrorBody, type ResponseControl } from '@/lib/oauth-errors'
 import { hasClientAssertion, translateClientAssertion, ClientAssertionError } from '../backend-services'
 import { keycloakAdapter } from '../smart-proxy-setup'
 import { enrichIntrospection, parseScopes } from '@proxy-smart/auth'
@@ -42,11 +42,6 @@ const FORWARDED_FOR_BEARER_CALLERS = ['token', 'token_type_hint'] as const
 interface KeycloakIntrospection {
   headers: Record<string, string>
   form: Record<string, string>
-}
-
-interface ResponseControl {
-  status?: number | string
-  headers: Record<string, string | number>
 }
 
 /**

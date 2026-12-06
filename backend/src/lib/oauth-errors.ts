@@ -15,7 +15,7 @@ export interface OAuthErrorBody {
   error_description?: string
 }
 
-interface ResponseControl {
+export interface ResponseControl {
   status?: number | string
   headers: Record<string, string | number>
 }

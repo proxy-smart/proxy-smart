@@ -27,7 +27,7 @@ import { sharedStudyUids } from '@/lib/shl/shared-studies'
 import { dicomwebPathRefusal } from '@/lib/dicomweb-access'
 import { isPlainFhirPath } from '@/lib/fhir-reference'
 import { upstreamFetch } from '@/lib/upstream-fetch'
-import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { parseJson, trimTrailingSlashes } from '@proxy-smart/guards'
 
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -56,19 +56,11 @@ function isJsonContentType(contentType: string | null): boolean {
 
 type SharedAnswer = { body: unknown } | { status: 404 | 502; error: string }
 
-function parseJson(text: string): { parsed: unknown } | null {
-  try {
-    return { parsed: JSON.parse(text) }
-  } catch {
-    return null
-  }
-}
-
 /** A whole-patient share's answer, kept to the shared patient and to what the patient chose to share. */
 function sharedAnswer(text: string, contentType: string | null, shared: SharedPatient, selective: SelectiveScope | null): SharedAnswer {
-  const json = isJsonContentType(contentType) ? parseJson(text) : null
-  if (!json) return { status: 502, error: 'The FHIR server answered in a form the share cannot check' }
-  const screened = screenSharedPatientAnswer(json.parsed, shared)
+  const parsed = isJsonContentType(contentType) ? parseJson(text) : undefined
+  if (parsed === undefined) return { status: 502, error: 'The FHIR server answered in a form the share cannot check' }
+  const screened = screenSharedPatientAnswer(parsed, shared)
   if (screened.denied) return { status: 404, error: 'Resource not found or not shared' }
   if (!selective) return { body: screened.body }
   const filtered = applySelectiveFilter(screened.body, selective)
