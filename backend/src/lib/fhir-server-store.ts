@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { config } from '../config'
-import { getFHIRServerInfo, getServerIdentifier, clearMetadataCache, UNKNOWN_SERVER_NAME, type FHIRVersionInfo } from './fhir-utils'
+import { getFHIRServerInfo, getServerIdentifier, clearMetadataCache, isUnknownFhirServer, UNKNOWN_FHIR_VERSION, UNKNOWN_SERVER_NAME, type FHIRVersionInfo } from './fhir-utils'
 import { logger } from './logger'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { join } from 'path'
@@ -97,8 +97,6 @@ function uniqueIdentifier(base: string): string {
   return candidate
 }
 
-const isUnknown = (server: FHIRServerInfo): boolean => server.metadata.fhirVersion === 'Unknown'
-
 function persistedEntry(server: FHIRServerInfo): PersistedServer {
   return { ...(dynamicServers.get(server.identifier) ?? { url: server.url }), name: server.customName }
 }
@@ -153,7 +151,7 @@ class FHIRServerStore {
             url: serverUrl,
             identifier: fallbackIdentifier,
             metadata: {
-              fhirVersion: 'Unknown',
+              fhirVersion: UNKNOWN_FHIR_VERSION,
               serverName: UNKNOWN_SERVER_NAME,
               supported: false
             },
@@ -200,7 +198,7 @@ class FHIRServerStore {
           })
         } catch (error) {
           logger.fhir.warn(`Failed to fetch metadata for persisted server ${persisted.url}`, { error })
-          const unreachable = { fhirVersion: 'Unknown', serverName: UNKNOWN_SERVER_NAME, supported: false }
+          const unreachable = { fhirVersion: UNKNOWN_FHIR_VERSION, serverName: UNKNOWN_SERVER_NAME, supported: false }
           serverInfos.set(identifier, {
             ...named(persisted.name, unreachable, `Server ${identifier}`),
             url: persisted.url,
@@ -334,7 +332,7 @@ export async function getServerInfoByName(serverName: string): Promise<FHIRServe
   }
 
   const server = fhirServerStore.getServerByName(serverName)
-  if (server || !fhirServerStore.getAllServers().some(isUnknown)) return server
+  if (server || !fhirServerStore.getAllServers().some(isUnknownFhirServer)) return server
   await retryUnknownServersOnMiss()
   return fhirServerStore.getServerByName(serverName)
 }
@@ -352,11 +350,6 @@ export async function getAllServers(): Promise<FHIRServerInfo[]> {
 /** RFC 8707 resource URL a SMART app requests for a server; the single source for token audience and Keycloak provisioning. */
 export function fhirResourceUrlFor(server: { identifier: string; metadata: { fhirVersion: string } }): string {
   return `${config.baseUrl}/${config.name}/${server.identifier}/${server.metadata.fhirVersion}`
-}
-
-/** Resource-indicator URLs for every registered FHIR server, in registry order. */
-export async function getFhirResourceUrls(): Promise<string[]> {
-  return (await getAllServers()).map(fhirResourceUrlFor)
 }
 
 // Add a new server to the store
@@ -502,14 +495,14 @@ function recoveredIdentifier(server: FHIRServerInfo, metadata: FHIRVersionInfo):
 export async function retryUnknownServers(): Promise<void> {
   await ensureServersInitialized()
 
-  const unknowns = fhirServerStore.getAllServers().filter(isUnknown)
+  const unknowns = fhirServerStore.getAllServers().filter(isUnknownFhirServer)
 
   await Promise.allSettled(
     unknowns.map(async (server) => {
       try {
         clearMetadataCache(server.url)
         const metadata = await getFHIRServerInfo(server.url)
-        if (metadata.fhirVersion !== 'Unknown') {
+        if (metadata.fhirVersion !== UNKNOWN_FHIR_VERSION) {
           const identifier = recoveredIdentifier(server, metadata)
           fhirServerStore.rekeyServer(server.identifier, {
             ...server,

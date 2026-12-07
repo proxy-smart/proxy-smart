@@ -58,8 +58,19 @@ export const FHIR_RESOURCE_CLIENT_ID = 'fhir-resource-server'
 /** Audiences the resource-indicators scope maps. fhir-* is export-owned but still needs a mapper. */
 export const RESOURCE_AUDIENCE_CLIENT_IDS = [FHIR_RESOURCE_CLIENT_ID, 'mcp-resource-server'] as const
 
+const FHIR_SERVER_RESOURCE_CLIENT_PREFIX = `${FHIR_RESOURCE_CLIENT_ID}-`
+
+/** The proxy-owned resource client of one registered FHIR server, for every server whose base no other client holds. */
+export function fhirServerResourceClientId(serverIdentifier: string): string {
+  return `${FHIR_SERVER_RESOURCE_CLIENT_PREFIX}${serverIdentifier}`
+}
+
+export function isFhirServerResourceClient(clientId: string | undefined): boolean {
+  return Boolean(clientId?.startsWith(FHIR_SERVER_RESOURCE_CLIENT_PREFIX))
+}
+
 export function isResourceAudienceClient(clientId: string | undefined): boolean {
-  return RESOURCE_AUDIENCE_CLIENT_IDS.some((id) => id === clientId)
+  return RESOURCE_AUDIENCE_CLIENT_IDS.some((id) => id === clientId) || isFhirServerResourceClient(clientId)
 }
 
 // SMART App Launch: aud is the FHIR base. The client id is the only aud an RFC 8693 exchange can carry.

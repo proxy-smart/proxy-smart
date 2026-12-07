@@ -10,11 +10,17 @@
  * is handed (to read FHIR as itself, with the actor chain recorded) must be a client whose
  * id IS its resource URL, carrying `resource_url` = that same URL.
  */
-import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation'
 
 /** Keycloak client attribute the RFC 8707 post-processor matches a requested `resource` against. */
 export const RESOURCE_URL_ATTR = 'resource_url'
+
+/** The `resource_url` a client holds; Keycloak may return an attribute as a one-element array. */
+export function clientResourceUrl(client: Pick<ClientRepresentation, 'attributes'>): string | undefined {
+  const value: unknown = client.attributes?.[RESOURCE_URL_ATTR]
+  const url: unknown = Array.isArray(value) ? value[0] : value
+  return typeof url === 'string' && url ? url : undefined
+}
 
 export function isHttpsUrl(value: string): boolean {
   try {
@@ -27,7 +33,7 @@ export function isHttpsUrl(value: string): boolean {
 /** A client whose id is its own resource URL. */
 export function isExchangeResourceServer(client: Pick<ClientRepresentation, 'clientId' | 'attributes'>): boolean {
   const clientId = client.clientId
-  return Boolean(clientId && isHttpsUrl(clientId) && client.attributes?.[RESOURCE_URL_ATTR] === clientId)
+  return Boolean(clientId && isHttpsUrl(clientId) && clientResourceUrl(client) === clientId)
 }
 
 /** Why a client cannot be marked as a resource server, or null when it can. */
@@ -40,10 +46,4 @@ export function resourceServerRejection(clientId: string): string | null {
 /** The attribute that marks (or unmarks) a client as a resource server. */
 export function resourceServerAttribute(clientId: string, enabled: boolean): Record<string, string> {
   return { [RESOURCE_URL_ATTR]: enabled ? clientId : '' }
-}
-
-/** Every exchange resource server in the realm, by client id. */
-export async function exchangeResourceServerIds(admin: KcAdminClient): Promise<string[]> {
-  const clients = await admin.clients.find()
-  return clients.filter(isExchangeResourceServer).flatMap((client) => (client.clientId ? [client.clientId] : []))
 }

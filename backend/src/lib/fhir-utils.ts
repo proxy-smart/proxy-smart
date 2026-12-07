@@ -17,6 +17,12 @@ export interface FHIRVersionInfo {
 }
 
 export const UNKNOWN_SERVER_NAME = 'Unknown FHIR Server'
+export const UNKNOWN_FHIR_VERSION = 'Unknown'
+
+/** A server whose metadata could not be read yet, so its FHIR version and proxy base are not known. */
+export function isUnknownFhirServer(server: { metadata: { fhirVersion: string } }): boolean {
+  return server.metadata.fhirVersion === UNKNOWN_FHIR_VERSION
+}
 
 const fhirMetadataCache = new Map<string, { data: FHIRVersionInfo, timestamp: number }>()
 const CACHE_TTL = 5 * 60 * 1000
@@ -132,7 +138,7 @@ export async function getFHIRServerInfo(baseUrl?: string): Promise<FHIRVersionIn
     })
 
     const fallback: FHIRVersionInfo = {
-      fhirVersion: 'Unknown',
+      fhirVersion: UNKNOWN_FHIR_VERSION,
       serverName: UNKNOWN_SERVER_NAME,
       supported: false
     }

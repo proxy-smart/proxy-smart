@@ -34,10 +34,12 @@ export interface FakeKcAdmin {
   admin: KcAdminClient
   created: ClientRepresentation[]
   updated: { id: string; payload: ClientRepresentation }[]
+  deleted: string[]
   defaultScopes: ScopeAssignment[]
   optionalScopes: ScopeAssignment[]
   createdScopes: ClientScopeRepresentation[]
   addedMappers: { scopeId: string; name?: string }[]
+  removedMappers: { scopeId: string; mapperId: string }[]
   /** Realm scope names attached so far (the id when the realm has no such scope). */
   defaultScopeNames: () => string[]
   optionalScopeNames: () => string[]
@@ -66,10 +68,12 @@ export function fakeKcAdmin({
     admin,
     created: [],
     updated: [],
+    deleted: [],
     defaultScopes: [],
     optionalScopes: [],
     createdScopes: [],
     addedMappers: [],
+    removedMappers: [],
     defaultScopeNames: () => fake.defaultScopes.map(scopeName),
     optionalScopeNames: () => fake.optionalScopes.map(scopeName),
     realmAttributes: { ...realmAttributes },
@@ -92,6 +96,9 @@ export function fakeKcAdmin({
   }
   admin.clients.update = async ({ id }, payload) => {
     fake.updated.push({ id, payload })
+  }
+  admin.clients.del = async (query) => {
+    fake.deleted.push(query?.id ?? '')
   }
   admin.clients.listOptionalClientScopes = async () => optionalScopes.map((name) => ({ name }))
   admin.clients.listDefaultClientScopes = async (query) =>
@@ -129,6 +136,9 @@ export function fakeKcAdmin({
     realmScopes.find((s) => s.id === query?.id)?.protocolMappers ?? []
   admin.clientScopes.addProtocolMapper = async (query, mapper) => {
     fake.addedMappers.push({ scopeId: query?.id ?? '', name: mapper?.name })
+  }
+  admin.clientScopes.delProtocolMapper = async (query) => {
+    fake.removedMappers.push({ scopeId: query?.id ?? '', mapperId: query?.mapperId ?? '' })
   }
   return fake
 }
