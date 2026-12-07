@@ -22,7 +22,7 @@
     "@elysia/cors": "^1.4.2",
     "@elysia/openapi": "^1.4.16",
     "@elysia/static": "^1.4.11",
-    "@keycloak/keycloak-admin-client": "26.8.1",
+    "@keycloak/keycloak-admin-client": "26.8.2",
     "@max-health-inc/fhir-smart": "^2.2.25",
     "@maxhealth.tech/elysia-mcp": "^2.0.1",
     "@maxhealth.tech/mcp-http": "^0.7.2",
@@ -50,7 +50,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@socketsecurity/bun-security-scanner": "^1.1.3",
-    "@types/bun": "~1.4.4",
+    "@types/bun": "~1.4.5",
     "@types/fhir": "^0.0.44",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node-forge": "^1.3.14",
