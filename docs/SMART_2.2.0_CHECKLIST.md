@@ -112,7 +112,7 @@ The encounter step is skipped under `prompt=none`, and when the patient is only 
 
 - [x] The resource server validates the token (signature, issuer, expiry, revocation) and that its scopes cover the request (see Scopes)
 - [x] "The resource server also validates that the `aud` parameter associated with the authorization matches the resource server's own FHIR endpoint": a FHIR request's token is bound to the server it reaches when its `aud` holds that server's FHIR base (route base, RFC 8707 resource URL or upstream base, exact match) or the resource client whose `resource_url` is that base, narrowed to it. A token for another FHIR server, or for another client of the realm, is refused with `401 invalid_token` under `FHIR_AUDIENCE_ENFORCEMENT=enforce` and logged with the reason under `audit-only` (`backend/src/lib/fhir-audience-binding.ts`)
-- [ ] Audience binding enforced by default: the code default is `audit-only` (the beta deployment and the compliance CI run `enforce`, and Inferno passes there), because deployed tokens issued before the resource indicator was forwarded, and tokens of clients that bypass the proxy's authorize endpoint, carry `aud: account`
+- [x] Audience binding enforced by default: `FHIR_AUDIENCE_ENFORCEMENT` defaults to `enforce` (`backend/src/lib/access-posture.json`); a deployment that still holds tokens issued with `aud: account` can set `audit-only`
 - [x] A SMART app's server restriction (`serverAccessType` `selected-servers` or `user-person-servers`, `allowedServerIds`) holds on every FHIR request its tokens make, batch and transaction entries included; `403 server_not_permitted` otherwise, `503` when Keycloak cannot be asked (`backend/src/lib/client-server-access.ts`)
 
 ## Scopes
