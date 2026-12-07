@@ -174,5 +174,5 @@ above are the supported path. They provide:
 
 All services join the `proxy-smart-network` bridge network. Services communicate by container name:
 - Backend → Keycloak: `http://keycloak:8080`
-- Backend → FHIR: configured via `FHIR_SERVER_BASE`
+- Backend → FHIR: `FHIR_SERVER_BASE`, or servers registered through the admin API
 - Backend → Orthanc: `http://orthanc:8042/dicom-web`

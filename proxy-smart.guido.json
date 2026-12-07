@@ -345,8 +345,8 @@
     },
     {
       "name": "FHIR_SERVER_BASE",
-      "value": "http://localhost:8081/fhir",
-      "info": "Comma-separated base URLs of the upstream FHIR servers the proxy fronts. Upstream bases are also accepted as token audiences.",
+      "value": "",
+      "info": "Comma-separated base URLs of the upstream FHIR servers the proxy fronts. Upstream bases are also accepted as token audiences. When unset or empty: the proxy starts with no FHIR server, reports FHIR as not configured, and serves the servers an admin registers through the admin API.",
       "example": "https://fhir.example-hospital.org/fhir",
       "range": "string",
       "link": "docs/environment-variables.md#fhir",
@@ -1143,8 +1143,8 @@
     },
     {
       "name": "URL_SHORTENER_BASE",
-      "value": "https://go.maxhealth.tech",
-      "info": "Base URL of the shortener service that creates short SMART Health Link URLs via POST <base>/api/shorten when a share request opts in with shortenUrl. Point it at your own shortener, or disable shortening, if links must not leave your infrastructure.",
+      "value": "",
+      "info": "Base URL of your own shortener service that creates short SMART Health Link URLs via POST <base>/api/shorten when a share request opts in with shortenUrl. The viewer URL, which carries the link's key, is sent to it. When unset: nothing is shortened and no share is sent to a shortener.",
       "example": "https://go.example.org",
       "range": "url",
       "link": "docs/environment-variables.md#smart-health-links",
@@ -1153,7 +1153,7 @@
     {
       "name": "URL_SHORTENER_ENABLED",
       "value": true,
-      "info": "Whether SMART Health Link shares that ask for a short URL may use the shortener at URL_SHORTENER_BASE. Only the exact value false disables it; when disabled or on failure the share carries no short URL.",
+      "info": "Whether SMART Health Link shares that ask for a short URL may use the shortener at URL_SHORTENER_BASE. Only the exact value false disables it; with URL_SHORTENER_BASE unset, when disabled, or on failure the share carries no short URL.",
       "example": "true",
       "range": "boolean",
       "link": "docs/environment-variables.md#smart-health-links",
@@ -1260,6 +1260,15 @@
       "checked": false
     },
     {
+      "name": "AWS_REGION",
+      "value": "",
+      "info": "AWS region the backend calls AWS Marketplace metering in. ECS sets it for every task; a CloudFormation template may set it explicitly. When unset: the AWS SDK default region chain.",
+      "example": "us-east-1",
+      "range": "string",
+      "link": "docs/environment-variables.md#aws-marketplace",
+      "checked": false
+    },
+    {
       "name": "MARKETPLACE_PRODUCT_CODE",
       "value": "",
       "info": "AWS Marketplace product code of a paid container listing. Set, the backend registers with AWS Marketplace metering at start (RegisterUsage, with the ECS task role in AWS_REGION) and refuses to start when metering refuses it; throttling is retried. Leave unset outside a Marketplace deployment.",
@@ -1288,9 +1297,18 @@
       "checked": false
     },
     {
+      "name": "EMAIL_FROM",
+      "value": "",
+      "info": "Sender of the backend's email and of the Keycloak realm's email when RESEND_API_KEY is set: an address, or Name <address>. Its domain must be verified with Resend. A bare address is named after BRAND_NAME. When unset: BRAND_NAME <noreply@HOST>, HOST being the host of BASE_URL.",
+      "example": "Example Health <noreply@example.org>",
+      "range": "string",
+      "link": "docs/environment-variables.md#email",
+      "checked": false
+    },
+    {
       "name": "RESEND_API_KEY",
       "value": "",
-      "info": "Resend API key for transactional email. When set, the backend sends its own emails through Resend and configures the Keycloak realm to use Resend SMTP with password reset enabled; when unset, emails are skipped.",
+      "info": "Resend API key for transactional email. When set, the backend sends its own emails through Resend from EMAIL_FROM and configures the Keycloak realm to use Resend SMTP with that sender and password reset enabled; a realm SMTP server other than Resend is left alone. When unset, emails are skipped.",
       "example": "change-me",
       "range": "string",
       "secret": true,
@@ -1546,15 +1564,6 @@
           "targets": [
             {
               "name": "KEYCLOAK_ADMIN_CLIENT_SECRET",
-              "state": "set"
-            }
-          ]
-        },
-        {
-          "description": "Every deployment sets FHIR_SERVER_BASE",
-          "targets": [
-            {
-              "name": "FHIR_SERVER_BASE",
               "state": "set"
             }
           ]

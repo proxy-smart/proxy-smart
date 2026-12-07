@@ -124,6 +124,8 @@ services:
       DICOMWEB_PASSWORD: ${ORTHANC_PASSWORD:?Set ORTHANC_PASSWORD}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: Proxy Smart <noreply@maxhealth.tech>
+      URL_SHORTENER_BASE: https://go.maxhealth.tech
       PROXY_SIGNING_KEY_FILE: /run/secrets/proxy-signing-key.pem
       # ── Access control posture (explicit, not inherited defaults) ──────────
       # Enforcement modes come from backend/src/lib/access-posture.json; set none here.

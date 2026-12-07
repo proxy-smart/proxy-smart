@@ -87,8 +87,7 @@ async function probeSmartCapabilities(serverUrl: string): Promise<string[]> {
   }
 }
 
-export async function getFHIRServerInfo(baseUrl?: string): Promise<FHIRVersionInfo> {
-  const serverUrl = baseUrl || config.fhir.serverBases[0]
+export async function getFHIRServerInfo(serverUrl: string): Promise<FHIRVersionInfo> {
   const cacheKey = serverUrl
 
   const cached = fhirMetadataCache.get(cacheKey)

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { MarketplaceMeteringClient, RegisterUsageCommand } from '@aws-sdk/client-marketplace-metering'
+import { config } from '../config'
 
 /** The call RegisterUsage needs; the default sends it with the task role in the task's region. */
 export type RegisterUsage = (productCode: string) => Promise<unknown>
@@ -13,8 +14,11 @@ export interface RegisterUsageOptions {
   sleep?: (ms: number) => Promise<void>
 }
 
+export const meteringClient = (): MarketplaceMeteringClient =>
+  new MarketplaceMeteringClient(config.marketplace.region ? { region: config.marketplace.region } : {})
+
 const defaultSend: RegisterUsage = (productCode) =>
-  new MarketplaceMeteringClient({}).send(new RegisterUsageCommand({ ProductCode: productCode, PublicKeyVersion: 1 }))
+  meteringClient().send(new RegisterUsageCommand({ ProductCode: productCode, PublicKeyVersion: 1 }))
 
 const isThrottling = (error: unknown): boolean => error instanceof Error && error.name === 'ThrottlingException'
 

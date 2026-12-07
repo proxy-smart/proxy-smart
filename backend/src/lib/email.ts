@@ -1,17 +1,27 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-/**
- * Email Service — Resend SDK wrapper for transactional emails.
- *
- * Uses RESEND_API_KEY from environment. Falls back gracefully when not configured.
- * The from address defaults to noreply@maxhealth.tech (same as Keycloak SMTP).
- */
+/** Transactional email through Resend when RESEND_API_KEY is set; the sender is EMAIL_FROM, shared with Keycloak's SMTP. */
 
 import { Resend } from 'resend'
+import { config } from '../config'
 import { logger } from './logger'
 
-const DEFAULT_FROM = 'Proxy Smart <noreply@maxhealth.tech>'
+export interface EmailSender {
+  address: string
+  name: string
+  header: string
+}
+
+const NAMED_MAILBOX = /^(.*?)\s*<([^<>\s]+@[^<>\s]+)>$/
+
+export function emailSender(): EmailSender {
+  const from = config.email.from
+  const named = NAMED_MAILBOX.exec(from)
+  const address = named?.[2] ?? from
+  const name = named?.[1]?.trim() || config.brand.name
+  return { address, name, header: `${name} <${address}>` }
+}
 
 let _resend: Resend | null = null
 
@@ -52,7 +62,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<boolean> {
 
   try {
     const { data, error } = await client.emails.send({
-      from: opts.from ?? DEFAULT_FROM,
+      from: opts.from ?? emailSender().header,
       to: Array.isArray(opts.to) ? opts.to : [opts.to],
       subject: opts.subject,
       html: opts.html,

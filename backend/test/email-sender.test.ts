@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: Max Health Inc.
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import type RealmRepresentation from '@keycloak/keycloak-admin-client/lib/defs/realmRepresentation'
+import { fakeKcAdmin, mockKcAdminFactory } from './helpers/keycloak-admin'
+import { overrideEnv, useTestEnv } from './helpers/test-env'
+
+overrideEnv({ BASE_URL: 'https://api.buyer.example', BRAND_NAME: 'Buyer Health', KEYCLOAK_REALM: 'proxy-smart', EMAIL_FROM: undefined, RESEND_API_KEY: undefined })
+
+const sent: { from: string }[] = []
+mock.module('resend', () => ({
+  Resend: class {
+    emails = {
+      send: async (message: { from: string }) => {
+        sent.push(message)
+        return { data: { id: 'sent-1' }, error: null }
+      },
+    }
+  },
+}))
+
+const { admin } = fakeKcAdmin()
+let realm: RealmRepresentation = {}
+const writes: RealmRepresentation[] = []
+admin.realms.findOne = async () => realm
+admin.realms.update = async (_query, patch) => { writes.push(patch) }
+mockKcAdminFactory(async () => admin)
+
+const { emailSender, sendEmail } = await import('@/lib/email')
+const { ensureKeycloakSmtp } = await import('@/init/realm-settings')
+
+describe.serial('emailSender', () => {
+  describe.serial('without EMAIL_FROM', () => {
+    useTestEnv({ EMAIL_FROM: undefined })
+    it('sends as noreply at the deployment host, named after the brand', () => {
+      expect(emailSender()).toEqual({ address: 'noreply@api.buyer.example', name: 'Buyer Health', header: 'Buyer Health <noreply@api.buyer.example>' })
+    })
+  })
+
+  describe.serial('with a named EMAIL_FROM', () => {
+    useTestEnv({ EMAIL_FROM: 'Clinic Mail <mail@clinic.example>' })
+    it('uses its name and address', () => {
+      expect(emailSender()).toEqual({ address: 'mail@clinic.example', name: 'Clinic Mail', header: 'Clinic Mail <mail@clinic.example>' })
+    })
+  })
+
+  describe.serial('with a bare EMAIL_FROM', () => {
+    useTestEnv({ EMAIL_FROM: 'mail@clinic.example' })
+    it('names it after the brand', () => {
+      expect(emailSender()).toEqual({ address: 'mail@clinic.example', name: 'Buyer Health', header: 'Buyer Health <mail@clinic.example>' })
+    })
+  })
+})
+
+describe.serial('sendEmail', () => {
+  useTestEnv({ RESEND_API_KEY: 're_test', EMAIL_FROM: undefined })
+  it('sends from the configured sender', async () => {
+    sent.length = 0
+    expect(await sendEmail({ to: 'patient@example.org', subject: 'Hi', html: '<p>Hi</p>' })).toBe(true)
+    expect(sent.map((m) => m.from)).toEqual(['Buyer Health <noreply@api.buyer.example>'])
+  })
+})
+
+describe.serial('ensureKeycloakSmtp', () => {
+  useTestEnv({ RESEND_API_KEY: 're_test', EMAIL_FROM: 'Clinic Mail <mail@clinic.example>' })
+  beforeEach(() => { writes.length = 0 })
+
+  it('configures Resend SMTP with the configured sender', async () => {
+    realm = {}
+    await ensureKeycloakSmtp()
+    expect(writes).toHaveLength(1)
+    expect(writes[0]?.smtpServer).toMatchObject({
+      host: 'smtp.resend.com',
+      from: 'mail@clinic.example',
+      fromDisplayName: 'Clinic Mail',
+      replyTo: 'mail@clinic.example',
+      password: 're_test',
+    })
+  })
+
+  it('moves a Resend realm whose sender differs to the configured sender', async () => {
+    realm = { resetPasswordAllowed: true, smtpServer: { host: 'smtp.resend.dev', from: 'noreply@other.example', fromDisplayName: 'Other' } }
+    await ensureKeycloakSmtp()
+    expect(writes[0]?.smtpServer).toMatchObject({ host: 'smtp.resend.com', from: 'mail@clinic.example' })
+  })
+
+  it('leaves a realm on the configured sender alone', async () => {
+    realm = { resetPasswordAllowed: true, smtpServer: { host: 'smtp.resend.com', from: 'mail@clinic.example', fromDisplayName: 'Clinic Mail' } }
+    await ensureKeycloakSmtp()
+    expect(writes).toEqual([])
+  })
+
+  it('leaves an operator SMTP server alone', async () => {
+    realm = { resetPasswordAllowed: true, smtpServer: { host: 'smtp.hospital.example', from: 'it@hospital.example' } }
+    await ensureKeycloakSmtp()
+    expect(writes).toEqual([])
+  })
+})

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it } from 'bun:test'
-import { registerMarketplaceUsage } from '../src/lib/marketplace-metering'
+import { meteringClient, registerMarketplaceUsage } from '../src/lib/marketplace-metering'
+import { useTestEnv } from './helpers/test-env'
 
 function named(name: string): Error {
   const error = new Error(name)
@@ -50,5 +51,12 @@ describe('registerMarketplaceUsage', () => {
       await failing.catch(() => undefined)
       expect(tries).toBe(1)
     }
+  })
+})
+
+describe.serial('meteringClient', () => {
+  useTestEnv({ AWS_REGION: 'eu-central-1' })
+  it('calls metering in AWS_REGION', async () => {
+    expect(await meteringClient().config.region()).toBe('eu-central-1')
   })
 })

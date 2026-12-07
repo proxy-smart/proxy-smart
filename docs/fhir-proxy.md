@@ -353,7 +353,7 @@ All proxied requests are tracked with metrics including server name, HTTP method
 
 | Variable | Description | Default |
 |---|---|---|
-| `FHIR_SERVER_BASE` | Comma-separated upstream FHIR server URLs | `http://localhost:8081/fhir` |
+| `FHIR_SERVER_BASE` | Comma-separated upstream FHIR server URLs; unset starts with none, and admins register servers through the admin API | -- |
 | `FHIR_SUPPORTED_VERSIONS` | Comma-separated FHIR versions | `R4` |
 | `CONSENT_MODE` | Consent enforcement mode: `disabled`, `audit-only`, `enforce`; only applies when `CONSENT_ENABLED=true` | [access posture](#access-posture) |
 | `CONSENT_ENABLED` | Enable consent checks | on unless the posture's `consent` is `disabled` |
