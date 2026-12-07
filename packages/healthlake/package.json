@@ -34,6 +34,7 @@
   },
   "dependencies": {
     "@babelfhir-ts/smart-auth": "^0.14.0",
+    "@proxy-smart/guards": "^0.2.0",
     "jose": "^6.2.15"
   },
   "devDependencies": {

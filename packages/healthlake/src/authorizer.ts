@@ -3,6 +3,7 @@
 
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose'
 import { discoverEndpoints } from '@babelfhir-ts/smart-auth'
+import { trimTrailingSlashes } from '@proxy-smart/guards'
 
 /** What HealthLake sends the token-validation function of a SMART-enabled data store. */
 export interface HealthLakeEvent {
@@ -45,7 +46,6 @@ const JWKS_TIMEOUT_MS = 700
 const CLOCK_TOLERANCE_SECONDS = 30
 const RESOURCE_SCOPE = /^(patient|user|system)\/(\*|[A-Z][A-Za-z]+)\.(read|write|\*|[cruds]+)(\?\S*)?$/
 
-const trimSlash = (url: string): string => url.replace(/\/+$/, '')
 
 /** The SMART resource scopes of a token, the only kind HealthLake acts on. */
 export function resourceScopes(scope: unknown): string[] {
@@ -74,10 +74,10 @@ function denied(datastoreEndpoint: string, roleArn: string): HealthLakeResponse 
  * the token's resource scopes; HealthLake then enforces them itself.
  */
 export function createHealthLakeAuthorizer(config: HealthLakeAuthorizerConfig): HealthLakeAuthorizer {
-  const base = trimSlash(config.fhirBaseUrl)
+  const base = trimTrailingSlashes(config.fhirBaseUrl)
   const fetchFn = config.fetchFn ?? globalThis.fetch.bind(globalThis)
   const now = config.now ?? Date.now
-  const allowed = new Set((config.datastoreEndpoints ?? []).map(trimSlash))
+  const allowed = new Set((config.datastoreEndpoints ?? []).map(trimTrailingSlashes))
   let verifier: Promise<Verifier> | undefined
 
   const currentVerifier = (): Promise<Verifier> => {
@@ -96,7 +96,7 @@ export function createHealthLakeAuthorizer(config: HealthLakeAuthorizerConfig): 
   const authorize = async (event: HealthLakeEvent): Promise<HealthLakeResponse> => {
     const { datastoreEndpoint, bearerToken } = event
     if (!datastoreEndpoint || !bearerToken) return {}
-    if (allowed.size > 0 && !allowed.has(trimSlash(datastoreEndpoint))) return denied(datastoreEndpoint, config.roleArn)
+    if (allowed.size > 0 && !allowed.has(trimTrailingSlashes(datastoreEndpoint))) return denied(datastoreEndpoint, config.roleArn)
 
     try {
       let current = await currentVerifier()

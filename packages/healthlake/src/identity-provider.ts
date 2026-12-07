@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { discoverEndpoints } from '@babelfhir-ts/smart-auth'
+import { trimTrailingSlashes } from '@proxy-smart/guards'
 
 /** HealthLake's `IdentityProviderConfiguration` for a SMART-enabled data store. */
 export interface HealthLakeIdentityProviderConfiguration {
@@ -50,7 +51,7 @@ export async function healthLakeIdentityProvider(
   options: IdentityProviderOptions = {},
 ): Promise<HealthLakeIdentityProviderConfiguration> {
   const v2 = options.v2 ?? true
-  const smart = await discoverEndpoints(fhirBaseUrl.replace(/\/+$/, ''), options.fetchFn ?? globalThis.fetch.bind(globalThis))
+  const smart = await discoverEndpoints(trimTrailingSlashes(fhirBaseUrl),options.fetchFn ?? globalThis.fetch.bind(globalThis))
   if (!smart.issuer || !smart.jwks_uri) throw new Error(`${fhirBaseUrl} publishes no issuer or jwks_uri in its SMART configuration`)
   const published: Record<string, unknown> = { ...smart }
   if (!Array.isArray(published.code_challenge_methods_supported) || published.code_challenge_methods_supported.length === 0) {
