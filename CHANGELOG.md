@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0-alpha.202612072104.6822f9834] - 2026-12-07
+
+- ✨ Features
+  - None
+
+- 🐛 Bug Fixes
+  - fix(docs): do not check changelogs for stale route references (docs:check exemption for removed routes)
+
+- 📚 Documentation
+  - None
+
+- 🔧 Chores & Improvements
+  - None
+
+- ⚠️ Breaking Changes
+  - None
+
+If no meaningful changes beyond maintenance, output would be:
+- 🔧 Chores & Improvements: Internal updates and maintenance
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1610
+
+
 ## [0.9.0-alpha.202612071529.30d4e524c] - 2026-12-07
 
 - ✨ Features:
