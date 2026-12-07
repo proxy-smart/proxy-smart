@@ -12,7 +12,7 @@ import { join } from 'path'
 import type { Pool, QueryResultRow } from 'pg'
 import { logger } from './logger'
 import { DATA_DIR, ensureDataDir } from './paths'
-import { createSchema, getSharedPool, hasDatabaseUrl } from './pg-pool'
+import { getSharedPool, hasDatabaseUrl, schemaOnce, withTransaction } from './pg-pool'
 import { isRecord } from './type-guards'
 
 export interface ApprovalKey {
@@ -151,20 +151,16 @@ export interface PostgresClientApprovalOptions {
 }
 
 export class PostgresClientApprovalBackend implements ClientApprovalBackend {
-  private ready: Promise<void> | null = null
   private readonly table: string
   private readonly revocationTable: string
   private readonly pool: () => Pool
+  private readonly initialize: () => Promise<void>
 
   constructor(options: PostgresClientApprovalOptions = {}) {
     this.table = options.table ?? 'client_resource_approvals'
     this.revocationTable = `${this.table}_revocations`
     this.pool = options.pool ?? getSharedPool
-    if (!/^[a-z_][a-z0-9_]*$/.test(this.table)) throw new Error(`Invalid client approvals table name: ${this.table}`)
-  }
-
-  private initialize(): Promise<void> {
-    this.ready ??= createSchema(this.pool(), this.table, [
+    this.initialize = schemaOnce(this.pool, this.table, [
       `CREATE TABLE IF NOT EXISTS ${this.table} (
         user_id TEXT NOT NULL,
         client_id TEXT NOT NULL,
@@ -181,11 +177,7 @@ export class PostgresClientApprovalBackend implements ClientApprovalBackend {
         revoked_at TIMESTAMP WITH TIME ZONE NOT NULL,
         PRIMARY KEY (user_id, client_id)
       )`,
-    ]).catch((error: unknown) => {
-      this.ready = null
-      throw error
-    })
-    return this.ready
+    ])
   }
 
   async find({ userId, clientId, resource, redirectUri }: ApprovalKey): Promise<ClientApproval | null> {
@@ -217,23 +209,15 @@ export class PostgresClientApprovalBackend implements ClientApprovalBackend {
 
   async revoke({ userId, clientId, revokedAt }: ClientRevocation): Promise<number> {
     await this.initialize()
-    const client = await this.pool().connect()
-    try {
-      await client.query('BEGIN')
+    return withTransaction(this.pool(), async (client) => {
       const dropped = await client.query(`DELETE FROM ${this.table} WHERE user_id = $1 AND client_id = $2`, [userId, clientId])
       await client.query(
         `INSERT INTO ${this.revocationTable} (user_id, client_id, revoked_at) VALUES ($1, $2, $3)
          ON CONFLICT (user_id, client_id) DO UPDATE SET revoked_at = EXCLUDED.revoked_at`,
         [userId, clientId, new Date(revokedAt)],
       )
-      await client.query('COMMIT')
       return dropped.rowCount ?? 0
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 
   async revokedAt(userId: string, clientId: string): Promise<number | null> {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { readFileSync } from 'fs'
-import { DatabaseError, Pool, type PoolConfig } from 'pg'
+import { DatabaseError, Pool, type PoolClient, type PoolConfig } from 'pg'
 import { logger } from './logger'
 
 let pool: Pool | null = null
@@ -123,12 +123,49 @@ interface SchemaClient {
 
 const SCHEMA_LOCK_NAME = /^[a-z_][a-z0-9_]*$/
 
+/** Table and schema names are interpolated into SQL, so only plain lower-case identifiers pass. */
+function assertSchemaName(name: string): void {
+  if (!SCHEMA_LOCK_NAME.test(name)) throw new Error(`Invalid schema name: ${name}`)
+}
+
 /**
  * Runs a store's DDL as one implicit transaction that holds an advisory lock, so nodes starting together
  * create it one after another instead of racing `CREATE ... IF NOT EXISTS` into duplicate_object errors.
  */
 export async function createSchema(client: SchemaClient, name: string, statements: readonly string[]): Promise<void> {
-  if (!SCHEMA_LOCK_NAME.test(name)) throw new Error(`Invalid schema name: ${name}`)
+  assertSchemaName(name)
   const lock = `SELECT pg_advisory_xact_lock(hashtext('proxy-smart:schema:${name}'))`
   await client.query([lock, ...statements].map((statement) => statement.trim().replace(/;$/, '')).join(';\n'))
+}
+
+/** Creates a store's schema on first use; callers racing share one run, and a failed run is retried on the next call. */
+export function schemaOnce(client: () => SchemaClient, name: string, statements: readonly string[]): () => Promise<void> {
+  assertSchemaName(name)
+  let ready: Promise<void> | null = null
+  return () => {
+    ready ??= Promise.resolve()
+      .then(() => createSchema(client(), name, statements))
+      .then(() => logger.security.info('Postgres schema ready', { schema: name }))
+      .catch((error: unknown) => {
+        ready = null
+        throw error
+      })
+    return ready
+  }
+}
+
+/** Runs `work` in one transaction on a dedicated client, rolling back when it throws. */
+export async function withTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const result = await work(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined)
+    throw error
+  } finally {
+    client.release()
+  }
 }

@@ -4,6 +4,7 @@
 import type { Context } from 'elysia'
 import { config } from '@/config'
 import { validateToken } from '@/lib/auth'
+import { extractBearerToken } from '@/lib/admin-utils'
 import { authorizeLaunchMint, type LaunchMintContext, type LaunchMintOutcome } from '@/lib/launch-authorization'
 import { checkEncounterOfPatient, type ResourceRead } from '@/lib/launch-encounter'
 import { fhirResourceUrlFor, type FHIRServerInfo } from '@/lib/fhir-server-store'
@@ -21,11 +22,12 @@ type MintFailure = Extract<LaunchMintOutcome, { ok: false }>
 const invalid = (error_description: string): MintFailure => ({ ok: false, status: 400, error: 'invalid_request', error_description })
 
 export async function authenticateLaunchCaller(authHeader: string | undefined): Promise<LaunchCaller> {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const token = extractBearerToken({ authorization: authHeader })
+  if (!authHeader || !token) {
     return { ok: false, error: 'unauthorized', error_description: 'Bearer token required to issue launch codes' }
   }
   try {
-    return { ok: true, caller: await validateToken(authHeader.slice(7)), authHeader }
+    return { ok: true, caller: await validateToken(token), authHeader }
   } catch {
     return { ok: false, error: 'unauthorized', error_description: 'Invalid or expired Bearer token' }
   }

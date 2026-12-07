@@ -7,7 +7,7 @@ import {
   PATIENT_COMPARTMENT, compartmentSearchParam, confinedBySecurityContext, patientCompartmentVerdict,
 } from '../patient-compartment/definition'
 import { isRecord } from '../type-guards'
-import type { ScopeDecision, SelectiveFilterResult } from './scope'
+import { toSearch, type ScopeDecision, type SelectiveFilterResult } from './scope'
 
 export interface SharedPatient {
   patientId: string
@@ -27,11 +27,6 @@ const DENY: ScopeDecision = { allowed: false }
 
 function searchParams(search: string): URLSearchParams {
   return new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
-}
-
-function toSearch(params: URLSearchParams): string {
-  const serialized = params.toString()
-  return serialized ? `?${serialized}` : ''
 }
 
 function namesPatient(value: string, shared: SharedPatient): boolean {
