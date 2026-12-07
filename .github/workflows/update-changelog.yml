@@ -114,48 +114,7 @@ jobs:
 
     - name: Update CHANGELOG.md
       id: update
-      run: |
-        python << 'EOF'
-        import json
-        import re
-        from datetime import datetime
-
-        with open('CHANGELOG.md', 'r', encoding='utf-8') as f:
-            content = f.read()
-
-        with open('changelog_entry.txt', 'r', encoding='utf-8') as f:
-            new_entry = f.read()
-
-        with open('package.json', encoding='utf-8') as f:
-            version = json.load(f).get('version', 'unknown')
-
-        today = datetime.now().strftime("%Y-%m-%d")
-        version_base = version.split('+')[0]
-
-        version_pattern = rf'## \[{re.escape(version_base)}[^\]]*\]'
-        version_match = re.search(version_pattern, content)
-
-        if version_match:
-            header_end = content.find('\n', version_match.end())
-            next_section = re.search(r'\n## \[', content[header_end:])
-            insert_pos = header_end + next_section.start() if next_section else len(content)
-            new_content = content[:insert_pos] + '\n' + new_entry + '\n' + content[insert_pos:]
-        else:
-            unreleased_match = re.search(r'## \[Unreleased\].*?\n', content)
-            if unreleased_match:
-                insert_pos = unreleased_match.end()
-            else:
-                first_heading = re.search(r'^# .*?\n', content, re.MULTILINE)
-                insert_pos = first_heading.end() if first_heading else 0
-
-            new_section = f'\n## [{version_base}] - {today}\n{new_entry}\n'
-            new_content = content[:insert_pos] + new_section + content[insert_pos:]
-
-        with open('CHANGELOG.md', 'w', encoding='utf-8') as f:
-            f.write(new_content)
-
-        print(f"✅ Updated CHANGELOG.md for version {version_base}")
-        EOF
+      run: python3 scripts/workflows/insert_changelog_entry.py
 
     - name: Check if changes were made
       id: check_changes
@@ -177,22 +136,25 @@ jobs:
 
         TARGET_BRANCH="${{ github.event.pull_request.base.ref }}"
 
+        MESSAGE="docs: update CHANGELOG.md for PR #${{ github.event.pull_request.number }} [skip ci]"
         git add CHANGELOG.md
-        git commit -m "docs: update CHANGELOG.md for PR #${{ github.event.pull_request.number }} [skip ci]"
+        git commit -m "$MESSAGE"
 
-        for i in {1..3}; do
-          if git push origin $TARGET_BRANCH; then
+        # Other pushes usually touch CHANGELOG.md too, so a rebase conflicts; re-insert on the new head.
+        for i in 1 2 3; do
+          if git push origin "$TARGET_BRANCH"; then
             echo "✅ Successfully pushed changelog update"
-            break
-          else
-            echo "⚠️  Push failed, attempt $i/3. Pulling latest changes..."
-            git pull --rebase origin $TARGET_BRANCH
-            if [ $i -eq 3 ]; then
-              echo "❌ Failed to push after 3 attempts"
-              exit 1
-            fi
+            exit 0
           fi
+          echo "⚠️  Push failed, attempt $i/3. Re-inserting the entry on the latest $TARGET_BRANCH"
+          git fetch origin "$TARGET_BRANCH"
+          git reset --hard "origin/$TARGET_BRANCH"
+          python3 scripts/workflows/insert_changelog_entry.py
+          git add CHANGELOG.md
+          git commit -m "$MESSAGE"
         done
+        echo "❌ Failed to push after 3 attempts"
+        exit 1
 
     - name: Summary
       if: always()
