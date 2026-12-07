@@ -4,7 +4,6 @@
 import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { getAllServers, ensureServersInitialized, fhirResourceUrlFor, type FHIRServerInfo } from '@/lib/fhir-server-store'
-import { fhirMcpUrl } from '@/lib/mcp-resources'
 import { getRuntimeAccessControlConfig } from '@/lib/runtime-config'
 import { oauthMetricsLogger } from '@/lib/oauth-metrics-logger'
 import { identitiesForPerson } from '@/lib/consent/person-resolver'
@@ -77,13 +76,6 @@ export async function validateAudience(aud: string): Promise<string | null> {
 
   // A FHIR audience is the base of a server that exists, not anything under the proxy name.
   if (await findFhirServerForBase(aud)) return null
-
-  const servers = await getAllServers()
-
-  const matchesFhirMcp = servers.some(
-    (s) => s.mcpEnabled === true && aud === fhirMcpUrl(s.identifier),
-  )
-  if (matchesFhirMcp) return null
 
   // A leading '.' matches the apex and every subdomain.
   const { externalAudiences } = getRuntimeAccessControlConfig()

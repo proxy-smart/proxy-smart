@@ -38,7 +38,6 @@ mock.module('@/lib/fhir-server-store', () => ({
   updateServer: async () => null,
   refreshServer: async () => null,
   setStrictCapabilities: async () => null,
-  setMcpEnabled: async () => null,
 }))
 
 const { fhirServerResourceClientId } = await import('../src/lib/token-audience')

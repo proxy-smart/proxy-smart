@@ -25,7 +25,6 @@ mock.module('@/lib/fhir-server-store', () => ({
   deleteServer: mock(async () => {}),
   refreshServer: mock(async () => null),
   setStrictCapabilities: mock(async () => null),
-  setMcpEnabled: mock(async () => null),
 }))
 
 const { fhirServersAdminRoutes } = await import('../src/routes/fhir-servers/admin')
