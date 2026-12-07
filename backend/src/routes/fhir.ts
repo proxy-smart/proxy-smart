@@ -111,7 +111,7 @@ export async function proxyFHIR({ params, request, set }: FhirProxyContext) {
     }
 
     const authHeader = request.headers.get('authorization') || ''
-    const auth = authHeader.replace(/^Bearer\s+/, '')
+    const auth = extractBearerToken({ authorization: authHeader })
     let tokenPayload = null
 
     if (request.method !== 'GET' || !request.url.endsWith('/metadata')) {

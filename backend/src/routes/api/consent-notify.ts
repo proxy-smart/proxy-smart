@@ -22,6 +22,7 @@ import { sendEmail, isEmailConfigured } from '@/lib/email'
 import { resolveConsentAppUrl } from '@/lib/runtime-config'
 import { AccessRequestNotificationResponse } from '@/schemas/consent'
 import { CommonErrorResponses, ErrorResponse } from '@/schemas/common'
+import { escapeHtml } from '@maxhealth.tech/prefab'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -98,14 +99,6 @@ function buildAccessRequestEmailHtml(params: {
   </p>
 </body>
 </html>`
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
 }
 
 // ── Route ────────────────────────────────────────────────────────────────────

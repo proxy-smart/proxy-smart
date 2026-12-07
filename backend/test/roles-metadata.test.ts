@@ -14,10 +14,10 @@ import type RoleRepresentation from '@keycloak/keycloak-admin-client/lib/defs/ro
 import { isTechnicalRole, enrichRole, REPRESENTED_SCOPE_SET_ATTR } from '../src/lib/role-metadata'
 import { createScopeSet, deleteScopeSet, loadScopeSets } from '../src/lib/scope-sets-store'
 
-afterEach(() => {
+afterEach(async () => {
   // Remove any non-template scope sets created during tests.
   for (const set of [...loadScopeSets()]) {
-    if (!set.isTemplate) deleteScopeSet(set.id)
+    if (!set.isTemplate) await deleteScopeSet(set.id)
   }
 })
 
@@ -48,8 +48,8 @@ describe('enrichRole', () => {
     expect(enriched.representedScopeSetId).toBeUndefined()
   })
 
-  it('resolves the represented scope set name + scopes when linked', () => {
-    const scopeSet = createScopeSet({
+  it('resolves the represented scope set name + scopes when linked', async () => {
+    const scopeSet = await createScopeSet({
       name: 'Clinician Read',
       scopes: ['patient/*.read', 'user/Practitioner.read'],
     })
@@ -66,8 +66,8 @@ describe('enrichRole', () => {
     expect(enriched.representedScopes).toEqual(['patient/*.read', 'user/Practitioner.read'])
   })
 
-  it('merges scope-set scopes with the role fhir_scopes attribute (deduped)', () => {
-    const scopeSet = createScopeSet({ name: 'Base', scopes: ['patient/*.read'] })
+  it('merges scope-set scopes with the role fhir_scopes attribute (deduped)', async () => {
+    const scopeSet = await createScopeSet({ name: 'Base', scopes: ['patient/*.read'] })
 
     const role: RoleRepresentation = {
       id: 'r3',

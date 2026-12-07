@@ -25,7 +25,7 @@ import { maskClientSecret } from '@/lib/secret-mask'
 import { BACKEND_SERVICE_DEFAULT_SCOPES, STANDARD_OIDC_DEFAULT_SCOPES } from '@/lib/oauth-scopes'
 import { invalidateClientConfig } from '@/lib/smart-client-config-cache'
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation'
-import { buildCreatePlan, validateCreateRequest } from './create-representation'
+import { buildCreatePlan, overlappingScopesRejection, validateCreateRequest } from './create-representation'
 import { preferredIdentityProviderRejection } from './preferred-identity-provider'
 import { buildUpdateRepresentation } from './update-representation'
 import { ensureResourceIndicatorsScope, removeResourceAudience } from '@/lib/kc-system-provisioning'
@@ -211,7 +211,8 @@ export const smartAppsRoutes = new Elysia({ prefix: '/smart-apps', tags: ['smart
       }
       const client = { id: existing.id, clientId: existing.clientId }
 
-      const rejection = (body.resourceServer ? resourceServerRejection(client.clientId) : null)
+      const rejection = overlappingScopesRejection(body)
+        ?? (body.resourceServer ? resourceServerRejection(client.clientId) : null)
         ?? await preferredIdentityProviderRejection((alias) => admin.identityProviders.findOne({ alias }), body.preferredIdentityProvider)
       if (rejection) {
         set.status = 400
@@ -232,16 +233,17 @@ export const smartAppsRoutes = new Elysia({ prefix: '/smart-apps', tags: ['smart
       }
 
       const optionalScopes = withSystemScopes(body.optionalClientScopes, body.systemScopes)
-      if (body.defaultClientScopes || optionalScopes) {
-        await replaceScopesForClient(admin, client, {
-          defaultScopes: body.defaultClientScopes,
-          optionalScopes,
-        })
-      }
+      const rejectedScopes = body.defaultClientScopes || optionalScopes
+        ? await replaceScopesForClient(admin, client, { defaultScopes: body.defaultClientScopes, optionalScopes })
+        : []
 
       refreshCorsOrigins().catch(() => {})
       invalidateClientConfig(params.clientId)
 
+      if (rejectedScopes.length > 0) {
+        set.status = 500
+        return { error: `The application was updated, but Keycloak did not attach these scopes: ${rejectedScopes.join(', ')}` }
+      }
       return { success: true, message: 'SMART application updated successfully' }
     } catch (error) {
       if (error instanceof KeyMaterialError) {

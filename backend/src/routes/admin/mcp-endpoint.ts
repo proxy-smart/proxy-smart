@@ -11,7 +11,6 @@
  */
 
 import { Elysia, t } from 'elysia'
-import { validateToken } from '@/lib/auth'
 import { logger } from '@/lib/logger'
 import { ErrorResponse, McpEndpointStatusResponse, McpEndpointUpdateBody, type McpEndpointStatusResponseType } from '@/schemas'
 import {
@@ -32,11 +31,7 @@ export const mcpEndpointAdminRoutes = new Elysia({
   /**
    * Get current MCP endpoint status + tool list
    */
-  .get('/', async ({ headers }) => {
-    const authHeader = headers['authorization']
-    if (!authHeader?.startsWith('Bearer ')) throw new Error('Unauthorized')
-    await validateToken(authHeader.substring(7))
-
+  .get('/', async () => {
     return endpointStatus(loadMcpEndpointConfig())
   }, {
     detail: {
@@ -50,11 +45,7 @@ export const mcpEndpointAdminRoutes = new Elysia({
   /**
    * Update MCP endpoint configuration
    */
-  .patch('/', async ({ headers, body }) => {
-    const authHeader = headers['authorization']
-    if (!authHeader?.startsWith('Bearer ')) throw new Error('Unauthorized')
-    await validateToken(authHeader.substring(7))
-
+  .patch('/', async ({ body }) => {
     const update = body
     const cfg = loadMcpEndpointConfig()
 
@@ -87,11 +78,7 @@ export const mcpEndpointAdminRoutes = new Elysia({
    * Toggle a single tool's exposure on/off.
    * PUT /admin/mcp-endpoint/tools/:toolName { exposed: true/false }
    */
-  .put('/tools/:toolName', async ({ headers, params, body }) => {
-    const authHeader = headers['authorization']
-    if (!authHeader?.startsWith('Bearer ')) throw new Error('Unauthorized')
-    await validateToken(authHeader.substring(7))
-
+  .put('/tools/:toolName', async ({ params, body }) => {
     const { toolName } = params
     const { exposed } = body
     const cfg = loadMcpEndpointConfig()

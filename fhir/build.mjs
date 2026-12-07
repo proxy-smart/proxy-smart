@@ -14,7 +14,7 @@ process.chdir(resolve(import.meta.dirname, ".."));
 // @babelfhir-ts/*, the generator and the runtime packages alike, lives on GitHub Packages.
 process.env["npm_config_@babelfhir-ts:registry"] ??= "https://npm.pkg.github.com";
 
-const generator = process.env.BABELFHIR_VERSION || (await resolveGenerator({ log: (line) => console.log(line) })).version;
+const generator = (await resolveGenerator({ log: (line) => console.log(line) })).version;
 
 const { tarball } = compileIg({
   igDir: "fhir",

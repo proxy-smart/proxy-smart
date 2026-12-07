@@ -21,7 +21,7 @@ function pathSegments(path: string): string[] {
   return path.split('/').filter((s) => s.length > 0)
 }
 
-function toSearch(params: URLSearchParams): string {
+export function toSearch(params: URLSearchParams): string {
   const s = params.toString()
   return s ? `?${s}` : ''
 }

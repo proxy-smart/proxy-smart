@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.23-beta.202612042005.c4842206e] - 2026-12-07
+
+- 🐛 Bug Fixes
+  - fix(smart-apps): validate and report scope changes on update to prevent wiping default scopes on PUT when scope is listed as both default and optional
+  - fix(profile): preserve emailVerified when only email casing changes
+  - fix(auth): read Bearer credentials with a case-insensitive parser to support "bearer" variant
+  - fix(scope-sets): migrate scope sets to admin config store (Postgres/file) and ensure correct 404 behavior when not found
+
+- 🔧 Chores & Improvements
+  - chore(fhir): update ig-tools to 0.7.0 for generator resolution
+  - refactor(backend): consolidate shared helpers for consistency
+  - refactor(backend): centralize lazy schema creation and transactions in lib/pg-pool.ts
+
+- 📚 Documentation
+  - refactor(consent-notify): adopt prefab's escapeHtml for email escaping
+
+- ⚠️ Breaking Changes
+  - none
+
+Note: Version updated to 0.8.23-beta.202612042005.c4842206e (beta) included.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1601
+
+
 ## [0.8.19-alpha.202611201259.1d7de9eaf] - 2026-11-20
 
 - 🔧 Chores & Improvements: Version bumps for pre-release and beta updates

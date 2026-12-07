@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { logger } from '../logger'
-import { createSchema, getSharedPool } from '../pg-pool'
+import { getSharedPool, schemaOnce } from '../pg-pool'
 
 export interface SqlResult {
   rows: Array<Record<string, unknown>>
@@ -75,12 +75,18 @@ export class OutageNotice {
 export class PgExpiringTable {
   readonly name: string
   readonly outage: OutageNotice
-  private ready: Promise<void> | null = null
+  /** Creates the table once; await it before a query that also reads this table from another's. */
+  readonly ensureCreated: () => Promise<void>
   private purgeTimer: ReturnType<typeof setInterval> | null = null
 
   constructor(private readonly options: PgExpiringTableOptions) {
     this.name = options.name
     this.outage = new OutageNotice(options.name)
+    this.ensureCreated = schemaOnce(() => this.client(), this.name, [
+      `CREATE TABLE IF NOT EXISTS ${this.name} (${options.columns}, expires_at BIGINT NOT NULL)`,
+      `CREATE INDEX IF NOT EXISTS ${this.name}_expires_at_idx ON ${this.name} (expires_at)`,
+      ...(options.addedColumns ?? []).map((column) => `ALTER TABLE ${this.name} ADD COLUMN IF NOT EXISTS ${column}`),
+    ])
     const interval = options.purgeIntervalMs ?? DEFAULT_PURGE_INTERVAL_MS
     if (interval > 0) {
       this.purgeTimer = setInterval(() => void this.outage.attempt('purge', () => this.purge(), 0), interval)
@@ -106,23 +112,5 @@ export class PgExpiringTable {
 
   private client(): SqlClient {
     return (this.options.client ?? getSharedPool)()
-  }
-
-  /** Creates the table once; await it before a query that also reads this table from another's. */
-  ensureCreated(): Promise<void> {
-    this.ready ??= this.create().catch((error: unknown) => {
-      this.ready = null
-      throw error
-    })
-    return this.ready
-  }
-
-  private async create(): Promise<void> {
-    const statements = [
-      `CREATE TABLE IF NOT EXISTS ${this.name} (${this.options.columns}, expires_at BIGINT NOT NULL)`,
-      `CREATE INDEX IF NOT EXISTS ${this.name}_expires_at_idx ON ${this.name} (expires_at)`,
-      ...(this.options.addedColumns ?? []).map((column) => `ALTER TABLE ${this.name} ADD COLUMN IF NOT EXISTS ${column}`),
-    ]
-    await createSchema(this.client(), this.name, statements)
   }
 }

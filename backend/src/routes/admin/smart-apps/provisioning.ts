@@ -97,36 +97,31 @@ export async function replaceScopesForClient(
   admin: KcAdminClient,
   client: ClientRef,
   scopes: { defaultScopes?: string[]; optionalScopes?: string[] },
-): Promise<void> {
-  try {
-    const requested = [...(scopes.defaultScopes || []), ...(scopes.optionalScopes || [])]
-    let allClientScopes: ClientScope[] = await admin.clientScopes.find()
-    allClientScopes = await ensureScopesExist(admin, requested, allClientScopes)
+): Promise<string[]> {
+  const requested = [...(scopes.defaultScopes || []), ...(scopes.optionalScopes || [])]
+  let allClientScopes: ClientScope[] = await admin.clientScopes.find()
+  allClientScopes = await ensureScopesExist(admin, requested, allClientScopes)
 
-    await replaceClientScopes(
-      admin,
-      client.id,
-      client.clientId,
-      allClientScopes,
-      scopes.defaultScopes,
-      scopes.optionalScopes,
-    )
+  const rejected = await replaceClientScopes(
+    admin,
+    client.id,
+    client.clientId,
+    allClientScopes,
+    scopes.defaultScopes,
+    scopes.optionalScopes,
+  )
 
-    // replaceClientScopes wipes existing default scopes before re-adding the
-    // requested set, so re-attach resource-indicators (RFC 8707) to keep the
-    // client's token-audience binding intact after an update.
-    await assignResourceIndicatorsScope(admin, client.id, client.clientId, allClientScopes)
+  // replaceClientScopes wipes the default scopes first, so resource-indicators (RFC 8707) is re-attached.
+  await assignResourceIndicatorsScope(admin, client.id, client.clientId, allClientScopes)
 
-    await provisionSmartMappers(admin, allClientScopes, requested)
+  await provisionSmartMappers(admin, allClientScopes, requested)
 
-    logger.admin.debug('Scopes updated for client', {
-      clientId: client.clientId,
-      defaultScopes: scopes.defaultScopes,
-      optionalScopes: scopes.optionalScopes,
-    })
-  } catch (error) {
-    logger.admin.warn('Failed to update scopes for client', { clientId: client.clientId, error })
-  }
+  logger.admin.debug('Scopes updated for client', {
+    clientId: client.clientId,
+    defaultScopes: scopes.defaultScopes,
+    optionalScopes: scopes.optionalScopes,
+  })
+  return rejected
 }
 
 /** Offline access is the refresh-token grant, and Keycloak models it as a scope. */
