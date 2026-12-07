@@ -132,6 +132,7 @@
   "type": "module",
   "workspaces": [
     "packages/guards",
+    "packages/healthlake",
     "packages/auth",
     "packages/app-store",
     "packages/site-kit",

@@ -128,6 +128,18 @@
         "typescript": "^6.0.3",
       },
     },
+    "packages/healthlake": {
+      "name": "@proxy-smart/healthlake",
+      "version": "0.1.0",
+      "dependencies": {
+        "@babelfhir-ts/smart-auth": "^0.14.0",
+        "jose": "^6.2.15",
+      },
+      "devDependencies": {
+        "@types/bun": "~1.4.4",
+        "typescript": "^6.0.3",
+      },
+    },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
       "version": "0.8.23-beta.202612042005.c4842206e",
@@ -312,7 +324,7 @@
 
     "@babelfhir-ts/client-r4": ["@babelfhir-ts/client-r4@0.4.0", "https://npm.pkg.github.com/download/@babelfhir-ts/client-r4/0.4.0/b4d7c2dc238c83cba7c02b9b45214a99854aa051", { "dependencies": { "@babelfhir-ts/smart-auth": "^0.7.0" }, "peerDependencies": { "@types/fhir": ">=0.0.44 <0.1.0" } }, "sha512-7yd0vzy4LaNYAOw3tpzU9V56GGxHtRe3o3m8pKl6X9ltOKgAWSawuD5WgPSgJJbcR8BkdNL0AVzGer20OpliEw=="],
 
-    "@babelfhir-ts/smart-auth": ["@babelfhir-ts/smart-auth@0.7.0", "https://npm.pkg.github.com/download/@babelfhir-ts/smart-auth/0.7.0/ff96a40dbe1920ebf013799a388e725f8913baf2", { "dependencies": { "jose": "^6.2.7", "oauth4webapi": "^3.8.6" }, "peerDependencies": { "kill-the-clipboard": "^1.1.0" } }, "sha512-157f23uFV0glX85jI3Kxgr1tPW76uOluAnJCDIJedcRcpeEdTIVfGHkkBhAgXBUX9Te2lEMQ20+meTD7Xte06A=="],
+    "@babelfhir-ts/smart-auth": ["@babelfhir-ts/smart-auth@0.14.0", "https://npm.pkg.github.com/download/@babelfhir-ts/smart-auth/0.14.0/1fab0aab4237029e22e60a1c2a4e71e091aff7ff", { "dependencies": { "jose": "^6.2.7", "oauth4webapi": "^3.8.6" }, "peerDependencies": { "kill-the-clipboard": "^1.1.0" } }, "sha512-E2z/Iqtyp+aDLQk5ru68vq1PVciWJeKivZwCC9ikEE44hM2OENyeZ8Vjd4XFHgQNpwFuMFN5tsrTIPNH9NqD6w=="],
 
     "@borewit/text-codec": ["@borewit/text-codec@0.2.2", "", {}, "sha512-DDaRehssg1aNrH4+2hnj1B7vnUGEjU6OIlyRdkMd0aUdIUvKXrJfXsy8LVtXAy7DRvYVluWbMspsRhz2lcW0mQ=="],
 
@@ -505,6 +517,8 @@
     "@proxy-smart/consent-fhir": ["@proxy-smart/consent-fhir@0.7.0", "https://npm.pkg.github.com/download/@proxy-smart/consent-fhir/0.7.0/fe643ec4114fc8131c00381a586e598bc09fae7d", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-cmfBUgen88/ZkPHPTG6qTUaRhfO1sexE4wIXLE7Zh2KRph60n14xxTnjPkmrMffJYoGbtWcjlz9yMWCFvfyb/g=="],
 
     "@proxy-smart/guards": ["@proxy-smart/guards@workspace:packages/guards"],
+
+    "@proxy-smart/healthlake": ["@proxy-smart/healthlake@workspace:packages/healthlake"],
 
     "@proxy-smart/site-kit": ["@proxy-smart/site-kit@workspace:packages/site-kit"],
 
@@ -1836,6 +1850,8 @@
 
     "@babel/helper-create-class-features-plugin/semver": ["semver@6.3.1", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA=="],
 
+    "@babelfhir-ts/client-r4/@babelfhir-ts/smart-auth": ["@babelfhir-ts/smart-auth@0.7.0", "https://npm.pkg.github.com/download/@babelfhir-ts/smart-auth/0.7.0/ff96a40dbe1920ebf013799a388e725f8913baf2", { "dependencies": { "jose": "^6.2.7", "oauth4webapi": "^3.8.6" }, "peerDependencies": { "kill-the-clipboard": "^1.1.0" } }, "sha512-157f23uFV0glX85jI3Kxgr1tPW76uOluAnJCDIJedcRcpeEdTIVfGHkkBhAgXBUX9Te2lEMQ20+meTD7Xte06A=="],
+
     "@dotenvx/dotenvx/commander": ["commander@11.1.0", "", {}, "sha512-yPVavfyCcRhmorC7rWlkHn15b4wDVgVmBA7kV4QVBsF7kv/9TKJAbAXVTxvTnwP8HHKjRCJDClKbciiYS7p0DQ=="],
 
     "@dotenvx/dotenvx/execa": ["execa@5.1.1", "", { "dependencies": { "cross-spawn": "^7.0.3", "get-stream": "^6.0.0", "human-signals": "^2.1.0", "is-stream": "^2.0.0", "merge-stream": "^2.0.0", "npm-run-path": "^4.0.1", "onetime": "^5.1.2", "signal-exit": "^3.0.3", "strip-final-newline": "^2.0.0" } }, "sha512-8uSpZZocAZRBAPIEINJj3Lo9HyGitllczc27Eh5YYojjMFMn8yHMDMaUHE2Jqfq05D/wucwI4JGURyXt1vchyg=="],
@@ -1847,6 +1863,8 @@
     "@dotenvx/dotenvx/which": ["which@4.0.0", "", { "dependencies": { "isexe": "^3.1.1" }, "bin": { "node-which": "bin/which.js" } }, "sha512-GlaYyEb07DPxYCKhKzplCWBJtvxZcZMrL+4UkrTSJHHPyZU4mYYTv3qaOe77H7EODLSSopAUFAc6W8U4yqvscg=="],
 
     "@eslint-community/eslint-utils/eslint-visitor-keys": ["eslint-visitor-keys@3.4.3", "", {}, "sha512-wpc+LXeiyiisxPlEkUzU6svyS1frIO3Mgxj1fdy7Pm8Ygzguax2N3Fa/D/ag1WqbOprdI+uY6wMUl8/a2G+iag=="],
+
+    "@max-health-inc/fhir-smart/@babelfhir-ts/smart-auth": ["@babelfhir-ts/smart-auth@0.7.0", "https://npm.pkg.github.com/download/@babelfhir-ts/smart-auth/0.7.0/ff96a40dbe1920ebf013799a388e725f8913baf2", { "dependencies": { "jose": "^6.2.7", "oauth4webapi": "^3.8.6" }, "peerDependencies": { "kill-the-clipboard": "^1.1.0" } }, "sha512-157f23uFV0glX85jI3Kxgr1tPW76uOluAnJCDIJedcRcpeEdTIVfGHkkBhAgXBUX9Te2lEMQ20+meTD7Xte06A=="],
 
     "@quotentiroler/guido-core/@quotentiroler/guido-logger": ["@quotentiroler/guido-logger@1.0.4", "https://npm.pkg.github.com/download/@quotentiroler/guido-logger/1.0.4/5246dd26b1cecdae4994a2c62f24d0f559f99b5d", {}, "sha512-bMZj96n56kKdxWY0YYNY8MfNIajDMW0MXSO2fs6/YQSP+VudBduJPSxod9DPN87f6O/gK30kbha0DE9YAurJhg=="],
 
