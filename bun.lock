@@ -11,7 +11,7 @@
       "devDependencies": {
         "@eslint/js": "^10.0.1",
         "@max-health-inc/config": "^4.6.2",
-        "@max-health-inc/ig-tools": "^0.6.0",
+        "@max-health-inc/ig-tools": "^0.7.0",
         "@quotentiroler/guido-cli": "1.3.2",
         "@tailwindcss/vite": "^4.3.4",
         "@types/fhir": "^0.0.44",
@@ -30,7 +30,7 @@
     },
     "backend": {
       "name": "proxy-smart-backend",
-      "version": "0.8.17-beta.202611191200.f44d9cb35",
+      "version": "0.8.23-beta.202612042005.c4842206e",
       "dependencies": {
         "@ai-sdk/openai": "^4.0.93",
         "@elysia/cors": "^1.4.2",
@@ -77,13 +77,13 @@
     },
     "packages/api-client": {
       "name": "@proxy-smart/api-client",
-      "version": "0.8.17-beta.202611191200.f44d9cb35",
+      "version": "0.8.23-beta.202612042005.c4842206e",
     },
     "packages/app-store": {
       "name": "@proxy-smart/app-store",
       "version": "0.5.1",
       "dependencies": {
-        "@proxy-smart/guards": "^0.1.0",
+        "@proxy-smart/guards": "^0.2.0",
       },
       "devDependencies": {
         "@types/node": "^26.6.6",
@@ -92,7 +92,7 @@
     },
     "packages/auth": {
       "name": "@proxy-smart/auth",
-      "version": "0.8.17-beta.202611191200.f44d9cb35",
+      "version": "0.8.23-beta.202612042005.c4842206e",
       "dependencies": {
         "@proxy-smart/guards": "workspace:*",
       },
@@ -107,12 +107,12 @@
     },
     "packages/cli": {
       "name": "@proxy-smart/cli",
-      "version": "0.8.17-beta.202611191200.f44d9cb35",
+      "version": "0.8.23-beta.202612042005.c4842206e",
       "bin": {
         "proxy-smart": "./src/index.ts",
       },
       "dependencies": {
-        "@proxy-smart/guards": "^0.1.0",
+        "@proxy-smart/guards": "^0.2.0",
       },
       "devDependencies": {
         "@types/bun": "~1.4.4",
@@ -129,7 +129,7 @@
     },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
-      "version": "0.8.17-beta.202611191200.f44d9cb35",
+      "version": "0.8.23-beta.202612042005.c4842206e",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.0",
         "@max-health-inc/shared-ui": "^0.69.0",
@@ -421,7 +421,7 @@
 
     "@max-health-inc/fhir-smart": ["@max-health-inc/fhir-smart@2.2.25", "https://npm.pkg.github.com/download/@max-health-inc/fhir-smart/2.2.25/14325f7dd367e97b066238534433e54e96a26469", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "@babelfhir-ts/client-r4": "^0.5.0", "@babelfhir-ts/smart-auth": "^0.12.0", "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-n9FiBpxq3p9NtXslgKQn7KOQby6al3j3UAdBUEpv4V9upAJE1GPH7Mf/i6rU1kEg1aibPV/UbBI28IC2XTlUAw=="],
 
-    "@max-health-inc/ig-tools": ["@max-health-inc/ig-tools@0.6.0", "https://npm.pkg.github.com/download/@max-health-inc/ig-tools/0.6.0/f75c3cd847095aab442461bc28a9eedb3b3e5e41", { "bin": { "release-plan": "bin/release-plan.js", "resolve-babelfhir": "bin/resolve-babelfhir.js" } }, "sha512-HsAqae0Hbvu1emMwQ5cheIcwWxfFKans8qbiR71Rfd/L1RQy4JN2mjWGqVR1sxw0hcuo2V9jPqUw4bki2+xxhw=="],
+    "@max-health-inc/ig-tools": ["@max-health-inc/ig-tools@0.7.0", "https://npm.pkg.github.com/download/@max-health-inc/ig-tools/0.7.0/8cc6ef827021716e69d898ed2334676ec385ab45", { "bin": { "release-plan": "bin/release-plan.js", "resolve-babelfhir": "bin/resolve-babelfhir.js" } }, "sha512-9MSHfHNIF+ZqW6rENoqN4Vrsfe5wbmW71jQoIOR9HB5MktbODmzcnmqUUZNBUFQqDqfaeMMz6ri1bcI9dGJsHg=="],
 
     "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.69.0", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.69.0/62b9f8bcb5dab7bde2607ee030adc2ee1b8545bc", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.9.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0", "recharts": "^3.10.1" } }, "sha512-rYalAeIAVXqJL0SXGGweuvPl0QU3ChP4moFWrgdr1wzRymfHmpiiJOkeKwK6NqGz0/d8yR4V2gn+w6iI6jsYEA=="],
 
