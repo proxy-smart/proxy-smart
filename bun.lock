@@ -136,7 +136,7 @@
         "jose": "^6.2.15",
       },
       "devDependencies": {
-        "@types/bun": "~1.4.4",
+        "@types/bun": "~1.4.5",
         "typescript": "^6.0.3",
       },
     },
@@ -1863,8 +1863,6 @@
     "@dotenvx/dotenvx/which": ["which@4.0.0", "", { "dependencies": { "isexe": "^3.1.1" }, "bin": { "node-which": "bin/which.js" } }, "sha512-GlaYyEb07DPxYCKhKzplCWBJtvxZcZMrL+4UkrTSJHHPyZU4mYYTv3qaOe77H7EODLSSopAUFAc6W8U4yqvscg=="],
 
     "@eslint-community/eslint-utils/eslint-visitor-keys": ["eslint-visitor-keys@3.4.3", "", {}, "sha512-wpc+LXeiyiisxPlEkUzU6svyS1frIO3Mgxj1fdy7Pm8Ygzguax2N3Fa/D/ag1WqbOprdI+uY6wMUl8/a2G+iag=="],
-
-    "@max-health-inc/fhir-smart/@babelfhir-ts/smart-auth": ["@babelfhir-ts/smart-auth@0.7.0", "https://npm.pkg.github.com/download/@babelfhir-ts/smart-auth/0.7.0/ff96a40dbe1920ebf013799a388e725f8913baf2", { "dependencies": { "jose": "^6.2.7", "oauth4webapi": "^3.8.6" }, "peerDependencies": { "kill-the-clipboard": "^1.1.0" } }, "sha512-157f23uFV0glX85jI3Kxgr1tPW76uOluAnJCDIJedcRcpeEdTIVfGHkkBhAgXBUX9Te2lEMQ20+meTD7Xte06A=="],
 
     "@quotentiroler/guido-core/@quotentiroler/guido-logger": ["@quotentiroler/guido-logger@1.0.4", "https://npm.pkg.github.com/download/@quotentiroler/guido-logger/1.0.4/5246dd26b1cecdae4994a2c62f24d0f559f99b5d", {}, "sha512-bMZj96n56kKdxWY0YYNY8MfNIajDMW0MXSO2fs6/YQSP+VudBduJPSxod9DPN87f6O/gK30kbha0DE9YAurJhg=="],
 
