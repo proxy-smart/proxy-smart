@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0-alpha.202612071524.3a6f59db4] - 2026-12-07
+
+- ✨ Features
+  - HealthLake: prime discovery and keys during Lambda init to speed up first requests
+  - HealthLake: HealthLake data stores behind Proxy Smart with token validation and identity provider configuration
+  - HealthLake: operator-owned defaults for server/base config, email sender, link shortener, and metering region
+
+- 🐛 Bug Fixes
+  - HealthLake: pass through required SMART fields (code_challenge_methods_supported, smart_app_state_endpoint)
+  - HealthLake: ensure each registered FHIR server has its own resource indicator to avoid invalid_target
+
+- 🔧 Chores & Improvements
+  - test/release: update version to 0.9.0-alpha.202612071524.3a6f59db4 (CI metadata)
+  - chore(deps): bump Keycloak, Bun, and related runtime packages to latest compatible versions
+  - docs: update CHANGELOG for PR #1605
+
+- 📚 Documentation
+  - HealthLake docs: provisioned concurrency is required and real data store behavior observed
+
+- ⚠️ Breaking Changes
+  - None identified
+
+- - 🔧 Chores & Improvements: Internal updates and maintenance
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1606
+
+
 ## [0.9.0] - 2026-12-07
 
 - ✨ Features
