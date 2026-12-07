@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-07
+
+- ✨ Features
+  - feat(monitoring): report slow FHIR responses with p95 latency metric and degraded-health indicator (c4842206e)
+
+- 🐛 Bug Fixes
+  - fix(smart-apps): validate and report scope changes on update; prevent default/optional scope mis-match (7a28c673d)
+  - fix(profile): preserve emailVerified when only address casing changes (b??) [note: commit not fully explicit; included as bug fix for user profile]
+  - fix(auth): accept case-insensitive Bearer token prefix in Authorization header across routes (e8ba9473e)
+  - fix(scope-sets): persist scope sets in admin config store to survive multi-task deployments (bc6f73c82)
+
+- 🔧 Chores & Improvements
+  - refactor(backend): consolidate shared helpers and unify JSON handling (cf09f1839)
+  - refactor(backend): centralize lazy schema creation and transactions in lib/pg-pool.ts (a3660603c)
+  - chore(fhir): upgrade ig-tools and align generator usage (c9f10bfb9)
+  - refactor(consent-notify): use prefab's escapeHtml (3acc0a898)
+  - docs: update CHANGELOG for PR #1601 (b75bcb8a3)
+
+- ⚠️ Breaking Changes
+  - none
+
+- 📚 Documentation
+  - docs: update CHANGELOG.md for PR #1601 (b75bcb8a3)
+
+- 🔧 CI/CD / Release
+  - manual version bump to 0.9.0 (3a6f59db4)
+  - version bumps for pre-release tracks (974554dbb, 71fa3fc2a, a59373771, 466c89661, 8149e123b)
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1605
+
+
 ## [0.8.23-beta.202612042005.c4842206e] - 2026-12-07
 
 - 🐛 Bug Fixes
