@@ -3,20 +3,20 @@
 Single source of truth for **which Keycloak version proxy-smart runs and which feature
 flags it enables**, to avoid ambiguity (e.g. assuming a preview feature has graduated when
 it hasn't). Feature statuses below are verified against the authoritative
-[`Profile.java` at the Keycloak `26.8.1` tag](https://github.com/keycloak/keycloak/blob/26.8.1/common/src/main/java/org/keycloak/common/Profile.java).
+[`Profile.java` at the Keycloak `26.8.2` tag](https://github.com/keycloak/keycloak/blob/26.8.2/common/src/main/java/org/keycloak/common/Profile.java).
 
 ## Versions
 
-Server and admin-client are **both pinned to 26.8.1** and move together. The admin-client is
+Server and admin-client are **both pinned to 26.8.2** and move together. The admin-client is
 pinned exactly because 26.7.0 to 26.7.2 broke `client_credentials` auth (below).
 
 | Component | Version | Where it's pinned |
 | --- | --- | --- |
-| Keycloak server (prod/beta, custom image) | **26.8.1** | [`Dockerfile.keycloak`](../Dockerfile.keycloak) (`FROM quay.io/keycloak/keycloak:26.8.1`) |
-| Keycloak server (local dev) | **26.8.1** | `docker-compose.yml` (`docker-compose.development.yml` extends it) |
+| Keycloak server (prod/beta, custom image) | **26.8.2** | [`Dockerfile.keycloak`](../Dockerfile.keycloak) (`FROM quay.io/keycloak/keycloak:26.8.2`) |
+| Keycloak server (local dev) | **26.8.2** | `docker-compose.yml` (`docker-compose.development.yml` extends it) |
 | Keycloak server (SMART compliance CI) | read from `Dockerfile.keycloak` | `.github/workflows/smart-compliance-tests.yml` |
 | Keycloak server (CDK stock fallback) | **26.8.1** | `keycloak-stack.ts` in the `proxy-smart-infra` repo (`keycloakVersion` default; only used when no `imageUri`) |
-| `@keycloak/keycloak-admin-client` (backend lib) | **26.8.1** (exact pin, no caret) | `backend/package.json` |
+| `@keycloak/keycloak-admin-client` (backend lib) | **26.8.2** (exact pin, no caret) | `backend/package.json` |
 
 > The prod/beta image tag is `ghcr.io/proxy-smart/proxy-smart/keycloak:<env>-latest`, built
 > from `Dockerfile.keycloak` in CI — the KC version lives in the Dockerfile, not the compose files.
@@ -54,6 +54,8 @@ Literal audiences such as the MCP URL belong in `included.custom.audience`.
 
 What the 26.8.0 and 26.8.1 upgrade notes change for proxy-smart, verified against a 26.8.1
 stack built from `Dockerfile.keycloak`.
+
+26.8.2 is a patch release with no migration changes for proxy-smart: the feature flags keep their status, and the base `login.ftl` and `login-username.ftl` our overrides start from are byte-identical to 26.8.1's.
 
 | 26.8 change | Effect here |
 | --- | --- |
@@ -93,7 +95,7 @@ exactly two:
 --features=cimd,resource-indicators
 ```
 
-| Feature | KC 26.8.1 status | In `--features`? | Why proxy-smart needs it |
+| Feature | KC 26.8.2 status | In `--features`? | Why proxy-smart needs it |
 | --- | --- | --- | --- |
 | `cimd` | **Experimental** | yes | OAuth Client ID Metadata Document. Kept on so realms that still hold a CIMD policy load; the proxy implements CIMD itself and disables that policy. |
 | `resource-indicators` | **Experimental** | yes | RFC 8707 Resource Indicators — binds access-token `aud` to the requested FHIR/MCP resource so SMART + MCP audience validation is **fail-closed**. Needs an audience mapper to keep `aud` non-null. |
@@ -104,7 +106,7 @@ exactly two:
 
 ### Do NOT assume these have graduated
 
-- **`resource-indicators` is still EXPERIMENTAL** (26.6.4, 26.7.5 and 26.8.1) and has *not*
+- **`resource-indicators` is still EXPERIMENTAL** (26.6.4, 26.7.5, 26.8.1 and 26.8.2) and has *not*
   graduated. Its implementation is byte-identical in 26.6.4 and 26.7.5; 26.8 changed it
   (CIMD allow list, client_credentials null guard, custom-audience match), see above.
   Treat both `cimd` and `resource-indicators` as
