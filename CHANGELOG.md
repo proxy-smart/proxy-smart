@@ -25,6 +25,19 @@ Notes:
 **Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1603
 
 
+
+- ✨ Features
+  - 🔧 Chores & Improvements: pin admin UI to 0.8.0
+- ⚠️ Breaking Changes
+  - 🔧 Chores & Improvements: remove per-server FHIR MCP endpoint (drops /fhir/{server_id}/mcp, mcpEnabled field, and related PATCH/admin endpoints)
+- 📚 Documentation
+  - 🔧 Chores & Improvements: update CHANGELOG with PR entries
+- 🔧 Chores & Improvements
+  - 🔄 Update version to 0.9.0-alpha.202612071529.30d4e524c (alpha)
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1607
+
+
 ## [0.9.0] - 2026-12-07
 
 - ✨ Features
