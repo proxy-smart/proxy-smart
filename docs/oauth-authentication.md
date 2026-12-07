@@ -76,7 +76,7 @@ Every discovery document advertises only what works through the proxy: the proxy
 
    The same parameters can be sent as a form `POST` to `/auth/authorize`.
 
-2. **Audience validation** -- `aud` (or RFC 8707 `resource`) must be the base of a configured FHIR server, `{BASE_URL}/{name}/{server}/{version}`, or the proxy's MCP endpoint, an enabled per-server MCP endpoint or an allowed external audience. A path below a FHIR base or a server that does not exist is refused, which keeps a genuine token away from a counterfeit resource server (SMART App Launch 2.2.0). For an EHR launch `aud` must also be the `iss` the launch code was minted for.
+2. **Audience validation** -- `aud` (or RFC 8707 `resource`) must be the base of a configured FHIR server, `{BASE_URL}/{name}/{server}/{version}`, the proxy's MCP endpoint or an allowed external audience. A path below a FHIR base or a server that does not exist is refused, which keeps a genuine token away from a counterfeit resource server (SMART App Launch 2.2.0). For an EHR launch `aud` must also be the `iss` the launch code was minted for.
 
    **Refusals.** When the proxy refuses an authorization request and the `redirect_uri` is registered for the client, the app gets an RFC 6749 §4.1.2.1 error on that `redirect_uri`, with `error_description`, its `state` and the RFC 9207 `iss`:
 

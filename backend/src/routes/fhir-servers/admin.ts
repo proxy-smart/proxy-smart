@@ -9,7 +9,6 @@ import {
   deleteServer,
   refreshServer,
   setStrictCapabilities,
-  setMcpEnabled,
 } from '@/lib/fhir-server-store'
 import { logger } from '@/lib/logger'
 import { handleAdminError } from '@/lib/admin-error-handler'
@@ -196,45 +195,6 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
     detail: {
       summary: 'Toggle Strict Capability Enforcement',
       description: 'Enable or disable strict CapabilityStatement enforcement on the FHIR proxy for this server. When strict, the proxy rejects requests for interactions/operations not declared in the server\'s CapabilityStatement.',
-      tags: ['servers'],
-      security: [{ BearerAuth: [] }]
-    }
-  })
-  .patch('/:server_id/mcp', async ({ params, body, set }) => {
-    try {
-      const updated = await setMcpEnabled(params.server_id, body.enabled)
-
-      return {
-        success: true,
-        message: `MCP endpoint ${body.enabled ? 'enabled' : 'disabled'} for server '${params.server_id}'`,
-        mcpEnabled: updated.mcpEnabled ?? false
-      }
-    } catch (error) {
-      const notFound = storeNotFound(error)
-      if (notFound) {
-        set.status = 404
-        return notFound
-      }
-      logger.fhir.error('Failed to update MCP setting', { error, serverId: params.server_id })
-      return handleAdminError(error, set)
-    }
-  }, {
-    params: ServerIdParam,
-    body: t.Object({
-      enabled: t.Boolean({ description: 'Whether to enable the deprecated per-server MCP endpoint' })
-    }, { title: 'SetMcpEnabledRequest' }),
-    response: {
-      200: t.Object({
-        success: t.Boolean(),
-        message: t.String(),
-        mcpEnabled: t.Boolean()
-      }, { title: 'SetMcpEnabledResponse' }),
-      ...CommonErrorResponses
-    },
-    detail: {
-      summary: 'Toggle MCP Endpoint (deprecated)',
-      description: 'Enable or disable the per-server MCP endpoint at /fhir/{server_id}/mcp. Deprecated: the endpoint is removed in 0.9.0; serve FHIR tools to agents from a FHIR MCP server instead.',
-      deprecated: true,
       tags: ['servers'],
       security: [{ BearerAuth: [] }]
     }

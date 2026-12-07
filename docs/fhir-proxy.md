@@ -56,7 +56,7 @@ A token authorized for another FHIR server, or issued to another client of the r
 | `audit-only` (default) | admitted; the log line `FHIR access token is not bound to this server` names the server, `aud`, `azp` and why `enforce` would refuse the token |
 | `disabled` | `aud` is not looked at |
 
-The default is `audit-only` because tokens issued before the resource indicator was wired, and tokens of clients that bypass the proxy's authorize endpoint, carry `aud: account`. Watch the audit log before switching to `enforce`. The per-server MCP endpoint (`/fhir/{server}/mcp`) is a resource of its own with its own audience and is not subject to this check; its tool calls still run through the stages below. `JWT_AUDIENCE_ENFORCEMENT` is unrelated: it governs the admin and MCP call sites.
+The default is `audit-only` because tokens issued before the resource indicator was wired, and tokens of clients that bypass the proxy's authorize endpoint, carry `aud: account`. Watch the audit log before switching to `enforce`. `JWT_AUDIENCE_ENFORCEMENT` is unrelated: it governs the admin and MCP call sites.
 
 ### 2. Operation Policy
 
@@ -72,7 +72,7 @@ Purging data is still possible for the one case a patient is entitled to it: see
 
 ### 3. Client Server Access
 
-A SMART app registered with a server restriction (`serverAccessType` and `allowedServerIds` in the admin API, stored as the `server_access_type` and `allowed_server_ids` client attributes) is held to it on every FHIR request its tokens make, identified by the token's `azp` (else `client_id`). This covers single requests, every entry of a batch or transaction, and the per-server MCP tools.
+A SMART app registered with a server restriction (`serverAccessType` and `allowedServerIds` in the admin API, stored as the `server_access_type` and `allowed_server_ids` client attributes) is held to it on every FHIR request its tokens make, identified by the token's `azp` (else `client_id`). This covers single requests and every entry of a batch or transaction.
 
 | `serverAccessType` | The request is admitted when |
 |---|---|
