@@ -42,6 +42,8 @@ Fields:
 
 On creation, the backend fetches the server's `CapabilityStatement` to discover its FHIR version and supported resources and operations. The `server_name` in proxy URLs is derived from the software name the server reports (e.g., `hapi-fhir-server`) and does not change when you rename the server. If an upstream from `FHIR_SERVER_BASE` is unreachable when the proxy starts, the server is listed under a name taken from its host until it answers; the first request for its usual `server_name` after that re-reads its metadata and puts it back under that name. A server whose settings were saved keeps the name they were saved under throughout.
 
+Adding, updating, refreshing or deleting a server also reconciles its RFC 8707 resource client, so a token can be requested with `resource=<the server's proxy FHIR base>` right away. The first server's base is held by the realm export's `fhir-resource-server`; each other server gets `fhir-resource-server-{server_name}`. `POST /admin/smart-config/reconcile-resource-indicators` repairs them.
+
 ## Public Name
 
 The proxy serves each server's `CapabilityStatement` with `software.name` set to the deployment's brand name (`BRAND_NAME`) and `implementation.description` set to the server's public name, which is the name an admin gave it or `FHIR Server` without one. The same public name is used in the user-access brand bundle (`/branding.json`) and on the instance page. A metadata refresh keeps the name an admin chose.

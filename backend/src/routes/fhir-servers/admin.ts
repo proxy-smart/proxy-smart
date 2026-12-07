@@ -13,6 +13,8 @@ import {
 } from '@/lib/fhir-server-store'
 import { logger } from '@/lib/logger'
 import { handleAdminError } from '@/lib/admin-error-handler'
+import { getAdminClient } from '@/lib/kc-admin-factory'
+import { reconcileResourceIndicators } from '@/lib/kc-system-provisioning'
 import {
   FhirServerResponse,
   FhirServerListResponse,
@@ -33,6 +35,18 @@ import {
   serverUrlRejection,
   storeNotFound,
 } from './server-view'
+
+/** Each server needs its own resource client before a token can be issued for it, so registry changes reconcile them. */
+async function reconcileServerResourceClients(): Promise<void> {
+  try {
+    const admin = await getAdminClient()
+    if (admin) await reconcileResourceIndicators(admin)
+  } catch (error) {
+    logger.fhir.warn('Could not reconcile the resource clients of the FHIR servers', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
 
 /** Server administration at /admin/fhir-servers; mounted inside adminRoutes so adminAuthGuard and the audit log apply. */
 export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags: ['fhir-servers'] })
@@ -64,6 +78,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
       }
 
       const serverInfo = await addServer(body.url, body.name, body.organizationIds)
+      await reconcileServerResourceClients()
 
       return {
         success: true,
@@ -111,6 +126,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
       }
 
       const serverInfo = await updateServer(params.server_id, body.url, body.name, body.organizationIds)
+      await reconcileServerResourceClients()
 
       return {
         success: true,
@@ -226,6 +242,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
   .delete('/:server_id', async ({ params, set }) => {
     try {
       await deleteServer(params.server_id)
+      await reconcileServerResourceClients()
 
       return {
         success: true,
@@ -259,6 +276,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
   .post('/:server_id/refresh', async ({ params, set }) => {
     try {
       const updated = await refreshServer(params.server_id)
+      await reconcileServerResourceClients()
 
       return {
         success: true,

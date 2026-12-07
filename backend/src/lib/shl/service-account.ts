@@ -36,14 +36,12 @@ export async function getServiceAccountToken(scope: string = SHL_READ_SCOPE): Pr
   })
 }
 
-/** Resolve the first available upstream FHIR server URL. */
-/** The upstream FHIR server SHLs are minted against: its URL and its store identifier. */
-export async function getDefaultFhirServer(): Promise<{ url: string; identifier: string }> {
-  const servers = await getAllServers()
-  if (servers.length > 0) return { url: servers[0].url, identifier: servers[0].identifier }
-  return { url: config.fhir.serverBases[0] || 'http://localhost:8081/fhir', identifier: '' }
+/** The upstream FHIR server SHLs are minted against, or null when none is registered. */
+export async function getDefaultFhirServer(): Promise<{ url: string; identifier: string } | null> {
+  const [first] = await getAllServers()
+  return first ? { url: first.url, identifier: first.identifier } : null
 }
 
-export async function getDefaultFhirServerUrl(): Promise<string> {
-  return (await getDefaultFhirServer()).url
+export async function getDefaultFhirServerUrl(): Promise<string | null> {
+  return (await getDefaultFhirServer())?.url ?? null
 }

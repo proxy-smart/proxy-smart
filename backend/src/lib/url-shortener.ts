@@ -28,7 +28,8 @@ export interface ShortenOptions {
 
 /** The short URL, or null when the shortener is disabled or fails. */
 export async function shortenUrl(url: string, options?: ShortenOptions): Promise<string | null> {
-  if (!config.urlShortener.enabled) return null
+  const { baseUrl } = config.urlShortener
+  if (!baseUrl || !config.urlShortener.enabled) return null
 
   try {
     const body: ShortenRequest = { url }
@@ -36,7 +37,7 @@ export async function shortenUrl(url: string, options?: ShortenOptions): Promise
     if (options?.expiresAt) body.expires_at = options.expiresAt
     if (options?.maxUses) body.max_uses = options.maxUses
 
-    const res = await fetch(`${config.urlShortener.baseUrl}/api/shorten`, {
+    const res = await fetch(`${baseUrl}/api/shorten`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

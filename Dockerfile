@@ -1,6 +1,6 @@
 # Multi-stage build for Proxy Smart monorepo
 # Single backend image serves API + all frontend apps (Admin UI, SMART apps, docs)
-ARG BUN_VERSION=1.4.4
+ARG BUN_VERSION=1.4.5
 FROM oven/bun:${BUN_VERSION}-slim AS base
 WORKDIR /app
 
@@ -84,8 +84,9 @@ WORKDIR /app
 ARG BUILD_SHA=""
 ENV BUILD_SHA=$BUILD_SHA
 
-# Install minimal runtime dependencies
+# Minimal runtime dependencies, with the base image's packages brought up to the distribution's security updates
 RUN apt-get update -qq && \
+    apt-get upgrade -y --no-install-recommends && \
     apt-get install --no-install-recommends -y \
     ca-certificates \
     curl \
@@ -135,7 +136,7 @@ COPY --from=backend-build /app/packages/app-store ./packages/app-store
 # Copy seed data for first-run initialization
 # mcp-endpoint.json comes from backend/data/, app-store-config from deploy/<env>/
 COPY backend/data/ ./backend/data-seed/
-ARG DEPLOY_ENV=prod
+ARG DEPLOY_ENV=default
 COPY deploy/${DEPLOY_ENV}/app-store-config.json ./backend/data-seed/app-store-config.json
 
 # Create non-root user for security

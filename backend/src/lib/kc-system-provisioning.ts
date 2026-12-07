@@ -9,11 +9,14 @@ import { logger } from './logger'
 import { audienceMapper } from './audience-mapper'
 import { RESOURCE_INDICATORS_SCOPE } from './smart-client-enrichment'
 import { ensureMappersOnScope, type ProtocolMapper } from './smart-scope-mappers'
-import { getFhirResourceUrls } from './fhir-server-store'
+import { fhirResourceUrlFor, getAllServers } from './fhir-server-store'
+import { isUnknownFhirServer } from './fhir-utils'
+import { resourceClientRepresentation, syncFhirResourceClients, type FhirServerResource } from './fhir-resource-clients'
+import { resourceAudienceResolver } from './resource-audience'
 import { SHL_EXCHANGE_CLIENT_SCOPES } from './shl/service-account'
 import { derivedHomeUrl, usableHomeUrl } from './client-home-url'
-import { RESOURCE_URL_ATTR, exchangeResourceServerIds } from './resource-server-exchange'
-import { FHIR_RESOURCE_CLIENT_ID, RESOURCE_AUDIENCE_CLIENT_IDS, isResourceAudienceClient } from './token-audience'
+import { RESOURCE_URL_ATTR, clientResourceUrl, isExchangeResourceServer } from './resource-server-exchange'
+import { FHIR_RESOURCE_CLIENT_ID, RESOURCE_AUDIENCE_CLIENT_IDS, isFhirServerResourceClient, isResourceAudienceClient } from './token-audience'
 import { KEYCLOAK_BUILTIN_CLIENTS, isSmartAppClient } from './realm-clients'
 import { KEYCLOAK_BUILTIN_DEFAULT_SCOPES, STANDARD_OIDC_DEFAULT_SCOPES } from './oauth-scopes'
 
@@ -25,7 +28,7 @@ export { RESOURCE_AUDIENCE_CLIENT_IDS }
 /** Keycloak client attribute gating RFC 8628 device authorization. */
 const DEVICE_GRANT_ATTR = 'oauth2.device.authorization.grant.enabled'
 
-/** Only the MCP resource client is derived and overwritten: its URL has no runtime part. fhir-resource-server is create-only. */
+/** Only the MCP resource client is derived and overwritten: its URL has no runtime part. fhir-resource-server is create-only; other FHIR servers get their own client. */
 const RESOURCE_SERVER_CLIENTS = [
   {
     clientId: 'mcp-resource-server',
@@ -49,24 +52,7 @@ export async function ensureResourceServerClients(admin: KcAdminClient): Promise
       const existing = await admin.clients.find({ clientId: spec.clientId, max: 1 })
 
       if (existing.length === 0) {
-        await admin.clients.create({
-          clientId: spec.clientId,
-          name: spec.name,
-          description: spec.description,
-          enabled: true,
-          protocol: 'openid-connect',
-          clientAuthenticatorType: 'client-secret',
-          publicClient: false,
-          bearerOnly: false,
-          // Exists only as a named audience: no login, no tokens.
-          standardFlowEnabled: false,
-          implicitFlowEnabled: false,
-          directAccessGrantsEnabled: false,
-          serviceAccountsEnabled: false,
-          authorizationServicesEnabled: false,
-          fullScopeAllowed: false,
-          attributes: { [RESOURCE_URL_ATTR]: resourceUrl },
-        })
+        await admin.clients.create(resourceClientRepresentation({ ...spec, resourceUrl }))
         logger.keycloak.info('Created resource-server client', { clientId: spec.clientId, resourceUrl })
         continue
       }
@@ -95,11 +81,29 @@ export async function ensureResourceServerClients(admin: KcAdminClient): Promise
     }
   }
 
-  await ensureFhirResourceServerClient(admin)
+  const servers = await fhirServerResources()
+  if (!servers) return
+  await ensureFhirResourceServerClient(admin, servers[0]?.resourceUrl ?? null)
+  await ensureFhirServerResourceClients(admin, servers)
+}
+
+/** Null when the registry cannot be read, so no client is deleted for a server that merely could not be listed. */
+async function fhirServerResources(): Promise<FhirServerResource[] | null> {
+  try {
+    return (await getAllServers()).map((server) => ({
+      identifier: server.identifier,
+      resourceUrl: isUnknownFhirServer(server) ? null : fhirResourceUrlFor(server),
+    }))
+  } catch (error) {
+    logger.keycloak.warn('Could not list the FHIR servers for their resource clients', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return null
+  }
 }
 
 /** Create-only: an existing `resource_url` is left alone, since overwriting it once broke every FHIR exchange (invalid_target). */
-async function ensureFhirResourceServerClient(admin: KcAdminClient): Promise<void> {
+async function ensureFhirResourceServerClient(admin: KcAdminClient, resourceUrl: string | null): Promise<void> {
   const clientId = FHIR_RESOURCE_CLIENT_ID
   try {
     const existing = await admin.clients.find({ clientId, max: 1 })
@@ -108,29 +112,17 @@ async function ensureFhirResourceServerClient(admin: KcAdminClient): Promise<voi
       return
     }
 
-    const resourceUrl = (await getFhirResourceUrls())[0]
     if (!resourceUrl) {
       logger.keycloak.warn('fhir-resource-server missing and no FHIR server resolved yet — skipping (will retry next boot)')
       return
     }
 
-    await admin.clients.create({
+    await admin.clients.create(resourceClientRepresentation({
       clientId,
       name: 'FHIR Resource Server (RFC 8707 resource indicator)',
       description: 'Non-login resource client. Holds resource_url = the proxy FHIR base.',
-      enabled: true,
-      protocol: 'openid-connect',
-      clientAuthenticatorType: 'client-secret',
-      publicClient: false,
-      bearerOnly: false,
-      standardFlowEnabled: false,
-      implicitFlowEnabled: false,
-      directAccessGrantsEnabled: false,
-      serviceAccountsEnabled: false,
-      authorizationServicesEnabled: false,
-      fullScopeAllowed: false,
-      attributes: { [RESOURCE_URL_ATTR]: resourceUrl },
-    })
+      resourceUrl,
+    }))
     logger.keycloak.info('Created resource-server client', { clientId, resourceUrl })
   } catch (error) {
     logger.keycloak.warn('Failed to reconcile fhir-resource-server', {
@@ -139,16 +131,31 @@ async function ensureFhirResourceServerClient(admin: KcAdminClient): Promise<voi
   }
 }
 
+/** One resource client per FHIR server whose base no other client holds; a deleted server's audience goes with its client. */
+async function ensureFhirServerResourceClients(admin: KcAdminClient, servers: FhirServerResource[]): Promise<void> {
+  try {
+    const { removed } = await syncFhirResourceClients(admin, servers)
+    for (const clientId of removed) await removeResourceAudience(admin, clientId)
+  } catch (error) {
+    logger.keycloak.warn('Failed to reconcile the resource clients of the FHIR servers', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
 const resourceAudienceMapper = (clientId: string) => audienceMapper(clientId, 'client', `${clientId}-audience`)
 
-/** The proxy's own resource clients, plus every client that is its own resource URL. */
+/** The proxy's own resource clients, the per-server FHIR resource clients, and every client that is its own resource URL. */
 async function resourceAudienceClientIds(admin: KcAdminClient): Promise<string[]> {
-  const servers = await exchangeResourceServerIds(admin).catch((error: unknown) => {
-    logger.keycloak.warn('Could not list exchange resource servers', {
+  const clients = await admin.clients.find().catch((error: unknown) => {
+    logger.keycloak.warn('Could not list resource clients', {
       error: error instanceof Error ? error.message : String(error),
     })
     return []
   })
+  const servers = clients
+    .filter((client) => isExchangeResourceServer(client) || isFhirServerResourceClient(client.clientId))
+    .flatMap((client) => (client.clientId ? [client.clientId] : []))
   return [...new Set([...RESOURCE_AUDIENCE_CLIENT_IDS, ...servers])]
 }
 
@@ -335,8 +342,9 @@ export async function reconcileResourceIndicators(
   const summary: { clientId: string; resourceUrl?: string }[] = []
   for (const clientId of await resourceAudienceClientIds(admin)) {
     const found = await admin.clients.find({ clientId, max: 1 })
-    summary.push({ clientId, resourceUrl: found[0]?.attributes?.[RESOURCE_URL_ATTR] })
+    summary.push({ clientId, resourceUrl: found[0] ? clientResourceUrl(found[0]) : undefined })
   }
+  resourceAudienceResolver.invalidate()
   return summary
 }
 

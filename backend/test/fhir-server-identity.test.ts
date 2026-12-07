@@ -14,7 +14,9 @@ const savedEnv = overrideEnv({ DATA_DIR: dataDir, FHIR_SERVER_BASE: ENV_SERVER, 
 let upstreamUp = false
 const UNKNOWN = 'Unknown FHIR Server'
 
+const realFhirUtils = await import('../src/lib/fhir-utils')
 mock.module('@/lib/fhir-utils', () => ({
+  ...realFhirUtils,
   UNKNOWN_SERVER_NAME: UNKNOWN,
   getFHIRServerInfo: async () => upstreamUp
     ? { fhirVersion: 'R4', serverName: 'HAPI FHIR Server', serverVersion: '8.12.0', supported: true }

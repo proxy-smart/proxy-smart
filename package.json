@@ -1,6 +1,6 @@
 {
   "name": "proxy-smart",
-  "version": "0.9.0",
+  "version": "0.9.0-alpha.202612071524.3a6f59db4",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/proxy-smart/proxy-smart.git"
@@ -41,7 +41,7 @@
   ],
   "license": "AGPL-3.0-or-later OR LicenseRef-Commercial",
   "private": true,
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "doccheck": {
     "workspace": "packages/patient-picker",
     "skipSegments": [
@@ -132,6 +132,7 @@
   "type": "module",
   "workspaces": [
     "packages/guards",
+    "packages/healthlake",
     "packages/auth",
     "packages/app-store",
     "packages/site-kit",

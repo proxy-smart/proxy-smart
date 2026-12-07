@@ -53,6 +53,10 @@ function nonNegativeInt(raw: string | undefined, fallback: number): number {
   return value && /^\d+$/.test(value) ? Number(value) : fallback
 }
 
+function listEnv(name: string): string[] {
+  return (process.env[name] ?? '').split(',').map(s => s.trim()).filter(Boolean)
+}
+
 function positiveIntEnv(name: string, fallback: number): number {
   const value = nonNegativeInt(process.env[name], fallback)
   return value > 0 ? value : fallback
@@ -127,11 +131,11 @@ export const config = {
     },
 
     get userProfileAttributes(): string[] {
-      return (process.env.USER_PROFILE_ATTRIBUTES ?? '').split(',').map(s => s.trim()).filter(Boolean)
+      return listEnv('USER_PROFILE_ATTRIBUTES')
     },
 
     get upstreamAcrValues(): string[] {
-      return (process.env.UPSTREAM_ACR_VALUES ?? '').split(',').map(s => s.trim()).filter(Boolean)
+      return listEnv('UPSTREAM_ACR_VALUES')
     },
     
     get isConfigured() {
@@ -178,7 +182,9 @@ export const config = {
   },
 
   fhir: {
-    serverBases: (process.env.FHIR_SERVER_BASE ?? 'http://localhost:8081/fhir').split(',').map(s => s.trim()),
+    get serverBases(): string[] {
+      return listEnv('FHIR_SERVER_BASE')
+    },
     supportedVersions: process.env.FHIR_SUPPORTED_VERSIONS?.split(',').map(s => s.trim()) || ['R4'],
     // Upper bound on entries in a batch or transaction Bundle; each entry is authorised separately.
     get maxBundleEntries(): number {
@@ -264,7 +270,7 @@ export const config = {
     get logoUrl() { return process.env.BRAND_LOGO_URL || null },
     get logoLicenseUrl() { return process.env.BRAND_LOGO_LICENSE_URL || null },
     get aliases(): string[] {
-      return process.env.BRAND_ALIASES?.split(',').map(s => s.trim()).filter(Boolean) || []
+      return listEnv('BRAND_ALIASES')
     },
     get category() { return process.env.BRAND_CATEGORY || 'prov' },
     get portalName() { return process.env.BRAND_PORTAL_NAME || null },
@@ -300,14 +306,14 @@ export const config = {
       return nonNegativeInt(process.env.CONSENT_CACHE_TTL, 60_000)
     },
     get exemptClients(): string[] {
-      return process.env.CONSENT_EXEMPT_CLIENTS?.split(',').map(s => s.trim()).filter(Boolean) || []
+      return listEnv('CONSENT_EXEMPT_CLIENTS')
     },
     get requiredForResourceTypes(): string[] {
-      return process.env.CONSENT_REQUIRED_RESOURCE_TYPES?.split(',').map(s => s.trim()).filter(Boolean) || []
+      return listEnv('CONSENT_REQUIRED_RESOURCE_TYPES')
     },
     get exemptResourceTypes(): string[] {
       const defaults = ['CapabilityStatement', 'metadata']
-      const env = process.env.CONSENT_EXEMPT_RESOURCE_TYPES?.split(',').map(s => s.trim()).filter(Boolean) || []
+      const env = listEnv('CONSENT_EXEMPT_RESOURCE_TYPES')
       return [...new Set([...defaults, ...env])]
     },
     /** URL to the consent management app (shown in 403 responses when consent is denied) */
@@ -324,7 +330,7 @@ export const config = {
       return parseAssuranceLevel(process.env.IAL_MINIMUM_LEVEL, 'level1')
     },
     get sensitiveResourceTypes(): string[] {
-      return process.env.IAL_SENSITIVE_RESOURCE_TYPES?.split(',').map(s => s.trim()).filter(Boolean) || []
+      return listEnv('IAL_SENSITIVE_RESOURCE_TYPES')
     },
     get sensitiveMinimumLevel(): IdentityAssuranceLevel {
       return parseAssuranceLevel(process.env.IAL_SENSITIVE_MINIMUM_LEVEL, 'level3')
@@ -356,9 +362,9 @@ export const config = {
       return parseEnforcementMode(process.env.FHIR_AUDIENCE_ENFORCEMENT, ENFORCEMENT_DEFAULTS.fhirAudience)
     },
     // External resource servers allowed as aud/resource in authorize requests.
-    // Entries starting with '.' match all subdomains (e.g. '.maxhealth.tech').
+    // Entries starting with '.' match all subdomains (e.g. '.example.org').
     get externalAudiences(): string[] {
-      return (process.env.ALLOWED_EXTERNAL_AUDIENCES || '').split(',').map(s => s.trim()).filter(Boolean)
+      return listEnv('ALLOWED_EXTERNAL_AUDIENCES')
     },
   },
 
@@ -424,7 +430,7 @@ export const config = {
         secret: process.env.DICOM_UPLOAD_ADMISSION_SECRET || undefined,
         timeoutMs: positiveIntEnv('DICOM_UPLOAD_ADMISSION_TIMEOUT_MS', 3_000),
         onError: process.env.DICOM_UPLOAD_ADMISSION_ON_ERROR?.trim() === 'deny' ? 'deny' : 'allow',
-        claims: process.env.DICOM_UPLOAD_ADMISSION_CLAIMS?.split(',').map(s => s.trim()).filter(Boolean) || [],
+        claims: listEnv('DICOM_UPLOAD_ADMISSION_CLAIMS'),
       }
     },
   },
@@ -436,16 +442,32 @@ export const config = {
     get ca() { return pemEnv('UPSTREAM_MTLS_CA_FILE', 'UPSTREAM_MTLS_CA_PEM') },
     /** Upstream hosts that get this identity; a leading '.' covers every subdomain. */
     get hosts(): string[] {
-      return process.env.UPSTREAM_MTLS_HOSTS?.split(',').map(s => s.trim()).filter(Boolean) || []
+      return listEnv('UPSTREAM_MTLS_HOSTS')
+    },
+  },
+
+  marketplace: {
+    /** AWS Marketplace product code of a paid container listing; set, the backend registers with metering at start. */
+    get productCode(): string | null {
+      return process.env.MARKETPLACE_PRODUCT_CODE?.trim() || null
+    },
+    get region(): string | null {
+      return process.env.AWS_REGION?.trim() || null
     },
   },
 
   urlShortener: {
-    get baseUrl() {
-      return process.env.URL_SHORTENER_BASE || 'https://go.maxhealth.tech'
+    get baseUrl(): string | null {
+      return trimTrailingSlashes(process.env.URL_SHORTENER_BASE?.trim() ?? '') || null
     },
-    get enabled() {
-      return process.env.URL_SHORTENER_ENABLED !== 'false'
+    get enabled(): boolean {
+      return this.baseUrl !== null && process.env.URL_SHORTENER_ENABLED !== 'false'
+    },
+  },
+
+  email: {
+    get from(): string {
+      return process.env.EMAIL_FROM?.trim() || `${config.brand.name} <noreply@${new URL(config.baseUrl).hostname}>`
     },
   },
 

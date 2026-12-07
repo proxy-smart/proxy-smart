@@ -3,7 +3,7 @@
 
 // Every realm export must survive Keycloak's `--import-realm`; a failed import aborts Keycloak startup.
 import { describe, it, expect } from 'bun:test'
-import { readRealmExport, realmExportPaths, realmExportLabel, type RealmExport } from './helpers/realm-exports'
+import { readRealmExport, realmExportPaths, realmExportLabel, usersWithSeededSecrets, type RealmExport, type SeededUser } from './helpers/realm-exports'
 
 /** Exports in this checkout plus REALM_EXPORT_PATHS (deployed realms live in proxy-smart-infra). */
 const EXPORT_PATHS = realmExportPaths()
@@ -69,13 +69,46 @@ const DEV_SEED_USERNAMES = ['admin', 'doctor', 'testuser']
 const DEPLOY_EXPORTS = EXPORTS.filter((e) => !e.name.endsWith('keycloak/realm-export.json'))
 
 // `--import-realm` skips an existing realm, so stale dev accounts would persist unnoticed.
-describe.each(DEPLOY_EXPORTS)('$name — deployed environment', ({ realm }) => {
-  it('seeds no user with a plaintext password', () => {
-    const withPasswords = (realm.users ?? [])
-      .filter((u) => Array.isArray(u.credentials) && u.credentials.length > 0)
-      .map((u) => String(u.username ?? '<unnamed>'))
+describe('usersWithSeededSecrets', () => {
+  const seeded = (credentials: unknown[]): string[] => {
+    const user: SeededUser = { username: 'admin@buyer.example', credentials }
+    return usersWithSeededSecrets({ users: [user] })
+  }
 
-    expect(withPasswords).toEqual([])
+  it('allows no credentials', () => {
+    expect(seeded([])).toEqual([])
+  })
+
+  it('allows one temporary password that is only an env placeholder', () => {
+    expect(seeded([{ type: 'password', value: '${ADMIN_INITIAL_PASSWORD}', temporary: true }])).toEqual([])
+  })
+
+  it('refuses a plaintext password, temporary or not', () => {
+    expect(seeded([{ type: 'password', value: 'admin', temporary: true }])).toEqual(['admin@buyer.example'])
+    expect(seeded([{ type: 'password', value: 'admin' }])).toEqual(['admin@buyer.example'])
+  })
+
+  it('refuses a placeholder that would not have to be changed', () => {
+    expect(seeded([{ type: 'password', value: '${ADMIN_INITIAL_PASSWORD}' }])).toEqual(['admin@buyer.example'])
+  })
+
+  it('refuses a placeholder next to a secret', () => {
+    expect(seeded([{ type: 'password', value: '${ADMIN_INITIAL_PASSWORD}', temporary: true, secretData: '{"value":"x"}' }])).toEqual(['admin@buyer.example'])
+    expect(seeded([{ type: 'password', value: '${ADMIN_INITIAL_PASSWORD}', temporary: true, hashedSaltedValue: 'x' }])).toEqual(['admin@buyer.example'])
+    expect(seeded([
+      { type: 'password', value: '${ADMIN_INITIAL_PASSWORD}', temporary: true },
+      { type: 'otp', value: 'JBSWY3DPEHPK3PXP' },
+    ])).toEqual(['admin@buyer.example'])
+  })
+
+  it('refuses a placeholder with text around it', () => {
+    expect(seeded([{ type: 'password', value: 'x${ADMIN_INITIAL_PASSWORD}', temporary: true }])).toEqual(['admin@buyer.example'])
+  })
+})
+
+describe.each(DEPLOY_EXPORTS)('$name — deployed environment', ({ realm }) => {
+  it('seeds no user with a password beyond a temporary env placeholder', () => {
+    expect(usersWithSeededSecrets(realm)).toEqual([])
   })
 
   it('seeds none of the dev/CI accounts', () => {

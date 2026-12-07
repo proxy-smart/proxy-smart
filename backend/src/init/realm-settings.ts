@@ -6,6 +6,7 @@
 import { config } from '../config'
 import { logger } from '../lib/logger'
 import { getAdminClient } from '../lib/kc-admin-factory'
+import { emailSender } from '../lib/email'
 import { ENABLED_EVENT_TYPES } from '../lib/keycloak-event-types'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 
@@ -50,26 +51,37 @@ async function reconcileRealm(step: RealmReconciliation): Promise<void> {
   }
 }
 
-/** SMTP via Resend plus password reset, when RESEND_API_KEY is set; an existing SMTP host is left alone. */
+const RESEND_SMTP_HOST = 'smtp.resend.com'
+const RESEND_SMTP_HOSTS = new Set([RESEND_SMTP_HOST, 'smtp.resend.dev'])
+
+function smtpSatisfied(realm: Realm, sender: { address: string; name: string }): boolean {
+  const smtp = realm.smtpServer
+  if (!realm.resetPasswordAllowed || !smtp?.host) return false
+  if (!RESEND_SMTP_HOSTS.has(smtp.host)) return true
+  return smtp.host === RESEND_SMTP_HOST && smtp.from === sender.address && smtp.fromDisplayName === sender.name
+}
+
+/** SMTP via Resend plus password reset, when RESEND_API_KEY is set; an SMTP server other than Resend is left alone. */
 export async function ensureKeycloakSmtp(): Promise<void> {
   const resendApiKey = process.env.RESEND_API_KEY
   if (!resendApiKey) {
     logger.keycloak.debug('Skipping SMTP setup — RESEND_API_KEY not configured')
     return
   }
+  const sender = emailSender()
 
   await reconcileRealm({
     name: 'SMTP setup',
-    isSatisfied: realm => Boolean(realm.resetPasswordAllowed && realm.smtpServer?.host),
+    isSatisfied: realm => smtpSatisfied(realm, sender),
     satisfiedMessage: '✅ Keycloak SMTP and password reset already configured',
     patch: () => ({
       resetPasswordAllowed: true,
       smtpServer: {
-        host: 'smtp.resend.dev',
+        host: RESEND_SMTP_HOST,
         port: '465',
-        from: 'noreply@maxhealth.tech',
-        fromDisplayName: 'Proxy Smart',
-        replyTo: 'noreply@maxhealth.tech',
+        from: sender.address,
+        fromDisplayName: sender.name,
+        replyTo: sender.address,
         ssl: 'true',
         auth: 'true',
         user: 'resend',

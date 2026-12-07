@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { getFHIRServerInfo, getServerIdentifier } from './fhir-utils';
+import { getFHIRServerInfo } from './fhir-utils';
+import { getAllServers } from './fhir-server-store';
 import { config } from '../config';
 import { keycloakConnectionLogger } from './keycloak-connection-logger';
 
@@ -58,11 +59,9 @@ function deriveOverall(fhirStatus: string, keycloakStatus: string): 'healthy' | 
 
 async function collectFhirStatus(): Promise<SystemStatus['fhir']> {
   const servers: FhirServerEntry[] = [];
-  for (let i = 0; i < config.fhir.serverBases.length; i++) {
-    const base = config.fhir.serverBases[i];
+  for (const { identifier: name, url: base } of await getAllServers()) {
     try {
       const info = await getFHIRServerInfo(base);
-      const name = getServerIdentifier(info, base, i);
       servers.push({
         name,
         url: base,
@@ -74,7 +73,7 @@ async function collectFhirStatus(): Promise<SystemStatus['fhir']> {
       });
     } catch (err) {
       servers.push({
-        name: `server-${i}`,
+        name,
         url: base,
         status: 'unhealthy',
         accessible: false,

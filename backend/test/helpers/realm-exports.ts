@@ -5,14 +5,44 @@ import { existsSync, readFileSync, readdirSync } from 'fs'
 import { join, isAbsolute } from 'path'
 import type ClientScopeRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientScopeRepresentation.js'
 import type RealmRepresentation from '@keycloak/keycloak-admin-client/lib/defs/realmRepresentation.js'
+import type UserRepresentation from '@keycloak/keycloak-admin-client/lib/defs/userRepresentation.js'
+import { isRecord } from '@proxy-smart/guards'
 
 const REPO = join(import.meta.dir, '..', '..', '..')
 
 export const DEV_REALM_EXPORT_PATH = join(REPO, 'keycloak', 'realm-export.json')
 
+/** A seeded user; credentials stay unknown because an import also accepts fields the admin client does not type. */
+export interface SeededUser extends Omit<UserRepresentation, 'credentials'> {
+  credentials?: unknown[]
+}
+
 /** Keycloak's realm representation, with the client scopes it leaves untyped. */
-export interface RealmExport extends Omit<RealmRepresentation, 'clientScopes'> {
+export interface RealmExport extends Omit<RealmRepresentation, 'clientScopes' | 'users'> {
   clientScopes?: ClientScopeRepresentation[]
+  users?: SeededUser[]
+}
+
+const ENV_PLACEHOLDER = /^\$\{[^${}]+\}$/
+const PLACEHOLDER_CREDENTIAL_FIELDS = new Set(['type', 'value', 'temporary', 'userLabel'])
+
+/** One temporary password whose value Keycloak fills from the environment at import, and nothing else. */
+function seedsOnlyPlaceholderPassword(credentials: unknown[]): boolean {
+  const [credential, ...rest] = credentials
+  return rest.length === 0
+    && isRecord(credential)
+    && Object.keys(credential).every((key) => PLACEHOLDER_CREDENTIAL_FIELDS.has(key))
+    && (credential.type === undefined || credential.type === 'password')
+    && credential.temporary === true
+    && typeof credential.value === 'string'
+    && ENV_PLACEHOLDER.test(credential.value)
+}
+
+/** Usernames that would be imported with a secret in the file. */
+export function usersWithSeededSecrets(realm: Pick<RealmExport, 'users'>): string[] {
+  return (realm.users ?? [])
+    .filter((user) => (user.credentials?.length ?? 0) > 0 && !seedsOnlyPlaceholderPassword(user.credentials ?? []))
+    .map((user) => String(user.username ?? '<unnamed>'))
 }
 
 export function readRealmExport(path: string): RealmExport {
