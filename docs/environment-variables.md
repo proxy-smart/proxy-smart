@@ -279,6 +279,16 @@ to get the old behaviour back on an internal deployment.
 | `UPSTREAM_MTLS_KEY_PEM` | The same private key as inline PEM, matching UPSTREAM_MTLS_CERT_PEM. | *secret* |
 <!-- /guido:fields -->
 
+## AWS Marketplace
+
+Only a deployment from the paid AWS Marketplace listing sets this. The task role needs `aws-marketplace:RegisterUsage`, and `AWS_REGION` must be the task's region.
+
+<!-- guido:fields #aws-marketplace -->
+| Variable | Description | Default |
+|---|---|---|
+| `MARKETPLACE_PRODUCT_CODE` | AWS Marketplace product code of a paid container listing. Set, the backend registers with AWS Marketplace metering at start (RegisterUsage, with the ECS task role in AWS_REGION) and refuses to start when metering refuses it; throttling is retried. Leave unset outside a Marketplace deployment. | -- |
+<!-- /guido:fields -->
+
 ## Email
 
 <!-- guido:fields #email -->

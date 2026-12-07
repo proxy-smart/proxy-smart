@@ -440,6 +440,13 @@ export const config = {
     },
   },
 
+  marketplace: {
+    /** AWS Marketplace product code of a paid container listing; set, the backend registers with metering at start. */
+    get productCode(): string | null {
+      return process.env.MARKETPLACE_PRODUCT_CODE?.trim() || null
+    },
+  },
+
   urlShortener: {
     get baseUrl() {
       return process.env.URL_SHORTENER_BASE || 'https://go.maxhealth.tech'
