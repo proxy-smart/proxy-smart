@@ -129,6 +129,11 @@ describe('PUT /profile', () => {
     await app().handle(req('PUT', '/profile/', { token: 'valid', body: { email: 'self@example.com' } }))
     expect(updates[0].body.emailVerified).toBe(true)
   })
+
+  it('keeps emailVerified when only the casing of the address differs', async () => {
+    await app().handle(req('PUT', '/profile/', { token: 'valid', body: { email: 'Self@Example.com' } }))
+    expect(updates[0].body.emailVerified).toBe(true)
+  })
 })
 
 describe('PUT /profile/password', () => {

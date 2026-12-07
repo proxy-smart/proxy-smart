@@ -20,6 +20,7 @@ import { getServiceAccountAdmin } from './lib/service-account-admin'
 import { ensureApplicationDatabase } from './lib/pg-pool'
 import { existsSync, readFileSync } from 'fs'
 import { securityEnvErrors } from './lib/enforcement-mode'
+import { registerMarketplaceUsage } from './lib/marketplace-metering'
 
 // Security guard: refuse to start with dev auth bypass in production
 if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEV_AUTH_BYPASS === 'true') {
@@ -43,6 +44,17 @@ const invalidSecurityEnv = securityEnvErrors(process.env)
 if (invalidSecurityEnv.length > 0) {
   console.error(`FATAL: ${invalidSecurityEnv.join('; ')}. Fix or unset these variables. Refusing to start.`)
   process.exit(1)
+}
+
+// A paid AWS Marketplace container must register with metering at launch and stop if it cannot.
+const marketplaceProduct = config.marketplace.productCode
+if (marketplaceProduct) {
+  try {
+    await registerMarketplaceUsage(marketplaceProduct)
+  } catch (error) {
+    console.error(`FATAL: AWS Marketplace metering refused this container (${error instanceof Error ? error.name : String(error)}). Refusing to start.`)
+    process.exit(1)
+  }
 }
 
 const app = createApp()

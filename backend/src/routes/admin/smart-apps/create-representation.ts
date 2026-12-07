@@ -25,15 +25,18 @@ export interface CreatePlan {
   clientAuthenticatorType: string
 }
 
-/** Keycloak answers a scope that is both default and optional with an opaque unknown_error and a half-created client. */
+/** Keycloak answers a scope that is both default and optional with an opaque unknown_error and half-applied scopes. */
+export function overlappingScopesRejection(scopes: { defaultClientScopes?: string[]; optionalClientScopes?: string[]; systemScopes?: string[] }): string | null {
+  const optional = [...(scopes.optionalClientScopes || []), ...(scopes.systemScopes || [])]
+  const overlapping = (scopes.defaultClientScopes || []).filter((scope) => optional.includes(scope))
+  if (overlapping.length === 0) return null
+  return `These scopes are listed as both default and optional: ${overlapping.join(', ')}. `
+    + 'A scope may be one or the other, not both.'
+}
+
 export function validateCreateRequest(body: CreateSmartAppRequestType): string | null {
-  const overlappingScopes = (body.defaultClientScopes || []).filter((scope) =>
-    [...(body.optionalClientScopes || []), ...(body.systemScopes || [])].includes(scope),
-  )
-  if (overlappingScopes.length > 0) {
-    return `These scopes are listed as both default and optional: ${overlappingScopes.join(', ')}. `
-      + 'A scope may be one or the other, not both.'
-  }
+  const overlap = overlappingScopesRejection(body)
+  if (overlap) return overlap
 
   const isBackendService = resolveClientType(body, body.publicClient) === 'backend-service'
   if (isBackendService && !body.publicKey && !body.jwksUri && !body.jwksString) {

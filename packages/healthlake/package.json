@@ -1,0 +1,44 @@
+{
+  "name": "@proxy-smart/healthlake",
+  "version": "0.1.0",
+  "versionPolicy": "independent",
+  "private": false,
+  "type": "module",
+  "description": "AWS HealthLake behind Proxy Smart: the token-validation function of a SMART-enabled data store, and its identity provider configuration built from Proxy Smart's SMART configuration.",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/proxy-smart/proxy-smart.git",
+    "directory": "packages/healthlake"
+  },
+  "license": "AGPL-3.0-or-later OR LicenseRef-Commercial",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./lambda": "./src/lambda.ts"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "identity-provider": "bun src/cli.ts"
+  },
+  "dependencies": {
+    "@babelfhir-ts/smart-auth": "^0.14.0",
+    "@proxy-smart/guards": "^0.2.0",
+    "jose": "^6.2.15"
+  },
+  "devDependencies": {
+    "@types/bun": "~1.4.5",
+    "typescript": "^6.0.3"
+  }
+}

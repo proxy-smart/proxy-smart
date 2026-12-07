@@ -229,7 +229,7 @@ describe('FHIR server management is admin-only', () => {
   }
 
   const CASES: [string, string, unknown][] = [
-    ['PATCH', '/admin/fhir-servers/hapi-fhir-server/mcp', { enabled: true }],
+    ['PATCH', '/admin/fhir-servers/hapi-fhir-server/strict-capabilities', { strict: true }],
     ['DELETE', '/admin/fhir-servers/hapi-fhir-server', undefined],
     ['GET', '/admin/fhir-servers/hapi-fhir-server/mtls', undefined],
   ]
@@ -246,9 +246,15 @@ describe('FHIR server management is admin-only', () => {
 
   it('no longer serves FHIR server management outside the admin router', async () => {
     const res = await createApp().handle(
-      req('PATCH', '/fhir-servers/hapi-fhir-server/mcp', undefined, { enabled: true }),
+      req('PATCH', '/fhir-servers/hapi-fhir-server/strict-capabilities', undefined, { strict: true }),
     )
     expect(res.status).toBe(404)
+  })
+
+  it('no longer serves the per-server FHIR MCP endpoint', async () => {
+    const res = await createApp().handle(req('POST', '/fhir/hapi-fhir-server/mcp', fhirAudiencedToken(), {}))
+    expect(res.status).toBe(404)
+    expect(res.headers.has('deprecation')).toBe(false)
   })
 })
 

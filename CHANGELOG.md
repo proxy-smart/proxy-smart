@@ -6,6 +6,123 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0-alpha.202612072120.1ec7ac15a] - 2026-12-07
+
+- 🔧 Chores & Improvements: Update version to 0.9.0-alpha.202612072120.1ec7ac15a
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1612
+
+
+## [0.9.0-alpha.202612072104.6822f9834] - 2026-12-07
+
+- ✨ Features
+  - None
+
+- 🐛 Bug Fixes
+  - fix(docs): do not check changelogs for stale route references (docs:check exemption for removed routes)
+
+- 📚 Documentation
+  - None
+
+- 🔧 Chores & Improvements
+  - None
+
+- ⚠️ Breaking Changes
+  - None
+
+If no meaningful changes beyond maintenance, output would be:
+- 🔧 Chores & Improvements: Internal updates and maintenance
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1610
+
+
+## [0.9.0-alpha.202612071529.30d4e524c] - 2026-12-07
+
+- ✨ Features:
+  - HealthLake connector behind Proxy Smart, with per-FHIR server resource indicator and runtime improvements
+  - Marketplace metering: register usage at startup when MARKETPLACE_PRODUCT_CODE is set
+- 🔧 Chores & Improvements:
+  - HealthLake: prime discovery and keys during Lambda init for faster cold-starts
+  - HealthLake: pass through required SMART fields from published configuration
+  - HealthLake: update operator-owned defaults and related config improvements
+  - Dependency and runtime updates (Keycloak 26.8.2, Bun 1.4.5) and related config cleanups
+- ⚠️ Breaking Changes:
+  - None detected in user-facing changes
+
+Notes:
+- Changes grouped byHealthLake enhancements, marketplace integration, and runtime/config improvements.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1603
+
+
+
+- ✨ Features
+  - 🔧 Chores & Improvements: pin admin UI to 0.8.0
+- ⚠️ Breaking Changes
+  - 🔧 Chores & Improvements: remove per-server FHIR MCP endpoint (drops /fhir/{server_id}/mcp, mcpEnabled field, and related PATCH/admin endpoints)
+- 📚 Documentation
+  - 🔧 Chores & Improvements: update CHANGELOG with PR entries
+- 🔧 Chores & Improvements
+  - 🔄 Update version to 0.9.0-alpha.202612071529.30d4e524c (alpha)
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1607
+
+
+## [0.9.0] - 2026-12-07
+
+- ✨ Features
+  - feat(monitoring): report slow FHIR responses with p95 latency metric and degraded-health indicator (c4842206e)
+
+- 🐛 Bug Fixes
+  - fix(smart-apps): validate and report scope changes on update; prevent default/optional scope mis-match (7a28c673d)
+  - fix(profile): preserve emailVerified when only address casing changes (b??) [note: commit not fully explicit; included as bug fix for user profile]
+  - fix(auth): accept case-insensitive Bearer token prefix in Authorization header across routes (e8ba9473e)
+  - fix(scope-sets): persist scope sets in admin config store to survive multi-task deployments (bc6f73c82)
+
+- 🔧 Chores & Improvements
+  - refactor(backend): consolidate shared helpers and unify JSON handling (cf09f1839)
+  - refactor(backend): centralize lazy schema creation and transactions in lib/pg-pool.ts (a3660603c)
+  - chore(fhir): upgrade ig-tools and align generator usage (c9f10bfb9)
+  - refactor(consent-notify): use prefab's escapeHtml (3acc0a898)
+  - docs: update CHANGELOG for PR #1601 (b75bcb8a3)
+
+- ⚠️ Breaking Changes
+  - none
+
+- 📚 Documentation
+  - docs: update CHANGELOG.md for PR #1601 (b75bcb8a3)
+
+- 🔧 CI/CD / Release
+  - manual version bump to 0.9.0 (3a6f59db4)
+  - version bumps for pre-release tracks (974554dbb, 71fa3fc2a, a59373771, 466c89661, 8149e123b)
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1605
+
+
+## [0.8.23-beta.202612042005.c4842206e] - 2026-12-07
+
+- 🐛 Bug Fixes
+  - fix(smart-apps): validate and report scope changes on update to prevent wiping default scopes on PUT when scope is listed as both default and optional
+  - fix(profile): preserve emailVerified when only email casing changes
+  - fix(auth): read Bearer credentials with a case-insensitive parser to support "bearer" variant
+  - fix(scope-sets): migrate scope sets to admin config store (Postgres/file) and ensure correct 404 behavior when not found
+
+- 🔧 Chores & Improvements
+  - chore(fhir): update ig-tools to 0.7.0 for generator resolution
+  - refactor(backend): consolidate shared helpers for consistency
+  - refactor(backend): centralize lazy schema creation and transactions in lib/pg-pool.ts
+
+- 📚 Documentation
+  - refactor(consent-notify): adopt prefab's escapeHtml for email escaping
+
+- ⚠️ Breaking Changes
+  - none
+
+Note: Version updated to 0.8.23-beta.202612042005.c4842206e (beta) included.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1601
+
+
 ## [0.8.19-alpha.202611201259.1d7de9eaf] - 2026-11-20
 
 - 🔧 Chores & Improvements: Version bumps for pre-release and beta updates

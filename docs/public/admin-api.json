@@ -329,12 +329,6 @@
       "summary": "Delete FHIR Server"
     },
     {
-      "method": "PATCH",
-      "path": "/admin/fhir-servers/:server_id/mcp",
-      "tool": "update_admin_fhir-servers_server_id_mcp",
-      "summary": "Toggle MCP Endpoint (deprecated)"
-    },
-    {
       "method": "GET",
       "path": "/admin/fhir-servers/:server_id/mtls",
       "tool": "get_admin_fhir-servers_server_id_mtls",

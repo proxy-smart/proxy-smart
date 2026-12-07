@@ -10,7 +10,8 @@
 
 import { logger } from './logger'
 import { EventJournal } from './events/journal'
-import { average, bucketByHour, countBy, percent } from './events/aggregate'
+import { average, bucketByHour, countBy, percent, percentile } from './events/aggregate'
+import { config } from '../config'
 import { matchesSchema } from './type-guards'
 import { FhirProxyEventSchema, type FhirProxyAnalyticsSchemaType, type FhirProxyEventSchemaType } from '@/schemas/monitoring'
 
@@ -25,9 +26,10 @@ const isSuccess = (event: FhirProxyEvent): boolean => event.statusCode >= 200 &&
 const isError = (event: FhirProxyEvent): boolean => event.statusCode >= 400
 const isRateLimited = (event: FhirProxyEvent): boolean => event.statusCode === 429
 
-class FhirProxyMetricsLogger extends EventJournal<FhirProxyEvent, FhirProxyAnalytics> {
-  constructor() {
+export class FhirProxyMetricsLogger extends EventJournal<FhirProxyEvent, FhirProxyAnalytics> {
+  constructor(logDir?: string) {
     super({
+      logDir,
       logSubdir: 'fhir-proxy-metrics',
       logFilename: 'fhir-proxy-events.jsonl',
       idPrefix: 'fhir-px',
@@ -78,6 +80,8 @@ class FhirProxyMetricsLogger extends EventJournal<FhirProxyEvent, FhirProxyAnaly
     }
 
     const successCount = recent.filter(isSuccess).length
+    const durations = recent.map(event => event.responseTimeMs)
+    const slowMs = config.fhir.slowResponseMs
 
     return {
       totalRequests: recent.length,
@@ -85,29 +89,34 @@ class FhirProxyMetricsLogger extends EventJournal<FhirProxyEvent, FhirProxyAnaly
       errorCount: recent.filter(isError).length,
       rateLimitCount: recent.filter(isRateLimited).length,
       successRate: percent(successCount, recent.length),
-      avgResponseTimeMs: average(recent.map(event => event.responseTimeMs), { round: true }),
+      avgResponseTimeMs: average(durations, { round: true }),
+      p95ResponseTimeMs: percentile(durations, 95),
+      maxResponseTimeMs: durations.length > 0 ? Math.max(...durations) : 0,
+      slowRequestCount: durations.filter(ms => ms > slowMs).length,
+      slowResponseMs: slowMs,
       requestsByStatus,
       requestsByServer: countBy(recent, event => event.serverName),
       requestsByResource: countBy(recent, event => event.resourceType),
       recentErrors: recent.filter(isError).slice(0, 20),
       hourlyStats: bucketByHour(
         recent,
-        () => ({ total: 0, success: 0, errors: 0, rateLimited: 0, totalMs: 0 }),
+        () => ({ total: 0, success: 0, errors: 0, rateLimited: 0, durations: [] as number[] }),
         (bucket, event) => {
           bucket.total++
-          bucket.totalMs += event.responseTimeMs
+          bucket.durations.push(event.responseTimeMs)
           if (isSuccess(event)) bucket.success++
           if (isError(event)) bucket.errors++
           if (isRateLimited(event)) bucket.rateLimited++
         },
         HOUR_SUFFIX,
-      ).map(({ hour, total, success, errors, rateLimited, totalMs }) => ({
+      ).map(({ hour, total, success, errors, rateLimited, durations: hourly }) => ({
         hour,
         total,
         success,
         errors,
         rateLimited,
-        avgMs: Math.round(totalMs / total),
+        avgMs: average(hourly, { round: true }),
+        p95Ms: percentile(hourly, 95),
       })),
     }
   }

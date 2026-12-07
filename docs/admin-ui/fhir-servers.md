@@ -11,7 +11,7 @@ Public discovery, readable without an admin token:
 | GET | `/fhir-servers/` | List all registered FHIR servers |
 | GET | `/fhir-servers/:server_id` | Get server details + proxy URLs |
 
-Admin routes, for admins and auditors (`PATCH /admin/fhir-servers/:server_id/mcp` is deprecated and removed in 0.9.0):
+Admin routes, for admins and auditors:
 
 <!-- generated:admin-routes /admin/fhir-servers -->
 | Method | Path | Summary |
@@ -21,7 +21,6 @@ Admin routes, for admins and auditors (`PATCH /admin/fhir-servers/:server_id/mcp
 | `GET` | `/admin/fhir-servers/:server_id` | Get FHIR Server (admin) |
 | `PUT` | `/admin/fhir-servers/:server_id` | Update FHIR Server |
 | `DELETE` | `/admin/fhir-servers/:server_id` | Delete FHIR Server |
-| `PATCH` | `/admin/fhir-servers/:server_id/mcp` | Toggle MCP Endpoint (deprecated) |
 | `GET` | `/admin/fhir-servers/:server_id/mtls` | Get mTLS Configuration |
 | `PUT` | `/admin/fhir-servers/:server_id/mtls` | Update mTLS Configuration |
 | `POST` | `/admin/fhir-servers/:server_id/mtls/certificates` | Upload Certificate |
@@ -41,6 +40,8 @@ Fields:
 - **Name** (optional) -- what clients are told the server is called
 
 On creation, the backend fetches the server's `CapabilityStatement` to discover its FHIR version and supported resources and operations. The `server_name` in proxy URLs is derived from the software name the server reports (e.g., `hapi-fhir-server`) and does not change when you rename the server. If an upstream from `FHIR_SERVER_BASE` is unreachable when the proxy starts, the server is listed under a name taken from its host until it answers; the first request for its usual `server_name` after that re-reads its metadata and puts it back under that name. A server whose settings were saved keeps the name they were saved under throughout.
+
+Adding, updating, refreshing or deleting a server also reconciles its RFC 8707 resource client, so a token can be requested with `resource=<the server's proxy FHIR base>` right away. The first server's base is held by the realm export's `fhir-resource-server`; each other server gets `fhir-resource-server-{server_name}`. `POST /admin/smart-config/reconcile-resource-indicators` repairs them.
 
 ## Public Name
 

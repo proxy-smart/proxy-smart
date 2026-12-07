@@ -8,7 +8,7 @@ import { AppStateBasic, type AppStateBasicType } from '@/schemas/app-state'
 import { logger } from '../logger'
 import { DATA_DIR, ensureDataDir } from '../paths'
 import type { Pool, QueryResultRow } from 'pg'
-import { createSchema, getSharedPool, hasDatabaseUrl } from '../pg-pool'
+import { getSharedPool, hasDatabaseUrl, schemaOnce, withTransaction } from '../pg-pool'
 import { isRecord } from '../type-guards'
 
 export interface AppStateRecord {
@@ -131,35 +131,25 @@ export interface PostgresAppStateOptions {
 }
 
 export class PostgresAppStateBackend implements AppStateBackend {
-  private ready: Promise<void> | null = null
   private readonly table: string
   private readonly pool: () => Pool
+  private readonly initialize: () => Promise<void>
 
   constructor(options: PostgresAppStateOptions = {}) {
     this.table = options.table ?? 'smart_app_state'
     this.pool = options.pool ?? getSharedPool
-    if (!/^[a-z_][a-z0-9_]*$/.test(this.table)) throw new Error(`Invalid App State table name: ${this.table}`)
-  }
-
-  private initialize(): Promise<void> {
-    this.ready ??= (async () => {
-      await createSchema(this.pool(), this.table, [
-        `CREATE TABLE IF NOT EXISTS ${this.table} (
-          id TEXT PRIMARY KEY,
-          version BIGINT NOT NULL,
-          state_code TEXT NOT NULL,
-          subject TEXT,
-          client_id TEXT NOT NULL,
-          resource JSONB NOT NULL,
-          updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
-        )`,
-        `CREATE INDEX IF NOT EXISTS ${this.table}_lookup ON ${this.table} (state_code, subject)`,
-      ])
-    })().catch((error: unknown) => {
-      this.ready = null
-      throw error
-    })
-    return this.ready
+    this.initialize = schemaOnce(this.pool, this.table, [
+      `CREATE TABLE IF NOT EXISTS ${this.table} (
+        id TEXT PRIMARY KEY,
+        version BIGINT NOT NULL,
+        state_code TEXT NOT NULL,
+        subject TEXT,
+        client_id TEXT NOT NULL,
+        resource JSONB NOT NULL,
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+      )`,
+      `CREATE INDEX IF NOT EXISTS ${this.table}_lookup ON ${this.table} (state_code, subject)`,
+    ])
   }
 
   private async rows(sql: string, params: unknown[]): Promise<AppStateRow[]> {
@@ -182,9 +172,7 @@ export class PostgresAppStateBackend implements AppStateBackend {
   // The advisory lock serialises inserts per (code, subject); the INSERT runs after it, so its count sees every committed row.
   async insert(record: AppStateRecord, maxPerSubject: number): Promise<boolean> {
     await this.initialize()
-    const client = await this.pool().connect()
-    try {
-      await client.query('BEGIN')
+    return withTransaction(this.pool(), async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${this.table}|${record.stateCode}|${record.subject ?? ''}`])
       const result = await client.query(
         `INSERT INTO ${this.table} (${COLUMNS})
@@ -192,14 +180,8 @@ export class PostgresAppStateBackend implements AppStateBackend {
          WHERE (SELECT COUNT(*) FROM ${this.table} WHERE state_code = $3::text AND subject IS NOT DISTINCT FROM $4::text) < $7::bigint`,
         [record.id, record.version, record.stateCode, record.subject, record.clientId, JSON.stringify(record.resource), maxPerSubject],
       )
-      await client.query('COMMIT')
       return (result.rowCount ?? 0) > 0
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 
   async get(id: string): Promise<AppStateRecord | null> {

@@ -8,11 +8,11 @@
  */
 import { describe, it, expect } from 'bun:test'
 import {
-  bearerToken,
   generateRegistrationAccessToken,
   hashRegistrationAccessToken,
   registrationTokenMatches,
 } from '../src/lib/registration-access-token'
+import { extractBearerToken } from '../src/lib/admin-utils'
 
 describe('generateRegistrationAccessToken', () => {
   it('produces a distinct high-entropy token each time', () => {
@@ -57,17 +57,17 @@ describe('registrationTokenMatches', () => {
   })
 })
 
-describe('bearerToken', () => {
+describe('extractBearerToken', () => {
   it('reads a Bearer credential regardless of header casing', () => {
-    expect(bearerToken({ authorization: 'Bearer abc123' })).toBe('abc123')
-    expect(bearerToken({ Authorization: 'bearer abc123' })).toBe('abc123')
-    expect(bearerToken({ authorization: 'Bearer   abc123  ' })).toBe('abc123')
+    expect(extractBearerToken({ authorization: 'Bearer abc123' })).toBe('abc123')
+    expect(extractBearerToken({ Authorization: 'bearer abc123' })).toBe('abc123')
+    expect(extractBearerToken({ authorization: 'Bearer   abc123  ' })).toBe('abc123')
   })
 
   it('ignores a non-Bearer or absent header', () => {
-    expect(bearerToken({})).toBeUndefined()
-    expect(bearerToken({ authorization: 'Basic abc123' })).toBeUndefined()
-    expect(bearerToken({ authorization: 'Bearer' })).toBeUndefined()
-    expect(bearerToken({ authorization: '' })).toBeUndefined()
+    expect(extractBearerToken({})).toBeNull()
+    expect(extractBearerToken({ authorization: 'Basic abc123' })).toBeNull()
+    expect(extractBearerToken({ authorization: 'Bearer' })).toBeNull()
+    expect(extractBearerToken({ authorization: '' })).toBeNull()
   })
 })

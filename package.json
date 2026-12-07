@@ -1,6 +1,6 @@
 {
   "name": "proxy-smart",
-  "version": "0.8.22-RELEASE.202612031620.6dc56f3d6",
+  "version": "0.9.0-beta.202612072120.1ec7ac15a",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/proxy-smart/proxy-smart.git"
@@ -8,7 +8,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@max-health-inc/config": "^4.6.2",
-    "@max-health-inc/ig-tools": "^0.6.0",
+    "@max-health-inc/ig-tools": "^0.7.0",
     "@quotentiroler/guido-cli": "1.3.2",
     "@tailwindcss/vite": "^4.3.4",
     "@types/fhir": "^0.0.44",
@@ -41,7 +41,7 @@
   ],
   "license": "AGPL-3.0-or-later OR LicenseRef-Commercial",
   "private": true,
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "doccheck": {
     "workspace": "packages/patient-picker",
     "skipSegments": [
@@ -132,6 +132,7 @@
   "type": "module",
   "workspaces": [
     "packages/guards",
+    "packages/healthlake",
     "packages/auth",
     "packages/app-store",
     "packages/site-kit",

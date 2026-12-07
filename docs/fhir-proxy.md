@@ -46,7 +46,7 @@ All requests (except `GET /metadata`) require a valid Bearer token. The token is
 SMART App Launch: "The resource server also validates that the `aud` parameter associated with the authorization matches the resource server's own FHIR endpoint." The proxy forwards the `aud` (or `resource`) of an authorize request to Keycloak as an RFC 8707 resource indicator, so a token obtained through the proxy carries the FHIR base it was authorized for in its `aud` claim. A token is bound to the server it reaches (`/{server}/{version}`, paging links at the server base included) when its `aud` holds:
 
 - that server's FHIR base: the route base, its RFC 8707 resource URL (`{BASE_URL}/proxy-smart-backend/{identifier}/{fhirVersion}`) or the upstream server's own base, matched exactly apart from a trailing slash, or
-- the id of the Keycloak resource client whose `resource_url` is that base (`fhir-resource-server`, which is what an RFC 8693 exchange for it carries), provided no other resource server is in `aud`. A token the resource indicator was never applied to holds every resource client of the `resource-indicators` scope, so it is bound to none of them.
+- the id of the Keycloak resource client whose `resource_url` is that base (what an RFC 8693 exchange for it carries), provided no other resource server is in `aud`. The realm export's `fhir-resource-server` holds the first server's base; every other registered server gets its own client, `fhir-resource-server-{identifier}`, created when the server is added and at startup, corrected when its base changes and deleted with the server. A token the resource indicator was never applied to holds every resource client of the `resource-indicators` scope, so it is bound to none of them.
 
 A token authorized for another FHIR server, or issued to another client of the realm (`aud: account`, the admin UI, an MCP resource URL), is not bound. `FHIR_AUDIENCE_ENFORCEMENT` decides what happens to it:
 
@@ -56,7 +56,7 @@ A token authorized for another FHIR server, or issued to another client of the r
 | `audit-only` (default) | admitted; the log line `FHIR access token is not bound to this server` names the server, `aud`, `azp` and why `enforce` would refuse the token |
 | `disabled` | `aud` is not looked at |
 
-The default is `audit-only` because tokens issued before the resource indicator was wired, and tokens of clients that bypass the proxy's authorize endpoint, carry `aud: account`. Watch the audit log before switching to `enforce`. The per-server MCP endpoint (`/fhir/{server}/mcp`) is a resource of its own with its own audience and is not subject to this check; its tool calls still run through the stages below. `JWT_AUDIENCE_ENFORCEMENT` is unrelated: it governs the admin and MCP call sites.
+The default is `audit-only` because tokens issued before the resource indicator was wired, and tokens of clients that bypass the proxy's authorize endpoint, carry `aud: account`. Watch the audit log before switching to `enforce`. `JWT_AUDIENCE_ENFORCEMENT` is unrelated: it governs the admin and MCP call sites.
 
 ### 2. Operation Policy
 
@@ -72,7 +72,7 @@ Purging data is still possible for the one case a patient is entitled to it: see
 
 ### 3. Client Server Access
 
-A SMART app registered with a server restriction (`serverAccessType` and `allowedServerIds` in the admin API, stored as the `server_access_type` and `allowed_server_ids` client attributes) is held to it on every FHIR request its tokens make, identified by the token's `azp` (else `client_id`). This covers single requests, every entry of a batch or transaction, and the per-server MCP tools.
+A SMART app registered with a server restriction (`serverAccessType` and `allowedServerIds` in the admin API, stored as the `server_access_type` and `allowed_server_ids` client attributes) is held to it on every FHIR request its tokens make, identified by the token's `azp` (else `client_id`). This covers single requests and every entry of a batch or transaction.
 
 | `serverAccessType` | The request is admitted when |
 |---|---|
@@ -353,7 +353,7 @@ All proxied requests are tracked with metrics including server name, HTTP method
 
 | Variable | Description | Default |
 |---|---|---|
-| `FHIR_SERVER_BASE` | Comma-separated upstream FHIR server URLs | `http://localhost:8081/fhir` |
+| `FHIR_SERVER_BASE` | Comma-separated upstream FHIR server URLs; unset starts with none, and admins register servers through the admin API | -- |
 | `FHIR_SUPPORTED_VERSIONS` | Comma-separated FHIR versions | `R4` |
 | `CONSENT_MODE` | Consent enforcement mode: `disabled`, `audit-only`, `enforce`; only applies when `CONSENT_ENABLED=true` | [access posture](#access-posture) |
 | `CONSENT_ENABLED` | Enable consent checks | on unless the posture's `consent` is `disabled` |

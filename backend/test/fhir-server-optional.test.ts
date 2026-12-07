@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: Max Health Inc.
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+import { afterAll, describe, expect, it, mock } from 'bun:test'
+import { mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { applyEnv, overrideEnv, useTestEnv } from './helpers/test-env'
+
+const dataDir = mkdtempSync(join(tmpdir(), 'fhir-server-optional-'))
+const savedEnv = overrideEnv({ DATA_DIR: dataDir, FHIR_SERVER_BASE: undefined, KEYCLOAK_BASE_URL: undefined })
+
+const probed: string[] = []
+const realFhirUtils = await import('../src/lib/fhir-utils')
+mock.module('@/lib/fhir-utils', () => ({
+  ...realFhirUtils,
+  getFHIRServerInfo: async (url: string) => {
+    probed.push(url)
+    return { fhirVersion: 'R4', serverName: 'HAPI FHIR', serverVersion: '8.6.5', supported: true }
+  },
+}))
+
+const { config } = await import('../src/config')
+const store = await import('../src/lib/fhir-server-store')
+const { collectSystemStatus } = await import('../src/lib/system-status')
+const { getDefaultFhirServer } = await import('../src/lib/shl/service-account')
+const { initializeFhirServers } = await import('../src/init/fhir-servers')
+
+afterAll(() => {
+  applyEnv(savedEnv)
+  rmSync(dataDir, { recursive: true, force: true })
+})
+
+describe.serial('FHIR_SERVER_BASE', () => {
+  describe.serial('unset', () => {
+    useTestEnv({ FHIR_SERVER_BASE: undefined })
+    it('configures no FHIR server', () => {
+      expect(config.fhir.serverBases).toEqual([])
+    })
+  })
+
+  describe.serial('empty', () => {
+    useTestEnv({ FHIR_SERVER_BASE: ' , ' })
+    it('configures no FHIR server', () => {
+      expect(config.fhir.serverBases).toEqual([])
+    })
+  })
+
+  describe.serial('set', () => {
+    useTestEnv({ FHIR_SERVER_BASE: 'http://a.test/fhir, http://b.test/fhir' })
+    it('lists every base', () => {
+      expect(config.fhir.serverBases).toEqual(['http://a.test/fhir', 'http://b.test/fhir'])
+    })
+  })
+})
+
+describe.serial('a deployment that starts with no FHIR server', () => {
+  it('starts, discovers no server and probes nothing', async () => {
+    await initializeFhirServers()
+    expect(await store.getAllServers()).toEqual([])
+    expect(probed).toEqual([])
+  })
+
+  it('reports FHIR as not configured, and the system as healthy', async () => {
+    const status = await collectSystemStatus(true)
+    expect(status.fhir).toEqual({ status: 'not_configured', totalServers: 0, healthyServers: 0, servers: [] })
+    expect(status.overall).toBe('healthy')
+  })
+
+  it('has no default server to mint SMART Health Links against', async () => {
+    expect(await getDefaultFhirServer()).toBeNull()
+  })
+
+  it('reports a server registered through the admin API', async () => {
+    const added = await store.addServer('http://registered.test/fhir')
+    const status = await collectSystemStatus(true)
+    expect(status.fhir.totalServers).toBe(1)
+    expect(status.fhir.servers[0]).toMatchObject({ name: added.identifier, url: 'http://registered.test/fhir', status: 'healthy' })
+    expect(await getDefaultFhirServer()).toEqual({ url: 'http://registered.test/fhir', identifier: added.identifier })
+  })
+})

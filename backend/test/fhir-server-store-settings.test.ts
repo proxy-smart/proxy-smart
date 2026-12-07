@@ -16,7 +16,9 @@ writeFileSync(join(dataDir, 'fhir-servers.json'), JSON.stringify({
   servers: { hapi: { url: ENV_SERVER, name: 'Renamed HAPI', strictCapabilities: true, mcpEnabled: true, organizationIds: ['org-1'] } },
 }))
 
+const realFhirUtils = await import('../src/lib/fhir-utils')
 mock.module('@/lib/fhir-utils', () => ({
+  ...realFhirUtils,
   UNKNOWN_SERVER_NAME: 'Unknown FHIR Server',
   getFHIRServerInfo: async () => ({ fhirVersion: 'R4', serverName: 'HAPI FHIR', supported: true }),
   getServerIdentifier: () => 'hapi',
@@ -37,10 +39,15 @@ function persisted(): unknown {
 describe('settings an admin saved on an env-configured FHIR server', () => {
   it('survive a restart and a later URL edit', async () => {
     const restored = await store.getServerInfoByName('hapi')
-    expect(restored).toMatchObject({ name: 'Renamed HAPI', strictCapabilities: true, mcpEnabled: true, organizationIds: ['org-1'] })
+    expect(restored).toMatchObject({ name: 'Renamed HAPI', strictCapabilities: true, organizationIds: ['org-1'] })
 
     const moved = await store.updateServer('hapi', MOVED_SERVER, 'Moved HAPI', ['org-1'])
-    expect(moved).toMatchObject({ url: MOVED_SERVER, strictCapabilities: true, mcpEnabled: true })
-    expect(persisted()).toMatchObject({ url: MOVED_SERVER, strictCapabilities: true, mcpEnabled: true })
+    expect(moved).toMatchObject({ url: MOVED_SERVER, strictCapabilities: true })
+    expect(persisted()).toMatchObject({ url: MOVED_SERVER, strictCapabilities: true })
+  })
+
+  it('drops a setting the proxy no longer has', async () => {
+    expect(await store.getServerInfoByName('hapi')).not.toHaveProperty('mcpEnabled')
+    expect(persisted()).not.toHaveProperty('mcpEnabled')
   })
 })

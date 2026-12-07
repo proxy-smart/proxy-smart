@@ -223,7 +223,7 @@ export async function assignStandardOidcScopes(
   )
 }
 
-/** Resolve each name against the realm and attach it; an unknown or rejected name costs only itself. */
+/** Resolve each name against the realm and attach it; an unknown or rejected name costs only itself. Returns the rejected names. */
 async function addClientScopesByName(
   admin: KcAdminClient,
   clientInternalId: string,
@@ -231,7 +231,8 @@ async function addClientScopesByName(
   names: readonly string[],
   allClientScopes: { id?: string; name?: string }[],
   kind: 'default' | 'optional',
-): Promise<void> {
+): Promise<string[]> {
+  const rejected: string[] = []
   for (const name of names) {
     const scope = allClientScopes.find(s => s.name === name)
     if (!scope?.id) {
@@ -247,8 +248,10 @@ async function addClientScopesByName(
       logger.admin.debug('Assigned scope to client', { clientId, name, kind })
     } catch (error) {
       logger.admin.warn('Failed to assign scope to client', { clientId, name, kind, error })
+      rejected.push(name)
     }
   }
+  return rejected
 }
 
 /** Create any missing SMART scopes, resource-level and launch-level alike. */
@@ -294,7 +297,8 @@ export async function replaceClientScopes(
   allClientScopes: { id?: string; name?: string }[],
   defaultScopes?: string[],
   optionalScopes?: string[],
-): Promise<void> {
+): Promise<string[]> {
+  const rejected: string[] = []
   if (defaultScopes) {
     const existingDefaults = await admin.clients.listDefaultClientScopes({ id: clientInternalId })
     for (const scope of existingDefaults) {
@@ -305,7 +309,7 @@ export async function replaceClientScopes(
         logger.admin.warn('Failed to remove existing default scope', { clientId, scopeId: scope.id, scopeName: scope.name, error })
       }
     }
-    await addClientScopesByName(admin, clientInternalId, clientId, defaultScopes, allClientScopes, 'default')
+    rejected.push(...await addClientScopesByName(admin, clientInternalId, clientId, defaultScopes, allClientScopes, 'default'))
   }
 
   if (optionalScopes) {
@@ -318,6 +322,7 @@ export async function replaceClientScopes(
         logger.admin.warn('Failed to remove existing optional scope', { clientId, scopeId: scope.id, scopeName: scope.name, error })
       }
     }
-    await addClientScopesByName(admin, clientInternalId, clientId, optionalScopes, allClientScopes, 'optional')
+    rejected.push(...await addClientScopesByName(admin, clientInternalId, clientId, optionalScopes, allClientScopes, 'optional'))
   }
+  return rejected
 }

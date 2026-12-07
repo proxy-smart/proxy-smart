@@ -9,10 +9,11 @@ import {
   deleteServer,
   refreshServer,
   setStrictCapabilities,
-  setMcpEnabled,
 } from '@/lib/fhir-server-store'
 import { logger } from '@/lib/logger'
 import { handleAdminError } from '@/lib/admin-error-handler'
+import { getAdminClient } from '@/lib/kc-admin-factory'
+import { reconcileResourceIndicators } from '@/lib/kc-system-provisioning'
 import {
   FhirServerResponse,
   FhirServerListResponse,
@@ -33,6 +34,18 @@ import {
   serverUrlRejection,
   storeNotFound,
 } from './server-view'
+
+/** Each server needs its own resource client before a token can be issued for it, so registry changes reconcile them. */
+async function reconcileServerResourceClients(): Promise<void> {
+  try {
+    const admin = await getAdminClient()
+    if (admin) await reconcileResourceIndicators(admin)
+  } catch (error) {
+    logger.fhir.warn('Could not reconcile the resource clients of the FHIR servers', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
 
 /** Server administration at /admin/fhir-servers; mounted inside adminRoutes so adminAuthGuard and the audit log apply. */
 export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags: ['fhir-servers'] })
@@ -64,6 +77,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
       }
 
       const serverInfo = await addServer(body.url, body.name, body.organizationIds)
+      await reconcileServerResourceClients()
 
       return {
         success: true,
@@ -111,6 +125,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
       }
 
       const serverInfo = await updateServer(params.server_id, body.url, body.name, body.organizationIds)
+      await reconcileServerResourceClients()
 
       return {
         success: true,
@@ -184,48 +199,10 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
       security: [{ BearerAuth: [] }]
     }
   })
-  .patch('/:server_id/mcp', async ({ params, body, set }) => {
-    try {
-      const updated = await setMcpEnabled(params.server_id, body.enabled)
-
-      return {
-        success: true,
-        message: `MCP endpoint ${body.enabled ? 'enabled' : 'disabled'} for server '${params.server_id}'`,
-        mcpEnabled: updated.mcpEnabled ?? false
-      }
-    } catch (error) {
-      const notFound = storeNotFound(error)
-      if (notFound) {
-        set.status = 404
-        return notFound
-      }
-      logger.fhir.error('Failed to update MCP setting', { error, serverId: params.server_id })
-      return handleAdminError(error, set)
-    }
-  }, {
-    params: ServerIdParam,
-    body: t.Object({
-      enabled: t.Boolean({ description: 'Whether to enable the deprecated per-server MCP endpoint' })
-    }, { title: 'SetMcpEnabledRequest' }),
-    response: {
-      200: t.Object({
-        success: t.Boolean(),
-        message: t.String(),
-        mcpEnabled: t.Boolean()
-      }, { title: 'SetMcpEnabledResponse' }),
-      ...CommonErrorResponses
-    },
-    detail: {
-      summary: 'Toggle MCP Endpoint (deprecated)',
-      description: 'Enable or disable the per-server MCP endpoint at /fhir/{server_id}/mcp. Deprecated: the endpoint is removed in 0.9.0; serve FHIR tools to agents from a FHIR MCP server instead.',
-      deprecated: true,
-      tags: ['servers'],
-      security: [{ BearerAuth: [] }]
-    }
-  })
   .delete('/:server_id', async ({ params, set }) => {
     try {
       await deleteServer(params.server_id)
+      await reconcileServerResourceClients()
 
       return {
         success: true,
@@ -259,6 +236,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
   .post('/:server_id/refresh', async ({ params, set }) => {
     try {
       const updated = await refreshServer(params.server_id)
+      await reconcileServerResourceClients()
 
       return {
         success: true,

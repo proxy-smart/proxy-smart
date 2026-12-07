@@ -19,6 +19,8 @@ const FILE_ARGUMENT = /\.(?:[cm]?[jt]sx?)$/
 const HTML_COMMENT = /<!--[\s\S]*?-->/g
 const KEYCLOAK_ADMIN_API = ['/admin/realms', '/admin/serverinfo']
 const OPEN_ENDED = /\/(?:\*|\.\.\.)$/
+/** A changelog records routes and tools that were removed, so its mentions are history, not references. */
+const HISTORY = /(?:^|\/)CHANGELOG\.md$/
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -75,6 +77,7 @@ export class ReferenceIndex {
   }
 
   stale(file: string, text: string): StaleReference[] {
+    if (HISTORY.test(file)) return []
     const prose = withoutComments(text)
     const stale: StaleReference[] = []
     for (const match of prose.matchAll(ROUTE_MENTION)) {

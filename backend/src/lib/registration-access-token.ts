@@ -45,11 +45,3 @@ export function registrationTokenMatches(presented: string, storedHash: string |
   if (expected.length !== actual.length || expected.length === 0) return false
   return crypto.timingSafeEqual(expected, actual)
 }
-
-/** The bearer token from an Authorization header, or undefined when absent or not Bearer. */
-export function bearerToken(headers: Record<string, string | undefined>): string | undefined {
-  const header = headers.authorization ?? headers.Authorization
-  if (!header) return undefined
-  const match = /^Bearer[ ]+(.+)$/i.exec(header.trim())
-  return match ? match[1].trim() : undefined
-}

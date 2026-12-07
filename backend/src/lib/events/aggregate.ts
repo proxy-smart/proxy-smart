@@ -86,3 +86,11 @@ export function average(values: readonly number[], options?: { round?: boolean }
   const value = sum / values.length
   return options?.round ? Math.round(value) : value
 }
+
+/** Nearest-rank percentile (`p` in 0..100), rounded to a whole number; 0 for no values. */
+export function percentile(values: readonly number[], p: number): number {
+  if (values.length === 0) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const rank = Math.min(sorted.length, Math.max(1, Math.ceil((p / 100) * sorted.length)))
+  return Math.round(sorted[rank - 1])
+}

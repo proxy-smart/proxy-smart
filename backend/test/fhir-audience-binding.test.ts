@@ -118,7 +118,7 @@ describe('every FHIR interaction through the pipeline', () => {
     },
   }
   const read = { method: 'GET', resourcePath: 'Patient/1', queryString: '', headers: new Headers() }
-  const caller = (aud: unknown, endpoint?: string) => ({ tokenPayload: { aud, scope: 'system/*.rs' }, authHeader: 'Bearer t', endpoint })
+  const caller = (aud: unknown) => ({ tokenPayload: { aud, scope: 'system/*.rs' }, authHeader: 'Bearer t' })
 
   it.serial('is refused with an invalid_token challenge for a token bound to another server', async () => {
     process.env.FHIR_AUDIENCE_ENFORCEMENT = 'enforce'
@@ -134,10 +134,9 @@ describe('every FHIR interaction through the pipeline', () => {
     expect(upstreamCalls).toEqual([])
   })
 
-  it.serial('accepts the endpoint the request arrived at only for the caller that names it', async () => {
+  it.serial('refuses a token issued for a URL other than the server base', async () => {
     process.env.FHIR_AUDIENCE_ENFORCEMENT = 'enforce'
     const mcp = 'https://proxy.example/fhir/hapi-a/mcp'
-    expect((await enforceServerAudience({ aud: mcp }, target, mcp)).allowed).toBe(true)
     expect((await enforceServerAudience({ aud: mcp }, target)).allowed).toBe(false)
     expect((await authorizeFhirRequest(target, caller(mcp), read)).allowed).toBe(false)
   })

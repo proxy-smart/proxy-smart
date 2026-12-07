@@ -195,7 +195,7 @@ export const FhirHealthCheckSchema = t.Object({
   status: t.UnionEnum(['healthy', 'degraded', 'unhealthy'], { description: 'Health status' }),
   responseTimeMs: t.Number({ description: 'Response time in milliseconds' }),
   fhirVersion: t.Optional(t.String({ description: 'Detected FHIR version' })),
-  error: t.Optional(t.String({ description: 'Error message if unhealthy' })),
+  error: t.Optional(t.String({ description: 'Why the server is not healthy: an error, an answer it cannot use, or a slow answer' })),
 }, { title: 'FhirHealthCheck' })
 
 export type FhirHealthCheckSchemaType = Static<typeof FhirHealthCheckSchema>
@@ -204,8 +204,10 @@ export const FhirUptimeSummarySchema = t.Object({
   serverName: t.String({ description: 'FHIR server display name' }),
   serverUrl: t.String({ description: 'FHIR server base URL' }),
   currentStatus: t.UnionEnum(['healthy', 'degraded', 'unhealthy'], { description: 'Current status' }),
-  uptimePercent: t.Number({ description: 'Uptime percentage over observation period' }),
+  uptimePercent: t.Number({ description: 'Share of checks the server answered, slowly or not, over the observation period' }),
   avgResponseTimeMs: t.Number({ description: 'Average response time in ms' }),
+  p95ResponseTimeMs: t.Number({ description: '95th percentile response time in ms: 1 check in 20 was slower' }),
+  checksSlow: t.Number({ description: 'Checks answered slower than FHIR_SLOW_RESPONSE_MS' }),
   checksTotal: t.Number({ description: 'Total number of checks' }),
   checksHealthy: t.Number({ description: 'Number of healthy checks' }),
   lastChecked: t.String({ description: 'Timestamp of last check (ISO 8601)' }),
@@ -258,6 +260,7 @@ export const FhirProxyHourlyStat = t.Object({
   errors: t.Number(),
   rateLimited: t.Number(),
   avgMs: t.Number(),
+  p95Ms: t.Number({ description: '95th percentile response time of the hour in ms' }),
 }, { title: 'FhirProxyHourlyStat' })
 
 export const FhirProxyAnalyticsSchema = t.Object({
@@ -267,6 +270,10 @@ export const FhirProxyAnalyticsSchema = t.Object({
   rateLimitCount: t.Number({ description: 'Rate-limited requests (429)' }),
   successRate: t.Number({ description: 'Success rate percentage' }),
   avgResponseTimeMs: t.Number({ description: 'Average response time in ms' }),
+  p95ResponseTimeMs: t.Number({ description: '95th percentile response time in ms: 1 request in 20 was slower' }),
+  maxResponseTimeMs: t.Number({ description: 'Slowest response in ms' }),
+  slowRequestCount: t.Number({ description: 'Requests answered slower than slowResponseMs' }),
+  slowResponseMs: t.Number({ description: 'The limit above which a response counts as slow (FHIR_SLOW_RESPONSE_MS)' }),
   requestsByStatus: t.Record(t.String(), t.Number(), { description: 'Requests grouped by status code' }),
   requestsByServer: t.Record(t.String(), t.Number(), { description: 'Requests grouped by server name' }),
   requestsByResource: t.Record(t.String(), t.Number(), { description: 'Requests grouped by resource type' }),

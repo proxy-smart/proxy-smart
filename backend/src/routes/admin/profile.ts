@@ -97,7 +97,7 @@ export const profileAdminRoutes = new Elysia({ prefix: '/profile', tags: ['admin
       }
 
       // Keycloak's PUT replaces the representation, so merge rather than assign.
-      const emailChanged = body.email !== undefined && body.email !== existing.email
+      const emailChanged = body.email !== undefined && body.email.toLowerCase() !== existing.email?.toLowerCase()
       await admin.users.update({ id: sub }, {
         firstName: body.firstName ?? existing.firstName,
         lastName: body.lastName ?? existing.lastName,

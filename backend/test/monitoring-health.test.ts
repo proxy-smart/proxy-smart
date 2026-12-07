@@ -8,6 +8,9 @@ import { Value } from '@sinclair/typebox/value'
 import type { FHIRServerInfo } from '../src/lib/fhir-server-store'
 import { FhirHealthLogger } from '../src/lib/fhir-health-logger'
 import { OAuthMetricsLogger, type OAuthFlowEvent } from '../src/lib/oauth-metrics-logger'
+import { FhirProxyMetricsLogger, type FhirProxyEvent } from '../src/lib/fhir-proxy-metrics-logger'
+import { percentile } from '../src/lib/events/aggregate'
+import { config } from '../src/config'
 import { FhirProxyEventSchema, MonitoringHealthResponse } from '../src/schemas/monitoring'
 import { randomSuffix, withDisposableDir } from './helpers/jsonl-log'
 
@@ -101,18 +104,19 @@ describe.serial('FHIR health checks', () => {
   }
   const capability = (fhirVersion: string) => new Response(JSON.stringify({ resourceType: 'CapabilityStatement', fhirVersion }), { status: 200 })
 
-  async function sweepWith(answer: () => Promise<Response>) {
+  async function sweepWith(answer: () => Promise<Response>, slowResponseMs = 60_000) {
     let fetches = 0
     return withDisposableDir(scratch('fhir-health'), async (dir) => {
       const health = new FhirHealthLogger({
         logDir: dir,
         servers: async () => [server],
         fetch: () => { fetches++; return answer() },
+        slowResponseMs,
       })
       await health.initialize()
       await health.sweep()
       await health.sweep()
-      return { checks: health.getRecentChecks(), fetches }
+      return { checks: health.getRecentChecks(), summary: health.getSummaries()[0], fetches }
     })
   }
 
@@ -132,6 +136,52 @@ describe.serial('FHIR health checks', () => {
     expect((await sweepWith(async () => new Response('down', { status: 503 }))).checks[0]).toMatchObject({ status: 'unhealthy', error: 'HTTP 503 from /metadata' })
     expect((await sweepWith(async () => new Response('{}', { status: 200 }))).checks[0]?.status).toBe('degraded')
     expect((await sweepWith(async () => capability('1.0.2'))).checks[0]).toMatchObject({ status: 'degraded', fhirVersion: 'DSTU2' })
+  })
+
+  it('calls a server that answers correctly but slowly degraded, and still counts it as up', async () => {
+    const slowly = () => new Promise<Response>((resolve) => setTimeout(() => resolve(capability('4.0.1')), 40))
+    const { checks, summary } = await sweepWith(slowly, 10)
+    expect(checks[0]?.status).toBe('degraded')
+    expect(checks[0]?.error).toMatch(/^Answered \/metadata in \d+ ms, slower than the 10 ms limit$/)
+    expect(summary).toMatchObject({ currentStatus: 'degraded', uptimePercent: 100, checksHealthy: 0, checksSlow: 2 })
+    expect(summary?.p95ResponseTimeMs).toBeGreaterThanOrEqual(40)
+  })
+
+  it('does not call a fast answer slow', async () => {
+    const { checks, summary } = await sweepWith(async () => capability('4.0.1'), 5_000)
+    expect(checks.map((c) => c.status)).toEqual(['healthy', 'healthy'])
+    expect(summary?.checksSlow).toBe(0)
+  })
+})
+
+describe('percentile', () => {
+  it('takes the nearest rank, so one slow value in twenty is what the 95th sees', () => {
+    const values = [...Array.from({ length: 19 }, () => 100), 900]
+    expect(percentile(values, 95)).toBe(100)
+    expect(percentile([...values, 900], 95)).toBe(900)
+    expect(percentile([], 95)).toBe(0)
+    expect(percentile([7], 50)).toBe(7)
+  })
+})
+
+describe.serial('FHIR proxy request speed', () => {
+  function request(responseTimeMs: number): Omit<FhirProxyEvent, 'id' | 'timestamp'> {
+    return { serverName: 'hapi-fhir-server', method: 'GET', resourcePath: 'Patient/1', resourceType: 'Patient', statusCode: 200, responseTimeMs }
+  }
+
+  it('reports the 95th percentile, the slowest request and how many were slow, overall and per hour', async () => {
+    await withDisposableDir(scratch('fhir-proxy-speed'), async (dir) => {
+      const metrics = new FhirProxyMetricsLogger(dir)
+      await metrics.initialize()
+      const slow = config.fhir.slowResponseMs + 1
+      for (let i = 0; i < 19; i++) await metrics.logRequest(request(50))
+      await metrics.logRequest(request(slow))
+      await metrics.logRequest(request(slow))
+
+      const analytics = metrics.getAnalytics()
+      expect(analytics).toMatchObject({ p95ResponseTimeMs: slow, maxResponseTimeMs: slow, slowRequestCount: 2, slowResponseMs: config.fhir.slowResponseMs })
+      expect(analytics.hourlyStats[analytics.hourlyStats.length - 1]?.p95Ms).toBe(slow)
+    })
   })
 })
 
