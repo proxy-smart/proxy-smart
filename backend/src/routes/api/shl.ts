@@ -45,14 +45,14 @@ const CreateShlBody = t.Object({
     dicom: t.Optional(t.Boolean({ description: 'Let the recipient STOW DICOM instances for this patient' })),
   }, { description: 'What the recipient may WRITE. Omit for a read-only share, which is the default and what every share was before this existed. Granted per kind: letting a radiology department add imaging is not the same as letting them write observations.' })),
   recipientName: t.Optional(t.String({ description: 'Who the patient says the link is for, e.g. "Dr. Müller". A LABEL, not an identity — an SHL is a bearer link, so whoever holds it can claim to be this person. Omit and the recipient enters their own name when they sign.', maxLength: 200 })),
-  shortenUrl: t.Optional(t.Boolean({ description: 'Opt-in: shorten the viewer URL via go.maxhealth.tech (stored securely, auto-expires)', default: false })),
+  shortenUrl: t.Optional(t.Boolean({ description: 'Opt-in: shorten the viewer URL with the shortener at URL_SHORTENER_BASE; ignored when none is configured', default: false })),
   maxUses: t.Optional(t.Number({ description: 'Maximum number of times the shortened URL can be accessed before expiring (only when shortenUrl is true)', minimum: 1 })),
 })
 
 const ShlResponse = t.Object({
   shlinkPayload: t.String({ description: 'Base64url-encoded SHL payload for QR encoding' }),
   viewerUrl: t.String({ description: 'Full URL for QR code (viewer app with SHL in hash)' }),
-  shortUrl: t.Optional(t.String({ description: 'Shortened viewer URL via go.maxhealth.tech (if available)' })),
+  shortUrl: t.Optional(t.String({ description: 'Shortened viewer URL, when a shortener is configured and answered' })),
   expiresAt: t.String({ description: 'ISO 8601 expiry timestamp' }),
 })
 
@@ -106,6 +106,10 @@ export const shlRoutes = new Elysia({ prefix: '/shl', tags: ['shl'] })
       const expiresAt = Date.now() + ttlSeconds * 1000
 
       const fhirServer = await getDefaultFhirServer()
+      if (!fhirServer) {
+        set.status = 503
+        return { error: 'No FHIR server is configured' }
+      }
 
       const sessionToken = crypto.randomBytes(32).toString('base64url')
 

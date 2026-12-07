@@ -94,7 +94,7 @@ address, and test harnesses that request many tokens, need a limit with headroom
 | `FHIR_UNKNOWN_SERVER_RETRY_MS` | While an upstream FHIR server has not answered its /metadata, a request for a server name the proxy does not know re-reads that metadata at most this often, in milliseconds. 0 retries on every such request. | `10000` |
 | `FHIR_SLOW_RESPONSE_MS` | A FHIR server answer slower than this, in milliseconds, counts as slow: the health check calls the server degraded, and monitoring counts slow requests. | `1000` |
 | `FHIR_ERASE_UNSIGNED_OWN_RECORDS` | Lets a patient erase, with $erase, a record that no added-by Provenance from this proxy covers, when the version it was created as is on their own chart, names no other author, and no clinician attested it. Off, only records the proxy signed as theirs can be erased. Accepts true or false; any other value stops the backend from starting. | `false` |
-| `FHIR_SERVER_BASE` | Comma-separated base URLs of the upstream FHIR servers the proxy fronts. Upstream bases are also accepted as token audiences. | `http://localhost:8081/fhir` |
+| `FHIR_SERVER_BASE` | Comma-separated base URLs of the upstream FHIR servers the proxy fronts. Upstream bases are also accepted as token audiences. When unset or empty: the proxy starts with no FHIR server, reports FHIR as not configured, and serves the servers an admin registers through the admin API. | -- |
 | `FHIR_SUPPORTED_VERSIONS` | Comma-separated FHIR versions the proxy accepts; the first entry is the fallback when a server does not report its version. Add R5 only when upstream servers serve it. | `R4` |
 <!-- /guido:fields -->
 
@@ -248,8 +248,8 @@ to get the old behaviour back on an internal deployment.
 | `SHL_DB_PATH` | Path of the SQLite file that stores SMART Health Link sessions when no database is configured. With DATABASE_URL or the PG* variables, sessions live in Postgres instead, and active sessions found in this file are moved there once on startup. When unset: DATA_DIR/shl-sessions.sqlite. | -- |
 | `SHL_EXCHANGE_CLIENT_ID` | Client id of the confidential Keycloak service account the SMART Health Links flow uses for RFC 8693 token exchange. The backend creates or reconciles this client in Keycloak at startup. | `shl-exchange` |
 | `SHL_EXCHANGE_CLIENT_SECRET` | Secret of the SHL token-exchange client; the backend sets Keycloak's copy to match it at startup. Without it SMART Health Links are disabled. | *secret* |
-| `URL_SHORTENER_BASE` | Base URL of the shortener service that creates short SMART Health Link URLs via POST &lt;base&gt;/api/shorten when a share request opts in with shortenUrl. Point it at your own shortener, or disable shortening, if links must not leave your infrastructure. | `https://go.maxhealth.tech` |
-| `URL_SHORTENER_ENABLED` | Whether SMART Health Link shares that ask for a short URL may use the shortener at URL_SHORTENER_BASE. Only the exact value false disables it; when disabled or on failure the share carries no short URL. | `true` |
+| `URL_SHORTENER_BASE` | Base URL of your own shortener service that creates short SMART Health Link URLs via POST &lt;base&gt;/api/shorten when a share request opts in with shortenUrl. The viewer URL, which carries the link's key, is sent to it. When unset: nothing is shortened and no share is sent to a shortener. | -- |
+| `URL_SHORTENER_ENABLED` | Whether SMART Health Link shares that ask for a short URL may use the shortener at URL_SHORTENER_BASE. Only the exact value false disables it; with URL_SHORTENER_BASE unset, when disabled, or on failure the share carries no short URL. | `true` |
 <!-- /guido:fields -->
 
 ## Signing keys
@@ -279,12 +279,24 @@ to get the old behaviour back on an internal deployment.
 | `UPSTREAM_MTLS_KEY_PEM` | The same private key as inline PEM, matching UPSTREAM_MTLS_CERT_PEM. | *secret* |
 <!-- /guido:fields -->
 
+## AWS Marketplace
+
+Only a deployment from the paid AWS Marketplace listing sets `MARKETPLACE_PRODUCT_CODE`. The task role needs `aws-marketplace:RegisterUsage`, and `AWS_REGION`, when set, must be the task's region.
+
+<!-- guido:fields #aws-marketplace -->
+| Variable | Description | Default |
+|---|---|---|
+| `AWS_REGION` | AWS region the backend calls AWS Marketplace metering in. ECS sets it for every task; a CloudFormation template may set it explicitly. When unset: the AWS SDK default region chain. | -- |
+| `MARKETPLACE_PRODUCT_CODE` | AWS Marketplace product code of a paid container listing. Set, the backend registers with AWS Marketplace metering at start (RegisterUsage, with the ECS task role in AWS_REGION) and refuses to start when metering refuses it; throttling is retried. Leave unset outside a Marketplace deployment. | -- |
+<!-- /guido:fields -->
+
 ## Email
 
 <!-- guido:fields #email -->
 | Variable | Description | Default |
 |---|---|---|
-| `RESEND_API_KEY` | Resend API key for transactional email. When set, the backend sends its own emails through Resend and configures the Keycloak realm to use Resend SMTP with password reset enabled; when unset, emails are skipped. | *secret* |
+| `EMAIL_FROM` | Sender of the backend's email and of the Keycloak realm's email when RESEND_API_KEY is set: an address, or Name &lt;address&gt;. Its domain must be verified with Resend. A bare address is named after BRAND_NAME. When unset: BRAND_NAME &lt;noreply@HOST&gt;, HOST being the host of BASE_URL. | -- |
+| `RESEND_API_KEY` | Resend API key for transactional email. When set, the backend sends its own emails through Resend from EMAIL_FROM and configures the Keycloak realm to use Resend SMTP with that sender and password reset enabled; a realm SMTP server other than Resend is left alone. When unset, emails are skipped. | *secret* |
 <!-- /guido:fields -->
 
 ## Source offer (AGPL)

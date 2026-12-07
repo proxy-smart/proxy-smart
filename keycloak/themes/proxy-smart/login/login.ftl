@@ -1,4 +1,4 @@
-<#-- keycloak.v2 26.8.1 login.ftl with the form inside providers-first.ftl; re-diff on a Keycloak upgrade. -->
+<#-- keycloak.v2 26.8.2 login.ftl with the form inside providers-first.ftl; re-diff on a Keycloak upgrade. -->
 <#import "template.ftl" as layout>
 <#import "field.ftl" as field>
 <#import "buttons.ftl" as buttons>

@@ -78,6 +78,7 @@ export async function emitShlAccessAuditEvent(ctx: ShlAccessContext): Promise<vo
   try {
     const auditEvent = buildShlAccessAuditEvent(ctx)
     const fhirServerUrl = ctx.session.fhirServerUrl || (await getDefaultFhirServerUrl())
+    if (!fhirServerUrl) return
     const token = await getServiceAccountToken(SHL_WRITE_SCOPE)
 
     const resp = await upstreamFetch(`${fhirServerUrl}/AuditEvent`, {

@@ -3,7 +3,7 @@
 
 // The default role composite is the single source of baseline roles; seeded users must not restate it.
 import { describe, it, expect } from 'bun:test'
-import { readRealmExport, realmExportPaths, realmExportLabel, type RealmExport } from './helpers/realm-exports'
+import { readRealmExport, realmExportPaths, realmExportLabel, usersWithSeededSecrets, type RealmExport } from './helpers/realm-exports'
 
 /** Every realm export; deployed realms arrive via REALM_EXPORT_PATHS from proxy-smart-infra. */
 const EXPORTS: { name: string; realm: RealmExport }[] = realmExportPaths().map((path) => ({
@@ -119,23 +119,20 @@ describe('every realm export agrees', () => {
 describe('the initial administrator on a fresh deploy', () => {
   // Inert in this repo; proxy-smart-infra CI runs it via REALM_EXPORT_PATHS.
   const DEPLOYED = EXPORTS.filter(({ name }) => !name.endsWith('keycloak/realm-export.json'))
-  const SOLE_ADMIN = 'max.nussbaumer@maxhealth.tech'
-
-  it.skipIf(DEPLOYED.length === 0)('covers both deployed environments', () => {
-    expect(DEPLOYED).toHaveLength(2)
-  })
+  // The operator's own admin; proxy-smart-infra sets it, and unset only the count is checked.
+  const SOLE_ADMIN = process.env.REALM_ADMIN_USERNAME?.trim()
 
   for (const { name, realm: r } of DEPLOYED) {
     const users = r.users ?? []
     const admins = users.filter((u) => (u.realmRoles ?? []).includes('admin'))
 
-    it(`${name}: seeds exactly one administrator, and it is ${SOLE_ADMIN}`, () => {
-      expect(admins.map((u) => u.username)).toEqual([SOLE_ADMIN])
+    it(`${name}: seeds exactly one administrator${SOLE_ADMIN ? `, and it is ${SOLE_ADMIN}` : ''}`, () => {
+      expect(admins).toHaveLength(1)
+      if (SOLE_ADMIN) expect(admins.map((u) => u.username)).toEqual([SOLE_ADMIN])
     })
 
-    it(`${name}: seeds that admin WITHOUT credentials`, () => {
-      // Authenticates via the maxhealth IdP; a seeded password would put the top credential in git.
-      expect(admins[0]?.credentials ?? []).toEqual([])
+    it(`${name}: seeds that admin with no secret in the file`, () => {
+      expect(usersWithSeededSecrets({ users: admins })).toEqual([])
     })
 
     it(`${name}: gives that admin the default composite too`, () => {
@@ -144,7 +141,7 @@ describe('the initial administrator on a fresh deploy', () => {
 
     it(`${name}: seeds no other human account`, () => {
       const humans = users.filter((u) => !(u.username ?? '').startsWith('service-account-'))
-      expect(humans.map((u) => u.username)).toEqual([SOLE_ADMIN])
+      expect(humans.map((u) => u.username)).toEqual(admins.map((u) => u.username))
     })
   }
 })

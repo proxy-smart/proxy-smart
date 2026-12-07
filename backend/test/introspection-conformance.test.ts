@@ -52,7 +52,7 @@ const introspect = (form: Record<string, string>, authorization?: string) =>
   authRoutes.handle(formRequest('/auth/introspect', form, authorization))
 
 describe('token introspection conformance', () => {
-  useTestEnv(omitTestEnv('FHIR_BASE_URL', 'PROXY_NAME'))
+  useTestEnv({ ...omitTestEnv('FHIR_BASE_URL', 'PROXY_NAME'), FHIR_SERVER_BASE: 'http://localhost:8081/fhir' })
 
   beforeEach(() => {
     keycloak.reset()

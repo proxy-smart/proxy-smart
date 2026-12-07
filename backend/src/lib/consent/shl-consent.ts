@@ -161,6 +161,10 @@ export async function emitShareConsent(shlId: string, session: ShlSession): Prom
   }
 
   const fhirServerUrl = session.fhirServerUrl || (await getDefaultFhirServerUrl())
+  if (!fhirServerUrl) {
+    logger.consent.warn('SHL share consent not mirrored: no FHIR server is configured', { shlId })
+    return null
+  }
 
   for (let attempt = 1; attempt <= MIRROR_MAX_ATTEMPTS; attempt++) {
     try {

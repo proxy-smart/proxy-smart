@@ -5,7 +5,7 @@
 // holding that `resource_url` as `audience` instead.
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import { getAdminClient } from '@/lib/kc-admin-factory'
-import { RESOURCE_URL_ATTR } from './resource-server-exchange'
+import { clientResourceUrl } from './resource-server-exchange'
 
 const CACHE_TTL_MS = 5 * 60 * 1000
 /** A miss reloads at most this often, so unknown resources cannot hammer the admin API. */
@@ -25,9 +25,8 @@ export function adminResourceClientSource(admin: () => Promise<KcAdminClient | n
       for (const candidate of await client.clients.find()) {
         // Keycloak 26.8 never puts a disabled client in aud, so naming one would mint a token the binding refuses.
         if (candidate.enabled === false) continue
-        const resourceUrl = candidate.attributes?.[RESOURCE_URL_ATTR]
-        const url = Array.isArray(resourceUrl) ? resourceUrl[0] : resourceUrl
-        if (candidate.clientId && typeof url === 'string' && url) byResource.set(url, candidate.clientId)
+        const url = clientResourceUrl(candidate)
+        if (candidate.clientId && url) byResource.set(url, candidate.clientId)
       }
       return byResource
     },
@@ -42,6 +41,8 @@ export interface ResourceAudienceResolver {
 export interface ResourceIndicatorRegistry extends ResourceAudienceResolver {
   /** The `resource_url` a client holds, or null when it holds none. */
   resourceOf(clientId: string): Promise<string | null>
+  /** Forget the cached clients, after the proxy changed them itself. */
+  invalidate(): void
 }
 
 /** Cached for a few minutes; a miss reloads once, so a client registered since is still found. */
@@ -68,6 +69,7 @@ export function createResourceAudienceResolver(
   return {
     audienceFor: (resource) => lookup((byResource) => byResource.get(resource) ?? null),
     resourceOf: (clientId) => lookup((byResource) => [...byResource].find(([, id]) => id === clientId)?.[0] ?? null),
+    invalidate: () => { cached = null },
   }
 }
 

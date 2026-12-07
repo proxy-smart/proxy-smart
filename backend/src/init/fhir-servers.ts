@@ -21,7 +21,7 @@ export async function initializeFhirServers(): Promise<void> {
     const serverInfos = await getAllServers()
 
     if (serverInfos.length === 0) {
-      logger.fhir.info('No FHIR servers available, but proxy server will continue with fallback configuration')
+      logger.fhir.info('No FHIR server configured; register one through the admin API')
       return
     }
 
