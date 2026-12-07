@@ -15,7 +15,7 @@
  *  - registration_endpoint points to proxy, not Keycloak
  */
 
-import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 
 // ── Mock config ──────────────────────────────────────────────────────────────
 
@@ -34,17 +34,6 @@ process.env.KEYCLOAK_REALM = TEST_REALM
 
 // NOTE: Do NOT mock.module('../src/lib/logger') — partial logger mocks leak
 // to subsequent test files and break tests that use logger.consent, etc.
-
-// The path-scoped metadata now answers only for MCP endpoints this deployment serves, so the
-// route asks the server store. Safe to mock here (unlike config/logger, it holds no state other
-// tests read): `hapi-fhir-server` has MCP on, `mcp-off-server` has it off.
-mock.module('@/lib/fhir-server-store', () => ({
-  ensureServersInitialized: async () => {},
-  getServerInfoByName: async (name: string) =>
-    name === 'hapi-fhir-server' ? { name, mcpEnabled: true }
-    : name === 'mcp-off-server' ? { name, mcpEnabled: false }
-    : undefined,
-}))
 
 // ── Import routes after mocks ────────────────────────────────────────────────
 
@@ -159,22 +148,6 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource/* (path-scoped)
     expect(body.authorization_servers).toBeInstanceOf(Array)
   })
 
-  it('describes the resource at the requested path, not the admin MCP', async () => {
-    // §3.1 inserts the well-known segment between host and resource path, so this document
-    // describes /fhir/hapi-fhir-server/mcp. Answering with the admin MCP made every
-    // per-server FHIR endpoint unauthorizable: a client checking `resource` against what it
-    // asked about sees a different URL and stops.
-    const app = createApp()
-    const res = await app.handle(
-      new Request('http://localhost/.well-known/oauth-protected-resource/fhir/hapi-fhir-server/mcp'),
-    )
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.resource).toBe(`${TEST_BASE_URL}/fhir/hapi-fhir-server/mcp`)
-    // The AS is the proxy for every resource it fronts — that part was already right.
-    expect(body.authorization_servers[0]).toBe(TEST_BASE_URL)
-  })
-
   it('never emits a double slash, whatever the client asked for', async () => {
     const app = createApp()
     const res = await app.handle(
@@ -184,11 +157,7 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource/* (path-scoped)
     expect((body.resource as string).replace(/^https?:\/\//, '')).not.toContain('//')
   })
 
-  /*
-   * The wildcard used to answer 200 for ANY path, so a client could discover an authorization
-   * server for an endpoint that does not exist, or whose MCP is switched off, sign in against
-   * it, and only then be refused. Metadata is a claim that the resource IS one.
-   */
+  // Metadata is a claim that the resource IS one; any other path is refused before sign-in.
   it('does not describe a path that is not an MCP endpoint here', async () => {
     const app = createApp()
     const res = await app.handle(
@@ -197,18 +166,10 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource/* (path-scoped)
     expect(res.status).toBe(404)
   })
 
-  it('does not describe a FHIR server whose MCP endpoint is disabled', async () => {
+  it('does not describe the retired per-server FHIR MCP endpoint', async () => {
     const app = createApp()
     const res = await app.handle(
-      new Request('http://localhost/.well-known/oauth-protected-resource/fhir/mcp-off-server/mcp'),
-    )
-    expect(res.status).toBe(404)
-  })
-
-  it('does not describe a FHIR server that does not exist', async () => {
-    const app = createApp()
-    const res = await app.handle(
-      new Request('http://localhost/.well-known/oauth-protected-resource/fhir/nope/mcp'),
+      new Request('http://localhost/.well-known/oauth-protected-resource/fhir/hapi-fhir-server/mcp'),
     )
     expect(res.status).toBe(404)
   })

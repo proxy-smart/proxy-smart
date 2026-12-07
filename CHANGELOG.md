@@ -6,31 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.9.0-alpha.202612071524.3a6f59db4] - 2026-12-07
+## [0.9.0-alpha.202612071529.30d4e524c] - 2026-12-07
+
+- ✨ Features:
+  - HealthLake connector behind Proxy Smart, with per-FHIR server resource indicator and runtime improvements
+  - Marketplace metering: register usage at startup when MARKETPLACE_PRODUCT_CODE is set
+- 🔧 Chores & Improvements:
+  - HealthLake: prime discovery and keys during Lambda init for faster cold-starts
+  - HealthLake: pass through required SMART fields from published configuration
+  - HealthLake: update operator-owned defaults and related config improvements
+  - Dependency and runtime updates (Keycloak 26.8.2, Bun 1.4.5) and related config cleanups
+- ⚠️ Breaking Changes:
+  - None detected in user-facing changes
+
+Notes:
+- Changes grouped byHealthLake enhancements, marketplace integration, and runtime/config improvements.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1603
+
+
 
 - ✨ Features
-  - HealthLake: prime discovery and keys during Lambda init to speed up first requests
-  - HealthLake: HealthLake data stores behind Proxy Smart with token validation and identity provider configuration
-  - HealthLake: operator-owned defaults for server/base config, email sender, link shortener, and metering region
-
-- 🐛 Bug Fixes
-  - HealthLake: pass through required SMART fields (code_challenge_methods_supported, smart_app_state_endpoint)
-  - HealthLake: ensure each registered FHIR server has its own resource indicator to avoid invalid_target
-
-- 🔧 Chores & Improvements
-  - test/release: update version to 0.9.0-alpha.202612071524.3a6f59db4 (CI metadata)
-  - chore(deps): bump Keycloak, Bun, and related runtime packages to latest compatible versions
-  - docs: update CHANGELOG for PR #1605
-
-- 📚 Documentation
-  - HealthLake docs: provisioned concurrency is required and real data store behavior observed
-
+  - 🔧 Chores & Improvements: pin admin UI to 0.8.0
 - ⚠️ Breaking Changes
-  - None identified
+  - 🔧 Chores & Improvements: remove per-server FHIR MCP endpoint (drops /fhir/{server_id}/mcp, mcpEnabled field, and related PATCH/admin endpoints)
+- 📚 Documentation
+  - 🔧 Chores & Improvements: update CHANGELOG with PR entries
+- 🔧 Chores & Improvements
+  - 🔄 Update version to 0.9.0-alpha.202612071529.30d4e524c (alpha)
 
-- - 🔧 Chores & Improvements: Internal updates and maintenance
-
-**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1606
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1607
 
 
 ## [0.9.0] - 2026-12-07

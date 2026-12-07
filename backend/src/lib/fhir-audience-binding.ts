@@ -89,14 +89,9 @@ export async function enforceFhirAudience(
   }
 }
 
-/** Binds the token to this server; `endpoint` is a further URL that names it, such as its MCP endpoint. */
-export function enforceServerAudience(
-  tokenPayload: Record<string, unknown>,
-  target: AudienceTarget,
-  endpoint?: string,
-): Promise<AccessControlResult> {
-  const bases = fhirAudienceBases(target)
-  return enforceFhirAudience(tokenPayload, endpoint ? [...bases, endpoint] : bases, target.serverName)
+/** Binds the token to this server. */
+export function enforceServerAudience(tokenPayload: Record<string, unknown>, target: AudienceTarget): Promise<AccessControlResult> {
+  return enforceFhirAudience(tokenPayload, fhirAudienceBases(target), target.serverName)
 }
 
 /** RFC 6750 challenge for a token not issued for this resource server. */

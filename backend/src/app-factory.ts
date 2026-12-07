@@ -22,7 +22,6 @@ import { adminRoutes } from './routes/admin'
 import { authRoutes } from './routes/auth'
 import { mcpMetadataRoutes } from './routes/auth/mcp-metadata'
 import { mcpEndpointRoutes } from './routes/mcp-endpoint'
-import { fhirMcpRoutes } from './routes/fhir-mcp'
 import { dicomwebRoutes } from './routes/dicomweb'
 import { docsRoutes } from './routes/docs'
 import { apiRoutes } from './routes/api'
@@ -180,7 +179,6 @@ export function createApp() {
         .use(oauthWebSocket)
         .use(consentWebSocket)
         .use(mcpEndpointRoutes)
-        .use(fhirMcpRoutes)
         .use(dicomwebRoutes)
         .use(appStateRoutes)
         .use(fhirRoutes)

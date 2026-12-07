@@ -14,7 +14,6 @@ mock.module('@/lib/fhir-server-store', () => ({
   deleteServer: mock(async () => {}),
   refreshServer: mock(async () => null),
   setStrictCapabilities: mock(async () => null),
-  setMcpEnabled: mock(async () => null),
   fhirResourceUrlFor: () => 'http://localhost/fhir/hapi/R4',
   getServerInfoByName: async (name: string) => (name === 'hapi' ? { identifier: 'hapi' } : null),
   ensureServersInitialized: async () => {},

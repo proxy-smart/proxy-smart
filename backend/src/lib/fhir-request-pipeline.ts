@@ -50,7 +50,6 @@ export function createFhirTarget(serverInfo: FHIRServerInfo, serverName: string,
 export interface FhirCaller {
   tokenPayload: Record<string, unknown>
   authHeader: string
-  endpoint?: string
 }
 
 /** A FHIR interaction relative to the server base; `queryString` is '' or starts with '?'. */
@@ -115,7 +114,7 @@ export async function authorizeFhirRequest(target: FhirTarget, caller: FhirCalle
   if (req.resourcePath && !isPlainFhirPath(req.resourcePath)) {
     return denied(400, operationOutcome('invalid', 'A FHIR path is made of resource types, ids, _ keywords and $ operations only.'))
   }
-  const audience = await enforceServerAudience(caller.tokenPayload, target, caller.endpoint)
+  const audience = await enforceServerAudience(caller.tokenPayload, target)
   if (!audience.allowed) {
     return { allowed: false, status: audience.status ?? 401, body: audience.body ?? { error: 'invalid_token' }, headers: invalidTokenChallenge(audience) }
   }
@@ -375,7 +374,7 @@ async function rememberPages(target: FhirTarget, caller: FhirCaller, body: unkno
 }
 
 export async function executeFhirPage(target: FhirTarget, caller: FhirCaller, queryString: string, headers: Headers): Promise<FhirProxyResult> {
-  const audience = await enforceServerAudience(caller.tokenPayload, target, caller.endpoint)
+  const audience = await enforceServerAudience(caller.tokenPayload, target)
   if (!audience.allowed) {
     return { status: audience.status ?? 401, headers: invalidTokenChallenge(audience), body: audience.body ?? { error: 'invalid_token' } }
   }

@@ -22,7 +22,6 @@ export interface FHIRServerInfo {
   lastUpdated: number
   strictCapabilities?: boolean
   organizationIds?: string[]
-  mcpEnabled?: boolean
 }
 
 // ── File-backed persistence for dynamically added servers ────────────────────
@@ -32,7 +31,6 @@ const PersistedServer = Type.Object({
   name: Type.Optional(Type.String()),
   strictCapabilities: Type.Optional(Type.Boolean()),
   organizationIds: Type.Optional(Type.Array(Type.String())),
-  mcpEnabled: Type.Optional(Type.Boolean()),
 })
 type PersistedServer = Static<typeof PersistedServer>
 
@@ -45,7 +43,8 @@ function loadPersistedServers(): Map<string, PersistedServer> {
     if (!isRecord(data) || !isRecord(data.servers)) return new Map()
     const servers = new Map<string, PersistedServer>()
     for (const [id, server] of Object.entries(data.servers)) {
-      if (Value.Check(PersistedServer, server)) servers.set(id, server)
+      const known = Value.Clean(PersistedServer, server)
+      if (Value.Check(PersistedServer, known)) servers.set(id, known)
       else logger.fhir.warn('Skipping malformed entry in fhir-servers.json', { id })
     }
     return servers
@@ -173,7 +172,6 @@ class FHIRServerStore {
             ...named(persisted.name, envServer.metadata, envServer.name),
             strictCapabilities: persisted.strictCapabilities,
             organizationIds: persisted.organizationIds,
-            mcpEnabled: persisted.mcpEnabled,
           })
           continue
         }
@@ -187,8 +185,7 @@ class FHIRServerStore {
             metadata,
             lastUpdated: Date.now(),
             strictCapabilities: persisted.strictCapabilities,
-            organizationIds: persisted.organizationIds,
-            mcpEnabled: persisted.mcpEnabled
+            organizationIds: persisted.organizationIds
           }
           serverInfos.set(identifier, serverInfo)
           logger.fhir.info(`Loaded persisted FHIR server: ${serverInfo.name}`, {
@@ -206,8 +203,7 @@ class FHIRServerStore {
             metadata: unreachable,
             lastUpdated: Date.now(),
             strictCapabilities: persisted.strictCapabilities,
-            organizationIds: persisted.organizationIds,
-            mcpEnabled: persisted.mcpEnabled
+            organizationIds: persisted.organizationIds
           })
         }
       }
@@ -431,7 +427,6 @@ export async function updateServer(serverIdentifier: string, newServerUrl: strin
       lastUpdated: Date.now(),
       organizationIds,
       strictCapabilities: previous?.strictCapabilities,
-      mcpEnabled: previous?.mcpEnabled,
     }
 
     fhirServerStore.updateServer(serverIdentifier, serverInfo)
@@ -441,7 +436,6 @@ export async function updateServer(serverIdentifier: string, newServerUrl: strin
       name: serverInfo.customName,
       organizationIds,
       strictCapabilities: serverInfo.strictCapabilities,
-      mcpEnabled: serverInfo.mcpEnabled,
     })
     savePersistedServers(dynamicServers)
     
@@ -585,27 +579,6 @@ export async function setServerOrganizations(serverIdentifier: string, organizat
   savePersistedServers(dynamicServers)
 
   logger.fhir.info(`Set organizationIds for server ${server.name}`, { identifier: serverIdentifier, organizationIds: ids })
-  return updated
-}
-
-// Toggle MCP endpoint exposure for a server
-export async function setMcpEnabled(serverIdentifier: string, enabled: boolean): Promise<FHIRServerInfo> {
-  await ensureServersInitialized()
-
-  const server = fhirServerStore.getServerByName(serverIdentifier)
-  if (!server) {
-    throw new Error(`Server '${serverIdentifier}' not found`)
-  }
-
-  const updated: FHIRServerInfo = { ...server, mcpEnabled: enabled }
-  fhirServerStore.updateServer(serverIdentifier, updated)
-
-  // Persist the setting
-  const persisted = persistedEntry(server)
-  dynamicServers.set(serverIdentifier, { ...persisted, mcpEnabled: enabled })
-  savePersistedServers(dynamicServers)
-
-  logger.fhir.info(`Set mcpEnabled=${enabled} for server ${server.name}`, { identifier: serverIdentifier })
   return updated
 }
 

@@ -2,14 +2,13 @@
 
 Proxy Smart serves the Model Context Protocol over Streamable HTTP. The transport is the official [`@modelcontextprotocol/server`](https://www.npmjs.com/package/@modelcontextprotocol/server) SDK, wrapped by [`@maxhealth.tech/mcp-http`](https://github.com/Max-Health-Inc/mcp-http) for the OAuth gate, CORS, and observability. Protocol semantics come from the SDK, so this repository does not reimplement them. What that means concretely is set by the SDK version in `backend/package.json`: `@modelcontextprotocol/server` 2.x resolves `@modelcontextprotocol/core`, whose `LATEST_PROTOCOL_VERSION` is **2025-11-25**. That is this deployment's ceiling.
 
-There are two endpoints, and they are different servers:
+There is one endpoint:
 
 | Endpoint | Tools | Registered by |
 |---|---|---|
 | `/mcp` | The backend's own admin API, derived from the Elysia route table | [`backend/src/routes/mcp-endpoint.ts`](https://github.com/proxy-smart/proxy-smart/blob/main/backend/src/routes/mcp-endpoint.ts) |
-| `/fhir/{server_id}/mcp` | Deprecated, removed in 0.9.0. `fhir_read`, `fhir_search`, `fhir_create`, `fhir_update`, `fhir_delete`, `fhir_capabilities`, bound to one configured FHIR server | [`backend/src/routes/fhir-mcp.ts`](https://github.com/proxy-smart/proxy-smart/blob/main/backend/src/routes/fhir-mcp.ts) |
 
-Both speak JSON-RPC 2.0 over `POST`. Neither accepts the ad-hoc `{"type":"listTools"}` envelope that earlier revisions of this document described; use an MCP client, or `tools/list` and `tools/call` directly.
+It speaks JSON-RPC 2.0 over `POST`. It does not accept the ad-hoc `{"type":"listTools"}` envelope that earlier revisions of this document described; use an MCP client, or `tools/list` and `tools/call` directly.
 
 ## Protocol version
 
@@ -35,7 +34,7 @@ SDK's business.
 
 ## Statelessness
 
-Both endpoints are stateless. `mcp-http` leaves the SDK's `legacy` mode at `'stateless'`, so a client on an older revision is served one fresh server instance per request rather than being turned away.
+The endpoint is stateless. `mcp-http` leaves the SDK's `legacy` mode at `'stateless'`, so a client on an older revision is served one fresh server instance per request rather than being turned away.
 
 This is deliberate. The session store that used to live in `mcp-endpoint.ts` held transports in process memory, so every redeploy silently invalidated every live connection and the next request got `404 Session not found`. On an environment that redeploys many times a day, that was most of them. There is no `Mcp-Session-Id` to send and none to honour.
 
@@ -95,8 +94,6 @@ That set is deliberately narrow. Whatever is advertised here is also granted to 
 A patient-facing SMART app token, whose audience is the FHIR base, is rejected. `adminUiClientId` must be accepted independently of `adminClientId`, because on beta and production the latter is the service account.
 
 Validation is fail-closed on audience. If Keycloak is not configured with the audience mappers, tokens are rejected rather than waved through.
-
-`/fhir/{server_id}/mcp` validates the token but does not pin the audience, because it forwards that same token to the FHIR server as the caller's identity; scope and consent enforcement happen in the shared FHIR proxy path.
 
 ### Other MCP servers that sign in through this proxy
 
@@ -208,28 +205,9 @@ These stay exposed regardless of configuration, so you cannot lock yourself out 
 
 Reads are synchronous and come from a short-TTL cache, so a write from one task is observed by every task within seconds.
 
-## Per-server FHIR MCP (deprecated)
+## Per-server FHIR MCP (removed)
 
-The per-server endpoint is deprecated as of 0.7.0 and removed in 0.9.0. Every answer from it carries `Deprecation` (RFC 9745) and a `Link` to this section with `rel="deprecation"`, and the backend logs a warning the first time it serves each server. The admin toggle, `PATCH /admin/fhir-servers/{server_id}/mcp`, is marked deprecated in the OpenAPI spec.
-
-An authorization proxy is the wrong home for FHIR tools. This endpoint forwards the caller's token to the FHIR server instead of exchanging it, which the MCP authorization specification forbids, and no client can obtain a token issued for the endpoint itself, so it only ever served tokens issued for another resource. Agents should reach FHIR through a dedicated FHIR MCP server that exchanges the inbound token (RFC 8693) for one issued to the FHIR base. The admin MCP at `/mcp` is unaffected.
-
-`/fhir/{server_id}/mcp` exposes FHIR operations bound to one configured server. `server_id` is the server's name in the FHIR server store; the tools take no `serverName` parameter.
-
-The endpoint answers 404 if the server is unknown and 403 if its `mcpEnabled` flag is off, both before the protocol handler runs — those are facts about the server, not about the request. Origin and challenge handling then mirror `/mcp`, with the challenge pointing at the path-scoped metadata document (`/.well-known/oauth-protected-resource/fhir/{server_id}/mcp`).
-
-| Tool | Annotations |
-|---|---|
-| `fhir_read` | read-only, idempotent |
-| `fhir_search` | read-only, idempotent |
-| `fhir_capabilities` | read-only, idempotent |
-| `fhir_create` | — |
-| `fhir_update` | idempotent |
-| `fhir_delete` | destructive, idempotent |
-
-Every call runs through the FHIR proxy's own request pipeline (operation policy, consent, tenant isolation, scopes with their constraints, the patient compartment for reads and writes, and capability-aware normalization), so the caller's SMART scopes decide what actually succeeds: `patient/*.read` or `user/*.read` for the read tools, `*.write` for create and update. A `patient/` grant can only create, update or delete resources in its patient's compartment.
-
-`fhirVersion` is optional on every tool and defaults to the server's primary version.
+The per-server endpoint at `/fhir/{server_id}/mcp` and its `mcpEnabled` toggle were removed in 0.9.0; give agents FHIR tools through a dedicated FHIR MCP server that names this proxy as its authorization server (see [Other MCP servers that sign in through this proxy](#other-mcp-servers-that-sign-in-through-this-proxy)).
 
 ## Configuration
 
@@ -277,7 +255,7 @@ curl -X POST https://example.com/mcp \
        "params":{"name":"read_resource","arguments":{"path":"/admin/healthcare-users"}}}'
 ```
 
-Automated coverage lives in `backend/test/mcp-endpoint.test.ts` and `backend/test/fhir-mcp-tools.test.ts`.
+Automated coverage lives in `backend/test/mcp-endpoint.test.ts`.
 
 ```bash
 bun run test:backend

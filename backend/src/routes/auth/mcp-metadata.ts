@@ -8,7 +8,6 @@ import { getProxyJwks } from '@/lib/proxy-signing'
 import { discoveryHandler, issuerDiscoveryHandler } from './discovery-handlers'
 import { MCP_SCOPES_SUPPORTED } from '@/lib/oauth-scopes'
 import { ProtectedResourceMetadata, JWKSResponse } from '@/schemas'
-import { isServedMcpPath } from '@/lib/mcp-resources'
 import { Value } from '@sinclair/typebox/value'
 
 /** MCP authorization discovery: RFC 9728 protected resource metadata and RFC 8414 AS metadata. */
@@ -38,10 +37,10 @@ export const mcpMetadataRoutes = new Elysia({ prefix: '/.well-known', tags: ['mc
   })
 
   // RFC 9728 §3.1: the well-known segment precedes the resource path, so the wildcard is that path.
-  .get('/oauth-protected-resource/*', async ({ params, set }) => {
+  .get('/oauth-protected-resource/*', ({ params, set }) => {
     const resourcePath = `/${params['*'] ?? ''}`.replace(/\/{2,}/g, '/')
 
-    if (!(await isServedMcpPath(resourcePath))) {
+    if (resourcePath !== config.mcp.path) {
       set.status = 404
       return { error: 'not_found', message: `No protected resource at '${resourcePath}'` }
     }

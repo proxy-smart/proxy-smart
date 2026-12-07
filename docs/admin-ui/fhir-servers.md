@@ -11,7 +11,7 @@ Public discovery, readable without an admin token:
 | GET | `/fhir-servers/` | List all registered FHIR servers |
 | GET | `/fhir-servers/:server_id` | Get server details + proxy URLs |
 
-Admin routes, for admins and auditors (`PATCH /admin/fhir-servers/:server_id/mcp` is deprecated and removed in 0.9.0):
+Admin routes, for admins and auditors:
 
 <!-- generated:admin-routes /admin/fhir-servers -->
 | Method | Path | Summary |
@@ -21,7 +21,6 @@ Admin routes, for admins and auditors (`PATCH /admin/fhir-servers/:server_id/mcp
 | `GET` | `/admin/fhir-servers/:server_id` | Get FHIR Server (admin) |
 | `PUT` | `/admin/fhir-servers/:server_id` | Update FHIR Server |
 | `DELETE` | `/admin/fhir-servers/:server_id` | Delete FHIR Server |
-| `PATCH` | `/admin/fhir-servers/:server_id/mcp` | Toggle MCP Endpoint (deprecated) |
 | `GET` | `/admin/fhir-servers/:server_id/mtls` | Get mTLS Configuration |
 | `PUT` | `/admin/fhir-servers/:server_id/mtls` | Update mTLS Configuration |
 | `POST` | `/admin/fhir-servers/:server_id/mtls/certificates` | Upload Certificate |
