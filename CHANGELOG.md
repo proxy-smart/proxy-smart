@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0-alpha.202612072120.1ec7ac15a] - 2026-12-07
+
+- 🔧 Chores & Improvements: Update version to 0.9.0-alpha.202612072120.1ec7ac15a
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1612
+
+
 ## [0.9.0-alpha.202612072104.6822f9834] - 2026-12-07
 
 - ✨ Features
