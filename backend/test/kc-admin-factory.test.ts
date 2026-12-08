@@ -10,6 +10,7 @@
 
 import { describe, it, expect } from 'bun:test'
 import { createAdminClientFactory, type AdminConnection } from '../src/lib/kc-admin-factory'
+import { AdminApiHealth } from '../src/lib/keycloak-admin-health'
 
 const b64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 
@@ -29,7 +30,7 @@ interface Fake {
 
 /** A fake Keycloak, stopped when the body returns. */
 async function withKeycloak(
-  options: { expiresIn?: number; rejectSecret?: string },
+  options: { expiresIn?: number; rejectSecret?: string; adminStatus?: (call: number) => number },
   body: (fake: Fake) => Promise<void>,
 ): Promise<void> {
   const state = { tokenRequests: 0, authHeaders: [] as string[] }
@@ -55,6 +56,8 @@ async function withKeycloak(
 
       if (pathname.includes('/clients')) {
         state.authHeaders.push(req.headers.get('authorization') ?? '')
+        const status = options.adminStatus?.(state.authHeaders.length) ?? 200
+        if (status !== 200) return Response.json({ error: 'HTTP 401 Unauthorized' }, { status })
         return Response.json([{ id: 'uuid-1', clientId: 'patient-portal' }])
       }
 
@@ -176,5 +179,81 @@ describe('createAdminClientFactory', () => {
       expect(await factory.getClient()).toBeNull()
       expect(fake.tokenRequests).toBe(0)
     })
+  })
+
+  describe('when the Admin API rejects the token', () => {
+    it('drops it and retries once with a fresh one', async () => {
+      await withKeycloak({ adminStatus: (call) => (call === 1 ? 401 : 200) }, async (fake) => {
+        const health = new AdminApiHealth()
+        const admin = await createAdminClientFactory(() => fake.connection, health).getClient()
+
+        expect(await admin!.clients.find({ clientId: 'patient-portal' })).toHaveLength(1)
+
+        expect(fake.authHeaders).toHaveLength(2)
+        expect(fake.tokenRequests).toBe(2)
+        expect(health.outcome()?.state).toBe('ok')
+      })
+    })
+
+    it('fails after that one retry and records the rejection', async () => {
+      await withKeycloak({ adminStatus: () => 401 }, async (fake) => {
+        const health = new AdminApiHealth()
+        const admin = await createAdminClientFactory(() => fake.connection, health).getClient()
+
+        await expect(admin!.clients.find({ clientId: 'patient-portal' })).rejects.toThrow()
+
+        expect(fake.authHeaders).toHaveLength(2)
+        expect(health.outcome()).toMatchObject({ state: 'rejected', stage: 'admin-api' })
+      })
+    })
+
+    it('retries direct Admin API requests the same way', async () => {
+      await withKeycloak({ adminStatus: (call) => (call === 1 ? 401 : 200) }, async (fake) => {
+        const factory = createAdminClientFactory(() => fake.connection, new AdminApiHealth())
+
+        const res = await factory.fetch('/clients?clientId=patient-portal')
+
+        expect(res?.ok).toBe(true)
+        expect(fake.tokenRequests).toBe(2)
+      })
+    })
+  })
+
+  it('does not retry a refusal that is not a 401, and counts the token as accepted', async () => {
+    await withKeycloak({ adminStatus: () => 403 }, async (fake) => {
+      const health = new AdminApiHealth()
+      const admin = await createAdminClientFactory(() => fake.connection, health).getClient()
+
+      await expect(admin!.clients.find({ clientId: 'patient-portal' })).rejects.toThrow()
+
+      expect(fake.authHeaders).toHaveLength(1)
+      expect(fake.tokenRequests).toBe(1)
+      expect(health.outcome()?.state).toBe('ok')
+    })
+  })
+
+  it('records refused credentials at the token stage', async () => {
+    await withKeycloak({ rejectSecret: 'wrong-secret' }, async (fake) => {
+      const health = new AdminApiHealth()
+      const factory = createAdminClientFactory(() => ({ ...fake.connection, adminClientSecret: 'wrong-secret' }), health)
+
+      await expect(factory.getClient()).rejects.toThrow(/401/)
+
+      expect(health.outcome()).toMatchObject({ state: 'rejected', stage: 'token', httpStatus: 401 })
+    })
+  })
+
+  it('records an unreachable Keycloak', async () => {
+    const health = new AdminApiHealth()
+    const factory = createAdminClientFactory(() => ({
+      baseUrl: 'http://127.0.0.1:9',
+      realm: 'proxy-smart',
+      adminClientId: 'admin-service',
+      adminClientSecret: 'secret',
+    }), health)
+
+    await expect(factory.getClient()).rejects.toThrow()
+
+    expect(health.outcome()?.state).toBe('unreachable')
   })
 })

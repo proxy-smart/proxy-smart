@@ -1,16 +1,13 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { Consent } from 'fhir/r4'
 import { fakeFetch, jsonResponse } from './helpers/fake-fetch'
 import { makeConsentConfig } from './helpers/consent'
+import { mockKcAdminFactory } from './helpers/keycloak-admin'
 
-mock.module('@/lib/kc-admin-factory', () => ({
-  getAdminClient: async () => null,
-  invalidateAdminToken: () => {},
-  resetAdminClient: () => {},
-}))
+mockKcAdminFactory(async () => null)
 
 const { addedByProvenance } = await import('../src/lib/fhir-authorship')
 const { checkConsent } = await import('../src/lib/consent/consent-service')

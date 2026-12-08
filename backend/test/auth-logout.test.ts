@@ -7,6 +7,7 @@
 import { fakeFetch } from './helpers/fake-fetch'
 import { describe, it, expect, beforeEach, mock } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
+import { mockKcAdminFactory } from './helpers/keycloak-admin'
 
 mockLoggerModule()
 mock.module('@/lib/oauth-metrics-logger', () => ({
@@ -29,13 +30,9 @@ interface Provider { enabled: boolean; providerId: string; config: Record<string
 const providers = new Map<string, Provider>()
 
 const adminLogouts: string[] = []
-mock.module('@/lib/kc-admin-factory', () => ({
-  getAdminClient: async () => ({
-    users: { logout: async ({ id }: { id: string }) => { adminLogouts.push(id) } },
-    identityProviders: { findOne: async ({ alias }: { alias: string }) => providers.get(alias) },
-  }),
-  invalidateAdminToken: () => {},
-  resetAdminClient: () => {},
+mockKcAdminFactory(async () => ({
+  users: { logout: async ({ id }: { id: string }) => { adminLogouts.push(id) } },
+  identityProviders: { findOne: async ({ alias }: { alias: string }) => providers.get(alias) },
 }))
 
 mock.module('@/lib/smart-client-config-cache', () => ({

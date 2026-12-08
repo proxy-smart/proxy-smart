@@ -103,6 +103,7 @@ mock.module('../src/lib/kc-admin-factory', () => ({
     const { default: MockAdmin } = await import('@keycloak/keycloak-admin-client')
     return new MockAdmin()
   },
+  serviceAccountAdminFetch: async () => null,
   invalidateAdminToken: () => {},
   resetAdminClient: () => {},
 }))
