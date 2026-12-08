@@ -4,8 +4,8 @@ ARG BUN_VERSION=1.4.5
 FROM oven/bun:${BUN_VERSION}-slim AS base
 WORKDIR /app
 
-# Common build dependencies stage
-FROM base AS build-deps
+# Shared install context: build tools plus every manifest the image installs from
+FROM base AS install-base
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y \
     build-essential \
@@ -26,19 +26,27 @@ COPY packages/auth/package.json ./packages/auth/
 COPY packages/app-store/package.json ./packages/app-store/
 COPY packages/site-kit/package.json ./packages/site-kit/
 
-# Strip workspaces not included in Docker build to avoid install failures
-RUN bun -e 'const p=JSON.parse(require("fs").readFileSync("./package.json","utf8")); p.workspaces=["backend","packages/guards","packages/auth","packages/app-store","packages/site-kit","packages/patient-picker"]; require("fs").writeFileSync("./package.json", JSON.stringify(p,null,2))'
-
-# Install dependencies for Docker-relevant workspaces only. The registry token comes
-# in as a BuildKit secret so it never lands in an image layer; the retry loop and the
-# fail-fast token check are shared with CI.
+# The registry token comes in as a BuildKit secret so it never lands in an image
+# layer; the retry loop, the fail-fast token check and the workspace narrowing
+# (BUN_WORKSPACES) are shared with CI.
 COPY scripts/bun-install.sh ./scripts/
+
+# Every dependency of the Docker-relevant workspaces, for the build stages
+FROM install-base AS build-deps
 RUN --mount=type=secret,id=gh_packages_token \
     GH_PACKAGES_TOKEN="$(cat /run/secrets/gh_packages_token 2>/dev/null || true)" \
+    BUN_WORKSPACES="backend packages/guards packages/auth packages/app-store packages/site-kit packages/patient-picker" \
     sh ./scripts/bun-install.sh
 
 # Copy shared Vite config (imported by all SMART apps via ../../config/vite-config)
 COPY config/ ./config/
+
+# Production dependencies only, for the runtime image: no build or docs tooling
+FROM install-base AS runtime-deps
+RUN --mount=type=secret,id=gh_packages_token \
+    GH_PACKAGES_TOKEN="$(cat /run/secrets/gh_packages_token 2>/dev/null || true)" \
+    BUN_WORKSPACES="backend packages/guards packages/auth packages/app-store packages/site-kit" \
+    sh ./scripts/bun-install.sh --production
 
 # Backend build stage (just the JS bundle)
 FROM build-deps AS backend-build
@@ -125,8 +133,8 @@ COPY --from=docs-build /app/docs/.vitepress/dist ./backend/public/docs
 # Copy raw markdown docs for the /docs API
 COPY --from=docs-build /app/docs ./docs
 
-# Copy root node_modules (monorepo structure)
-COPY --from=backend-build /app/node_modules ./node_modules
+# Copy root node_modules (monorepo structure), production dependencies only
+COPY --from=runtime-deps /app/node_modules ./node_modules
 
 # Copy workspace packages needed at runtime (resolved via node_modules symlinks)
 COPY --from=backend-build /app/packages/guards ./packages/guards
