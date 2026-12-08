@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.1-beta.202612080022.c0a7e148e] - 2026-12-08
+
+- ✨ Features
+  - docs: MARKETPLACE_PRODUCT_CODE now requires the product code (not the product ID) and updates example to reflect the correct value
+
+- 📚 Documentation
+  - docs(smart): audience binding is enforced by default (default FHIR_AUDIENCE_ENFORCEMENT)
+
+- 🔧 Chores & Improvements
+  - docs: regenerate .env.example and environment docs to reflect the correct product code usage
+
+- ⚠️ Breaking Changes
+  - None
+
+If no meaningful changes beyond updates, the final line would be the chores; but the commits show user-facing changes above.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1613
+
+
 ## [0.9.0-alpha.202612072120.1ec7ac15a] - 2026-12-07
 
 - 🔧 Chores & Improvements: Update version to 0.9.0-alpha.202612072120.1ec7ac15a
