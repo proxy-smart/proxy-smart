@@ -56,12 +56,13 @@ export interface AuthErrorOptions {
   logoutUrl?: string
   /** /auth/return, which leads only to a registered client home. */
   returnUrl?: string
+  heading?: string
 }
 
 /** Only where no client redirect can be trusted; refusals with one go back to the client instead. */
 export function authErrorPage(opts: AuthErrorOptions): Response {
   const { status, error, errorDescription, signedInAs, logoutUrl, returnUrl } = opts
-  const title = error === 'invalid_request' ? 'Session Expired' : 'Authorization Error'
+  const title = opts.heading ?? (error === 'invalid_request' ? 'Session Expired' : 'Authorization Error')
 
   const actions: StatusAction[] = []
   if (returnUrl) actions.push({ href: returnUrl, label: 'Back to application' })

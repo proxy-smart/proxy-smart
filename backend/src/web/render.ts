@@ -16,6 +16,11 @@ export function htmlResponse(element: JSX.Element, init: HtmlResponseInit = {}):
   })
 }
 
+/** A browser navigation, which gets a page rather than a JSON error. */
+export function acceptsHtml(request: Request): boolean {
+  return (request.headers.get('accept') ?? '').includes('text/html')
+}
+
 export function jsonLdText(data: unknown): string {
   return JSON.stringify(data).replace(/</g, '\\u003c')
 }

@@ -50,10 +50,13 @@ mock.module('@/lib/auth', () => ({
 // Mock the Keycloak admin lookup behind getRegisteredRedirectUris so the
 // allowlist is deterministic without a live Keycloak.
 let registeredUris: string[] = [REGISTERED_REDIRECT]
+let lookupFails = false
 mock.module('@/lib/smart-client-config-cache', () => ({
   getSmartClientConfig: async () => ({ redirectUris: registeredUris }),
-  getRegisteredRedirectUris: async (clientId: string) =>
-    clientId === TEST_CLIENT_ID ? registeredUris : [],
+  getRegisteredRedirectUris: async (clientId: string) => {
+    if (lookupFails) throw new Error('Keycloak admin API down')
+    return clientId === TEST_CLIENT_ID ? registeredUris : []
+  },
   getClientUserRestrictions: async () => ({ allowedFhirUserTypes: [], requiredRoles: [] }),
   invalidateClientConfig: () => {},
   clearClientConfigCache: () => {},
@@ -87,6 +90,7 @@ describe('VULN 1 — redirect_uri allowlist (backend wiring)', () => {
   beforeEach(() => {
     mockFetchFn = keycloakFetch()
     registeredUris = [REGISTERED_REDIRECT]
+    lookupFails = false
   })
 
   afterEach(() => {
@@ -103,6 +107,29 @@ describe('VULN 1 — redirect_uri allowlist (backend wiring)', () => {
     const data = await res.json()
     expect(data.error).toBe('invalid_request')
     // No session should have been created for the attacker URI.
+    expect(launchContextStore.size()).toBe(0)
+  })
+
+  it('GET /auth/authorize shows a browser a page, not JSON, for an unregistered redirect_uri', async () => {
+    const res = await authRoutes.handle(testRequest(
+      `/auth/authorize?response_type=code&client_id=${TEST_CLIENT_ID}&redirect_uri=${encodeURIComponent(ATTACKER_REDIRECT)}&scope=openid+launch/patient+patient/*.read&state=s&aud=${encodeURIComponent(`${TEST_BASE_URL}/mcp`)}&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256`,
+      { headers: { accept: 'text/html,application/xhtml+xml' } },
+    ))
+
+    expect(res.status).toBe(400)
+    expect(res.headers.get('content-type')).toContain('text/html')
+    const page = await res.text()
+    expect(page).toContain(`/auth/return?client_id=${TEST_CLIENT_ID}`)
+    expect(page).not.toContain(ATTACKER_REDIRECT)
+  })
+
+  it('GET /auth/authorize answers 503 temporarily_unavailable when the registered redirect URIs cannot be read', async () => {
+    lookupFails = true
+    const url = `/auth/authorize?response_type=code&client_id=${TEST_CLIENT_ID}&redirect_uri=${encodeURIComponent(REGISTERED_REDIRECT)}&scope=openid+launch/patient+patient/*.read&state=s&aud=${encodeURIComponent(`${TEST_BASE_URL}/mcp`)}&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256`
+
+    const page = await authRoutes.handle(testRequest(url, { headers: { accept: 'text/html' } }))
+    expect(page.status).toBe(503)
+    expect(page.headers.get('content-type')).toContain('text/html')
     expect(launchContextStore.size()).toBe(0)
   })
 
