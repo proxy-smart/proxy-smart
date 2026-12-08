@@ -1271,8 +1271,8 @@
     {
       "name": "MARKETPLACE_PRODUCT_CODE",
       "value": "",
-      "info": "AWS Marketplace product code of a paid container listing. Set, the backend registers with AWS Marketplace metering at start (RegisterUsage, with the ECS task role in AWS_REGION) and refuses to start when metering refuses it; throttling is retried. Leave unset outside a Marketplace deployment.",
-      "example": "prod-abc123xyz",
+      "info": "AWS Marketplace product code of a paid container listing (the product code, not the prod- product ID). Set, the backend registers with AWS Marketplace metering at start (RegisterUsage, with the ECS task role in AWS_REGION) and refuses to start when metering refuses it; throttling is retried. Leave unset outside a Marketplace deployment.",
+      "example": "4abcd5efgh6ijkl7mnop8qrst",
       "range": "string",
       "link": "docs/environment-variables.md#aws-marketplace",
       "checked": false
