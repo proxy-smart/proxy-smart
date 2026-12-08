@@ -14,7 +14,7 @@ import {
   STANDARD_OIDC_OPTIONAL_SCOPES,
 } from './oauth-scopes'
 import type { SmartAppType } from '@/schemas'
-import { isExchangeResourceServer } from './resource-server-exchange'
+import { STANDARD_TOKEN_EXCHANGE_ATTR, isExchangeResourceServer } from './resource-server-exchange'
 import { isGrantablePermission, parseResourceScope } from './smart-scope-grants'
 import { appStateFields } from './app-state/registration'
 
@@ -140,7 +140,7 @@ export async function enrichClient(
     requirePkce: getAttr(fullClient.attributes, 'pkce.code.challenge.method')?.includes('S256'),
     allowOfflineAccess: hasOfflineAccess,
 
-    tokenExchangeEnabled: getAttr(fullClient.attributes, 'standard.token.exchange.enabled') === 'true',
+    tokenExchangeEnabled: getAttr(fullClient.attributes, STANDARD_TOKEN_EXCHANGE_ATTR) === 'true',
     resourceServer: isExchangeResourceServer(fullClient),
     accessTokenLifespan: getAttr(fullClient.attributes, 'access.token.lifespan') ? Number(getAttr(fullClient.attributes, 'access.token.lifespan')) : undefined,
 

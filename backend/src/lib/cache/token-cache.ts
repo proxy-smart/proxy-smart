@@ -33,6 +33,8 @@ export interface TokenCacheOptions {
   safetyMarginSeconds?: number
   /** Assumed lifetime when the token response carries no `expires_in`. */
   defaultLifetimeSeconds?: number
+  /** Cap on cached tokens, for caches keyed by caller rather than by client. */
+  maxEntries?: number
 }
 
 const DEFAULT_SAFETY_MARGIN_SECONDS = 30
@@ -47,7 +49,7 @@ export class TokenCache {
   constructor(options: TokenCacheOptions = {}) {
     this.safetyMarginSeconds = options.safetyMarginSeconds ?? DEFAULT_SAFETY_MARGIN_SECONDS
     this.defaultLifetimeSeconds = options.defaultLifetimeSeconds ?? DEFAULT_LIFETIME_SECONDS
-    this.tokens = new TtlCache<FetchedToken>({ ttlMs: this.defaultLifetimeSeconds * 1000 })
+    this.tokens = new TtlCache<FetchedToken>({ ttlMs: this.defaultLifetimeSeconds * 1000, maxEntries: options.maxEntries })
   }
 
   /** Cached token for `key`, or the result of `fetch`. Concurrent misses share one fetch. */

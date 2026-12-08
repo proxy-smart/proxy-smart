@@ -5,6 +5,7 @@ import { Elysia } from 'elysia'
 import KcAdminClient from '@keycloak/keycloak-admin-client'
 import { validateToken } from './auth'
 import { readKeycloakClaims } from './jwt-claims'
+import { adminApiTokenFor } from './admin-token-exchange'
 import { logger } from './logger'
 import { AuthenticationError, AuthorizationError, ConfigurationError } from './admin-utils'
 import { clientRoles, hasAdminAccess, KEYCLOAK_REALM_MANAGEMENT_CLIENT, realmRoles, type AdminAccess } from './admin-roles'
@@ -22,7 +23,8 @@ export async function createAdminClient(userToken: string, access: AdminAccess =
         throw new ConfigurationError('Keycloak is not configured. Please configure Keycloak settings in the admin UI.')
       }
 
-      const tokenPayload = readKeycloakClaims(await validateToken(userToken))
+      const verified = await validateToken(userToken)
+      const tokenPayload = readKeycloakClaims(verified)
       const realmRoleList = realmRoles(tokenPayload)
       const adminUiRoles = clientRoles(tokenPayload, config.keycloak.adminUiClientId)
       const realmManagementRoles = clientRoles(tokenPayload, KEYCLOAK_REALM_MANAGEMENT_CLIENT)
@@ -72,7 +74,7 @@ export async function createAdminClient(userToken: string, access: AdminAccess =
         baseUrl,
         realmName: realm,
       })
-      kcAdminClient.setAccessToken(userToken)
+      kcAdminClient.setAccessToken(await adminApiTokenFor(userToken, verified))
 
       return kcAdminClient
     } catch (error) {
