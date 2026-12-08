@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.1-beta.202612081423.912bcb05b] - 2026-12-08
+
+- 🐛 Bug Fixes: Exchange MCP-audienced tokens for Admin API tokens to satisfy Keycloak 26.8.2 Admin API audience requirements; admin MCP tools now receive proper tokens. 
+- 🔧 Chores & Improvements: Update version to 0.9.1-beta.202612081423.912bcb05b (beta)
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1619
+
+
 ## [0.9.1-beta.202612080022.c0a7e148e] - 2026-12-08
 
 - ✨ Features
