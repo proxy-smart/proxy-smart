@@ -287,7 +287,7 @@ Only a deployment from the paid AWS Marketplace listing sets `MARKETPLACE_PRODUC
 | Variable | Description | Default |
 |---|---|---|
 | `AWS_REGION` | AWS region the backend calls AWS Marketplace metering in. ECS sets it for every task; a CloudFormation template may set it explicitly. When unset: the AWS SDK default region chain. | -- |
-| `MARKETPLACE_PRODUCT_CODE` | AWS Marketplace product code of a paid container listing. Set, the backend registers with AWS Marketplace metering at start (RegisterUsage, with the ECS task role in AWS_REGION) and refuses to start when metering refuses it; throttling is retried. Leave unset outside a Marketplace deployment. | -- |
+| `MARKETPLACE_PRODUCT_CODE` | AWS Marketplace product code of a paid container listing (the product code, not the prod- product ID). Set, the backend registers with AWS Marketplace metering at start (RegisterUsage, with the ECS task role in AWS_REGION) and refuses to start when metering refuses it; throttling is retried. Leave unset outside a Marketplace deployment. | -- |
 <!-- /guido:fields -->
 
 ## Email
