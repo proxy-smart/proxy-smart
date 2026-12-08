@@ -1,19 +1,16 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { describe, it, expect, mock, setSystemTime, afterAll } from 'bun:test'
+import { describe, it, expect, setSystemTime, afterAll } from 'bun:test'
+import { mockKcAdminFactory } from './helpers/keycloak-admin'
 
 let adminLookups = 0
 let adminLookup: () => Promise<null> = async () => null
 
-mock.module('@/lib/kc-admin-factory', () => ({
-  getAdminClient: () => {
-    adminLookups++
-    return adminLookup()
-  },
-  invalidateAdminToken: () => {},
-  resetAdminClient: () => {},
-}))
+mockKcAdminFactory(() => {
+  adminLookups++
+  return adminLookup()
+})
 
 const { refreshCorsOrigins, refreshIfStale } = await import('../src/lib/cors-origins')
 

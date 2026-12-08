@@ -19,7 +19,7 @@ All monitoring endpoints live under `/admin` and need an `Authorization: Bearer`
 
 ### Monitoring a deployment from outside
 
-Everything above watches one deployment from the inside, for whoever operates it. An external uptime checker or public status page should probe the unauthenticated `GET /health` instead. It always answers 200 while the process runs, so read the body: `status` is `healthy` when the FHIR servers and Keycloak are reachable and `degraded` when one of them is not. Treat `degraded` as a degraded service, and a 5xx, a timeout or a body without `status` as down. Usage analytics are a separate concern and are not part of this monitoring.
+Everything above watches one deployment from the inside, for whoever operates it. An external uptime checker or public status page should probe the unauthenticated `GET /health` instead. It always answers 200 while the process runs, so read the body: `status` is `healthy` when the FHIR servers and Keycloak are usable, `unhealthy` when sign-in cannot work (Keycloak unreachable, its realm missing, or its Admin API rejecting the backend's service account), and `degraded` for a partial outage such as a FHIR server down. Treat `unhealthy`, a 5xx, a timeout or a body without `status` as down, and `degraded` as a degraded service. `GET /admin/status` names the cause in `keycloak.reason` and `keycloak.adminApi`. Usage analytics are a separate concern and are not part of this monitoring.
 
 ## Admin UI
 

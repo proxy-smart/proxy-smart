@@ -13,7 +13,8 @@ import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { signProxyAssertion } from '@/lib/proxy-signing'
 import { TtlCache } from '@/lib/cache/ttl-cache'
-import { TokenCache, fetchedTokenFrom, type FetchedToken } from '@/lib/cache/token-cache'
+import { invalidateAdminToken, serviceAccountAdminFetch } from '@/lib/kc-admin-factory'
+import { errorResponseStatus } from '@/lib/type-guards'
 import { jtiReplayCache } from '@/lib/cache/jti-replay-cache'
 import {
   acceptedAssertionAlgorithm,
@@ -59,8 +60,6 @@ export class ClientAssertionError extends Error {
   }
 }
 
-const adminTokens = new TokenCache()
-const ADMIN_TOKEN_KEY = 'admin-service'
 const registrations = new TtlCache<ClientRegistration>({ ttlMs: REGISTRATION_TTL_MS, maxEntries: 5_000 })
 const forcedKeyRefreshes = new TtlCache<true>({ ttlMs: REGISTRATION_TTL_MS, maxEntries: 5_000 })
 
@@ -70,7 +69,7 @@ export function clearJtiCache(): void {
   registrations.clear()
   forcedKeyRefreshes.clear()
   clearJwksCache()
-  adminTokens.clear()
+  invalidateAdminToken()
 }
 
 /** True for any grant type (client_credentials, authorization_code, refresh_token) carrying an assertion. */
@@ -173,43 +172,17 @@ export async function translateClientAssertion(
 
 // ─── Internal helpers ───────────────────────────────────────────────────────
 
-async function getAdminToken(): Promise<string> {
-  return adminTokens.get(ADMIN_TOKEN_KEY, fetchAdminToken)
-}
-
-async function fetchAdminToken(): Promise<FetchedToken> {
-  const kcUrl = `${config.keycloak.baseUrl}/realms/${config.keycloak.realm}/protocol/openid-connect/token`
-  const resp = await fetch(kcUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'client_credentials',
-      client_id: config.keycloak.adminClientId ?? '',
-      client_secret: config.keycloak.adminClientSecret ?? '',
-    }).toString()
-  })
-
-  if (!resp.ok) {
-    throw new Error(`Admin token request failed: ${resp.status}`)
-  }
-
-  return fetchedTokenFrom(await resp.json())
-}
-
 async function getRegistration(clientId: string, options: { force?: boolean } = {}): Promise<ClientRegistration> {
   if (options.force) registrations.delete(clientId)
   return registrations.getOrLoad(clientId, () => readRegistration(clientId))
 }
 
 async function readRegistration(clientId: string): Promise<ClientRegistration> {
-  const adminToken = await getAdminToken()
-  const searchUrl = `${config.keycloak.baseUrl}/admin/realms/${config.keycloak.realm}/clients?clientId=${encodeURIComponent(clientId)}`
-
-  const resp = await fetch(searchUrl, {
-    headers: { Authorization: `Bearer ${adminToken}` }
+  const resp = await serviceAccountAdminFetch(`/clients?clientId=${encodeURIComponent(clientId)}`).catch((error: unknown) => {
+    throw new Error(`Failed to look up client '${clientId}': ${errorResponseStatus(error) ?? (error instanceof Error ? error.message : String(error))}`)
   })
-  if (!resp.ok) {
-    throw new Error(`Failed to look up client '${clientId}': ${resp.status}`)
+  if (!resp) {
+    throw new Error(`Failed to look up client '${clientId}': Keycloak admin access is not configured`)
   }
 
   const clients = await resp.json()

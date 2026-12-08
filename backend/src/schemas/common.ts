@@ -64,8 +64,13 @@ export type PaginationQueryType = Static<typeof PaginationQuery>
 
 // ==================== Health & Status Responses ====================
 
+/** unhealthy: sign-in cannot work (Keycloak unusable for the backend). degraded: a partial outage. */
+export const OverallHealthStatus = t.Union([t.Literal('healthy'), t.Literal('degraded'), t.Literal('unhealthy')], {
+  description: 'healthy; degraded (partial outage, e.g. one FHIR server down); unhealthy (sign-in cannot work)',
+})
+
 export const HealthResponse = t.Object({
-  status: t.String({ description: 'Health status (healthy, degraded, unhealthy)' }),
+  status: OverallHealthStatus,
   timestamp: t.String({ description: 'Timestamp (ISO 8601)' }),
   uptime: t.Number({ description: 'Server uptime in milliseconds' })
 }, { title: 'HealthResponse' })
@@ -97,7 +102,7 @@ export const SystemStatusResponse = t.Object({
   version: t.String({ description: 'API version' }),
   timestamp: t.String({ description: 'Timestamp (ISO 8601)' }),
   uptime: t.Number({ description: 'Server uptime in milliseconds' }),
-  overall: t.String({ description: 'Overall system status' }),
+  overall: OverallHealthStatus,
   fhir: t.Object({
     status: t.String({ description: 'FHIR infrastructure status' }),
     totalServers: t.Number({ description: 'Total FHIR servers configured' }),
@@ -108,7 +113,15 @@ export const SystemStatusResponse = t.Object({
     status: t.String({ description: 'Keycloak status' }),
     accessible: t.Boolean({ description: 'Whether Keycloak is accessible' }),
     realm: t.String({ description: 'Keycloak realm' }),
-    lastConnected: t.Optional(t.String({ description: 'Last successful connection timestamp' }))
+    lastConnected: t.Optional(t.String({ description: 'Last successful connection timestamp' })),
+    reason: t.Optional(t.String({ description: 'Why Keycloak is not healthy' })),
+    adminApi: t.Optional(t.Object({
+      status: t.Union([t.Literal('ok'), t.Literal('rejected'), t.Literal('unreachable'), t.Literal('unknown')], {
+        description: "Last Admin API outcome of the backend's service account",
+      }),
+      checkedAt: t.Optional(t.String({ description: 'When that outcome was recorded (ISO 8601)' })),
+      reason: t.Optional(t.String({ description: 'Why the Admin API is not usable' })),
+    }, { description: 'Whether the backend can use the Keycloak Admin API, which sign-in needs to read client config' })),
   }),
   memory: t.Object({
     used: t.Number({ description: 'Memory used in bytes' }),

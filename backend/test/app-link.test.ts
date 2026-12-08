@@ -4,6 +4,7 @@
 import { describe, it, expect, mock } from 'bun:test'
 import * as realDiscovery from '../src/lib/app-discovery'
 import type { DiscoveredApp } from '../src/lib/app-discovery'
+import { mockKcAdminFactory } from './helpers/keycloak-admin'
 
 process.env.BASE_URL = 'https://api.example.org'
 
@@ -25,11 +26,7 @@ const admin = {
   clients: { find: async ({ clientId }: { clientId: string }) => clients.filter((c) => c.clientId === clientId) },
 }
 
-mock.module('@/lib/kc-admin-factory', () => ({
-  getAdminClient: async () => admin,
-  invalidateAdminToken: () => {},
-  resetAdminClient: () => {},
-}))
+mockKcAdminFactory(async () => admin)
 
 const filesystemApp: DiscoveredApp = {
   id: 'consent-app', launch_url: '/apps/consent-app/', client_id: 'consent-bundled', client_name: 'Bundled Consent',
