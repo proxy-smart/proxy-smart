@@ -234,8 +234,11 @@ jobs:
           echo "commits_ahead=$COMMITS_AHEAD" >> $GITHUB_OUTPUT
           echo "commits_behind=$COMMITS_BEHIND" >> $GITHUB_OUTPUT
           echo "Develop is $COMMITS_AHEAD commits ahead and $COMMITS_BEHIND commits behind test"
-          
-          if [ "$COMMITS_AHEAD" -gt 0 ]; then
+
+          WORK_AHEAD=$(bash .github/scripts/count-work-commits.sh origin/test..HEAD)
+          echo "Commits ahead that are not releaser bookkeeping: $WORK_AHEAD"
+
+          if [ "$WORK_AHEAD" -gt 0 ]; then
             echo "has_changes=true" >> $GITHUB_OUTPUT
           else
             echo "has_changes=false" >> $GITHUB_OUTPUT
@@ -434,9 +437,10 @@ jobs:
             echo "commits_ahead=$COMMITS_AHEAD" >> $GITHUB_OUTPUT
             echo "commits_behind=$COMMITS_BEHIND" >> $GITHUB_OUTPUT
             echo "Branch test is $COMMITS_AHEAD commits ahead and $COMMITS_BEHIND commits behind main"
-            
-            # Only create PR if we have commits to contribute
-            if [ "$COMMITS_AHEAD" -gt 0 ]; then
+
+            WORK_AHEAD=$(bash .github/scripts/count-work-commits.sh main..test)
+            echo "Commits ahead that are not releaser bookkeeping: $WORK_AHEAD"
+            if [ "$WORK_AHEAD" -gt 0 ]; then
               echo "has_changes=true" >> $GITHUB_OUTPUT
             else
               echo "has_changes=false" >> $GITHUB_OUTPUT
