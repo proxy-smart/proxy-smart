@@ -13,7 +13,7 @@ import type { ILaunchContextStore } from './stores/interface'
 import type { IdPAdapter } from './idp/interface'
 import { isSmartLaunch, isSmartResourceRequest, isStandaloneEncounterLaunch, parseScopes, requiresPatientContext } from './smart-scopes'
 import { verifyLaunchCode, toLaunchCodeOptions } from './launch-code'
-import { DEFAULT_CALLBACK_PATH, isRedirectUriRegistered, type GetRegisteredRedirectUris } from './redirect-uri'
+import { DEFAULT_CALLBACK_PATH, isRedirectUriRegistered, REDIRECT_URIS_UNAVAILABLE, type GetRegisteredRedirectUris } from './redirect-uri'
 import { isCimdClientId, type CimdRefusal } from './cimd'
 import { authorizationErrorRedirect } from './authorization-response'
 import { pkceIssue } from './pkce'
@@ -181,7 +181,7 @@ export async function handleAuthorize(
     const registered = await lookupRedirectUris()
     if (!registered) {
       return {
-        result: { type: 'error', status: 400, error: 'invalid_request', error_description: 'Unable to validate redirect_uri' },
+        result: REDIRECT_URIS_UNAVAILABLE,
       }
     }
     if (!isRedirectUriRegistered(params.redirect_uri ?? '', registered)) {

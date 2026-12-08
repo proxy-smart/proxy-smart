@@ -32,6 +32,7 @@ import { discoverApps } from './lib/app-discovery'
 import { DOCS_ROOT, serveDocs } from './lib/docs-files'
 import { docsStageDecorator } from './web/deployment-stage'
 import { adminUiAbsentPage, notFoundDocument } from './web/status-pages'
+import { acceptsHtml } from './web/render'
 import { instanceResponse } from './web/instance-page'
 import { appStoreResponse, type AppStoreQuery } from './web/app-store-page'
 import { setDispatchApp } from './lib/ai/tool-registry'
@@ -184,9 +185,7 @@ export function createApp() {
         .use(fhirRoutes)
         .onError(({ code, set, request }) => {
             if (code === 'NOT_FOUND') {
-                const accept = request.headers.get('accept') ?? ''
-                // Return JSON for API clients
-                if (accept.includes('application/json') && !accept.includes('text/html')) {
+                if ((request.headers.get('accept') ?? '').includes('application/json') && !acceptsHtml(request)) {
                     set.status = 404
                     return { error: 'Not Found', path: new URL(request.url).pathname }
                 }
