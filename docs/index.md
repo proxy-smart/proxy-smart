@@ -28,16 +28,14 @@ features:
 
 Proxy Smart sits between SMART on FHIR applications and the FHIR servers that hold the records. It terminates the OAuth flow, validates and narrows scopes, enforces consent, and forwards what survives. Clinical data is never stored on the way through, which keeps the proxy out of the compliance surface that holding records would create.
 
-Around that core sit a set of SMART apps built on a shared component library, an admin dashboard for the platform itself, and an MCP endpoint that exposes the admin API to AI clients.
+Around that core sit an admin dashboard for the platform itself, a patient picker for standalone launches, an App Store for the SMART apps a deployment registers, and an MCP endpoint that exposes the admin API to AI clients.
 
 ## Where it sits
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                      Frontend Apps                           │
-│  Patient Portal │ Consent │ DTR │ Patient Picker │ Admin UI │
-│                                                             │
-│  All built with @max-health-inc/shared-ui (SmartAppShell)      │
+│                          Frontends                          │
+│   Admin UI │ Patient Picker │ registered SMART apps         │
 └──────────────────────────┬──────────────────────────────────┘
                            │ SMART App Launch 2.2.0
 ┌──────────────────────────▼──────────────────────────────────┐
@@ -55,24 +53,20 @@ Keycloak is the identity provider; the proxy never issues its own tokens. FHIR s
 
 ## Apps
 
-One app still ships from this repository:
+Every image ships two apps:
 
-| App | Port | Location | Purpose |
-|-----|------|----------|---------|
-| [Patient Picker](./apps/patient-picker.md) | 5176 | `packages/patient-picker/` | Patient selection during standalone SMART launch |
+| App | Path | Source | Purpose |
+|-----|------|--------|---------|
+| [Admin UI](./apps/admin-ui.md) | `/webapp` | [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) (private) | Platform administration dashboard |
+| [Patient Picker](./apps/patient-picker.md) | `/patient-picker` | `packages/patient-picker/` | Patient selection during standalone SMART launch |
 
-The rest live in their own repositories and release on their own cadence:
+The admin UI is built and published from its own repository; CI installs that release into `webapp-dist/` before the image build, and the backend serves it at `/webapp`. A deployment that skips it still works: every admin surface is reachable over the API and, since each admin route is derived into an MCP tool, over `/mcp` as well.
 
-| App | Port | Repository | Purpose |
-|-----|------|------------|---------|
-| [Admin UI](./apps/admin-ui.md) | 5173 | [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) (private) | Platform administration dashboard |
-| [Patient Portal](./apps/patient-portal.md) | 5173 | [max-health-inc/patient-portal](https://github.com/Max-Health-Inc/patient-portal) | Patient-facing health records, imaging, IPS |
-| [Consent Manager](./apps/consent-app.md) | 5174 | [max-health-inc/consent-app](https://github.com/Max-Health-Inc/consent-app) | FHIR Consent resource management |
-| [DTR / Prior Auth](./apps/dtr-app.md) | 5175 | [max-health-inc/dtr-app](https://github.com/Max-Health-Inc/dtr-app) | Da Vinci DTR questionnaires and PA workflow |
+The App Store at `/apps` starts empty. SMART apps are registered through the admin API or the admin UI and run wherever their vendor hosts them.
 
-Each external app builds its static assets in its own CI and pushes them into a shared `apps_static` Docker volume mounted at `/app/backend/public/apps`. The backend serves them from `/apps/{app-name}/`. That decoupling is deliberate: an app can ship without a platform release.
+### Compatible apps
 
-The admin UI is the one exception to that path: this repository's CI checks it out, builds it into `webapp-dist/`, and the backend serves it at `/webapp`. A deployment that skips it still works -- every admin surface is reachable over the API and, since each admin route is derived into an MCP tool, over `/mcp` as well.
+Max Health builds SMART apps that run on Proxy Smart: [Patient Portal](https://patient.maxhealth.tech), [Consent Manager](https://consent.maxhealth.tech) and [DTR](https://dtr.maxhealth.tech). They are separate products with their own releases and are registered like any other app.
 
 ## Where to start
 

@@ -70,10 +70,7 @@ export default defineConfig({
         collapsed: false,
         items: [
           { text: 'Admin UI', link: '/apps/admin-ui' },
-          { text: 'Consent App', link: '/apps/consent-app' },
-          { text: 'DTR App', link: '/apps/dtr-app' },
           { text: 'Patient Picker', link: '/apps/patient-picker' },
-          { text: 'Patient Portal', link: '/apps/patient-portal' },
           { text: 'Shared UI Library', link: '/shared-ui' },
         ],
       },
@@ -82,7 +79,6 @@ export default defineConfig({
         collapsed: false,
         items: [
           { text: 'DICOMweb Proxy', link: '/dicomweb-proxy' },
-          { text: 'Patient Portal Imaging', link: '/patient-portal-imaging' },
         ],
       },
       {

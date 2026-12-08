@@ -8,7 +8,7 @@ The package holds one decision: which apps a user sees at `/apps`. That decision
 
 Apps reach the catalog by two different routes, and they are keyed differently.
 
-**Discovered apps** are directories on disk, served by the backend from the `apps_static` volume. They exist because something deployed them, so the only decision left is whether to show them. They are keyed by **app id**, the directory name, and controlled through `hiddenAppIds`: present means hidden, absent means visible. The default is visible.
+**Discovered apps** are directories under the backend's `public/apps/`, each with a `smart-manifest.json`, served at `/apps/{id}/`. They exist because something deployed them, so the only decision left is whether to show them. They are keyed by **app id**, the directory name, and controlled through `hiddenAppIds`: present means hidden, absent means visible. The default is visible.
 
 **Registered apps** are Keycloak clients that an administrator chose to surface. Nothing puts them in the catalog automatically. They are keyed by **client id** and carried in full as `PublishedApp` entries, because unlike a directory they have no on-disk manifest to read a name or logo from. The default is absent.
 
