@@ -66,10 +66,11 @@ Dockerfile*
 docker-compose*.yml
 .dockerignore
 
-# Keycloak (exclude everything except realm export files and themes)
+# Keycloak (exclude everything except realm export files, themes and the entrypoint)
 keycloak/
 !keycloak/realm-export*.json
 !keycloak/themes/
+!keycloak/entrypoint.sh
 
 # Agent (if not needed in production)
 agent/
