@@ -1,6 +1,6 @@
 {
   "name": "proxy-smart",
-  "version": "0.9.0-RELEASE.202612072120.1ec7ac15a",
+  "version": "0.9.1-beta.202612081531.934516c08",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/proxy-smart/proxy-smart.git"
@@ -153,5 +153,8 @@
   "dependencies": {
     "fhirpath": "^5.2.1",
     "undici": "^8.12.2"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.1"
   }
 }

@@ -3,6 +3,7 @@
 
 import type { Context } from 'elysia'
 import { AuthenticationError, AuthorizationError } from './admin-utils'
+import { ADMIN_API_AUDIENCE_HINT } from './keycloak-admin-health'
 import { logger } from './logger'
 import { errorResponseStatus, isRecord } from './type-guards'
 
@@ -33,7 +34,8 @@ export function handleAdminError(error: unknown, set: Context['set']) {
     
     // The proxy already accepted this token, so a 401 here names Keycloak as the rejecting hop.
     if (keycloakStatus === 401) {
-      return { error: 'Unauthorized', details: 'Keycloak rejected the forwarded access token' }
+      logger.admin.error(`Keycloak Admin API rejected a forwarded access token the proxy accepted. ${ADMIN_API_AUDIENCE_HINT}`)
+      return { error: 'Unauthorized', details: `Keycloak rejected the forwarded access token. ${ADMIN_API_AUDIENCE_HINT}` }
     } else if (keycloakStatus === 403) {
       // A specific refusal, e.g. an IdP mapper granting an admin role without allowAdminRoleMapping (26.8).
       return {

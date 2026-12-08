@@ -96,6 +96,19 @@ describe('authorize refuses a launch value it cannot honour', () => {
     expect(result).toMatchObject({ type: 'error', status: 400 })
   })
 
+  test('a valid request is refused as temporarily_unavailable, not as a client error, while the redirect URIs cannot be loaded', async () => {
+    const store = new MemoryStore()
+    const failing: AuthorizeInterceptorDeps = {
+      ...deps(store),
+      getRegisteredRedirectUris: async () => { throw new Error('admin API down') },
+    }
+
+    const { result } = await handleAuthorize(makeAuthorizeParams({ client_id: CLIENT_ID, scope: 'openid launch/patient patient/*.rs', state: 's', aud: 'https://proxy.example.com/proxy-smart-backend/hapi/R4' }), failing)
+
+    expect(result).toMatchObject({ type: 'error', status: 503, error: 'temporarily_unavailable' })
+    expect(store.size()).toBe(0)
+  })
+
   test('a valid launch code still reaches the IdP with its context', async () => {
     const store = new MemoryStore()
     const valid = signLaunchCode({ patient: 'p-7', clientId: CLIENT_ID }, options)

@@ -19,11 +19,8 @@ import {
  */
 export const statusRoutes = new Elysia({ tags: ['server', 'info', 'health'] })
 
-  // Liveness probe — always 200 as long as the process is running.
-  // Subsystem health (FHIR, Keycloak) is reported in the payload body
-  // but never affects the HTTP status code. Caddy uses this to decide
-  // whether to route traffic; we ALWAYS want it routed to us so we can
-  // serve the landing page, admin UI, and graceful error messages.
+  // Always 200 while the process runs: Caddy and the ALB route on the status code, and the landing page and
+  // admin UI must stay reachable. The body says healthy, degraded or unhealthy (sign-in cannot work).
   .get('/health', async (): Promise<HealthResponseType> => {
     try {
       const full = await collectSystemStatus();
@@ -41,7 +38,7 @@ export const statusRoutes = new Elysia({ tags: ['server', 'info', 'health'] })
     },
     detail: {
       summary: 'Liveness Probe',
-      description: 'Always returns 200 if the backend process is running. Subsystem health is in the response body. Use /admin/status for detailed diagnostics.',
+      description: 'Always returns 200 if the backend process is running. The body status is healthy, degraded (partial outage) or unhealthy (sign-in cannot work: Keycloak unreachable, or its Admin API rejects the backend). Use /admin/status for detailed diagnostics.',
       tags: ['server']
     }
   })

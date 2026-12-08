@@ -9,7 +9,7 @@ import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/
 import { homeUrlToStore } from '@/lib/client-home-url'
 import { config } from '@/config'
 import { ACCESS_TOKEN_LIFESPAN_ATTRIBUTE, PKCE_METHOD_ATTRIBUTE, descriptiveAttributes, grantsFor, passthroughAttributes, resolveClientType, withProxyCallback } from './client-config'
-import { resourceServerAttribute } from '@/lib/resource-server-exchange'
+import { STANDARD_TOKEN_EXCHANGE_ATTR, resourceServerAttribute } from '@/lib/resource-server-exchange'
 import { appStateAttributes } from '@/lib/app-state/registration'
 import { MASKED_SECRET } from '@/lib/secret-mask'
 import { keyMaterialAttributes } from './key-material'
@@ -70,7 +70,7 @@ export function buildUpdateRepresentation(
       // Keycloak 25+ requires an explicit post-logout redirect URI config.
       'post.logout.redirect.uris': existing.attributes?.['post.logout.redirect.uris'] || '+',
       ...descriptiveAttributes(body, { keepEmpty: true }),
-      ...(body.tokenExchangeEnabled !== undefined && { 'standard.token.exchange.enabled': String(body.tokenExchangeEnabled) }),
+      ...(body.tokenExchangeEnabled !== undefined && { [STANDARD_TOKEN_EXCHANGE_ATTR]: String(body.tokenExchangeEnabled) }),
       ...(body.resourceServer !== undefined && existing.clientId && resourceServerAttribute(existing.clientId, body.resourceServer)),
       ...(accessTokenLifespan !== undefined && { [ACCESS_TOKEN_LIFESPAN_ATTRIBUTE]: String(accessTokenLifespan) }),
       // Empty clears the requirement, which Keycloak reads as PKCE not enforced.

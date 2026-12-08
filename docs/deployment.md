@@ -93,7 +93,6 @@ Internet  ──►  Caddy (HTTPS)  ──►  Backend (:8445)  ──►  FHIR 
 
 The production compose builds the backend from `Dockerfile` and Keycloak from `Dockerfile.keycloak`:
 - Backend image includes the Admin UI and Patient Picker as static files
-- External SMART apps are deployed independently into the `apps_static` Docker volume
 - Keycloak uses PostgreSQL for persistence
 - Realm configuration is mounted from `$KEYCLOAK_REALM_FILE` (the image ships none)
 
@@ -145,11 +144,14 @@ starting at all. JSON has no comments; document intent here instead.
 
 - **Built from**: `Dockerfile` (multi-stage Bun build)
 - **Port**: 8445
-- **Serves**: Backend API, Admin UI (`/webapp/`), Patient Picker (`/patient-picker/`), App Store (`/apps/`)
-- **Volume**: `apps_static` mounted at `/app/backend/public/apps` for externally deployed SMART apps
+- **Serves**: Backend API, Admin UI (`/webapp/`), Patient Picker (`/patient-picker/`), docs (`/docs/`), App Store (`/apps/`)
 - **Key env vars**: See [Environment Variables](environment-variables)
 
-> **App Deployment Model**: The backend Docker image includes only the Admin UI and Patient Picker (built in this repo). External SMART apps (Patient Portal, Consent App, DTR App) are deployed independently from their own repositories -- each app's CI builds static assets and deploys them into the shared `apps_static` Docker volume. The backend serves them from `/apps/{app-name}/`.
+#### Apps in the image
+
+The image ships the Admin UI and the Patient Picker. The Patient Picker is built from `packages/patient-picker` in this repository. The Admin UI is built and published from [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui); CI installs that release into `webapp-dist/` before the image build (see [Admin UI](apps/admin-ui#development)). A local build without it serves an explanatory page at `/webapp`.
+
+The App Store starts empty: an image built with the default `DEPLOY_ENV` seeds it from `deploy/default/app-store-config.json`, which lists no apps. A SMART app is registered as a client through the admin API or the admin UI and published to the store from there (see [SMART Apps](admin-ui/smart-apps#app-store)). The app itself runs wherever its vendor hosts it; the store links to its launch URL.
 
 ### Orthanc (Development)
 

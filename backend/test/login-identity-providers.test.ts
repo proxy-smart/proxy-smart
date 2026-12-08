@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test'
+import { describe, it, expect, beforeEach } from 'bun:test'
 import KcAdminClient from '@keycloak/keycloak-admin-client'
 import type IdentityProviderRepresentation from '@keycloak/keycloak-admin-client/lib/defs/identityProviderRepresentation.js'
 import { mockLoggerModule } from './helpers/mock-logger'
+import { mockKcAdminFactory } from './helpers/keycloak-admin'
 
 mockLoggerModule()
 
@@ -22,11 +23,7 @@ function fakeAdmin(): KcAdminClient {
   return admin
 }
 
-mock.module('@/lib/kc-admin-factory', () => ({
-  getAdminClient: async () => fakeAdmin(),
-  invalidateAdminToken: () => {},
-  resetAdminClient: () => {},
-}))
+mockKcAdminFactory(async () => fakeAdmin())
 
 process.env.BASE_URL = 'http://localhost:8445'
 process.env.KEYCLOAK_BASE_URL = 'http://localhost:8080'

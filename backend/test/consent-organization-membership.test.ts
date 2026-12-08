@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import { beforeEach, describe, expect, it } from 'bun:test'
 import KcAdminClient from '@keycloak/keycloak-admin-client'
 import type OrganizationRepresentation from '@keycloak/keycloak-admin-client/lib/defs/organizationRepresentation.js'
+import { mockKcAdminFactory } from './helpers/keycloak-admin'
 
 const admin = new KcAdminClient({ baseUrl: 'http://127.0.0.1:9', realmName: 'test' })
 let organizations: OrganizationRepresentation[] = []
@@ -19,11 +20,7 @@ admin.clients.find = async (query) => query?.clientId === 'provisioning'
   : [{ id: 'kc-client-2', clientId: query?.clientId, serviceAccountsEnabled: false }]
 admin.clients.getServiceAccountUser = async (query) => ({ id: query?.id === 'kc-client-1' ? 'sa-provisioning' : undefined })
 
-mock.module('@/lib/kc-admin-factory', () => ({
-  getAdminClient: async () => admin,
-  invalidateAdminToken: () => {},
-  resetAdminClient: () => {},
-}))
+mockKcAdminFactory(async () => admin)
 
 const { FHIR_ORGANIZATION_ATTRIBUTE, actingPractitioner, invalidateOrganizationMemberships, memberFhirOrganizations, requesterOrganizations } =
   await import('../src/lib/consent/organization-membership')

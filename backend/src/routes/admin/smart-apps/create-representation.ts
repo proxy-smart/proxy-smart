@@ -15,7 +15,7 @@ import {
   withProxyCallback,
 } from './client-config'
 import { homeUrlToStore } from '@/lib/client-home-url'
-import { resourceServerAttribute, resourceServerRejection } from '@/lib/resource-server-exchange'
+import { STANDARD_TOKEN_EXCHANGE_ATTR, resourceServerAttribute, resourceServerRejection } from '@/lib/resource-server-exchange'
 import { appStateAttributes } from '@/lib/app-state/registration'
 import { inlineJwks, keyMaterialAttributes, KeyMaterialError } from './key-material'
 
@@ -103,7 +103,7 @@ export function buildCreatePlan(body: CreateSmartAppRequestType): CreatePlan {
         signingAlg: body.tokenEndpointAuthSigningAlg,
       })),
 
-      ...(tokenExchange !== undefined && { 'standard.token.exchange.enabled': String(tokenExchange) }),
+      ...(tokenExchange !== undefined && { [STANDARD_TOKEN_EXCHANGE_ATTR]: String(tokenExchange) }),
       ...(body.resourceServer && resourceServerAttribute(body.clientId, true)),
 
       ...clientSecurityAttributes({

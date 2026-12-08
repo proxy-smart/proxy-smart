@@ -1,9 +1,18 @@
 // RFC 6749 §3.1.2.3 / §10.6: the proxy rewrites redirect_uri for the IdP, so it must validate it the way Keycloak would.
 
 import { trimTrailingSlashes } from '@proxy-smart/guards'
+import type { SmartProxyResult } from './types'
 
 /** An empty list rejects every redirect_uri. */
 export type GetRegisteredRedirectUris = (clientId: string) => Promise<string[]>
+
+/** The registered redirect URIs could not be read: an outage on the proxy's side, never the client's fault (RFC 6749 §4.1.2.1). */
+export const REDIRECT_URIS_UNAVAILABLE: Extract<SmartProxyResult, { type: 'error' }> = {
+  type: 'error',
+  status: 503,
+  error: 'temporarily_unavailable',
+  error_description: "The sign-in service cannot check this app's registered addresses right now. Try again in a moment.",
+}
 
 /** Unregistered requested URIs fall back to baseUrl, so /logout is not an open redirect. */
 export function resolvePostLogoutUri(opts: {

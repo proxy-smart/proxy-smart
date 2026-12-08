@@ -155,10 +155,10 @@ graph TB
 | `packages/site-kit/` | Server-rendered site chrome, app icons and base stylesheet shared by every Proxy Smart page |
 | `packages/guards/` | Zero-dependency type guards and the access posture contract |
 | `packages/patient-picker/` | Patient selection UI for standalone SMART launch |
-| `deploy/<env>/` | Per-environment Keycloak realm and app store config |
+| `deploy/<env>/` | Per-environment App Store seed; `default`, used by a plain image build, is empty |
 | `testing/` | Inferno compliance configs per stage (`dev`, `alpha`, `beta`, `production`) and the Playwright e2e harness |
 
-The admin dashboard lives in its own repository (`proxy-smart/proxy-smart-admin-ui`); CI builds it into `webapp-dist/`, which the backend serves at `/webapp`. Package boundaries and what is published are covered in [docs/packages.md](docs/packages.md).
+The admin dashboard is built and published from its own repository (`proxy-smart/proxy-smart-admin-ui`); CI installs that release into `webapp-dist/`, which the backend serves at `/webapp`. Package boundaries and what is published are covered in [docs/packages.md](docs/packages.md).
 
 ### Tech Stack
 

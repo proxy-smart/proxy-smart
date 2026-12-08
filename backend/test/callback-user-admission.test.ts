@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeEach, mock } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { makeLaunchSession } from '@proxy-smart/auth/testing'
+import { mockKcAdminFactory } from './helpers/keycloak-admin'
 
 mockLoggerModule()
 
@@ -22,17 +23,13 @@ mock.module('@/lib/kc-session-resolver', () => ({
   findSessionUserId: async () => sessionUser,
   autoResolvePatient: async () => null,
 }))
-mock.module('@/lib/kc-admin-factory', () => ({
-  getAdminClient: async () => ({
-    users: {
-      findOne: async () => ({ attributes: account.fhirUser ? { fhirUser: [account.fhirUser] } : {} }),
-      listCompositeRealmRoleMappings: async () => account.realm.map((name) => ({ name })),
-      listCompositeClientRoleMappings: async () => account.own.map((name) => ({ name })),
-    },
-    clients: { find: async () => [{ id: 'dtr-uuid', clientId: 'dtr-app' }] },
-  }),
-  invalidateAdminToken: () => {},
-  resetAdminClient: () => {},
+mockKcAdminFactory(async () => ({
+  users: {
+    findOne: async () => ({ attributes: account.fhirUser ? { fhirUser: [account.fhirUser] } : {} }),
+    listCompositeRealmRoleMappings: async () => account.realm.map((name) => ({ name })),
+    listCompositeClientRoleMappings: async () => account.own.map((name) => ({ name })),
+  },
+  clients: { find: async () => [{ id: 'dtr-uuid', clientId: 'dtr-app' }] },
 }))
 
 const { admitUser } = await import('../src/routes/auth/oauth/shared')

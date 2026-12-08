@@ -11,7 +11,7 @@
 import { hashAuthCode } from './auth-code'
 import type { LaunchSession, SmartProxyResult } from './types'
 import { extractPatientFromFhirUser, getFhirUserResourceType } from './fhir-user'
-import { isRedirectUriRegistered, type GetRegisteredRedirectUris } from './redirect-uri'
+import { isRedirectUriRegistered, REDIRECT_URIS_UNAVAILABLE, type GetRegisteredRedirectUris } from './redirect-uri'
 import { authorizationErrorRedirect, type AuthorizationError } from './authorization-response'
 import { chooseIdentity, isOfferedIdentity, type IdentityCandidate } from './identity-choice'
 import { parseScopes } from './smart-scopes'
@@ -120,7 +120,7 @@ export async function handleCallback(
       })
       store.delete(sessionKey)
       return {
-        result: { type: 'error', status: 400, error: 'invalid_request', error_description: 'Unable to validate redirect_uri' },
+        result: REDIRECT_URIS_UNAVAILABLE,
       }
     }
     if (!isRedirectUriRegistered(session.clientRedirectUri, registered)) {

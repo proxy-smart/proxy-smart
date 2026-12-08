@@ -17,7 +17,8 @@ import { Value } from '@sinclair/typebox/value'
 import { config } from '../config'
 import { EventJournal, type JournalLogChannel } from './events/journal'
 import { bucketByHour, countBy, percent } from './events/aggregate'
-import { TokenCache, fetchedTokenFrom, type FetchedToken } from './cache/token-cache'
+import { serviceAccountAdminFetch } from './kc-admin-factory'
+import { errorResponseStatus } from './type-guards'
 import { withoutPersonalDetails } from './user-labels'
 
 export { DEFAULT_RING_BUFFER_SIZE as RING_BUFFER_SIZE } from './events/journal'
@@ -109,29 +110,6 @@ export interface EventLoggerConfig<TEvent extends BaseEvent> {
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 60_000
-const TOKEN_KEY = 'events-poller'
-
-/** Shared across pollers, so two loggers starting together fetch one token. */
-const adminTokens = new TokenCache()
-
-async function fetchPollerToken(): Promise<FetchedToken> {
-  const tokenUrl = `${config.keycloak.baseUrl}/realms/${config.keycloak.realm}/protocol/openid-connect/token`
-  const res = await fetch(tokenUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'client_credentials',
-      client_id: config.keycloak.adminClientId ?? '',
-      client_secret: config.keycloak.adminClientSecret ?? '',
-    }),
-  })
-
-  if (!res.ok) {
-    throw new Error(`Admin token request failed: ${res.status}`)
-  }
-
-  return fetchedTokenFrom(await res.json())
-}
 
 export abstract class BaseEventsLogger<
   TEvent extends BaseEvent,
@@ -214,9 +192,6 @@ export abstract class BaseEventsLogger<
     }
 
     try {
-      const token = await this.getAdminToken()
-      if (!token) return
-
       const params = new URLSearchParams()
       for (const type of this.cfg.eventTypes) {
         params.append('type', type)
@@ -227,13 +202,13 @@ export abstract class BaseEventsLogger<
       params.set('max', '500')
       params.set('direction', 'desc')
 
-      const url = `${config.keycloak.baseUrl}/admin/realms/${config.keycloak.realm}/events?${params.toString()}`
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-
-      if (!res.ok) {
-        this.channel.warn(`Failed to fetch Keycloak ${this.cfg.idPrefix} events`, { status: res.status })
-        return
-      }
+      const res = await serviceAccountAdminFetch(`/events?${params.toString()}`).catch((error: unknown) => {
+        const status = errorResponseStatus(error)
+        if (status === undefined) throw error
+        this.channel.warn(`Failed to fetch Keycloak ${this.cfg.idPrefix} events`, { status })
+        return null
+      })
+      if (!res) return
 
       const kcEvents = keycloakEvents(await res.json())
       if (kcEvents.length === 0) return
@@ -253,18 +228,6 @@ export abstract class BaseEventsLogger<
       this.channel.error(`Error polling Keycloak ${this.cfg.idPrefix} events`, {
         error: error instanceof Error ? error.message : String(error),
       })
-    }
-  }
-
-  /** Null on any failure: a poll is skipped, and the next one retries. */
-  private async getAdminToken(): Promise<string | null> {
-    try {
-      return await adminTokens.get(TOKEN_KEY, fetchPollerToken)
-    } catch (error) {
-      this.channel.error(`Failed to obtain admin token for ${this.cfg.idPrefix} events polling`, {
-        error: error instanceof Error ? error.message : String(error),
-      })
-      return null
     }
   }
 }

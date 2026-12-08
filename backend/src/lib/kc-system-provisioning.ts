@@ -370,14 +370,20 @@ export async function ensureIntrospectionClientConfig(admin: KcAdminClient): Pro
   }
 }
 
-/** Attach any of `names` missing from a client's optional scopes. Scopes absent from the realm are logged. */
-async function ensureOptionalClientScopes(
+export type ScopeKind = 'default' | 'optional'
+
+/** Attach any of `names` missing from a client's default or optional scopes. Scopes absent from the realm are logged. */
+export async function ensureClientScopes(
   admin: KcAdminClient,
   internalId: string,
   clientId: string,
+  kind: ScopeKind,
   names: readonly string[],
 ): Promise<void> {
-  const current = new Set((await admin.clients.listOptionalClientScopes({ id: internalId })).map((s) => s.name))
+  const listed = kind === 'default'
+    ? await admin.clients.listDefaultClientScopes({ id: internalId })
+    : await admin.clients.listOptionalClientScopes({ id: internalId })
+  const current = new Set(listed.map((s) => s.name))
   const attached: string[] = []
   for (const name of names.filter((n) => !current.has(n))) {
     const scope = await admin.clientScopes.findOneByName({ name })
@@ -385,10 +391,11 @@ async function ensureOptionalClientScopes(
       logger.keycloak.warn('Client scope missing from realm; cannot attach', { clientId, scope: name })
       continue
     }
-    await admin.clients.addOptionalClientScope({ id: internalId, clientScopeId: scope.id })
+    const assignment = { id: internalId, clientScopeId: scope.id }
+    await (kind === 'default' ? admin.clients.addDefaultClientScope(assignment) : admin.clients.addOptionalClientScope(assignment))
     attached.push(name)
   }
-  if (attached.length) logger.keycloak.info('Attached optional client scopes', { clientId, attached })
+  if (attached.length) logger.keycloak.info(`Attached ${kind} client scopes`, { clientId, attached })
 }
 
 /** Create the SHL token-exchange client, or reset its secret to the configured one. */
@@ -434,7 +441,7 @@ export async function ensureShlExchangeClient(admin: KcAdminClient): Promise<voi
 
     await admin.clients.update({ id: internalId }, { clientId, secret })
     logger.keycloak.debug('Reconciled SHL exchange client secret', { clientId })
-    await ensureOptionalClientScopes(admin, internalId, clientId, SHL_EXCHANGE_CLIENT_SCOPES)
+    await ensureClientScopes(admin, internalId, clientId, 'optional', SHL_EXCHANGE_CLIENT_SCOPES)
   } catch (error) {
     logger.keycloak.warn('Failed to reconcile SHL exchange client', {
       clientId,

@@ -147,6 +147,7 @@ export function fakeKcAdmin({
 export function mockKcAdminFactory(getAdminClient: () => Promise<unknown> = async () => null): void {
   mock.module('@/lib/kc-admin-factory', () => ({
     getAdminClient,
+    serviceAccountAdminFetch: async () => null,
     invalidateAdminToken: () => {},
     resetAdminClient: () => {},
   }))

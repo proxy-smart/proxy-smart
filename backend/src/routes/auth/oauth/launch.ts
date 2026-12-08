@@ -14,6 +14,7 @@ import { autoResolvePatient } from '@/lib/kc-session-resolver'
 import { jtiReplayCache } from '@/lib/cache/jti-replay-cache'
 import { smartProxyConfig, smartStore, keycloakAdapter, smartLogger } from '../smart-proxy-setup'
 import { kcUnavailablePage, authErrorPage } from '@/web/status-pages'
+import { acceptsHtml } from '@/web/render'
 import { handleAuthorize, handleCallback, type AuthorizeParams } from '@proxy-smart/auth'
 import { AuthorizationQuery, SmartCallbackQuery, EhrLaunchRequest } from '@/schemas'
 import { admitUser, isKeycloakReachable, logOAuthEvent, parseFormBody, resolveIdentities, validateAudience } from './shared'
@@ -29,13 +30,18 @@ const LAUNCH_CODE_ISSUER = 'urn:proxy-smart:launch-code'
 const claimLaunchCode = (jti: string, expiresAt: number) => jtiReplayCache.spend(LAUNCH_CODE_ISSUER, jti, expiresAt)
 
 interface FlowRequest {
+  wantsPage: boolean
   started: number
   headers: Record<string, string | undefined>
   ipAddress?: string
 }
 
 const flowRequest = (request: Request, server: ClientIpOptions['server'], headers: Record<string, string | undefined>): FlowRequest =>
-  ({ started: Date.now(), headers, ipAddress: clientIp(request, { server }) })
+  ({ wantsPage: acceptsHtml(request), started: Date.now(), headers, ipAddress: clientIp(request, { server }) })
+
+/** /auth/return leads only to a registered client home. */
+const returnUrlFor = (clientId: string | undefined): string =>
+  clientId ? `${config.baseUrl}/auth/return?client_id=${encodeURIComponent(clientId)}` : `${config.baseUrl}/auth/return`
 
 function logAuthorizationStep(
   flow: FlowRequest,
@@ -86,6 +92,9 @@ async function authorize(params: AuthorizeParams, redirectStatus: 302 | 303, flo
       logger.auth.warn('Authorization refused', { clientId: params.client_id, status: result.status, error: result.error })
       await logAuthorizationStep(flow, { ...step, status: result.status, error: result.error, errorDescription: result.error_description })
       if (result.status === 503) return kcUnavailablePage()
+      if (flow.wantsPage) {
+        return authErrorPage({ status: result.status, error: result.error, errorDescription: result.error_description, returnUrl: returnUrlFor(params.client_id), heading: 'Sign-in could not start' })
+      }
       return Response.json({ error: result.error, error_description: result.error_description }, { status: result.status })
     case 'response':
       await logAuthorizationStep(flow, { ...step, status: result.status })
@@ -162,9 +171,7 @@ export const launchRoutes = new Elysia({ tags: ['authentication'] })
           error: result.error,
           errorDescription: result.error_description,
           signedInAs: session?.fhirUser,
-          returnUrl: clientId
-            ? `${config.baseUrl}/auth/return?client_id=${encodeURIComponent(clientId)}`
-            : `${config.baseUrl}/auth/return`,
+          returnUrl: returnUrlFor(clientId),
           logoutUrl: query.state
             ? `${config.baseUrl}/auth/logout?state=${encodeURIComponent(query.state)}`
             : `${config.baseUrl}/auth/logout`,

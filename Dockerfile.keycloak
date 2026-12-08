@@ -23,6 +23,20 @@ FROM quay.io/keycloak/keycloak:26.8.2
 # Copy custom login theme (IdP button icons, branding overrides)
 COPY keycloak/themes/proxy-smart /opt/keycloak/themes/proxy-smart
 
+# Guava 33.6.0 in Keycloak 26.8.2 has CVE-2026-102554; same file name so the Quarkus class index still resolves it.
+# Drop once a Keycloak release ships Guava 33.7.2 or later.
+ADD --chown=1000:0 --chmod=0644 \
+    --checksum=sha256:b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c \
+    https://repo1.maven.org/maven2/com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.jar \
+    /opt/keycloak/lib/lib/main/com.google.guava.guava-33.6.0-jre.jar
+RUN [ "$(ls /opt/keycloak/lib/lib/main/ | grep -c '^com\.google\.guava\.guava-')" = 1 ] || \
+    { echo "Keycloak ships another Guava now; remove the Guava override" >&2; exit 1; }
+
+# On start, assigns kc-admin-api (the Keycloak 26.8.2 Admin API audience) to PROXY_SMART_ADMIN_API_CLIENTS
+# in realms that predate it, as the bootstrap admin. See docs/keycloak-features.md.
+COPY --chmod=0755 keycloak/entrypoint.sh /opt/keycloak/bin/proxy-smart-entrypoint.sh
+ENV PROXY_SMART_ADMIN_API_CLIENTS="admin-service admin-ui"
+
 # Set environment variables for production operation
 ENV KEYCLOAK_ADMIN=admin
 ENV KC_DB=postgres
@@ -57,6 +71,7 @@ ENV JAVA_OPTS_KC_HEAP="-Xms128m -Xmx512m"
 #
 # Default stays /auth so beta and dev builds are unchanged; production overrides it.
 ARG KC_RELATIVE_PATH=/auth
+ENV PROXY_SMART_KC_RELATIVE_PATH=${KC_RELATIVE_PATH}
 RUN JAVA_TOOL_OPTIONS="-Xmx512m" /opt/keycloak/bin/kc.sh build \
     --features=cimd,resource-indicators \
     --http-relative-path=${KC_RELATIVE_PATH}
@@ -65,7 +80,7 @@ RUN JAVA_TOOL_OPTIONS="-Xmx512m" /opt/keycloak/bin/kc.sh build \
 # --optimized tells KC to use the pre-built config from `kc.sh build` above,
 # preventing a re-build that would strip the --features flag.
 #
-# ENTRYPOINT is the binary ONLY; the arguments live in CMD. That split matters:
+# ENTRYPOINT is a wrapper that execs kc.sh with "$@"; the arguments live in CMD. That split matters:
 # Docker APPENDS CMD to an exec-form ENTRYPOINT, and ECS task definitions set
 # `command`, which replaces CMD. With the arguments baked into ENTRYPOINT, an
 # ECS `command: ["start","--optimized"]` produced
@@ -73,5 +88,5 @@ RUN JAVA_TOOL_OPTIONS="-Xmx512m" /opt/keycloak/bin/kc.sh build \
 # which Keycloak rejects. Keeping args in CMD lets any runtime override them
 # cleanly, and callers that override MUST pass --import-realm themselves (the
 # ECS task definition in the proxy-smart-infra repo does).
-ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
+ENTRYPOINT ["/opt/keycloak/bin/proxy-smart-entrypoint.sh"]
 CMD ["start", "--optimized", "--import-realm"]
