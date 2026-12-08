@@ -12,6 +12,9 @@
  */
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation'
 
+/** Keycloak client attribute enabling RFC 8693 standard token exchange (v2) for a confidential client. */
+export const STANDARD_TOKEN_EXCHANGE_ATTR = 'standard.token.exchange.enabled'
+
 /** Keycloak client attribute the RFC 8707 post-processor matches a requested `resource` against. */
 export const RESOURCE_URL_ATTR = 'resource_url'
 

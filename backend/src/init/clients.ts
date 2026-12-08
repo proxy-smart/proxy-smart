@@ -14,6 +14,7 @@ import {
   reconcileClientHomeUrls,
 } from '../lib/kc-system-provisioning'
 import { KEYCLOAK_BUILTIN_CLIENTS } from '../lib/realm-clients'
+import { ensureAdminTokenExchangeClient } from '../lib/admin-token-exchange'
 import { reconcileLiteralAudiences } from '../lib/audience-mapper'
 import { adoptKeycloakCimdPolicy } from '../lib/cimd-policy'
 import { ensureAdvertisedScopes } from '../lib/smart-scope-provisioning'
@@ -71,6 +72,7 @@ export async function ensureSystemClients(): Promise<void> {
   }
 
   await ensureShlExchangeClient(admin)
+  await ensureAdminTokenExchangeClient(admin)
   await ensureIntrospectionClientConfig(admin)
   await ensureResourceServerClients(admin)
   // After the resource clients: the scope's mappers name them as audiences.
