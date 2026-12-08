@@ -1,6 +1,6 @@
 # Shared UI Library
 
-`@max-health-inc/shared-ui` is the shared React component library for the Proxy Smart apps. It lives in a [separate repository](https://github.com/Max-Health-Inc/shared-ui) and is published to GitHub Packages.
+`@max-health-inc/shared-ui` is a React component library for SMART apps, used by the admin UI and the Patient Picker. It lives in a [separate repository](https://github.com/Max-Health-Inc/shared-ui) and is published to GitHub Packages.
 
 ## Installation
 
@@ -62,9 +62,9 @@ export default function App() {
 ```tsx
 <SmartAppShell
   smartAuth={smartAuth}
-  header={{ title: "Consent Manager", icon: ShieldCheck, maxWidth: "max-w-4xl" }}
-  title="Consent Manager"
-  description="Manage consent settings."
+  header={{ title: "My App", icon: ShieldCheck, maxWidth: "max-w-4xl" }}
+  title="My App"
+  description="Sign in to manage your settings."
   icon={ShieldCheck}
   maxWidth="max-w-4xl"
   wrapper={(children) => <ModalStackProvider>{children}</ModalStackProvider>}
@@ -83,7 +83,7 @@ const onAuthenticated = useCallback(() => setLaunchMode(smartAuth.getLaunchMode(
 <SmartAppShell
   smartAuth={smartAuth}
   hookOptions={{ onAuthenticated, startAuth: () => smartAuth.startStandaloneLaunch() }}
-  header={{ title: "DTR", icon: FileCheck, children: <LaunchBadge mode={launchMode} /> }}
+  header={{ title: "My App", icon: FileCheck, children: <LaunchBadge mode={launchMode} /> }}
   ...
 >
   <Dashboard launchMode={launchMode} />
