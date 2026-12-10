@@ -101,6 +101,7 @@ services:
       DEPLOYMENT_STAGE: beta
       # Caddy replaces any client-sent X-Forwarded-For with the peer it saw, so one hop is exact.
       TRUSTED_PROXY_HOPS: 1
+      AUTH_RATE_LIMIT_PER_MINUTE: 60
       KEYCLOAK_BASE_URL: http://keycloak:8080/auth
       KEYCLOAK_PUBLIC_URL: https://beta.proxy-smart.com/auth
       KEYCLOAK_DOMAIN: beta.proxy-smart.com

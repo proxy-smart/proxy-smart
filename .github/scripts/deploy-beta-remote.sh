@@ -202,6 +202,7 @@ fi
 
 # ── 9–10. Keycloak Configuration (beta-keycloak.sh) ──
 reconcile_keycloak
+apply_client_settings
 
 # ── 11. Seed Data ──
 echo '🏥 Seeding HAPI FHIR with sample data...'
