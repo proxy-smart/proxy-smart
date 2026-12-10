@@ -13,9 +13,9 @@ import {
   type ConsentConfig,
   type ConsentDecision,
   type SmartTokenPayload,
-  bundleResources,
   isFhirConsent,
 } from './types'
+import { bundleResources } from '../fhir-bundle'
 import { addedByRequester } from './added-by-requester'
 import { actingPractitioner, requesterOrganizations } from './organization-membership'
 import { consentOperation, consentRuling, namesAnOrganization, type ConsentRequest } from './provision-rules'

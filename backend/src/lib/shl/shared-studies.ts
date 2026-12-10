@@ -6,7 +6,7 @@ import { logger } from '../logger'
 import { upstreamFetch, type UpstreamFetch } from '../upstream-fetch'
 import { screenSharedPatientAnswer } from './patient-scope'
 import { applySelectiveFilter, type SelectiveScope } from './scope'
-import { getServiceAccountToken } from './service-account'
+import { getServiceAccountToken } from '../service-account'
 
 export interface ShareImaging {
   patientId: string

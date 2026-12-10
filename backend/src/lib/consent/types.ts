@@ -84,12 +84,6 @@ export function isFhirPerson(value: unknown): value is FhirPerson {
   return isRecord(value) && value.resourceType === 'Person'
 }
 
-/** Resources of an upstream searchset that pass `guard`; anything not a Bundle yields none. */
-export function bundleResources<T>(bundle: unknown, guard: (value: unknown) => value is T): T[] {
-  if (!isRecord(bundle) || !Array.isArray(bundle.entry)) return []
-  return bundle.entry.flatMap((entry: unknown) => (isRecord(entry) && guard(entry.resource) ? [entry.resource] : []))
-}
-
 export type ConsentMode = EnforcementMode
 
 export type ConsentDecision = 'permit' | 'deny'

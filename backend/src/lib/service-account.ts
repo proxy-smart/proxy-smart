@@ -15,6 +15,22 @@ export interface ServiceAccountRequest {
 
 const tokenCache = new TokenCache()
 
+/** Scopes the deployment's `shlExchange` service account must be granted; provisioning reads this list. */
+export const SHL_EXCHANGE_CLIENT_SCOPES = ['patient/*.read', 'patient/*.write'] as const
+
+export const SHL_READ_SCOPE = 'openid patient/*.read'
+
+export const SHL_WRITE_SCOPE = 'openid patient/*.read patient/*.write'
+
+/** The deployment's own FHIR service account (the `shlExchange` client), cached per scope until near expiry. */
+export async function getServiceAccountToken(scope: string = SHL_READ_SCOPE): Promise<string> {
+  return requestServiceAccountToken({
+    clientId: config.shlExchange.clientId,
+    clientSecret: config.shlExchange.clientSecret,
+    scope,
+  })
+}
+
 /** A client_credentials token for callers acting as the deployment, cached per client and scope until 30s before expiry. */
 export async function requestServiceAccountToken(request: ServiceAccountRequest): Promise<string> {
   const { clientId, scope } = request
