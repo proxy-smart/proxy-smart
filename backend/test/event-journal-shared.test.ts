@@ -4,10 +4,10 @@
 import { describe, it, expect, afterAll } from 'bun:test'
 import { join } from 'path'
 import { tmpdir } from 'os'
-import { existsSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { Pool } from 'pg'
 import type { SqlClient } from '../src/lib/cache/pg-expiring-table'
-import { randomSuffix, withDisposableDir } from './helpers/jsonl-log'
+import { randomSuffix, withDisposableDir, writeJsonl } from './helpers/jsonl-log'
 import { TestJournal, type JournalOverrides } from './helpers/test-journal'
 
 const url = process.env.TEST_DATABASE_URL
@@ -99,6 +99,30 @@ describe.skipIf(!url)('an event journal on the shared Postgres', () => {
     await withNodes(1, { retentionMs: -1 }, async ([a]) => {
       await a.write({ kind: 'expired', ok: true })
       expect(await a.exportJsonl()).toBe('')
+    })
+  })
+
+  it('moves the log a node kept on disk into the shared store once', async () => {
+    await withDisposableDir(join(tmpdir(), `journal-${randomSuffix()}`), async (dir) => {
+      const now = Date.now()
+      writeJsonl(dir, [
+        { id: `old-${randomSuffix()}`, timestamp: new Date(now - 60_000).toISOString(), kind: 'from-disk', ok: true },
+        { id: `stale-${randomSuffix()}`, timestamp: new Date(now - 10 * 86_400_000).toISOString(), kind: 'past-retention', ok: true },
+      ])
+      const name = `import${randomSuffix()}`
+      const node = new TestJournal(dir, { logSubdir: name, postgres: { client, purgeIntervalMs: 0 }, syncIntervalMs: 0, retentionMs: 86_400_000 })
+      const other = sharedJournal(name)
+      try {
+        await node.initialize()
+        await other.initialize()
+
+        expect(other.getRecentEvents().map((e) => e.kind)).toEqual(['from-disk'])
+        expect(existsSync(join(dir, 'events.jsonl'))).toBe(false)
+        expect(readFileSync(join(dir, 'events.jsonl.imported'), 'utf8')).toContain('from-disk')
+      } finally {
+        node.dispose()
+        other.dispose()
+      }
     })
   })
 

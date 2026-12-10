@@ -17,6 +17,8 @@ const PURGE_INTERVAL_MS = 10 * 60_000
 
 const EXPORT_PAGE = 1000
 
+const IMPORT_BATCH = 500
+
 /** Events held while Postgres was down, bounded like a ring buffer. */
 const MAX_PENDING = 2000
 
@@ -97,30 +99,44 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
     this.table.dispose()
   }
 
+  /** Copies a node's earlier log in, skipping events already past retention; false when Postgres could not take it. */
+  async importEvents(events: readonly TEvent[]): Promise<boolean> {
+    const cutoff = Date.now() - this.options.retentionMs
+    const kept = events.filter(event => Date.parse(event.timestamp) > cutoff)
+    for (let start = 0; start < kept.length; start += IMPORT_BATCH) {
+      const written = await this.table.outage.attempt('import', () => this.insert(kept.slice(start, start + IMPORT_BATCH)), false)
+      if (!written) return false
+    }
+    return true
+  }
+
   /** Writes what is held, oldest first; on failure it stays held for the next call. */
   private async flush(): Promise<void> {
     if (this.pending.length === 0) return
     const batch = [...this.pending]
-    const written = await this.table.outage.attempt('append', async () => {
-      const values: unknown[] = []
-      const rows = batch.map((event, index) => {
-        const at = Date.parse(event.timestamp)
-        const stamped = Number.isFinite(at) ? at : Date.now()
-        values.push(this.options.journal, event.id, stamped, JSON.stringify(event), stamped + this.options.retentionMs)
-        const p = index * 5
-        return `($${p + 1}, $${p + 2}, $${p + 3}, ${DB_NOW_MS}, $${p + 4}::jsonb, $${p + 5})`
-      })
-      await this.table.query(
-        `INSERT INTO ${TABLE} (journal, id, at, stored_at, event, expires_at) VALUES ${rows.join(', ')}
-         ON CONFLICT (journal, id) DO NOTHING`,
-        values,
-      )
-      return true
-    }, false)
+    const written = await this.table.outage.attempt('append', () => this.insert(batch), false)
     if (written) {
       const stored = new Set(batch)
       this.pending = this.pending.filter(event => !stored.has(event))
     }
+  }
+
+  private async insert(batch: readonly TEvent[]): Promise<boolean> {
+    if (batch.length === 0) return true
+    const values: unknown[] = []
+    const rows = batch.map((event, index) => {
+      const at = Date.parse(event.timestamp)
+      const stamped = Number.isFinite(at) ? at : Date.now()
+      values.push(this.options.journal, event.id, stamped, JSON.stringify(event), stamped + this.options.retentionMs)
+      const p = index * 5
+      return `($${p + 1}, $${p + 2}, $${p + 3}, ${DB_NOW_MS}, $${p + 4}::jsonb, $${p + 5})`
+    })
+    await this.table.query(
+      `INSERT INTO ${TABLE} (journal, id, at, stored_at, event, expires_at) VALUES ${rows.join(', ')}
+       ON CONFLICT (journal, id) DO NOTHING`,
+      values,
+    )
+    return true
   }
 
   private read(rows: ReadonlyArray<Record<string, unknown>>): TEvent[] {

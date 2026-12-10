@@ -7,13 +7,13 @@
  * filters and aggregation.
  */
 
-import { mkdir, writeFile } from 'fs/promises'
+import { mkdir, rename, writeFile } from 'fs/promises'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { config } from '../../config'
 import { hasDatabaseUrl } from '../pg-pool'
 import type { PgTableOptions } from '../cache/pg-expiring-table'
-import { FileJournalStore, toJsonl, type JournalEvent, type JournalLogChannel, type JournalStore } from './journal-store'
+import { FileJournalStore, toJsonl, type JournalCodec, type JournalEvent, type JournalLogChannel, type JournalStore } from './journal-store'
 import { PostgresJournalStore } from './pg-journal-store'
 
 export type { JournalEvent, JournalLogChannel } from './journal-store'
@@ -73,13 +73,15 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   private readonly subscribers = new Set<(event: TEvent) => void>()
   private readonly analyticsSubscribers = new Set<(analytics: TAnalytics) => void>()
   private readonly store: JournalStore<TEvent>
+  private readonly shared: PostgresJournalStore<TEvent> | null
   private syncTimer: ReturnType<typeof setInterval> | null = null
   private initialized = false
 
   constructor(protected readonly journalConfig: EventJournalConfig<TEvent>) {
     this.logDir = journalConfig.logDir ?? join(process.cwd(), 'logs', journalConfig.logSubdir)
     this.channel = journalConfig.channel
-    this.store = this.createStore()
+    this.shared = this.createSharedStore()
+    this.store = this.shared ?? this.fileStore()
     this.analyticsFile = journalConfig.analyticsFilename
       ? join(this.logDir, journalConfig.analyticsFilename)
       : null
@@ -97,6 +99,7 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
       await mkdir(this.logDir, { recursive: true })
     }
 
+    await this.importLocalLog()
     const since = this.journalConfig.loadWindowMs ? Date.now() - this.journalConfig.loadWindowMs : null
     this.events = await this.store.load({ since, limit: this.ringBufferSize })
     this.afterLoad()
@@ -264,16 +267,39 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
     return this.journalConfig.redact ? this.journalConfig.redact(event) : event
   }
 
-  private createStore(): JournalStore<TEvent> {
-    const { postgres, logSubdir, logFilename, idPrefix, isEvent } = this.journalConfig
-    const codec = { isEvent, redact: (event: TEvent) => this.redact(event) }
-    const shared = postgres === undefined ? (hasDatabaseUrl() ? {} : null) : postgres
-    if (!shared) return new FileJournalStore(join(this.logDir, logFilename), codec, this.channel, idPrefix)
+  private codec(): JournalCodec<TEvent> {
+    return { isEvent: this.journalConfig.isEvent, redact: (event: TEvent) => this.redact(event) }
+  }
+
+  private fileStore(): FileJournalStore<TEvent> {
+    return new FileJournalStore(join(this.logDir, this.journalConfig.logFilename), this.codec(), this.channel, this.journalConfig.idPrefix)
+  }
+
+  private createSharedStore(): PostgresJournalStore<TEvent> | null {
+    const { postgres, logSubdir } = this.journalConfig
+    const options = postgres === undefined ? (hasDatabaseUrl() ? {} : null) : postgres
+    if (!options) return null
     return new PostgresJournalStore({
-      ...shared,
+      ...options,
       journal: logSubdir,
-      codec,
+      codec: this.codec(),
       retentionMs: this.journalConfig.retentionMs ?? config.monitoring.eventRetentionDays * DAY_MS,
     })
+  }
+
+  /** A node that kept its log on disk before the shared store moves it in once, then renames the file so it is not read again. */
+  private async importLocalLog(): Promise<void> {
+    const file = join(this.logDir, this.journalConfig.logFilename)
+    if (!this.shared || !existsSync(file)) return
+    const events = await this.fileStore().load({ since: null, limit: Number.MAX_SAFE_INTEGER })
+    if (!(await this.shared.importEvents(events))) return
+    try {
+      await rename(file, `${file}.imported`)
+      this.channel.info(`Moved the ${this.journalConfig.idPrefix} event log into the shared store`, { events: events.length })
+    } catch (error) {
+      this.channel.error(`Failed to retire the ${this.journalConfig.idPrefix} event log after moving it`, {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
   }
 }
