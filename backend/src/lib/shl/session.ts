@@ -122,8 +122,10 @@ export interface ShlSessionBackend {
   find(column: ShlLookupColumn, value: string): Promise<unknown>
   remove(id: string): Promise<void>
   incrementAccessCount(id: string): Promise<void>
-  /** Adds one wrong passcode and returns the new total. */
-  recordPasscodeFailure(id: string): Promise<number>
+  /** Spends one passcode attempt while fewer than `max` are spent; the new total, or null when none was left. */
+  claimPasscodeAttempt(id: string, max: number): Promise<number | null>
+  /** Gives back an attempt a right passcode did not use up. */
+  refundPasscodeAttempt(id: string): Promise<void>
   recordAccess(id: string, fingerprint: string, now: number): Promise<void>
   distinctDevices(id: string): Promise<number>
   /** Sets the attestation only if none is stored; true when it was written. */
