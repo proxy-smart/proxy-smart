@@ -37,7 +37,7 @@ export function handleMapperError(error: unknown, set: AdminResponseSet, message
   return handleAdminError(error, set)
 }
 
-interface RouteDoc {
+export interface RouteDoc {
   summary: string
   description: string
 }

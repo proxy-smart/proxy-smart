@@ -187,7 +187,7 @@ A scope may carry a query suffix that narrows it, e.g. `patient/Observation.rs?c
 | Create | The body must satisfy the constraint |
 | Update | The body must satisfy the constraint, and the stored resource too if it exists |
 | Delete | The stored resource must satisfy the constraint |
-| Patch, conditional writes, history, operations | `403`: the result cannot be checked |
+| Patch, conditional writes (including `If-None-Exist`), cascading deletes (`X-Cascade`), history, operations | `403`: the result cannot be checked |
 
 On a body, the proxy evaluates the token parameters `category`, `code`, `status`, `clinical-status`, `verification-status`, `intent`, `type`, `class`, `identifier`, `gender`, `priority` and `criticality`. A constraint on anything else, or with a modifier or chain, refuses the write. A read is refused when the upstream CapabilityStatement does not declare the constraint's parameter. `audit-only` logs these decisions without applying them.
 

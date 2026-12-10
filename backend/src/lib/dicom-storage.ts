@@ -50,11 +50,21 @@ async function pacsJson(fetcher: UpstreamFetch, server: DicomServerConfigType, u
   return response.json()
 }
 
+/** The Orthanc REST root, or null for a PACS that answered without one; a probe that failed is not cached. */
 function orthancRoot(fetcher: UpstreamFetch, server: DicomServerConfigType): Promise<string | null> {
   return apiRoots.getOrLoad(server.baseUrl, async () => {
     const candidate = orthancRootOf(server.baseUrl)
-    const system = await pacsJson(fetcher, server, `${candidate}/system`).catch(() => null)
+    const response = await pacsFetch(fetcher, server, `${candidate}/system`)
+    if (response.status >= 500) throw new Error(`PACS answered HTTP ${response.status}`)
+    const system: unknown = response.ok ? await response.json().catch(() => null) : null
     return isRecord(system) && typeof system.ApiVersion === 'number' ? candidate : null
+  })
+}
+
+function measurableRoot(fetcher: UpstreamFetch, server: DicomServerConfigType): Promise<string | null> {
+  return orthancRoot(fetcher, server).catch((err: unknown) => {
+    logger.fhir.warn('PACS storage API probe failed', { serverId: server.id, error: err instanceof Error ? err.message : String(err) })
+    return null
   })
 }
 
@@ -122,7 +132,7 @@ export async function measureStudyStorage(
   { fresh = false }: StorageMeasurement = {},
 ): Promise<DicomStorageUsageType> {
   const unique = [...new Set(studyUids)]
-  const root = server ? await orthancRoot(fetcher, server) : null
+  const root = server ? await measurableRoot(fetcher, server) : null
   if (!server || !root) return { studies: unique.length, bytes: null, unmeasuredStudies: unique.length }
 
   const measured = await mapConcurrently(unique, LOOKUP_CONCURRENCY, (uid) => studyBytes(fetcher, server, root, uid, fresh))

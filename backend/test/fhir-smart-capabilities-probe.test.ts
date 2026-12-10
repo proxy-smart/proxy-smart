@@ -8,12 +8,12 @@ import { clearFHIRMetadataCache, clearMetadataCache, getFHIRServerInfo } from '.
 const BASE = 'http://hapi.test/fhir'
 const CAPABILITY = { resourceType: 'CapabilityStatement', fhirVersion: '4.0.1', software: { name: 'HAPI FHIR' } }
 
-function origin(): { probes: () => number; restore: () => void } {
+function origin(status = 404): { probes: () => number; restore: () => void } {
   let probes = 0
   const spy = spyOn(upstream, 'upstreamFetch').mockImplementation(async (url) => {
     if (url.endsWith('/.well-known/smart-configuration')) {
       probes++
-      return new Response('Not Found', { status: 404 })
+      return new Response('', { status })
     }
     return new Response(JSON.stringify(CAPABILITY), { status: 200, headers: { 'content-type': 'application/fhir+json' } })
   })
@@ -34,6 +34,19 @@ describe.serial("an origin server's SMART configuration", () => {
     expect(server.probes()).toBe(1)
     clock.mockReturnValue(start + 61 * 60_000)
     await getFHIRServerInfo(BASE)
+    expect(server.probes()).toBe(2)
+    clock.mockRestore()
+    server.restore()
+  })
+
+  it('is asked for again on the next refresh when the origin failed to answer', async () => {
+    const server = origin(503)
+    const start = Date.now()
+    const clock = spyOn(Date, 'now')
+    for (const minutes of [0, 6]) {
+      clock.mockReturnValue(start + minutes * 60_000)
+      await getFHIRServerInfo(BASE)
+    }
     expect(server.probes()).toBe(2)
     clock.mockRestore()
     server.restore()

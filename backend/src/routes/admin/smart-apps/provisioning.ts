@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-/** What happens to a client after its representation is written; each step is non-fatal, so a half-provisioned client stays fixable from the admin UI. */
+/** What happens to a client after its representation is written; each step returns what it could not apply instead of throwing, so a half-provisioned client stays fixable from the admin UI. */
 
 import { logger } from '@/lib/logger'
 import { isAudienceMapper, resolvedAudienceMapper } from '@/lib/audience-mapper'
 import { ensureScopeMappers, SMART_SCOPE_MAPPERS } from '@/lib/smart-scope-mappers'
-import { ensureScopesExist, replaceClientScopes, assignResourceIndicatorsScope } from '@/lib/smart-client-enrichment'
+import { addClientScopesByName, ensureScopesExist, replaceClientScopes, assignResourceIndicatorsScope } from '@/lib/smart-client-enrichment'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 
 type ClientScope = { id?: string; name?: string }
@@ -37,59 +37,33 @@ async function provisionSmartMappers(
   }
 }
 
-const scopeIdsFor = (names: string[], all: ClientScope[]): string[] =>
-  names
-    .map(name => all.find(scope => scope.name === name)?.id)
-    .filter((id): id is string => Boolean(id))
+const scopesNotAttached = (names: string[]): string[] => names.map(name => `scope ${name}`)
 
-/**
- * Assign a new client's scopes, creating any SMART scope that does not exist
- * yet (e.g. user/Claim.cud).
- */
+/** Assign a new client's scopes, creating any SMART scope that does not exist yet (e.g. user/Claim.cud). */
 export async function assignScopesToNewClient(
   admin: KcAdminClient,
   client: ClientRef,
   scopes: { defaultScopes: string[]; optionalScopes: string[] },
-): Promise<void> {
-  try {
-    let allClientScopes: ClientScope[] = await admin.clientScopes.find()
-    allClientScopes = await ensureScopesExist(
-      admin,
-      [...scopes.defaultScopes, ...scopes.optionalScopes],
-      allClientScopes,
-    )
+): Promise<string[]> {
+  const requested = [...scopes.defaultScopes, ...scopes.optionalScopes]
+  const allClientScopes = await ensureScopesExist(admin, requested, await admin.clientScopes.find())
 
-    for (const scopeId of scopeIdsFor(scopes.defaultScopes, allClientScopes)) {
-      try {
-        await admin.clients.addDefaultClientScope({ id: client.id, clientScopeId: scopeId })
-      } catch (error) {
-        logger.admin.warn('Failed to assign default scope to client', { clientId: client.clientId, scopeId, error })
-      }
-    }
+  const rejected = [
+    ...await addClientScopesByName(admin, client.id, client.clientId, scopes.defaultScopes, allClientScopes, 'default'),
+    ...await addClientScopesByName(admin, client.id, client.clientId, scopes.optionalScopes, allClientScopes, 'optional'),
+  ]
 
-    for (const scopeId of scopeIdsFor(scopes.optionalScopes, allClientScopes)) {
-      try {
-        await admin.clients.addOptionalClientScope({ id: client.id, clientScopeId: scopeId })
-      } catch (error) {
-        logger.admin.warn('Failed to assign optional scope to client', { clientId: client.clientId, scopeId, error })
-      }
-    }
+  await provisionSmartMappers(admin, allClientScopes, requested)
 
-    await provisionSmartMappers(admin, allClientScopes, [...scopes.defaultScopes, ...scopes.optionalScopes])
+  // RFC 8707: without the resource-indicators default scope, token exchange with a resource param answers invalid_target.
+  await assignResourceIndicatorsScope(admin, client.id, client.clientId, allClientScopes)
 
-    // RFC 8707: every SMART client needs the resource-indicators default scope
-    // so its access-token aud binds to the FHIR/MCP resource server (otherwise
-    // token exchange with a resource param → invalid_target).
-    await assignResourceIndicatorsScope(admin, client.id, client.clientId, allClientScopes)
-
-    logger.admin.debug('Scopes assigned to client', {
-      clientId: client.clientId,
-      defaultScopes: scopes.defaultScopes,
-      optionalScopes: scopes.optionalScopes,
-    })
-  } catch (error) {
-    logger.admin.warn('Failed to assign scopes to client', { clientId: client.clientId, error })
-  }
+  logger.admin.debug('Scopes assigned to client', {
+    clientId: client.clientId,
+    defaultScopes: scopes.defaultScopes,
+    optionalScopes: scopes.optionalScopes,
+  })
+  return scopesNotAttached(rejected)
 }
 
 /** Replace an existing client's scope assignment with the requested set. */
@@ -121,21 +95,13 @@ export async function replaceScopesForClient(
     defaultScopes: scopes.defaultScopes,
     optionalScopes: scopes.optionalScopes,
   })
-  return rejected
+  return scopesNotAttached(rejected)
 }
 
-/** Offline access is the refresh-token grant, and Keycloak models it as a scope. */
-export async function enableOfflineAccess(admin: KcAdminClient, client: ClientRef): Promise<void> {
-  try {
-    const allClientScopes = await admin.clientScopes.find()
-    const offlineScope = allClientScopes.find(scope => scope.name === 'offline_access')
-    if (offlineScope?.id) {
-      await admin.clients.addOptionalClientScope({ id: client.id, clientScopeId: offlineScope.id })
-      logger.admin.debug('Offline access enabled for client', { clientId: client.clientId })
-    }
-  } catch (error) {
-    logger.admin.warn('Failed to enable offline access', { clientId: client.clientId, error })
-  }
+/** Offline access is the refresh-token grant, and Keycloak models it as an optional scope. */
+export function withOfflineAccess(scopes: { defaultScopes: string[]; optionalScopes: string[] }, allow: boolean | undefined): string[] {
+  const listed = [...scopes.defaultScopes, ...scopes.optionalScopes].includes('offline_access')
+  return allow && !listed ? [...scopes.optionalScopes, 'offline_access'] : scopes.optionalScopes
 }
 
 // ─── Audience mappers ────────────────────────────────────────────
@@ -143,28 +109,12 @@ export async function enableOfflineAccess(admin: KcAdminClient, client: ClientRe
 const appAudienceMapper = (admin: KcAdminClient, audience: string) =>
   resolvedAudienceMapper(admin, audience, `audience-${audience}`)
 
-/** Add audience mappers to a client that has none yet. */
-export async function addAudienceMappers(
-  admin: KcAdminClient,
-  client: ClientRef,
-  targets: string[],
-): Promise<void> {
-  for (const targetClientId of targets) {
-    try {
-      await admin.clients.addProtocolMapper({ id: client.id }, await appAudienceMapper(admin, targetClientId))
-      logger.admin.debug('Audience mapper added', { clientId: client.clientId, targetClientId })
-    } catch (error) {
-      logger.admin.warn('Failed to add audience mapper', { clientId: client.clientId, targetClientId, error })
-    }
-  }
-}
-
 /** Swap a client's audience mappers for exactly the requested set. */
 export async function replaceAudienceMappers(
   admin: KcAdminClient,
   client: ClientRef,
   targets: string[],
-): Promise<void> {
+): Promise<string[]> {
   try {
     const existingMappers = await admin.clients.listProtocolMappers({ id: client.id })
     for (const mapper of existingMappers.filter(isAudienceMapper)) {
@@ -172,67 +122,68 @@ export async function replaceAudienceMappers(
         await admin.clients.delProtocolMapper({ id: client.id, mapperId: mapper.id })
       }
     }
-
-    for (const targetClientId of targets) {
-      await admin.clients.addProtocolMapper({ id: client.id }, await appAudienceMapper(admin, targetClientId))
-    }
-    logger.admin.debug('Audience mappers updated', { clientId: client.clientId, audienceClients: targets })
   } catch (error) {
-    logger.admin.warn('Failed to update audience mappers', { clientId: client.clientId, error })
+    logger.admin.warn('Failed to remove audience mappers', { clientId: client.clientId, error: asError(error) })
+    return ['audience mappers']
   }
+
+  const failed: string[] = []
+  for (const targetClientId of targets) {
+    try {
+      await admin.clients.addProtocolMapper({ id: client.id }, await appAudienceMapper(admin, targetClientId))
+    } catch (error) {
+      logger.admin.warn('Failed to add audience mapper', { clientId: client.clientId, targetClientId, error: asError(error) })
+      failed.push(`audience ${targetClientId}`)
+    }
+  }
+  logger.admin.debug('Audience mappers updated', { clientId: client.clientId, audienceClients: targets })
+  return failed
 }
 
 // ─── Client roles ────────────────────────────────────────────────
-
-/** Create the client roles a new app declares as required. */
-export async function createClientRoles(
-  admin: KcAdminClient,
-  client: ClientRef,
-  roleNames: string[],
-): Promise<void> {
-  for (const roleName of roleNames) {
-    try {
-      await admin.clients.createRole({
-        id: client.id,
-        name: roleName,
-        description: `Required role for ${client.clientId}`,
-      })
-      logger.admin.debug('Created client role on new app', { clientId: client.clientId, role: roleName })
-    } catch (error) {
-      logger.admin.warn('Failed to create client role', { clientId: client.clientId, role: roleName, error: asError(error) })
-    }
-  }
-}
 
 /** Make a client's roles match the requested set exactly, adding and removing. */
 export async function syncClientRoles(
   admin: KcAdminClient,
   client: ClientRef,
   roleNames: string[],
-): Promise<void> {
+): Promise<string[]> {
+  let existingRoles: { name?: string }[]
   try {
-    const existingRoles = await admin.clients.listRoles({ id: client.id })
-    const existingNames = new Set(existingRoles.map(role => role.name))
-    const desiredNames = new Set(roleNames)
-
-    for (const roleName of desiredNames) {
-      if (!existingNames.has(roleName)) {
-        await admin.clients.createRole({
-          id: client.id,
-          name: roleName,
-          description: `Required role for ${client.clientId}`,
-        })
-        logger.admin.debug('Created client role', { clientId: client.clientId, role: roleName })
-      }
-    }
-
-    for (const role of existingRoles) {
-      if (role.name && !desiredNames.has(role.name)) {
-        await admin.clients.delRole({ id: client.id, roleName: role.name })
-        logger.admin.debug('Deleted client role', { clientId: client.clientId, role: role.name })
-      }
-    }
+    existingRoles = await admin.clients.listRoles({ id: client.id })
   } catch (error) {
-    logger.admin.warn('Failed to sync client roles', { clientId: client.clientId, error })
+    logger.admin.warn('Failed to read client roles', { clientId: client.clientId, error: asError(error) })
+    return ['roles']
   }
+  const existingNames = new Set(existingRoles.map(role => role.name))
+  const desiredNames = new Set(roleNames)
+  const failed: string[] = []
+
+  for (const roleName of desiredNames) {
+    if (existingNames.has(roleName)) continue
+    try {
+      await admin.clients.createRole({ id: client.id, name: roleName, description: `Required role for ${client.clientId}` })
+      logger.admin.debug('Created client role', { clientId: client.clientId, role: roleName })
+    } catch (error) {
+      logger.admin.warn('Failed to create client role', { clientId: client.clientId, role: roleName, error: asError(error) })
+      failed.push(`role ${roleName}`)
+    }
+  }
+
+  for (const role of existingRoles) {
+    if (!role.name || desiredNames.has(role.name)) continue
+    try {
+      await admin.clients.delRole({ id: client.id, roleName: role.name })
+      logger.admin.debug('Deleted client role', { clientId: client.clientId, role: role.name })
+    } catch (error) {
+      logger.admin.warn('Failed to delete client role', { clientId: client.clientId, role: role.name, error: asError(error) })
+      failed.push(`removal of role ${role.name}`)
+    }
+  }
+  return failed
+}
+
+/** The answer for a client whose representation was saved while some provisioning steps did not apply. */
+export function unappliedSteps(action: 'created' | 'updated', unapplied: string[]): string | null {
+  return unapplied.length > 0 ? `The application was ${action}, but Keycloak did not apply: ${unapplied.join(', ')}` : null
 }

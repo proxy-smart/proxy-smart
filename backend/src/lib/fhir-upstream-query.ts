@@ -11,12 +11,6 @@ export interface UpstreamQueryContext {
   upstreamFetch: UpstreamFetch
 }
 
-/** Entry count of an upstream FHIR Bundle, 0 when absent or not a list. */
-export function bundleEntryCount(bundle: Record<string, unknown>): number {
-  const entry = bundle.entry
-  return Array.isArray(entry) ? entry.length : 0
-}
-
 /** An access-control lookup on the upstream server; null on any failure, so callers fail closed. */
 export async function upstreamFhirQuery(
   ctx: UpstreamQueryContext,

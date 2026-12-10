@@ -338,7 +338,10 @@ export const shlRoutes = new Elysia({ prefix: '/shl', tags: ['shl'] })
       passcodeHash: entry.passcodeHash,
       passcodeFailures: entry.passcodeFailures,
       passcode: body.passcode,
-      recordFailure: () => shlSessionStore.recordPasscodeFailure(params.id),
+      attempts: {
+        claim: (max) => shlSessionStore.claimPasscodeAttempt(params.id, max),
+        refund: () => shlSessionStore.refundPasscodeAttempt(params.id),
+      },
     })
     if (!verdict.ok) {
       set.status = verdict.status

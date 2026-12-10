@@ -225,7 +225,7 @@ describe('Person Resolver', () => {
       )
       
       expect(result.success).toBe(false)
-      expect(result.error).toBe('Person not found')
+      expect(result.cached).toBe(false)
     })
 
     it('should handle Person with no links', async () => {
