@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'fs'
 import { join, dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { loadMcpEndpointConfig } from './lib/mcp-endpoint-config'
+import { resolveEmbeddingSettings, type EmbeddingSettings } from './lib/ai/embedding-model'
 import { basicAuthHeader } from './lib/http-auth'
 import { ENFORCEMENT_DEFAULTS, parseAssuranceLevel, parseEnforcementMode, parseSecurityFlag, type EnforcementMode } from './lib/enforcement-mode'
 import type { IdentityAssuranceLevel } from './lib/consent/types'
@@ -409,6 +410,19 @@ export const config = {
     // Prefab UIs move structuredContent into the view, so tools drop their outputSchema.
     get ui(): boolean {
       return loadMcpEndpointConfig().prefabUi ?? this.prefabUiDefault
+    },
+  },
+
+  docsSearch: {
+    /** The embedding provider behind documentation search; null turns it off. */
+    get embedding(): EmbeddingSettings | null {
+      return resolveEmbeddingSettings({
+        EMBEDDING_PROVIDER: process.env.EMBEDDING_PROVIDER,
+        EMBEDDING_MODEL: process.env.EMBEDDING_MODEL,
+        EMBEDDING_BASE_URL: process.env.EMBEDDING_BASE_URL,
+        OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+        AWS_REGION: process.env.AWS_REGION,
+      })
     },
   },
 
