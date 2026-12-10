@@ -18,8 +18,10 @@
     "check": "bun run typecheck && bun run lint"
   },
   "dependencies": {
+    "@ai-sdk/amazon-bedrock": "^5.0.159",
     "@ai-sdk/openai": "^4.0.93",
     "@aws-sdk/client-marketplace-metering": "^3.1161.0",
+    "@aws-sdk/credential-providers": "^3.1188.0",
     "@elysia/cors": "^1.4.2",
     "@elysia/openapi": "^1.4.16",
     "@elysia/static": "^1.4.11",
