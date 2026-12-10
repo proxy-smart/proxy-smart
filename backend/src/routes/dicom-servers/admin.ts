@@ -10,6 +10,7 @@ import { probePacs } from '@/lib/dicom-pacs'
 import { mergeUpstreamCredentials, redactUpstreamCredentials } from '@/lib/http-auth'
 import { getDicomViewerAppClientId, saveDicomViewerApp } from '@/lib/runtime-config'
 import { getRuntimeDicomServers, getDicomServerById, updateDicomServers } from '@/lib/dicom-server-config'
+import { baseUrlRejection } from '@/lib/url-validation'
 import {
   DicomServerView,
   DicomServerListResponse,
@@ -69,10 +70,10 @@ export const dicomServersAdminRoutes = new Elysia({ prefix: '/dicom-servers', ta
   // ── Add a DICOM server ──────────────────────────────────────────────
   .post('/', async ({ body, set }) => {
     try {
-      // Validate URL
-      try { new URL(body.baseUrl) } catch {
+      const rejection = await baseUrlRejection(body.baseUrl)
+      if (rejection) {
         set.status = 400
-        return { error: 'Invalid base URL' }
+        return { error: rejection }
       }
 
       const id = slugify(body.name)
@@ -122,11 +123,10 @@ export const dicomServersAdminRoutes = new Elysia({ prefix: '/dicom-servers', ta
   // ── Update a DICOM server ───────────────────────────────────────────
   .put('/:server_id', async ({ params, body, set }) => {
     try {
-      if (body.baseUrl) {
-        try { new URL(body.baseUrl) } catch {
-          set.status = 400
-          return { error: 'Invalid base URL' }
-        }
+      const rejection = body.baseUrl ? await baseUrlRejection(body.baseUrl) : undefined
+      if (rejection) {
+        set.status = 400
+        return { error: rejection }
       }
 
       const result: { updated?: DicomServerConfigType } = {}

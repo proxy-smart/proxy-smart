@@ -70,7 +70,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
   })
   .post('/', async ({ body, set }) => {
     try {
-      const rejection = serverUrlRejection(body.url)
+      const rejection = await serverUrlRejection(body.url)
       if (rejection) {
         set.status = 400
         return { error: rejection }
@@ -118,7 +118,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
         return serverNotFound(params.server_id)
       }
 
-      const rejection = serverUrlRejection(body.url)
+      const rejection = await serverUrlRejection(body.url)
       if (rejection) {
         set.status = 400
         return { error: rejection }
