@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: Max Health Inc.
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+import { describe, it, expect, afterEach } from 'bun:test'
+import { Elysia } from 'elysia'
+import { config } from '../src/config'
+import { forEachTenant, registerTenantResolver, tenantContextPlugin, type TenantResolver } from '../src/lib/tenant-resolver'
+
+const ACME = { realm: 'acme', origin: 'https://acme.example.org' }
+const GLOBEX = { realm: 'globex', origin: 'https://globex.example.org' }
+
+const byHost: TenantResolver = {
+  resolve(request) {
+    const host = new URL(request.url).host
+    if (host === 'api.example.org') return 'default'
+    if (host === 'acme.example.org') return { tenant: ACME }
+    return 'unknown'
+  },
+  list: async () => [ACME, GLOBEX],
+}
+
+const app = () => new Elysia().use(tenantContextPlugin).get('/whoami', async () => {
+  await Promise.resolve()
+  return { realm: config.keycloak.realm, baseUrl: config.baseUrl }
+})
+
+let unregister: (() => void) | null = null
+afterEach(() => {
+  unregister?.()
+  unregister = null
+})
+
+describe('tenant resolver', () => {
+  it('serves the deployment realm when no resolver is registered', async () => {
+    const res = await app().handle(new Request('https://acme.example.org/whoami'))
+    expect((await res.json()).realm).toBe(config.keycloak.defaultRealm)
+  })
+
+  it('runs the request inside the tenant its host names', async () => {
+    unregister = registerTenantResolver(byHost)
+    const res = await app().handle(new Request('https://acme.example.org/whoami'))
+    expect(await res.json()).toEqual({ realm: 'acme', baseUrl: 'https://acme.example.org' })
+  })
+
+  it('keeps the default host on the deployment realm', async () => {
+    unregister = registerTenantResolver(byHost)
+    const res = await app().handle(new Request('https://api.example.org/whoami'))
+    expect((await res.json()).realm).toBe(config.keycloak.defaultRealm)
+  })
+
+  it('answers 404 for a host no tenant is registered on', async () => {
+    unregister = registerTenantResolver(byHost)
+    const res = await app().handle(new Request('https://unknown.example.org/whoami'))
+    expect(res.status).toBe(404)
+  })
+
+  it('refuses a second resolver', () => {
+    unregister = registerTenantResolver(byHost)
+    expect(() => registerTenantResolver(byHost)).toThrow(/already registered/)
+  })
+
+  it('runs background jobs for the deployment realm and then each tenant', async () => {
+    unregister = registerTenantResolver(byHost)
+    const realms: (string | null)[] = []
+    await forEachTenant(async () => {
+      realms.push(config.keycloak.realm)
+      if (config.keycloak.realm === 'acme') throw new Error('acme is down')
+    })
+    expect(realms).toEqual([config.keycloak.defaultRealm, 'acme', 'globex'])
+  })
+})

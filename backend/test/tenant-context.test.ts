@@ -5,6 +5,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test'
 import { config } from '../src/config'
 import { currentTenant, runInTenant, tenantKey } from '../src/lib/tenant-context'
 
+const ACME = { realm: 'acme', origin: 'https://acme.example.org' }
+
 const saved = { realm: process.env.KEYCLOAK_REALM, base: process.env.KEYCLOAK_BASE_URL, pub: process.env.KEYCLOAK_PUBLIC_URL }
 
 beforeAll(() => {
@@ -27,19 +29,21 @@ describe('tenant context', () => {
     expect(config.keycloak.expectedIssuer).toBe('https://api.example.org/auth/realms/proxy-smart')
   })
 
-  it('derives the issuer and JWKS URI from the tenant realm inside a tenant', () => {
-    runInTenant({ realm: 'acme' }, () => {
+  it('derives realm, issuer, JWKS URI and public URLs from the tenant inside a tenant', () => {
+    runInTenant(ACME, () => {
       expect(config.keycloak.realm).toBe('acme')
       expect(config.keycloak.defaultRealm).toBe('proxy-smart')
-      expect(config.keycloak.expectedIssuer).toBe('https://api.example.org/auth/realms/acme')
+      expect(config.keycloak.expectedIssuer).toBe('https://acme.example.org/auth/realms/acme')
       expect(config.keycloak.jwksUri).toBe('http://keycloak:8080/auth/realms/acme/protocol/openid-connect/certs')
+      expect(config.baseUrl).toBe('https://acme.example.org')
+      expect(config.keycloak.publicUrl).toBe('https://acme.example.org/auth')
     })
     expect(config.keycloak.realm).toBe('proxy-smart')
   })
 
   it('keeps concurrent requests in their own tenant across awaits', async () => {
     const seen = async (realm: string, delayMs: number) =>
-      runInTenant({ realm }, async () => {
+      runInTenant({ realm, origin: `https://${realm}.example.org` }, async () => {
         await new Promise((resolve) => setTimeout(resolve, delayMs))
         return config.keycloak.realm
       })
@@ -48,8 +52,8 @@ describe('tenant context', () => {
 
   it('keys caches by the effective realm', () => {
     const outside = tenantKey('client-1')
-    const inside = runInTenant({ realm: 'acme' }, () => tenantKey('client-1'))
+    const inside = runInTenant(ACME, () => tenantKey('client-1'))
     expect(outside).not.toBe(inside)
-    expect(runInTenant({ realm: 'acme' }, () => tenantKey('client-1'))).toBe(inside)
+    expect(runInTenant(ACME, () => tenantKey('client-1'))).toBe(inside)
   })
 })

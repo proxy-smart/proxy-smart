@@ -6,7 +6,7 @@ import { TenantTtlCache } from '../src/lib/cache/tenant-ttl-cache'
 import { TenantMap } from '../src/lib/cache/tenant-map'
 import { runInTenant } from '../src/lib/tenant-context'
 
-const inTenant = <T>(realm: string, fn: () => T) => runInTenant({ realm }, fn)
+const inTenant = <T>(realm: string, fn: () => T) => runInTenant({ realm, origin: `https://${realm}.example.org` }, fn)
 
 describe('TenantTtlCache', () => {
   it('never answers one tenant with another tenant entry under the same key', () => {

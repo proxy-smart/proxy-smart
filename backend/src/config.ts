@@ -55,6 +55,16 @@ function nonNegativeInt(raw: string | undefined, fallback: number): number {
   return value && /^\d+$/.test(value) ? Number(value) : fallback
 }
 
+/** The path Keycloak is served under (KC_HTTP_RELATIVE_PATH), e.g. /auth; '' at the root. */
+function keycloakPublicPath(url: string | null): string {
+  if (!url) return ''
+  try {
+    return trimTrailingSlashes(new URL(url).pathname)
+  } catch {
+    return ''
+  }
+}
+
 function listEnv(name: string): string[] {
   return (process.env[name] ?? '').split(',').map(s => s.trim()).filter(Boolean)
 }
@@ -79,8 +89,14 @@ export function pemEnv(fileVar: string, inlineVar: string): string | null {
 }
 
 export const config = {
-  // Normalized here so the ~90 `${config.baseUrl}/path` call sites cannot emit a double slash.
-  baseUrl: trimTrailingSlashes(process.env.BASE_URL || 'http://localhost:8445'),
+  /** BASE_URL, the deployment's own public origin; normalized so `${baseUrl}/path` never doubles a slash. */
+  get defaultBaseUrl(): string {
+    return trimTrailingSlashes(process.env.BASE_URL || 'http://localhost:8445')
+  },
+  /** The public origin of the current request: its tenant's, else BASE_URL. */
+  get baseUrl(): string {
+    return currentTenant()?.origin ?? this.defaultBaseUrl
+  },
   get siteUrl(): string {
     return trimTrailingSlashes(process.env.SITE_URL || this.baseUrl)
   },
@@ -150,7 +166,14 @@ export const config = {
       return !!(this.baseUrl && this.realm)
     },
     
+    /** Keycloak as browsers reach it; inside a tenant, the same path on the tenant's origin. */
     get publicUrl() {
+      const tenant = currentTenant()
+      if (tenant) return `${tenant.origin}${keycloakPublicPath(this.defaultPublicUrl ?? this.baseUrl)}`
+      return this.defaultPublicUrl
+    },
+
+    get defaultPublicUrl() {
       if (process.env.KEYCLOAK_PUBLIC_URL) return process.env.KEYCLOAK_PUBLIC_URL
       if (!this.baseUrl) return null
       const domain = process.env.KEYCLOAK_DOMAIN;

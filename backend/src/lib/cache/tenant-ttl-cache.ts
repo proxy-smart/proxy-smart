@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { tenantKey } from '../tenant-context'
+import { ownTenantKeys, tenantKey } from '../tenant-context'
 import { TtlCache, type TtlCacheOptions } from './ttl-cache'
 
 /** A TtlCache whose every key belongs to the current tenant: reads, writes and clear() never reach another tenant's entries. */
@@ -34,8 +34,7 @@ export class TenantTtlCache<TValue> {
 
   /** The current tenant's keys, without the tenant prefix. */
   keys(): string[] {
-    const prefix = tenantKey('')
-    return this.cache.keys().filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+    return ownTenantKeys(this.cache.keys())
   }
 
   values(): TValue[] {

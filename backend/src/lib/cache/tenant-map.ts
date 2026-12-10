@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { tenantKey } from '../tenant-context'
+import { ownTenantKeys, tenantKey } from '../tenant-context'
 
 /** A Map whose keys belong to the current tenant: lookups, iteration and clear() never reach another tenant's entries. */
 export class TenantMap<TValue> implements Iterable<[string, TValue]> {
@@ -25,8 +25,7 @@ export class TenantMap<TValue> implements Iterable<[string, TValue]> {
   }
 
   keys(): string[] {
-    const prefix = tenantKey('')
-    return Array.from(this.entries.keys()).filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+    return ownTenantKeys(this.entries.keys())
   }
 
   values(): TValue[] {
