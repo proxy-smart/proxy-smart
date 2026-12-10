@@ -32,6 +32,8 @@ import {
   ensureSystemClients,
   loadRuntimeConfigEagerly,
 } from './clients'
+import { currentTenant } from '../lib/tenant-context'
+import { startMonitoringJournals } from '../lib/monitoring-journals'
 
 export { isKeycloakAccessible, checkKeycloakConnection } from './keycloak-connection'
 export { initializeFhirServers, displayServerEndpoints } from './fhir-servers'
@@ -119,6 +121,7 @@ export async function reconcileRealm(): Promise<boolean> {
     }
 
     await initializeFhirServers()
+    if (currentTenant()) await startMonitoringJournals()
     return true
   } catch (error) {
     reportInitializationFailure(error)

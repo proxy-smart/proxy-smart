@@ -14,6 +14,7 @@ import type { AccessLogFilters } from './consent/access-log'
 import { average, bucketByHour, countBy, percent, tallyBy, topEntries } from './events/aggregate'
 import { matchesSchema } from './type-guards'
 import { ConsentDecisionEvent as ConsentDecisionEventSchema, type ConsentAnalyticsType, type ConsentDecisionEventType } from '@/schemas/consent-monitoring'
+import { tenantScoped } from './tenant-scoped'
 
 export type ConsentDecisionEvent = ConsentDecisionEventType
 export type ConsentAnalytics = ConsentAnalyticsType
@@ -98,4 +99,4 @@ class ConsentMetricsLogger extends EventJournal<ConsentDecisionEvent, ConsentAna
   }
 }
 
-export const consentMetricsLogger = new ConsentMetricsLogger()
+export const consentMetricsLogger = tenantScoped(() => new ConsentMetricsLogger())

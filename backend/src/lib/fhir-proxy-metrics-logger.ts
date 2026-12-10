@@ -14,6 +14,7 @@ import { average, bucketByHour, countBy, percent, percentile } from './events/ag
 import { config } from '../config'
 import { matchesSchema } from './type-guards'
 import { FhirProxyEventSchema, type FhirProxyAnalyticsSchemaType, type FhirProxyEventSchemaType } from '@/schemas/monitoring'
+import { tenantScoped } from './tenant-scoped'
 
 export type FhirProxyEvent = FhirProxyEventSchemaType
 export type FhirProxyAnalytics = FhirProxyAnalyticsSchemaType
@@ -122,4 +123,4 @@ export class FhirProxyMetricsLogger extends EventJournal<FhirProxyEvent, FhirPro
   }
 }
 
-export const fhirProxyMetricsLogger = new FhirProxyMetricsLogger()
+export const fhirProxyMetricsLogger = tenantScoped(() => new FhirProxyMetricsLogger())

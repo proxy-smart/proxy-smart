@@ -144,6 +144,11 @@ export abstract class BaseEventsLogger<
     }
   }
 
+  override dispose(): void {
+    this.stop()
+    super.dispose()
+  }
+
   getRecentEvents(opts?: {
     limit?: number
     type?: string

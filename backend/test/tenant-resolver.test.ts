@@ -57,9 +57,13 @@ describe('tenant resolver', () => {
 
   it('keeps operator-only paths off tenant hosts', async () => {
     unregister = registerTenantResolver(byHost)
-    const operatorApp = new Elysia().use(tenantContextPlugin).post('/admin/restart', () => 'restarting').get('/oauth/monitoring/websocket', () => 'stream')
+    const operatorApp = new Elysia().use(tenantContextPlugin)
+      .post('/admin/restart', () => 'restarting')
+      .get('/admin/keycloak-config', () => 'connection')
+      .get('/admin/monitoring/auth/events', () => 'tenant events')
     expect((await operatorApp.handle(new Request('https://acme.example.org/admin/restart', { method: 'POST' }))).status).toBe(404)
-    expect((await operatorApp.handle(new Request('https://acme.example.org/oauth/monitoring/websocket'))).status).toBe(404)
+    expect((await operatorApp.handle(new Request('https://acme.example.org/admin/keycloak-config'))).status).toBe(404)
+    expect(await (await operatorApp.handle(new Request('https://acme.example.org/admin/monitoring/auth/events'))).text()).toBe('tenant events')
     expect((await operatorApp.handle(new Request('https://acme.example.org/platform/tenants'))).status).toBe(404)
     expect(await (await operatorApp.handle(new Request('https://api.example.org/admin/restart', { method: 'POST' }))).text()).toBe('restarting')
   })

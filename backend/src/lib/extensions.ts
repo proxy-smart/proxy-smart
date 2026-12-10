@@ -5,6 +5,7 @@ import { Elysia } from 'elysia'
 import { EXTENSION_API_VERSION, isProxySmartExtension, type ProxySmartExtension, type ProxySmartExtensionApi } from '@proxy-smart/extension-api'
 import { config } from '../config'
 import { reconcileRealm } from '../init'
+import { releaseTenantScoped } from './tenant-scoped'
 import { AuthorizationError } from './admin-utils'
 import { validateAdminToken } from './auth'
 import { logger } from './logger'
@@ -28,6 +29,7 @@ const api: ProxySmartExtensionApi = {
   runInTenant,
   forEachTenant,
   reconcileRealm,
+  releaseTenant: async (realm) => releaseTenantScoped(realm),
   verifyPlatformAdmin: async (token) => {
     if (currentTenant()) throw new AuthorizationError('Platform administration is not available inside a tenant')
     await validateAdminToken(token)

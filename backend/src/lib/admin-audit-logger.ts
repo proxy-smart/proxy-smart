@@ -16,6 +16,7 @@ import { bucketByHour, countBy, percent, tallyBy, topEntries } from './events/ag
 import { matchesSchema } from './type-guards'
 import { keycloakUserLabel, labelsFor, type UserLabelLookup } from './user-labels'
 import { AdminAuditEvent as AdminAuditEventSchema, type AdminAuditAnalyticsResponseType, type AdminAuditEventType } from '@/schemas/admin-audit'
+import { tenantScoped } from './tenant-scoped'
 
 export type AdminAuditEvent = AdminAuditEventType
 export type AdminAuditAnalytics = Omit<AdminAuditAnalyticsResponseType, 'timestamp'>
@@ -117,4 +118,4 @@ class AdminAuditLogger extends EventJournal<AdminAuditEvent, AdminAuditAnalytics
   }
 }
 
-export const adminAuditLogger = new AdminAuditLogger()
+export const adminAuditLogger = tenantScoped(() => new AdminAuditLogger())

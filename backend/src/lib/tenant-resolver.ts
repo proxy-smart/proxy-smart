@@ -13,9 +13,6 @@ const PLATFORM_ONLY_PATHS: readonly string[] = [
   '/admin/shutdown',
   '/admin/restart',
   '/admin/keycloak-config',
-  '/admin/monitoring',
-  '/oauth/monitoring',
-  '/consent/monitoring',
   '/platform',
 ]
 
