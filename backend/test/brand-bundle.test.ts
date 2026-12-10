@@ -3,6 +3,7 @@
 
 import { describe, it, expect, beforeEach } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
+import { MemoryAdminConfigBackend } from './helpers/memory-admin-config'
 import type { Extension } from 'fhir/r4'
 
 mockLoggerModule()
@@ -10,21 +11,9 @@ mockLoggerModule()
 const { AdminConfigStore } = await import('../src/lib/admin-config-store')
 const { BrandBundleService } = await import('../src/lib/brand-bundle')
 type BrandConfigType = import('../src/schemas').BrandConfigType
-type AdminConfigBackend = import('../src/lib/admin-config-store').AdminConfigBackend
-type AdminConfigValue = import('../src/lib/admin-config-store').AdminConfigValue
 type BrandServer = import('../src/lib/brand-resources').BrandServer
 type BrandResource = import('../src/lib/brand-resources').BrandResource
 type BrandBundle = import('../src/lib/brand-bundle').BrandBundle
-
-class MemoryBackend implements AdminConfigBackend {
-  readonly values = new Map<string, AdminConfigValue>()
-  async load(key: string): Promise<AdminConfigValue | null> {
-    return this.values.get(key) ?? null
-  }
-  async store(key: string, value: AdminConfigValue): Promise<void> {
-    this.values.set(key, structuredClone(value))
-  }
-}
 
 const BASE: BrandConfigType = {
   name: 'Acme Health',
@@ -75,7 +64,7 @@ function harness(): Harness {
       servers: async () => servers,
       orgBrands: () => orgBrands,
     },
-    changes: new AdminConfigStore(new MemoryBackend()),
+    changes: new AdminConfigStore(new MemoryAdminConfigBackend()),
     now: () => clock,
     cacheTtlMs: 0,
   })
