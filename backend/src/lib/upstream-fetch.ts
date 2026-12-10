@@ -5,6 +5,9 @@ import { config } from '@/config'
 import type { MtlsConfigResponseType } from '@/schemas'
 import { parseCertificate, serverTls } from './mtls'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { TenantTtlCache } from './cache/tenant-ttl-cache'
+import { currentTenant } from './tenant-context'
+import { tenantUrlRejection } from './url-validation'
 
 /** How the proxy reaches an upstream server: plain fetch, mTLS, or a stand-in under test. */
 export type UpstreamFetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -29,8 +32,8 @@ function servedFrom(url: string, base: string): boolean {
 
 async function registeredServerTls(url: string): Promise<UpstreamTls | undefined> {
   // Imported on use: the server store reaches its upstreams through this module.
-  const { fhirServerStore } = await import('./fhir-server-store')
-  const server = fhirServerStore.getAllServers().find((s) => servedFrom(url, s.url))
+  const { currentFhirServerStore } = await import('./fhir-server-store')
+  const server = currentFhirServerStore().getAllServers().find((s) => servedFrom(url, s.url))
   return server ? serverTls(server.identifier) : undefined
 }
 
@@ -44,8 +47,8 @@ export function deploymentCertificateFor(url: string): string | undefined {
 /** Which client certificate upstreamFetch presents to a registered server, so mTLS the deployment provides is visible to admins. */
 export async function presentedIdentity(serverId: string): Promise<Pick<MtlsConfigResponseType, 'effective' | 'deploymentCertificate'>> {
   if (await serverTls(serverId)) return { effective: 'server' }
-  const { fhirServerStore } = await import('./fhir-server-store')
-  const server = fhirServerStore.getServerByName(serverId)
+  const { currentFhirServerStore } = await import('./fhir-server-store')
+  const server = currentFhirServerStore().getServerByName(serverId)
   const cert = server ? deploymentCertificateFor(server.url) : undefined
   if (!cert) return { effective: 'none' }
   try {
@@ -63,8 +66,20 @@ export async function upstreamTls(url: string): Promise<UpstreamTls | undefined>
   return coversHost(new URL(url).hostname) ? deploymentTls() : undefined
 }
 
+const tenantTargetChecks = new TenantTtlCache<string | null>({ ttlMs: 60 * 1000, maxEntries: 1000 })
+
+/** Inside a tenant the target is checked again at call time, so a host that later resolves inward is refused, and redirects are not followed. */
+async function tenantGuardedInit(url: string, init: RequestInit | undefined): Promise<RequestInit | undefined> {
+  if (!currentTenant()) return init
+  const target = new URL(url)
+  const rejection = await tenantTargetChecks.getOrLoad(`${target.protocol}//${target.host}`, async () => (await tenantUrlRejection(url)) ?? null)
+  if (rejection) throw new Error(`Upstream ${target.host} refused for this tenant: ${rejection}`)
+  return { ...init, redirect: init?.redirect ?? 'manual' }
+}
+
 /** Fetch from an upstream FHIR or DICOMweb server, presenting a client certificate where one is configured. */
-export const upstreamFetch: UpstreamFetch = async (url, init) => {
+export const upstreamFetch: UpstreamFetch = async (url, rawInit) => {
+  const init = await tenantGuardedInit(url, rawInit)
   const tls = await upstreamTls(url)
   return fetch(url, tls ? { ...init, tls } : init)
 }

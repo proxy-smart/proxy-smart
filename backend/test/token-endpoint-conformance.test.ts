@@ -51,7 +51,7 @@ const keycloak = stubKeycloakEndpoint('token', () => {
 import { authRoutes } from '../src/routes/auth'
 import { launchContextStore } from '../src/lib/launch-context-store'
 import { tokenContextStore } from '../src/lib/token-context-store'
-import { fhirServerStore } from '../src/lib/fhir-server-store'
+import { currentFhirServerStore } from '../src/lib/fhir-server-store'
 import { config } from '../src/config'
 import { hashAuthCode, type LaunchSession } from '@proxy-smart/auth'
 
@@ -96,10 +96,10 @@ describe('token endpoint conformance', () => {
     userRestrictions = NO_RESTRICTIONS
     refreshHasJti = true
     refreshSid = 'session-1'
-    await fhirServerStore.initializeServers()
-    for (const server of fhirServerStore.getAllServers()) fhirServerStore.removeServer(server.identifier)
+    await currentFhirServerStore().initializeServers()
+    for (const server of currentFhirServerStore().getAllServers()) currentFhirServerStore().removeServer(server.identifier)
     for (const identifier of ['alpha', 'beta']) {
-      fhirServerStore.addServer(identifier, {
+      currentFhirServerStore().addServer(identifier, {
         name: identifier,
         url: `http://upstream-${identifier}.test/fhir`,
         identifier,

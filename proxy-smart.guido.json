@@ -53,6 +53,15 @@
       "checked": false
     },
     {
+      "name": "PROXY_SMART_EXTENSIONS",
+      "value": "",
+      "info": "Comma-separated absolute paths of extension modules the backend loads at startup, before it serves. Each module default-exports a Proxy Smart extension (@proxy-smart/extension-api). A module that fails to load stops the start. When unset: no extensions; the standard image ships none.",
+      "example": "/app/extensions/enterprise/index.js",
+      "range": "string",
+      "link": "docs/environment-variables.md#core",
+      "checked": false
+    },
+    {
       "name": "SITE_URL",
       "value": "",
       "info": "Public website origin used for canonical links on the landing and App Store pages, the post-login fallback redirect and client home URL resolution. Set it when the site and the API live on different hosts. When unset: Falls back to BASE_URL; trailing slashes are stripped.",
@@ -864,7 +873,7 @@
     {
       "name": "OPENAI_API_KEY",
       "value": "",
-      "info": "OpenAI API key used to embed the documentation for the semantic documentation search tool. Without it documentation search is disabled and the rest of the backend runs normally.",
+      "info": "OpenAI API key for documentation search embeddings. Set alone, it selects the openai embedding provider; with EMBEDDING_BASE_URL it is sent to that OpenAI-compatible server instead.",
       "example": "change-me",
       "range": "string",
       "secret": true,
@@ -872,10 +881,28 @@
       "checked": false
     },
     {
-      "name": "OPENAI_EMBEDDING_MODEL",
-      "value": "text-embedding-3-small",
-      "info": "OpenAI embedding model used to index the documentation for semantic search (the docs API and the search_documentation MCP tool). Changing it rebuilds the embedding cache.",
-      "example": "text-embedding-3-small",
+      "name": "EMBEDDING_PROVIDER",
+      "value": "",
+      "info": "Embedding provider behind documentation search (the docs API and the search_documentation MCP tool). bedrock uses the task's AWS credentials and region, so no key is needed and queries stay in the AWS account; openai reaches OpenAI or any OpenAI-compatible server; none turns search off. When unset: openai if OPENAI_API_KEY is set, otherwise none.",
+      "example": "bedrock",
+      "range": "openai||bedrock||none",
+      "link": "docs/environment-variables.md#mcp",
+      "checked": false
+    },
+    {
+      "name": "EMBEDDING_MODEL",
+      "value": "",
+      "info": "Embedding model for documentation search. Changing the provider, endpoint or model re-embeds the documentation. When unset: text-embedding-3-small for openai, amazon.titan-embed-text-v2:0 for bedrock.",
+      "example": "amazon.titan-embed-text-v2:0",
+      "range": "string",
+      "link": "docs/environment-variables.md#mcp",
+      "checked": false
+    },
+    {
+      "name": "EMBEDDING_BASE_URL",
+      "value": "",
+      "info": "Base URL of an OpenAI-compatible embeddings server (Ollama, vLLM, LiteLLM, Azure OpenAI) for the openai provider. OPENAI_API_KEY is optional with it.",
+      "example": "http://ollama:11434/v1",
       "range": "string",
       "link": "docs/environment-variables.md#mcp",
       "checked": false
@@ -883,7 +910,7 @@
     {
       "name": "RAG_CHUNK_SIZE",
       "value": 1200,
-      "info": "Target size in characters of each documentation chunk embedded for semantic search. Larger chunks give more context per hit and fewer embeddings.",
+      "info": "Target size in characters of each documentation chunk embedded for documentation search. Larger chunks give more context per hit and fewer embeddings.",
       "example": "1200",
       "range": "integer(1..2147483647)",
       "link": "docs/environment-variables.md#mcp",
@@ -892,7 +919,7 @@
     {
       "name": "RAG_DOCS_DIR",
       "value": "",
-      "info": "Directory of markdown documentation that semantic documentation search indexes. Set it only when the docs live somewhere the automatic lookup does not find. When unset: The first existing docs directory next to the backend: the repository docs/ in development, /app/docs in the Docker image.",
+      "info": "Directory of markdown documentation that documentation search indexes. Set it only when the docs live somewhere the automatic lookup does not find. When unset: The first existing docs directory next to the backend: the repository docs/ in development, /app/docs in the Docker image.",
       "example": "/app/docs",
       "range": "string",
       "link": "docs/environment-variables.md#mcp",
@@ -901,7 +928,7 @@
     {
       "name": "RAG_EMBEDDING_BATCH_SIZE",
       "value": 64,
-      "info": "How many documentation chunks are sent to the OpenAI embeddings API per request when building the search index. Lower it if requests hit rate or size limits.",
+      "info": "How many documentation chunks are sent to the embedding provider per request when building the search index. Lower it if requests hit rate or size limits.",
       "example": "64",
       "range": "integer(1..2048)",
       "link": "docs/environment-variables.md#mcp",
@@ -910,7 +937,7 @@
     {
       "name": "RAG_MIN_CHUNK_SIZE",
       "value": 200,
-      "info": "Smallest documentation chunk in characters kept on its own for semantic search; shorter fragments are merged with neighbours.",
+      "info": "Smallest documentation chunk in characters kept on its own for documentation search; shorter fragments are merged with neighbours.",
       "example": "200",
       "range": "integer(1..2147483647)",
       "link": "docs/environment-variables.md#mcp",

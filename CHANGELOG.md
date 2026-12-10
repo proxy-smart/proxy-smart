@@ -6,6 +6,96 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.4-alpha.202612101845.0ac7acd1d] - 2026-12-10
+
+- ✨ Features: tenancy-scoped sessions, URIs, and state (per-tenant isolation) for safer multi-tenant operation
+  - feat(tenancy): background sweeps per tenant and an exported realm reconcile
+  - feat(tenancy): launch sessions and client redirect URIs per tenant
+  - feat(tenancy): SMART app state and Smart Health Links per tenant
+- 🔧 Chores & Improvements: version updates and changelog maintenance
+  - Update version to 0.9.4-alpha.202612101845.0ac7acd1d (alpha)
+  - Update changelog for PRs #1642, #1641, #1643
+  - Update version to 0.9.4-beta.202612101840.61aef894f (beta)
+  - Update version to 0.9.4-alpha.202612101840.61aef894f (alpha)
+- 🐛 Bug Fixes: realm default role reconciliation for Keycloak import
+  - fix(keycloak): reconcile the realm default role in the backend
+    - Ensure default role composites are wired and offline_access is granted when importing/exporting realms
+- ⚠️ Breaking Changes: none detected for user-facing behavior in this release
+- 📚 Documentation: changelog updates for PRs
+  - docs: update CHANGELOG.md for PR #1643
+  - docs: update CHANGELOG.md for PR #1642
+  - docs: update CHANGELOG.md for PR #1641
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1644
+
+
+## [0.9.4-alpha.202612101840.61aef894f] - 2026-12-10
+
+- ✨ Features
+  - tenancy: background sweeps per tenant and export of realm reconciliation
+  - tenancy: launch sessions and client redirect URIs per tenant
+  - tenancy: SMART app state and SHL per tenant
+
+- 🔧 Chores & Improvements
+  - tenancy: keep operator-only paths and deployment PACS off tenant hosts
+  - Update version references to 0.9.4-alpha.202612101840.61aef894f (alpha) [skip ci]
+
+- 📚 Documentation
+  - docs: update CHANGELOG.md for PR #1642
+  - docs: update CHANGELOG.md for PR #1641
+
+- 🐛 Bug Fixes
+  - (no specific user-facing bug fix details provided beyond features)
+
+- ⚠️ Breaking Changes
+  - (none detected)
+
+- Note: Update commits and merges were skipped per guidelines.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1643
+
+
+## [0.9.4-alpha.202612101834.92a7e83b7] - 2026-12-10
+
+- ✨ Features: tenancy: keep operator-only paths and deployment PACS off tenant hosts; SMART app state and Smart Health Links per tenant
+- 🎯 Bug Fixes / 🧩 Improvements (combined): tenancy: tenant-scoped state handling to prevent cross-tenant access; tenant-aware storage keys for SHL session IDs and viewer tokens
+- 📚 Documentation: changelog update for PR #1641
+- 🔧 Chores & Improvements: version bump to 0.9.4-alpha.202612101834.92a7e83b7
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1642
+
+
+## [0.9.4-beta.202612101828.d5a3b25ce] - 2026-12-10
+
+- ✨ Features: 
+  - tenancy: SMART app state isolated per tenant with TenantScopedAppStateBackend; SHL session IDs and viewer tokens stored under tenant storage key
+  - tenancy: admin config, mTLS settings, and FHIR server registry per tenant
+  - tenancy: tenant admin credentials, admin clients, issuer, and MCP handler per tenant
+
+- 🔧 Chores & Improvements:
+  - tenancy: admin config store scopes keys per tenant for per-tenant registrations and settings
+
+- 📚 Documentation:
+  - docs: update CHANGELOG.md
+
+Note: Skipped updates and merges per guidelines.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1641
+
+
+## [0.9.4-beta.202612101814.b9ee4bce7] - 2026-12-10
+
+- ✨ Features: Beachhead tenant isolation and origins
+  - tenancy: per-tenant admin credentials, admin client lifecycle, and MCP handler; tenant can have its own admin service client and credentials
+  - tenancy: tenant origins and a resolver extension point to map requests to tenants; tenant carries realm and origin
+- 🔧 Chores & Improvements: Versioning and internal tweaks
+  - Update version to 0.9.4-beta.202612101814.b9ee4bce7
+  - Update version to 0.9.4-alpha.202612101814.b9ee4bce7
+  - Tenant admin client factory now uses one client per identity (base URL, realm, client, secret) with 401 retry or invalidateToken behavior
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1639
+
+
 ## [0.9.3-beta.202612101224.8e090a069] - 2026-12-10
 
 - 🔧 Chores & Improvements: Pin Admin UI to 0.8.1 for next production image to ensure API compatibility with this commit

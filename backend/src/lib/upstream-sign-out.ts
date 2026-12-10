@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { config } from '@/config'
-import { TtlCache } from '@/lib/cache/ttl-cache'
+import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { logger } from '@/lib/logger'
 import { getPreferredIdentityProvider } from '@/lib/smart-client-config-cache'
@@ -23,8 +23,8 @@ interface SignOutEndpoint {
   clientId: string
 }
 
-const endpoints = new TtlCache<SignOutEndpoint | null>({ ttlMs: ENDPOINT_TTL_MS })
-const pendingReturns = new TtlCache<string>({ ttlMs: RETURN_TTL_MS, maxEntries: MAX_PENDING_RETURNS, cleanupIntervalMs: 60_000 })
+const endpoints = new TenantTtlCache<SignOutEndpoint | null>({ ttlMs: ENDPOINT_TTL_MS })
+const pendingReturns = new TenantTtlCache<string>({ ttlMs: RETURN_TTL_MS, maxEntries: MAX_PENDING_RETURNS, cleanupIntervalMs: 60_000 })
 
 async function loadEndpoint(alias: string): Promise<SignOutEndpoint | null> {
   const admin = await getAdminClient()

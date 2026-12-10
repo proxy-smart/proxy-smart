@@ -7,15 +7,15 @@ import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { getAttr, getListAttr } from '@/lib/keycloak-component-config'
 import { getAdminClient } from '@/lib/kc-admin-factory'
-import { TtlCache } from '@/lib/cache/ttl-cache'
+import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
 import { discoverApps } from '@/lib/app-discovery'
 import { usableHomeUrl } from '@/lib/client-home-url'
 import { findClientByClientId } from '@/lib/keycloak-client-lookup'
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation.js'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 
-const launchUrls = new TtlCache<string | null>({ ttlMs: 5 * 60 * 1000 })
-const registeredApps = new TtlCache<RegisteredClient[]>({ ttlMs: 60 * 1000 })
+const launchUrls = new TenantTtlCache<string | null>({ ttlMs: 5 * 60 * 1000 })
+const registeredApps = new TenantTtlCache<RegisteredClient[]>({ ttlMs: 60 * 1000 })
 
 /** The registered `launch_url` for the given OAuth client id, or `null` when the client is unknown, has none, or Keycloak is unreachable; only answers are cached. */
 export async function resolveClientLaunchUrl(clientId: string): Promise<string | null> {
@@ -116,7 +116,7 @@ export interface AppLink {
   entryUrl: string
 }
 
-const appLinks = new TtlCache<AppLink | null>({ ttlMs: 5 * 60 * 1000 })
+const appLinks = new TenantTtlCache<AppLink | null>({ ttlMs: 5 * 60 * 1000 })
 
 /** The enabled Keycloak client first, then a filesystem or App Store app with that client id. Cached. */
 export async function resolveAppLink(clientId: string): Promise<AppLink | null> {

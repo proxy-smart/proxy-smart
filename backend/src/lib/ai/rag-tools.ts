@@ -3,13 +3,14 @@
 
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
-import { openai } from '@ai-sdk/openai'
-import { cosineSimilarity, embed, embedMany } from 'ai'
+import { cosineSimilarity, embed, embedMany, type EmbeddingModel } from 'ai'
 import { Type, type Static } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
 import { logger } from '../logger'
 import { docsSourceDir, ragCachePath } from '../paths'
 import { sha256 } from '../hash'
+import { config } from '../../config'
+import { createEmbeddingModel, embeddingCacheKey } from './embedding-model'
 
 interface RagDocument {
   title: string
@@ -53,52 +54,49 @@ interface KnowledgeChunk {
   source: string
 }
 
-const EMBEDDING_MODEL = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'
 const MAX_BATCH_SIZE = Number.parseInt(process.env.RAG_EMBEDDING_BATCH_SIZE || '64', 10)
-const embeddingModel = openai.embedding(EMBEDDING_MODEL)
+const MAX_PARALLEL_CALLS = 8
 const TARGET_CHARS = Number.parseInt(process.env.RAG_CHUNK_SIZE || '1200', 10)
 const MIN_CHARS = Number.parseInt(process.env.RAG_MIN_CHUNK_SIZE || '200', 10)
 
-// Path policy (docs dir, RAG cache) lives in lib/paths, out of reach of the MCP tests' mock of this module.
-const DOCS_DIR = docsSourceDir()
+interface Embedder {
+  model: EmbeddingModel
+  cacheKey: string
+}
 
 let knowledgeBase: KnowledgeChunk[] = []
-let initializationPromise: Promise<void> | null = null
+let initializationPromise: Promise<Embedder | null> | null = null
 
-function ensureAPIKey(): boolean {
-  if (!process.env.OPENAI_API_KEY) {
-    logger.server.error('OPENAI_API_KEY is not configured; documentation search is disabled')
-    return false
+function resolveEmbedder(): Embedder | null {
+  const settings = config.docsSearch.embedding
+  if (!settings) {
+    logger.server.warn('No embedding provider is configured; documentation search is disabled')
+    return null
   }
-  return true
+  return { model: createEmbeddingModel(settings), cacheKey: embeddingCacheKey(settings) }
 }
 
-
-
-async function ensureInitialized(): Promise<void> {
-  if (knowledgeBase.length > 0) {
-    return
-  }
-
-  if (initializationPromise) {
-    return initializationPromise
-  }
-
-  initializationPromise = buildKnowledgeBase()
-  await initializationPromise
+/** A failed build is forgotten, so the next search retries instead of repeating the error. */
+function ensureInitialized(): Promise<Embedder | null> {
+  initializationPromise ??= buildKnowledgeBase().catch((error: unknown) => {
+    initializationPromise = null
+    throw error
+  })
+  return initializationPromise
 }
 
-async function buildKnowledgeBase(): Promise<void> {
-  if (!ensureAPIKey()) {
+async function buildKnowledgeBase(): Promise<Embedder | null> {
+  const embedder = resolveEmbedder()
+  if (!embedder) {
     knowledgeBase = []
-    return
+    return null
   }
 
-  const cache = await loadCache()
+  const cache = await loadCache(embedder.cacheKey)
   const updatedDocuments: CacheFile['documents'] = {}
   const chunks: KnowledgeChunk[] = []
 
-  const docFiles = await discoverMarkdownFiles(DOCS_DIR)
+  const docFiles = await discoverMarkdownFiles(docsSourceDir())
 
   for (const doc of docFiles) {
     const { path: docPath, title, content } = doc
@@ -117,7 +115,7 @@ async function buildKnowledgeBase(): Promise<void> {
         path: docPath,
         chunks: docChunks.length
       })
-      chunkEmbeddings = await generateEmbeddings(docChunks)
+      chunkEmbeddings = await generateEmbeddings(embedder.model, docChunks)
     }
 
     updatedDocuments[docPath] = {
@@ -144,29 +142,25 @@ async function buildKnowledgeBase(): Promise<void> {
 
   await persistCache({
     version: 1,
-    embedding_model: EMBEDDING_MODEL,
+    embedding_model: embedder.cacheKey,
     documents: updatedDocuments
   })
 
   logger.server.info('Documentation knowledge base initialized', {
     documents: Object.keys(updatedDocuments).length,
     chunks: knowledgeBase.length,
-    embeddingModel: EMBEDDING_MODEL
+    embeddingModel: embedder.cacheKey
   })
+  return embedder
 }
 
-async function loadCache(): Promise<CacheFile> {
+async function loadCache(cacheKey: string): Promise<CacheFile> {
+  const empty: CacheFile = { version: 1, embedding_model: cacheKey, documents: {} }
   try {
-    const raw = await readFile(ragCachePath(), 'utf-8')
-    const parsed: unknown = JSON.parse(raw)
-
-    if (!Value.Check(CacheFileSchema, parsed) || parsed.embedding_model !== EMBEDDING_MODEL) {
-      return { version: 1, embedding_model: EMBEDDING_MODEL, documents: {} }
-    }
-
-    return parsed
+    const parsed: unknown = JSON.parse(await readFile(ragCachePath(), 'utf-8'))
+    return Value.Check(CacheFileSchema, parsed) && parsed.embedding_model === cacheKey ? parsed : empty
   } catch {
-    return { version: 1, embedding_model: EMBEDDING_MODEL, documents: {} }
+    return empty
   }
 }
 
@@ -287,7 +281,7 @@ function splitLargeParagraph(paragraph: string): string[] {
   return parts
 }
 
-async function generateEmbeddings(chunks: string[]): Promise<CacheChunk[]> {
+async function generateEmbeddings(model: EmbeddingModel, chunks: string[]): Promise<CacheChunk[]> {
   const embeddingResults: CacheChunk[] = []
   const inputs = chunks.map((chunk) => chunk.replace(/\s+/g, ' ').trim())
 
@@ -295,11 +289,7 @@ async function generateEmbeddings(chunks: string[]): Promise<CacheChunk[]> {
   for (let i = 0; i < inputs.length; i += MAX_BATCH_SIZE) {
     const batch = inputs.slice(i, i + MAX_BATCH_SIZE)
     
-    // Use AI SDK's embedMany for batch processing
-    const { embeddings } = await embedMany({
-      model: embeddingModel,
-      values: batch
-    })
+    const { embeddings } = await embedMany({ model, values: batch, maxParallelCalls: MAX_PARALLEL_CALLS })
 
     embeddings.forEach((embedding, idx) => {
       embeddingResults.push({
@@ -317,22 +307,15 @@ export async function searchDocumentation(query: string, limit = 5, category?: s
     return { documents: [], query: '', total_results: 0 }
   }
 
-  await ensureInitialized()
-
-  if (!knowledgeBase.length) {
-    return { documents: [], query, total_results: 0 }
-  }
-
-  const apiKey = ensureAPIKey()
-  if (!apiKey) {
+  const embedder = await ensureInitialized()
+  if (!embedder || !knowledgeBase.length) {
     return { documents: [], query, total_results: 0 }
   }
 
   const sanitizedQuery = category ? `${category}: ${query}` : query
-  
-  // Use AI SDK's embed for single query
+
   const { embedding: queryEmbedding } = await embed({
-    model: embeddingModel,
+    model: embedder.model,
     value: sanitizedQuery.replace(/\s+/g, ' ').trim()
   })
 

@@ -11,6 +11,7 @@ import { ScopeSet, type ScopeSetType } from '@/schemas'
 import { adminConfigStore, type AdminConfigValue } from './admin-config-store'
 import { logger } from './logger'
 import { DATA_DIR } from './paths'
+import { currentTenant } from './tenant-context'
 
 interface ScopeSetCollection {
   sets: ScopeSetType[]
@@ -39,9 +40,9 @@ function legacySets(): ScopeSetType[] {
   return legacy
 }
 
-/** Until the first write, the sets of the legacy file carry over. */
+/** Until the first write, the sets of the legacy file carry over to the deployment's realm, never to a tenant. */
 function merge(_defaults: ScopeSetCollection, raw: AdminConfigValue | null): ScopeSetCollection {
-  if (!raw || !('sets' in raw)) return { sets: [...legacySets()] }
+  if (!raw || !('sets' in raw)) return { sets: currentTenant() ? [] : [...legacySets()] }
   const { sets } = raw
   return { sets: Value.Check(ScopeSetList, sets) ? sets : [] }
 }

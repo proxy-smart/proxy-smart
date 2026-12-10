@@ -3,7 +3,7 @@
 
 import type { FhirPerson } from './types'
 import { logger } from '../logger'
-import { TtlCache } from '../cache/ttl-cache'
+import { TenantTtlCache } from '../cache/tenant-ttl-cache'
 
 /** fetchedAt rides along for the cache stats; expiry is the cache's own. */
 interface CachedPerson {
@@ -11,7 +11,7 @@ interface CachedPerson {
   fetchedAt: number
 }
 
-const personCache = new TtlCache<CachedPerson>({ ttlMs: 5 * 60 * 1000 })
+const personCache = new TenantTtlCache<CachedPerson>({ ttlMs: 5 * 60 * 1000 })
 
 function getPersonCacheKey(serverName: string, personId: string): string {
   return `${serverName}:${personId}`

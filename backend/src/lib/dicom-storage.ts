@@ -10,7 +10,7 @@
 import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { isRecord } from '@/lib/type-guards'
-import { TtlCache } from '@/lib/cache/ttl-cache'
+import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
 import { upstreamAuthHeader } from '@/lib/http-auth'
 import { getDefaultDicomServer } from '@/lib/dicom-server-config'
 import { upstreamFetch, type UpstreamFetch } from '@/lib/upstream-fetch'
@@ -19,8 +19,8 @@ import { trimTrailingSlashes } from '@proxy-smart/guards'
 
 const LOOKUP_CONCURRENCY = 6
 
-const apiRoots = new TtlCache<string | null>({ ttlMs: 10 * 60 * 1000, maxEntries: 100 })
-const studySizes = new TtlCache<number>({ ttlMs: 60 * 1000, maxEntries: 20_000 })
+const apiRoots = new TenantTtlCache<string | null>({ ttlMs: 10 * 60 * 1000, maxEntries: 100 })
+const studySizes = new TenantTtlCache<number>({ ttlMs: 60 * 1000, maxEntries: 20_000 })
 
 export function clearDicomStorageCache(): void {
   apiRoots.clear()

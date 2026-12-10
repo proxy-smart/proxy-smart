@@ -4,6 +4,7 @@
 import { logger } from './logger'
 import { upstreamFetch } from './upstream-fetch'
 import { isCapabilityStatement, type CapabilityStatementRaw } from './fhir-capability-statement'
+import { TenantMap } from './cache/tenant-map'
 
 // ── Parsed capability model (full spec coverage) ────────────────────────────
 
@@ -71,7 +72,7 @@ export interface FhirRequestContext {
 
 // ── Cache ───────────────────────────────────────────────────────────────────
 
-const capabilitiesCache = new Map<string, ServerCapabilities>()
+const capabilitiesCache = new TenantMap<ServerCapabilities>()
 const CACHE_TTL = 10 * 60 * 1000
 
 // Params that are always valid regardless of CapabilityStatement declarations.

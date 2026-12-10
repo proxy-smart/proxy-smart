@@ -23,6 +23,7 @@ import { ensureIdpAttributeMappers } from '@/lib/idp-mappers'
 import { ensureUpstreamAcrSessionNote } from '@/lib/upstream-acr'
 import { testIdentityProviderConnection } from '@/lib/idp-connection-test'
 import { missingConfigKeys } from '@/lib/idp-required-config'
+import { idpConfigUrlRejection } from '@/lib/url-validation'
 import { maskedSecretDestinationChanges } from '@/lib/idp-secret-destination'
 import {
   linkedOrganizationIds,
@@ -142,6 +143,12 @@ export const identityProvidersRoutes = new Elysia({ prefix: '/idps' })
           error: `Missing required config for providerId "${body.providerId}": ${missing.join(', ')}. ` +
             `Supply them under "config".`,
         }
+      }
+
+      const urlRejection = await idpConfigUrlRejection(body.config)
+      if (urlRejection) {
+        set.status = 400
+        return { error: urlRejection }
       }
 
       const { organizationIds, organizationId, ...provider } = body
@@ -267,6 +274,11 @@ export const identityProvidersRoutes = new Elysia({ prefix: '/idps' })
 
       const { organizationIds, organizationId, ...changes } = body
       const config = changes.config ? { ...existing.config, ...changes.config } : existing.config
+      const urlRejection = await idpConfigUrlRejection(config)
+      if (urlRejection) {
+        set.status = 400
+        return { error: urlRejection }
+      }
       const destinationChanges = maskedSecretDestinationChanges(existing.providerId, existing.config ?? {}, config ?? {})
       if (destinationChanges.length > 0) {
         set.status = 400

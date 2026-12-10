@@ -5,6 +5,8 @@ import { existsSync, readFileSync } from 'fs'
 import { join, dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { loadMcpEndpointConfig } from './lib/mcp-endpoint-config'
+import { currentTenant } from './lib/tenant-context'
+import { resolveEmbeddingSettings, type EmbeddingSettings } from './lib/ai/embedding-model'
 import { basicAuthHeader } from './lib/http-auth'
 import { ENFORCEMENT_DEFAULTS, parseAssuranceLevel, parseEnforcementMode, parseSecurityFlag, type EnforcementMode } from './lib/enforcement-mode'
 import type { IdentityAssuranceLevel } from './lib/consent/types'
@@ -53,6 +55,16 @@ function nonNegativeInt(raw: string | undefined, fallback: number): number {
   return value && /^\d+$/.test(value) ? Number(value) : fallback
 }
 
+/** The path Keycloak is served under (KC_HTTP_RELATIVE_PATH), e.g. /auth; '' at the root. */
+function keycloakPublicPath(url: string | null): string {
+  if (!url) return ''
+  try {
+    return trimTrailingSlashes(new URL(url).pathname)
+  } catch {
+    return ''
+  }
+}
+
 function listEnv(name: string): string[] {
   return (process.env[name] ?? '').split(',').map(s => s.trim()).filter(Boolean)
 }
@@ -77,8 +89,14 @@ export function pemEnv(fileVar: string, inlineVar: string): string | null {
 }
 
 export const config = {
-  // Normalized here so the ~90 `${config.baseUrl}/path` call sites cannot emit a double slash.
-  baseUrl: trimTrailingSlashes(process.env.BASE_URL || 'http://localhost:8445'),
+  /** BASE_URL, the deployment's own public origin; normalized so `${baseUrl}/path` never doubles a slash. */
+  get defaultBaseUrl(): string {
+    return trimTrailingSlashes(process.env.BASE_URL || 'http://localhost:8445')
+  },
+  /** The public origin of the current request: its tenant's, else BASE_URL. */
+  get baseUrl(): string {
+    return currentTenant()?.origin ?? this.defaultBaseUrl
+  },
   get siteUrl(): string {
     return trimTrailingSlashes(process.env.SITE_URL || this.baseUrl)
   },
@@ -94,6 +112,11 @@ export const config = {
   },
   port: process.env.PORT || 8445,
 
+  /** Extension modules loaded at startup, by absolute path; empty unless an image ships one. */
+  get extensions(): string[] {
+    return listEnv('PROXY_SMART_EXTENSIONS')
+  },
+
   // Where Keycloak fetches our JWKS; required where the compose host `backend` does not resolve (ECS),
   // or every private_key_jwt client fails with invalid_client.
   proxySigningJwksUrl: process.env.PROXY_SIGNING_JWKS_URL || null,
@@ -107,15 +130,26 @@ export const config = {
       return process.env.KEYCLOAK_BASE_URL || null
     },
     
-    get realm() {
+    /** The deployment's own realm, the one requests outside a tenant use. */
+    get defaultRealm(): string | null {
       return process.env.KEYCLOAK_REALM || null
     },
+
+    /** The realm of the current request: its tenant's, else the deployment's. */
+    get realm(): string | null {
+      return currentTenant()?.realm ?? this.defaultRealm
+    },
     
+    /** Inside a tenant, that realm's own service client; a tenant never borrows the deployment's credentials. */
     get adminClientId() {
+      const tenant = currentTenant()
+      if (tenant) return tenant.adminClient?.id ?? null
       return process.env.KEYCLOAK_ADMIN_CLIENT_ID || null
     },
 
     get adminClientSecret() {
+      const tenant = currentTenant()
+      if (tenant) return tenant.adminClient?.secret ?? null
       return process.env.KEYCLOAK_ADMIN_CLIENT_SECRET || null
     },
 
@@ -142,7 +176,14 @@ export const config = {
       return !!(this.baseUrl && this.realm)
     },
     
+    /** Keycloak as browsers reach it; inside a tenant, the same path on the tenant's origin. */
     get publicUrl() {
+      const tenant = currentTenant()
+      if (tenant) return `${tenant.origin}${keycloakPublicPath(this.defaultPublicUrl ?? this.baseUrl)}`
+      return this.defaultPublicUrl
+    },
+
+    get defaultPublicUrl() {
       if (process.env.KEYCLOAK_PUBLIC_URL) return process.env.KEYCLOAK_PUBLIC_URL
       if (!this.baseUrl) return null
       const domain = process.env.KEYCLOAK_DOMAIN;
@@ -182,8 +223,9 @@ export const config = {
   },
 
   fhir: {
+    /** The deployment's own FHIR servers; a tenant registers its own and sees none of these. */
     get serverBases(): string[] {
-      return listEnv('FHIR_SERVER_BASE')
+      return currentTenant() ? [] : listEnv('FHIR_SERVER_BASE')
     },
     supportedVersions: process.env.FHIR_SUPPORTED_VERSIONS?.split(',').map(s => s.trim()) || ['R4'],
     // Upper bound on entries in a batch or transaction Bundle; each entry is authorised separately.
@@ -412,12 +454,26 @@ export const config = {
     },
   },
 
+  docsSearch: {
+    /** The embedding provider behind documentation search; null turns it off. */
+    get embedding(): EmbeddingSettings | null {
+      return resolveEmbeddingSettings({
+        EMBEDDING_PROVIDER: process.env.EMBEDDING_PROVIDER,
+        EMBEDDING_MODEL: process.env.EMBEDDING_MODEL,
+        EMBEDDING_BASE_URL: process.env.EMBEDDING_BASE_URL,
+        OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+        AWS_REGION: process.env.AWS_REGION,
+      })
+    },
+  },
+
   dicomweb: {
     get enabled() {
       return !!this.baseUrl
     },
+    /** The deployment's own PACS; a tenant registers its own DICOM servers and never falls back to this one or its credentials. */
     get baseUrl() {
-      return process.env.DICOMWEB_BASE_URL || null
+      return currentTenant() ? null : process.env.DICOMWEB_BASE_URL || null
     },
     get wadoRoot() {
       return process.env.DICOMWEB_WADO_ROOT || this.baseUrl
@@ -426,6 +482,7 @@ export const config = {
       return process.env.DICOMWEB_QIDO_ROOT || this.baseUrl
     },
     get upstreamAuth() {
+      if (currentTenant()) return null
       if (process.env.DICOMWEB_UPSTREAM_AUTH) return process.env.DICOMWEB_UPSTREAM_AUTH
       const username = process.env.DICOMWEB_USERNAME
       const password = process.env.DICOMWEB_PASSWORD
@@ -455,9 +512,9 @@ export const config = {
     get cert() { return pemEnv('UPSTREAM_MTLS_CERT_FILE', 'UPSTREAM_MTLS_CERT_PEM') },
     get key() { return pemEnv('UPSTREAM_MTLS_KEY_FILE', 'UPSTREAM_MTLS_KEY_PEM') },
     get ca() { return pemEnv('UPSTREAM_MTLS_CA_FILE', 'UPSTREAM_MTLS_CA_PEM') },
-    /** Upstream hosts that get this identity; a leading '.' covers every subdomain. */
+    /** Upstream hosts that get this identity; a leading '.' covers every subdomain. Never inside a tenant: a tenant's servers get only their own mTLS settings. */
     get hosts(): string[] {
-      return listEnv('UPSTREAM_MTLS_HOSTS')
+      return currentTenant() ? [] : listEnv('UPSTREAM_MTLS_HOSTS')
     },
   },
 

@@ -1,7 +1,7 @@
 {
   "name": "proxy-smart-backend",
   "displayName": "Proxy Smart Backend",
-  "version": "0.9.3-RELEASE.202612101308.fc4694833",
+  "version": "0.9.4-beta.202612102116.873327a6c",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,8 +18,10 @@
     "check": "bun run typecheck && bun run lint"
   },
   "dependencies": {
+    "@ai-sdk/amazon-bedrock": "^5.0.159",
     "@ai-sdk/openai": "^4.0.93",
     "@aws-sdk/client-marketplace-metering": "^3.1161.0",
+    "@aws-sdk/credential-providers": "^3.1188.0",
     "@elysia/cors": "^1.4.2",
     "@elysia/openapi": "^1.4.16",
     "@elysia/static": "^1.4.11",
@@ -31,6 +33,7 @@
     "@modelcontextprotocol/server": "^2.4.0",
     "@proxy-smart/app-store": "workspace:*",
     "@proxy-smart/auth": "workspace:*",
+    "@proxy-smart/extension-api": "workspace:*",
     "@proxy-smart/consent-fhir": "^0.7.0",
     "@proxy-smart/guards": "workspace:*",
     "@proxy-smart/site-kit": "workspace:*",

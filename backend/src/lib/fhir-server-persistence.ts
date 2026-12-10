@@ -11,6 +11,7 @@ import { adminConfigStore, type AdminConfigValue } from './admin-config-store'
 import { logger } from './logger'
 import { DATA_DIR } from './paths'
 import { isRecord } from './type-guards'
+import { currentTenant } from './tenant-context'
 
 export const PersistedServer = Type.Object({
   url: Type.String(),
@@ -59,9 +60,9 @@ function legacyServers(): Record<string, PersistedServer> {
   return legacy
 }
 
-/** Until the first write, the servers of a task-local fhir-servers.json carry over. */
+/** Until the first write, the servers of a task-local fhir-servers.json carry over to the deployment's realm, never to a tenant. */
 function merge(_defaults: StoredServers, raw: AdminConfigValue | null): StoredServers {
-  if (!raw || !('servers' in raw)) return { servers: { ...legacyServers() } }
+  if (!raw || !('servers' in raw)) return { servers: currentTenant() ? {} : { ...legacyServers() } }
   return { servers: toServers(raw.servers) }
 }
 

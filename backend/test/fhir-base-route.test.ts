@@ -16,7 +16,7 @@ globalThis.fetch = fakeFetch(async (url: string) => {
   })
 
 mock.module('../src/lib/fhir-server-store', () => ({
-  fhirServerStore: { getIsInitialized: () => true },
+  currentFhirServerStore: () => ({ getIsInitialized: () => true }),
   publicServerName: () => 'FHIR Server',
   getServerInfoByName: async () => ({
     name: 'hapi', url: UPSTREAM, identifier: 'hapi', lastUpdated: 0, metadata: { fhirVersion: '4.0.1', supported: true },

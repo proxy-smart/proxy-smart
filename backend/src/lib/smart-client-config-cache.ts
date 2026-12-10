@@ -9,7 +9,7 @@ import { selfOnboardedKind } from '@/lib/realm-clients'
 import { PREFERRED_IDP_ATTRIBUTE, parsePatientFacing, parseServerAccess, parseUserRestrictions, type ServerAccess, type UserRestrictions } from '@/lib/smart-client-enrichment'
 import { logger } from '@/lib/logger'
 import { smartLogger } from '@/lib/smart-logger'
-import { TtlCache } from '@/lib/cache/ttl-cache'
+import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
 import { outboundUrlPolicy } from '@/lib/url-validation'
 import { NO_APP_STATE, parseAppStateRegistration, type AppStateRegistration } from '@/lib/app-state/registration'
 
@@ -50,7 +50,7 @@ export const NO_USER_RESTRICTIONS: UserRestrictions = { allowedFhirUserTypes: []
 
 /** Exported for tests: bun's `mock.module` is process-global, so a sibling suite may mock this module. */
 export function createClientConfigCache(source: ClientLookupSource) {
-  const cache = new TtlCache<SmartClientConfig>({ ttlMs: DEFAULT_TTL_MS })
+  const cache = new TenantTtlCache<SmartClientConfig>({ ttlMs: DEFAULT_TTL_MS })
 
   /** A failed lookup is NEVER cached — that would stretch one hiccup across the whole TTL. */
   async function lookup(clientId: string): Promise<ClientLookup> {

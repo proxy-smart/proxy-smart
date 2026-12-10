@@ -10,6 +10,7 @@ import { logger } from './logger'
 import { getAttr } from './keycloak-component-config'
 import { DYNAMIC_REGISTRATION_ATTRIBUTE } from './realm-clients'
 import { withoutMaskedSecret } from './secret-mask'
+import { forEachTenant } from './tenant-resolver'
 
 /** Epoch ms. */
 const EXPIRES_AT_ATTRIBUTE = 'expires_at'
@@ -119,7 +120,7 @@ export async function reapExpiredClients(
 
 let reaperTimer: ReturnType<typeof setInterval> | null = null
 
-/** Idempotent. In-process so it runs on customer deployments too. */
+/** Idempotent. In-process so it runs on customer deployments too; each sweep covers the deployment's realm and every tenant. */
 export function startDcrClientReaper(
   getAdmin: () => Promise<KcAdminClient>,
   options: { intervalMs?: number; graceDays?: number } = {},
@@ -127,8 +128,9 @@ export function startDcrClientReaper(
   if (reaperTimer) return
   const intervalMs = options.intervalMs ?? DAY_MS
   const sweep = (): void => {
-    getAdmin()
-      .then((admin) => reapExpiredClients(admin, { graceDays: options.graceDays }))
+    forEachTenant(async () => {
+      await reapExpiredClients(await getAdmin(), { graceDays: options.graceDays })
+    })
       .catch((error) =>
         logger.admin.debug('DCR reaper sweep failed', {
           error: error instanceof Error ? error.message : String(error),

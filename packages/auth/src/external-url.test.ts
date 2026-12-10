@@ -98,6 +98,20 @@ describe('checkExternalUrl', () => {
   })
 })
 
+describe('protocols', () => {
+  test('only http and https by default', () => {
+    expect(checkExternalUrlSyntax('ldap://ldap.example.com').valid).toBe(false)
+  })
+
+  test('a policy can allow other schemes and still checks the host', async () => {
+    const ldap = { protocols: ['ldap:', 'ldaps:'], resolve: resolvesTo('93.184.216.34') }
+    expect(await checkExternalUrl('ldaps://ldap.example.com:636', ldap)).toEqual({ valid: true })
+    expect((await checkExternalUrl('ldap://10.0.0.9:389', ldap)).valid).toBe(false)
+    expect((await checkExternalUrl('ldap://ldap.example.com', { ...ldap, resolve: resolvesTo('10.0.0.9') })).valid).toBe(false)
+    expect(checkExternalUrlSyntax('https://ldap.example.com', ldap).valid).toBe(false)
+  })
+})
+
 describe('readTextCapped', () => {
   test('reads a body within the cap', async () => {
     expect(await readTextCapped(new Response('{"a":1}'), 100)).toBe('{"a":1}')

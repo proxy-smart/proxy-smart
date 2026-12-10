@@ -20,6 +20,7 @@ import { ensureProxySigningIdp } from './federated-jwt'
 import { ensureTrustedEmailFirstBrokerLogin } from './broker-flows'
 import { ensureUpstreamAcr } from '../lib/upstream-acr'
 import {
+  ensureDefaultRoleComposites,
   ensureKeycloakEventLogging,
   ensureKeycloakSmtp,
   ensureLoginTheme,
@@ -31,6 +32,8 @@ import {
   ensureSystemClients,
   loadRuntimeConfigEagerly,
 } from './clients'
+import { currentTenant } from '../lib/tenant-context'
+import { startMonitoringJournals } from '../lib/monitoring-journals'
 
 export { isKeycloakAccessible, checkKeycloakConnection } from './keycloak-connection'
 export { initializeFhirServers, displayServerEndpoints } from './fhir-servers'
@@ -58,6 +61,7 @@ async function initializeKeycloak(): Promise<void> {
   await refreshCorsOrigins()
   await loadRuntimeConfigEagerly()
   await ensureOrganizationsEnabled()
+  await ensureDefaultRoleComposites()
   await ensureLoginTheme()
   await ensureUserProfileAttributes()
   await ensureSystemClients()
@@ -106,7 +110,8 @@ function reportInitializationFailure(error: unknown): void {
   logger.server.warn('⚠️  Server initialization had issues; serving now and retrying in the background')
 }
 
-async function reconcileOnce(): Promise<boolean> {
+/** Brings the current realm in line: Keycloak clients, scopes and runtime settings, then its FHIR servers. Inside runInTenant it sets up that tenant. */
+export async function reconcileRealm(): Promise<boolean> {
   try {
     if (config.keycloak.isConfigured) {
       await initializeKeycloak()
@@ -116,6 +121,7 @@ async function reconcileOnce(): Promise<boolean> {
     }
 
     await initializeFhirServers()
+    if (currentTenant()) await startMonitoringJournals()
     return true
   } catch (error) {
     reportInitializationFailure(error)
@@ -148,7 +154,7 @@ async function retryInBackground(attempt: () => Promise<boolean>, sleep: (ms: nu
  */
 export async function initializeServer(options: InitializeServerOptions = {}): Promise<void> {
   logger.server.info('Starting Proxy Smart...')
-  const attempt = options.attempt ?? reconcileOnce
+  const attempt = options.attempt ?? reconcileRealm
   if (await attempt()) return
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref()))
   void retryInBackground(attempt, sleep)

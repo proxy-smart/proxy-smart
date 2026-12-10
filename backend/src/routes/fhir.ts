@@ -5,7 +5,7 @@ import { Elysia, t, type Context } from 'elysia'
 import { validateAdminToken, validateToken } from '../lib/auth'
 import { AuthenticationError, AuthorizationError, ConfigurationError, extractBearerToken } from '../lib/admin-utils'
 import { config } from '../config'
-import { fhirServerStore, getServerInfoByName, publicServerName, type FHIRServerInfo } from '../lib/fhir-server-store'
+import { currentFhirServerStore, getServerInfoByName, publicServerName, type FHIRServerInfo } from '../lib/fhir-server-store'
 import { withPublicIdentity } from '../lib/capability-identity'
 import { getRuntimeBrandConfig } from '../lib/runtime-config'
 import { CommonErrorResponses, ErrorResponse, CacheRefreshResponse, SmartConfigurationResponse, SmartConfigurationErrorResponse, FhirProxyResponse } from '../schemas'
@@ -20,13 +20,14 @@ import { proxyBaseUrl } from '../lib/fhir-proxy-base'
 import { handleFhirBundle } from '../lib/fhir-bundle-access'
 import { isPageContinuation } from '../lib/fhir-capabilities'
 import { enforceServerAudience, invalidTokenChallenge, type AudienceTarget } from '../lib/fhir-audience-binding'
+import { TenantMap } from '../lib/cache/tenant-map'
 
 // Single-flight /metadata cache: a discovery burst (e.g. Inferno) otherwise exhausts the upstream
 // HAPI Postgres connections. Safe to share because /metadata is unauthenticated and resource-agnostic.
 const METADATA_TTL_MS = 60_000
 interface MetadataCacheEntry { body: string; contentType: string; status: number; expiresAt: number }
-const metadataCache = new Map<string, MetadataCacheEntry>()
-const metadataInflight = new Map<string, Promise<MetadataCacheEntry>>()
+const metadataCache = new TenantMap<MetadataCacheEntry>()
+const metadataInflight = new TenantMap<Promise<MetadataCacheEntry>>()
 
 async function getCachedMetadata(
   serverName: string,
@@ -319,9 +320,9 @@ export const fhirRoutes = new Elysia({ prefix: `/${config.name}/:server_name/:fh
         return { error: `FHIR server '${params.server_name}' not found` }
       }
 
-      await fhirServerStore.refreshServer(params.server_name)
+      await currentFhirServerStore().refreshServer(params.server_name)
 
-      const updatedServerInfo = fhirServerStore.getServerByName(params.server_name)
+      const updatedServerInfo = currentFhirServerStore().getServerByName(params.server_name)
 
       if (!updatedServerInfo) {
         set.status = 500

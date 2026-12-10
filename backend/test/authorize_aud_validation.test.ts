@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { fakeFetch, jsonResponse } from './helpers/fake-fetch'
 import { BASE_TEST_ENV, TEST_BASE_URL, TEST_KC_BASE_URL, useTestEnv } from './helpers/test-env'
 import { authRoutes } from '../src/routes/auth'
-import { fhirServerStore } from '../src/lib/fhir-server-store'
+import { currentFhirServerStore } from '../src/lib/fhir-server-store'
 import { config } from '../src/config'
 
 const SERVER_ID = 'aud-test-server'
@@ -30,8 +30,8 @@ function expectAccepted(res: Response): void {
 
 /** The proxy base of a server registered for these tests, under a version the proxy serves. */
 async function configuredBase(): Promise<string> {
-  await fhirServerStore.initializeServers()
-  fhirServerStore.addServer(SERVER_ID, {
+  await currentFhirServerStore().initializeServers()
+  currentFhirServerStore().addServer(SERVER_ID, {
     name: 'Aud test',
     url: 'http://aud-test.upstream/fhir',
     identifier: SERVER_ID,

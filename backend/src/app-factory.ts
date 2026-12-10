@@ -38,6 +38,8 @@ import { appStoreResponse, type AppStoreQuery } from './web/app-store-page'
 import { setDispatchApp } from './lib/ai/tool-registry'
 import { adminUiRedirect, findAssetMounts, hashedAssetRoutes, publicStaticPlugin, serveSpaIndex } from './web/static-assets'
 import { PUBLIC_APPS_DIR, PUBLIC_ROOT } from './lib/paths'
+import { tenantContextPlugin } from './lib/tenant-resolver'
+import { platformRoutes } from './lib/extensions'
 
 const APP_STORE_QUERY = t.Object({
     size: t.Optional(t.String()),
@@ -85,6 +87,8 @@ export const ELYSIA_OPTIONS = {
 export function createApp() {
     const assetMounts = findAssetMounts()
     const app = new Elysia({ ...ELYSIA_OPTIONS })
+        .use(tenantContextPlugin)
+        .use(platformRoutes)
         .use(cors({
             origin: (request: Request) => {
                 // DICOMweb uses Bearer tokens, not cookies — safe to allow any origin.

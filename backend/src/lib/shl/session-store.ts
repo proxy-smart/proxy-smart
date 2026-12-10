@@ -9,6 +9,7 @@ import { DATA_DIR } from '../paths'
 import { hasDatabaseUrl } from '../pg-pool'
 import { PostgresShlBackend } from './pg-backend'
 import { SqliteShlBackend } from './sqlite-backend'
+import { fromTenantStorageKey, tenantStorageKey } from '../tenant-context'
 import {
   fromShlRow,
   toShlRow,
@@ -27,7 +28,7 @@ export interface ShlSessionStoreOptions {
   prepare?: () => Promise<void>
 }
 
-/** SHL sessions on whichever backend the deployment has; corrupt rows never open. */
+/** SHL sessions on whichever backend the deployment has; corrupt rows never open. Ids and viewer tokens are stored under the tenant storage key, so a link opens only in the tenant that issued it. */
 export class ShlSessionStore {
   private ready: Promise<void> | null = null
 
@@ -38,58 +39,59 @@ export class ShlSessionStore {
 
   async set(id: string, session: ShlSession): Promise<void> {
     await this.prepared()
-    await this.backend.put(toShlRow(id, session, Date.now()))
+    const row = toShlRow(tenantStorageKey(id), session, Date.now())
+    await this.backend.put({ ...row, session_token: tenantStorageKey(row.session_token) })
   }
 
   async get(id: string): Promise<ShlSession | undefined> {
-    return (await this.read('id', id))?.session
+    return (await this.read('id', tenantStorageKey(id)))?.session
   }
 
   /** Reverse lookup by the viewer's bearer token. */
   async getByToken(token: string): Promise<{ id: string; session: ShlSession } | undefined> {
-    return this.read('session_token', token)
+    return this.read('session_token', tenantStorageKey(token))
   }
 
   async delete(id: string): Promise<void> {
     await this.prepared()
-    await this.backend.remove(id)
+    await this.backend.remove(tenantStorageKey(id))
   }
 
   async incrementAccessCount(id: string): Promise<void> {
     await this.prepared()
-    await this.backend.incrementAccessCount(id)
+    await this.backend.incrementAccessCount(tenantStorageKey(id))
   }
 
   async claimPasscodeAttempt(id: string, max: number): Promise<number | null> {
     await this.prepared()
-    return this.backend.claimPasscodeAttempt(id, max)
+    return this.backend.claimPasscodeAttempt(tenantStorageKey(id), max)
   }
 
   async refundPasscodeAttempt(id: string): Promise<void> {
     await this.prepared()
-    await this.backend.refundPasscodeAttempt(id)
+    await this.backend.refundPasscodeAttempt(tenantStorageKey(id))
   }
 
   /** An unseen fingerprint is a new distinct device; a repeat bumps that device's count. */
   async recordAccess(id: string, fingerprint: string): Promise<void> {
     await this.prepared()
-    await this.backend.recordAccess(id, fingerprint, Date.now())
+    await this.backend.recordAccess(tenantStorageKey(id), fingerprint, Date.now())
   }
 
   async distinctDeviceCount(id: string): Promise<number> {
     await this.prepared()
-    return this.backend.distinctDevices(id)
+    return this.backend.distinctDevices(tenantStorageKey(id))
   }
 
   /** Write-once, so whoever holds the link cannot re-attribute writes already made under the first signature. */
   async recordAttestation(id: string, attestation: ShlAttestation): Promise<boolean> {
     await this.prepared()
-    return this.backend.recordAttestation(id, JSON.stringify(attestation))
+    return this.backend.recordAttestation(tenantStorageKey(id), JSON.stringify(attestation))
   }
 
   async markConsentMirrored(id: string): Promise<void> {
     await this.prepared()
-    await this.backend.markConsentMirrored(id)
+    await this.backend.markConsentMirrored(tenantStorageKey(id))
   }
 
   /** Active sessions whose Consent mirror was never confirmed: the reconciliation sweep's work list. */
@@ -119,12 +121,15 @@ export class ShlSessionStore {
       logger.auth.warn('SHL store: ignoring a session row with unexpected column types')
       return undefined
     }
-    const session = fromShlRow(raw)
+    const id = fromTenantStorageKey(raw.id)
+    const sessionToken = fromTenantStorageKey(raw.session_token)
+    if (id === null || sessionToken === null) return undefined
+    const session = fromShlRow({ ...raw, session_token: sessionToken })
     if (!session) {
-      logger.auth.warn('SHL store: ignoring a session whose stored JSON does not match its schema', { id: raw.id })
+      logger.auth.warn('SHL store: ignoring a session whose stored JSON does not match its schema', { id })
       return undefined
     }
-    return { id: raw.id, session }
+    return { id, session }
   }
 }
 

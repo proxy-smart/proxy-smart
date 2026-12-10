@@ -6,13 +6,7 @@ import './lib/paths'
 import { config, DEV_FIXTURE_ADMIN_CLIENT_SECRET } from './config'
 import { logger } from './lib/logger'
 import { initializeServer, displayServerEndpoints } from './init'
-import { oauthMetricsLogger } from './lib/oauth-metrics-logger'
-import { consentMetricsLogger } from './lib/consent-metrics-logger'
-import { fhirHealthLogger } from './lib/fhir-health-logger'
-import { fhirProxyMetricsLogger } from './lib/fhir-proxy-metrics-logger'
-import { adminAuditLogger } from './lib/admin-audit-logger'
-import { emailEventsLogger } from './lib/email-events-logger'
-import { authEventsLogger } from './lib/auth-events-logger'
+import { startMonitoringJournals } from './lib/monitoring-journals'
 import { createApp } from './app-factory'
 import { startShareConsentReconciler } from './lib/consent/shl-consent'
 import { startDcrClientReaper } from './lib/dcr-client-reaper'
@@ -21,6 +15,7 @@ import { ensureApplicationDatabase } from './lib/pg-pool'
 import { existsSync, readFileSync } from 'fs'
 import { securityEnvErrors } from './lib/enforcement-mode'
 import { registerMarketplaceUsage } from './lib/marketplace-metering'
+import { loadExtensions, startExtensions } from './lib/extensions'
 
 // Security guard: refuse to start with dev auth bypass in production
 if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEV_AUTH_BYPASS === 'true') {
@@ -62,35 +57,14 @@ const app = createApp()
 // Export the app instance for type generation
 export { app }
 
-// Initialize and start server
-initializeServer()
+// Extensions first: one that fails to load stops the start, so a deployment never serves half-configured.
+loadExtensions()
+  .then(() => initializeServer())
   .then(async () => {
     // Before anything reads the admin-config store, which lives in that database.
     await ensureApplicationDatabase();
 
-    // Initialize OAuth metrics logger
-    await oauthMetricsLogger.initialize();
-
-    // Initialize Consent metrics logger
-    await consentMetricsLogger.initialize();
-
-    // Initialize Admin audit logger
-    await adminAuditLogger.initialize();
-
-    // Initialize FHIR health logger and start background checks (every 30s)
-    await fhirHealthLogger.initialize();
-    fhirHealthLogger.start();
-
-    // Initialize FHIR proxy metrics logger
-    await fhirProxyMetricsLogger.initialize();
-
-    // Initialize Email events logger and start background polling (every 60s)
-    await emailEventsLogger.initialize();
-    emailEventsLogger.start();
-
-    // Initialize Auth events logger and start background polling (every 60s)
-    await authEventsLogger.initialize();
-    authEventsLogger.start();
+    await startMonitoringJournals();
 
     // Retire dynamically-registered clients past the lifetime they were registered with.
     // Daily, in-process rather than a CI cron so it also runs on customer deployments.
@@ -119,6 +93,7 @@ initializeServer()
         // Repair any SHL shares whose Consent mirror never landed, so every
         // active link stays revocable via the consent portal.
         startShareConsentReconciler()
+        await startExtensions()
         await displayServerEndpoints()
       })
     } catch (listenError) {

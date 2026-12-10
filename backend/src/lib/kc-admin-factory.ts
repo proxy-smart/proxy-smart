@@ -103,7 +103,8 @@ function routeResourceCalls(client: KcAdminClient, run: <T>(call: () => Promise<
 export function createAdminClientFactory(readConnection: AdminConnectionSource, health: AdminApiHealth = adminApiHealth) {
   const tokens = new TokenCache()
   const tokenFailures = new WeakSet<object>()
-  let cached: { identity: string; client: KcAdminClient } | null = null
+  /** By identity (base URL, realm, client, secret), so each tenant keeps its own client. */
+  const clients = new Map<string, KcAdminClient>()
 
   async function tokenFor(connection: AdminConnection): Promise<string> {
     try {
@@ -124,7 +125,7 @@ export function createAdminClientFactory(readConnection: AdminConnectionSource, 
   }
 
   /** A 401 may come from a token issued before the client's scopes changed: drop it and retry once. */
-  async function withFreshTokenRetry<T>(call: () => Promise<T>): Promise<T> {
+  async function withFreshTokenRetry<T>(identity: string, call: () => Promise<T>): Promise<T> {
     try {
       const result = await call()
       health.record('ok')
@@ -135,7 +136,7 @@ export function createAdminClientFactory(readConnection: AdminConnectionSource, 
         throw error
       }
     }
-    tokens.clear()
+    tokens.delete(identity)
     try {
       const result = await call()
       health.record('ok')
@@ -155,16 +156,16 @@ export function createAdminClientFactory(readConnection: AdminConnectionSource, 
       // Eager, so a refused credential surfaces here rather than mid-request.
       await tokenFor(connection)
 
-      if (cached?.identity !== identity) {
-        const client = new KcAdminClient({
-          baseUrl: connection.baseUrl,
-          realmName: connection.realm,
-        })
-        client.registerTokenProvider({ getAccessToken: () => tokenFor(connection) })
-        cached = { identity, client: routeResourceCalls(client, withFreshTokenRetry) }
-      }
-
-      return cached.client
+      const existing = clients.get(identity)
+      if (existing) return existing
+      const client = new KcAdminClient({
+        baseUrl: connection.baseUrl,
+        realmName: connection.realm,
+      })
+      client.registerTokenProvider({ getAccessToken: () => tokenFor(connection) })
+      const routedClient = routeResourceCalls(client, (call) => withFreshTokenRetry(identity, call))
+      clients.set(identity, routedClient)
+      return routedClient
     },
 
     /** GET/POST/... `/admin/realms/{realm}{path}` as the service account; null when not configured. Throws AdminApiResponseError on a non-2xx. */
@@ -173,7 +174,7 @@ export function createAdminClientFactory(readConnection: AdminConnectionSource, 
       if (!connection) return null
 
       const url = `${connection.baseUrl}/admin/realms/${connection.realm}${path}`
-      return withFreshTokenRetry(async () => {
+      return withFreshTokenRetry(identityOf(connection), async () => {
         const headers = new Headers(init.headers)
         headers.set('Authorization', `Bearer ${await tokenFor(connection)}`)
         const res = await fetch(url, { ...init, headers })
@@ -184,12 +185,13 @@ export function createAdminClientFactory(readConnection: AdminConnectionSource, 
 
     /** After the service account's own roles change: the cached bearer predates them. */
     invalidateToken(): void {
-      tokens.clear()
+      const connection = readConnection()
+      if (connection) tokens.delete(identityOf(connection))
     },
 
     reset(): void {
       tokens.clear()
-      cached = null
+      clients.clear()
     },
   }
 }

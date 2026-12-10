@@ -19,6 +19,7 @@ import {
   type OAuthPredictiveInsightsType,
   type OAuthWeekdayInsightType
 } from '../schemas/monitoring'
+import { tenantScoped } from './tenant-scoped'
 
 export type OAuthFlowEvent = OAuthEventType
 type OAuthPredictiveInsights = OAuthPredictiveInsightsType
@@ -379,4 +380,4 @@ function computeLinearTrend(values: number[]): {
   return { slope, direction, confidence }
 }
 
-export const oauthMetricsLogger = new OAuthMetricsLogger()
+export const oauthMetricsLogger = tenantScoped(() => new OAuthMetricsLogger())

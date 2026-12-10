@@ -1,0 +1,37 @@
+{
+  "name": "@proxy-smart/extension-api",
+  "version": "0.1.0",
+  "versionPolicy": "independent",
+  "private": false,
+  "type": "module",
+  "description": "The contract a Proxy Smart extension is loaded with: tenant types, the tenant resolver, and the API the backend hands an extension at startup.",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/proxy-smart/proxy-smart.git",
+    "directory": "packages/extension-api"
+  },
+  "license": "AGPL-3.0-or-later OR LicenseRef-Commercial",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
+  },
+  "devDependencies": {
+    "@types/bun": "~1.4.5",
+    "typescript": "^6.0.3"
+  }
+}

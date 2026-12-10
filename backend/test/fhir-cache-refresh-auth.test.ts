@@ -8,11 +8,11 @@ import { signTestToken } from './helpers/jwt-test-keys'
 const refreshed: string[] = []
 
 mock.module('../src/lib/fhir-server-store', () => ({
-  fhirServerStore: {
+  currentFhirServerStore: () => ({
     getIsInitialized: () => true,
     refreshServer: async (name: string) => { refreshed.push(name) },
     getServerByName: () => ({ metadata: { fhirVersion: '4.0.1', supported: true } }),
-  },
+  }),
   publicServerName: () => 'FHIR Server',
   getServerInfoByName: async () => ({ name: 'hapi', url: 'http://upstream.test/fhir', identifier: 'hapi', lastUpdated: 0, metadata: { fhirVersion: '4.0.1', supported: true } }),
   fhirResourceUrlFor: () => 'http://localhost/proxy-smart-backend/hapi/R4',

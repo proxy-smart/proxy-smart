@@ -14,6 +14,7 @@ import { logger } from './logger'
 import { AUTH_EVENT_TYPES } from './keycloak-event-types'
 import { matchesSchema } from './type-guards'
 import { AuthEvent as AuthEventSchema, type AuthAnalyticsResponseType, type AuthEventType } from '@/schemas/auth-monitoring'
+import { tenantScoped } from './tenant-scoped'
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -80,4 +81,4 @@ export class AuthEventsLogger extends BaseEventsLogger<AuthEvent, AuthAnalytics>
 
 // ─── Singleton export ───────────────────────────────────────────
 
-export const authEventsLogger = new AuthEventsLogger()
+export const authEventsLogger = tenantScoped(() => new AuthEventsLogger())

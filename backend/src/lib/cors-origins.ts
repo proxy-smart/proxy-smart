@@ -5,15 +5,28 @@ import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { errorResponseStatus } from '@/lib/type-guards'
 import { getAdminClient } from '@/lib/kc-admin-factory'
+import { TenantMap } from '@/lib/cache/tenant-map'
 
-/** CORS_ORIGINS merged with the webOrigins of the clients registered in Keycloak. */
-let cachedOrigins: string[] = []
-let nextRefreshAt = 0
+interface OriginsState {
+  /** CORS_ORIGINS merged with the webOrigins of the clients registered in Keycloak. */
+  origins: string[]
+  nextRefreshAt: number
+}
+
+const originsByTenant = new TenantMap<OriginsState>()
+
+function originsState(): OriginsState {
+  const existing = originsByTenant.get('cors-origins')
+  if (existing) return existing
+  const created: OriginsState = { origins: [], nextRefreshAt: 0 }
+  originsByTenant.set('cors-origins', created)
+  return created
+}
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const RETRY_INTERVAL_MS = 30 * 1000
 
 export function getAllowedOrigins(): string[] {
-  return cachedOrigins.length > 0 ? cachedOrigins : config.cors.origins
+  return originsState().origins.length > 0 ? originsState().origins : config.cors.origins
 }
 
 /** scheme://host[:port] with a default port dropped and the host lowercased, or null for anything else. */
@@ -52,13 +65,13 @@ export async function refreshCorsOrigins(): Promise<void> {
   try {
     const admin = await getAdminClient()
     if (!admin) {
-      cachedOrigins = config.cors.origins
-      nextRefreshAt = Date.now() + REFRESH_INTERVAL_MS
+      originsState().origins = config.cors.origins
+      originsState().nextRefreshAt = Date.now() + REFRESH_INTERVAL_MS
       if (process.env.NODE_ENV === 'production') {
         logger.auth.error('No Keycloak admin credentials — SMART app webOrigins cannot be read', {
           adminClientId: config.keycloak.adminClientId ?? '(unset)',
           hasSecret: !!config.keycloak.adminClientSecret,
-          consequence: `CORS is limited to CORS_ORIGINS (${cachedOrigins.length} origin(s))`,
+          consequence: `CORS is limited to CORS_ORIGINS (${originsState().origins.length} origin(s))`,
         })
       }
       return
@@ -82,16 +95,16 @@ export async function refreshCorsOrigins(): Promise<void> {
     }
 
     const staticOrigins = config.cors.origins
-    cachedOrigins = [...new Set([...staticOrigins, ...dynamicOrigins])].filter(Boolean)
-    nextRefreshAt = Date.now() + REFRESH_INTERVAL_MS
+    originsState().origins = [...new Set([...staticOrigins, ...dynamicOrigins])].filter(Boolean)
+    originsState().nextRefreshAt = Date.now() + REFRESH_INTERVAL_MS
 
     logger.auth.debug('CORS origins refreshed', {
       static: staticOrigins.length,
       dynamic: dynamicOrigins.size,
-      total: cachedOrigins.length,
+      total: originsState().origins.length,
     })
   } catch (error) {
-    nextRefreshAt = Date.now() + RETRY_INTERVAL_MS
+    originsState().nextRefreshAt = Date.now() + RETRY_INTERVAL_MS
     // Admin-client errors often say only "Unable to determine error message"; name what was attempted.
     const detail = error instanceof Error ? error.message : String(error)
     const status = errorResponseStatus(error)
@@ -103,16 +116,16 @@ export async function refreshCorsOrigins(): Promise<void> {
       adminClientId: config.keycloak.adminClientId,
       consequence: 'SMART app webOrigins are NOT in effect',
     })
-    if (cachedOrigins.length === 0) {
-      cachedOrigins = config.cors.origins
+    if (originsState().origins.length === 0) {
+      originsState().origins = config.cors.origins
     }
   }
 }
 
 /** Starts at most one background refresh per interval, however many requests arrive. */
 export function refreshIfStale(): void {
-  if (Date.now() < nextRefreshAt) return
-  nextRefreshAt = Date.now() + RETRY_INTERVAL_MS
+  if (Date.now() < originsState().nextRefreshAt) return
+  originsState().nextRefreshAt = Date.now() + RETRY_INTERVAL_MS
   refreshCorsOrigins().catch(() => {})
 }
 

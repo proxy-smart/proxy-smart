@@ -9,6 +9,7 @@ import { config, pemEnv } from '@/config'
 import { logger } from '@/lib/logger'
 import { isRecord, optionalString } from '@/lib/type-guards'
 import type { JsonWebKeyType, JWKSResponseType } from '@/schemas'
+import { TenantMap } from './cache/tenant-map'
 
 interface ProxyKeyPair {
   privateKeyPem: string
@@ -96,14 +97,14 @@ export function signProxyAssertion(clientId: string): string {
   })
 }
 
-let _kcRealmIssuer: string | null = null
+const discoveredIssuers = new TenantMap<string>()
 
-// With KC_HOSTNAME set, Keycloak reports the public issuer even on the internal network, so discovery wins.
+// With KC_HOSTNAME or a realm frontend URL set, Keycloak reports the public issuer even on the internal network, so discovery wins.
 export function getKcRealmIssuer(): string {
-  return _kcRealmIssuer ?? `${config.keycloak.baseUrl}/realms/${config.keycloak.realm}`
+  return discoveredIssuers.get('issuer') ?? `${config.keycloak.baseUrl}/realms/${config.keycloak.realm}`
 }
 
-/** Call once at startup; on failure the internal URL stays, which is correct without KC_HOSTNAME. */
+/** Call once per realm at startup; on failure the internal URL stays, which is correct without KC_HOSTNAME. */
 export async function resolveKcRealmIssuer(): Promise<void> {
   const discoveryUrl = `${config.keycloak.baseUrl}/realms/${config.keycloak.realm}/.well-known/openid-configuration`
   try {
@@ -118,8 +119,8 @@ export async function resolveKcRealmIssuer(): Promise<void> {
     const data: unknown = await resp.json()
     const issuer = isRecord(data) ? optionalString(data.issuer) : undefined
     if (issuer) {
-      _kcRealmIssuer = issuer
-      logger.server.info('Resolved KC realm issuer from OIDC discovery', { issuer: _kcRealmIssuer })
+      discoveredIssuers.set('issuer', issuer)
+      logger.server.info('Resolved KC realm issuer from OIDC discovery', { issuer })
     }
   } catch (err) {
     logger.server.warn('KC OIDC discovery unreachable, using internal URL for realm issuer', {
