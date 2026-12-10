@@ -7,6 +7,13 @@ import { AdminConfigStore, type AdminConfigBackend, type AdminConfigValue } from
 import { currentFhirServerStore, type FHIRServerInfo } from '../src/lib/fhir-server-store'
 import { mtlsStore } from '../src/lib/mtls-store'
 import { runInTenant } from '../src/lib/tenant-context'
+import { MemoryAppStateBackend, TenantScopedAppStateBackend, type AppStateRecord } from '../src/lib/app-state/store'
+import { ShlSessionStore } from '../src/lib/shl/session-store'
+import { SqliteShlBackend } from '../src/lib/shl/sqlite-backend'
+import type { ShlSession } from '../src/lib/shl/session'
+import { join } from 'path'
+import { tmpdir } from 'os'
+import { randomUUID } from 'crypto'
 
 const ACME = { realm: 'acme', origin: 'https://acme.example.org' }
 const GLOBEX = { realm: 'globex', origin: 'https://globex.example.org' }
@@ -56,6 +63,38 @@ describe('tenant isolation of shared stores', () => {
     expect((await runInTenant(GLOBEX, () => mtlsStore.getConfig('server-0')))?.clientCert).toBeUndefined()
     expect((await runInTenant(GLOBEX, () => mtlsStore.listConfigs())).map((c) => c.serverId)).toEqual(['server-0'])
     expect(await mtlsStore.getConfig('server-0')).toBeNull()
+  })
+
+  it('keeps app state for a repeated subject and state code per tenant', async () => {
+    const backend = new TenantScopedAppStateBackend(new MemoryAppStateBackend())
+    const record = (id: string, note: string): AppStateRecord => ({
+      id, version: 1, stateCode: 'https://app.example/settings', subject: 'Patient/123', clientId: 'growth-chart',
+      resource: { resourceType: 'Basic', id, code: { coding: [{ system: 'https://app.example', code: 'settings' }] }, extension: [{ url: 'note', valueString: note }] },
+    })
+    await runInTenant(ACME, () => backend.insert(record('a1', 'acme'), 10))
+
+    const query = { stateCode: 'https://app.example/settings', subject: 'Patient/123' }
+    expect((await runInTenant(ACME, () => backend.search(query))).map((r) => r.id)).toEqual(['a1'])
+    expect(await runInTenant(GLOBEX, () => backend.search(query))).toEqual([])
+    expect(await runInTenant(GLOBEX, () => backend.get('a1'))).toBeNull()
+    expect(await runInTenant(GLOBEX, () => backend.remove('a1', 1))).toBe(false)
+    expect((await runInTenant(ACME, () => backend.get('a1')))?.stateCode).toBe('https://app.example/settings')
+  })
+
+  it('opens a Smart Health Link only in the tenant that issued it', async () => {
+    const store = new ShlSessionStore(new SqliteShlBackend(join(tmpdir(), `shl-tenant-${randomUUID()}.sqlite`), { purgeIntervalMs: 0 }))
+    const session: ShlSession = {
+      shl: { url: 'u', key: 'k' }, jwe: 'jwe', sessionToken: 'tok-1', patientId: 'patient-1',
+      fhirServerUrl: 'https://fhir.test/fhir', expiresAt: Date.now() + 3_600_000, verifiedOnly: false, accessCount: 0,
+    }
+    await runInTenant(ACME, () => store.set('link-1', session))
+
+    expect((await runInTenant(ACME, () => store.get('link-1')))?.sessionToken).toBe('tok-1')
+    expect((await runInTenant(ACME, () => store.getByToken('tok-1')))?.id).toBe('link-1')
+    expect(await runInTenant(GLOBEX, () => store.get('link-1'))).toBeUndefined()
+    expect(await runInTenant(GLOBEX, () => store.getByToken('tok-1'))).toBeUndefined()
+    expect(await store.get('link-1')).toBeUndefined()
+    store.dispose()
   })
 
   it('gives each tenant its own FHIR server registry', () => {

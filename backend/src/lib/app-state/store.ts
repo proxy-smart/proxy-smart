@@ -10,6 +10,7 @@ import { DATA_DIR, ensureDataDir } from '../paths'
 import type { Pool, QueryResultRow } from 'pg'
 import { getSharedPool, hasDatabaseUrl, schemaOnce, withTransaction } from '../pg-pool'
 import { isRecord } from '../type-guards'
+import { fromTenantStorageKey, tenantStorageKey } from '../tenant-context'
 
 export interface AppStateRecord {
   id: string
@@ -208,8 +209,46 @@ export class PostgresAppStateBackend implements AppStateBackend {
   }
 }
 
+/** Keeps each tenant's app state apart: rows carry tenantStorageKey(stateCode), and another tenant's row reads as absent. */
+export class TenantScopedAppStateBackend implements AppStateBackend {
+  constructor(private readonly inner: AppStateBackend) {}
+
+  insert(record: AppStateRecord, maxPerSubject: number): Promise<boolean> {
+    return this.inner.insert(this.stored(record), maxPerSubject)
+  }
+
+  async get(id: string): Promise<AppStateRecord | null> {
+    const record = await this.inner.get(id)
+    return record ? this.own(record) : null
+  }
+
+  async replace(record: AppStateRecord, expectedVersion: number): Promise<boolean> {
+    if (!(await this.get(record.id))) return false
+    return this.inner.replace(this.stored(record), expectedVersion)
+  }
+
+  async remove(id: string, expectedVersion: number): Promise<boolean> {
+    if (!(await this.get(id))) return false
+    return this.inner.remove(id, expectedVersion)
+  }
+
+  async search(query: AppStateQuery): Promise<AppStateRecord[]> {
+    const records = await this.inner.search({ ...query, stateCode: tenantStorageKey(query.stateCode) })
+    return records.flatMap((record) => this.own(record) ?? [])
+  }
+
+  private stored(record: AppStateRecord): AppStateRecord {
+    return { ...record, stateCode: tenantStorageKey(record.stateCode) }
+  }
+
+  private own(record: AppStateRecord): AppStateRecord | null {
+    const stateCode = fromTenantStorageKey(record.stateCode)
+    return stateCode === null ? null : { ...record, stateCode }
+  }
+}
+
 export function createAppStateBackend(): AppStateBackend {
-  if (hasDatabaseUrl()) return new PostgresAppStateBackend()
+  if (hasDatabaseUrl()) return new TenantScopedAppStateBackend(new PostgresAppStateBackend())
   ensureDataDir()
-  return new FileAppStateBackend(join(DATA_DIR, 'app-state.json'))
+  return new TenantScopedAppStateBackend(new FileAppStateBackend(join(DATA_DIR, 'app-state.json')))
 }
