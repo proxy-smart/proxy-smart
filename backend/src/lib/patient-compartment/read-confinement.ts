@@ -4,7 +4,6 @@
 // Reads, searches and operations under a patient-confined grant stay inside that patient's compartment.
 
 import { parseFhirPath } from '../fhir-capabilities'
-import { bundleEntryCount, upstreamFhirQuery } from '../fhir-upstream-query'
 import { logger } from '../logger'
 import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
 import type { AccessControlContext, AccessControlResult } from '../smart-access-control'
@@ -17,8 +16,10 @@ type Decision = AccessDecision<{ queryString: string }>
 const OWN_RECORD_ONLY = 'You can only access your own patient record'
 const OWNERSHIP_UNVERIFIABLE = 'Failed to validate resource ownership on upstream FHIR server'
 
-function withParam(queryString: string, [name, value]: [string, string]): string {
-  return `${queryString}${queryString ? '&' : '?'}${name}=${encodeURIComponent(value).replaceAll('%2F', '/')}`
+const paramPair = ([name, value]: [string, string]): string => `${name}=${encodeURIComponent(value).replaceAll('%2F', '/')}`
+
+function withParam(queryString: string, param: [string, string]): string {
+  return `${queryString}${queryString ? '&' : '?'}${paramPair(param)}`
 }
 
 /** Why the request reaches beyond any one patient's compartment; null when it can be confined. */
@@ -64,10 +65,9 @@ async function decide(ctx: AccessControlContext, queryString: string, patientId:
 
   const id = path.isInstance ? path.resourceId : null
   if (!id || resourceType === 'Patient') return { allowed: true, queryString }
-  const url = `${ctx.serverUrl}/${resourceType}${withParam(`?_id=${encodeURIComponent(id)}`, param)}&_format=json`
-  const bundle = await upstreamFhirQuery(ctx, url, 'patient resource ownership check')
-  if (bundle === null) return upstreamUnverifiable(OWNERSHIP_UNVERIFIABLE)
-  if (bundleEntryCount(bundle) === 0) return refusal(`${resourceType}/${id} does not belong to your patient record`)
+  const lookup = await lookupStored(ctx, resourceType, id, 'patient resource ownership check', `&${paramPair(param)}`)
+  if (lookup.status === 'unverifiable') return upstreamUnverifiable(OWNERSHIP_UNVERIFIABLE)
+  if (lookup.status === 'absent') return refusal(`${resourceType}/${id} does not belong to your patient record`)
   return { allowed: true, queryString }
 }
 

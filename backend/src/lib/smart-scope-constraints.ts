@@ -4,7 +4,7 @@
 // SMART 2.0 search-parameter constraints on scopes; whatever cannot be evaluated is refused.
 
 import { normalizeSearchParams, parseFhirPath, type ServerCapabilities } from './fhir-capabilities'
-import { bundleEntryCount, upstreamFhirQuery } from './fhir-upstream-query'
+import { lookupStored } from './patient-compartment/stored-resource'
 import { resourceMatchesToken } from './fhir-token-match'
 import { logger } from './logger'
 import { getRuntimeAccessControlConfig } from './runtime-config'
@@ -100,18 +100,16 @@ async function storedResourceMatches(
       continue
     }
     const params = constraint.params.map(([n, v]) => `&${encodeURIComponent(n)}=${encodeURIComponent(v)}`).join('')
-    const url = `${ctx.serverUrl}/${resourceType}?_id=${encodeURIComponent(id)}${params}&_format=json`
-    const bundle = await upstreamFhirQuery(ctx, url, 'scope constraint check')
-    if (bundle === null) undecided = true
-    else if (bundleEntryCount(bundle) > 0) return true
+    const lookup = await lookupStored(ctx, resourceType, id, 'scope constraint check', params)
+    if (lookup.status === 'found') return true
+    if (lookup.status === 'unverifiable') undecided = true
   }
   return undecided ? null : false
 }
 
 async function storedResourceExists(ctx: AccessControlContext, resourceType: string, id: string): Promise<boolean | null> {
-  const url = `${ctx.serverUrl}/${resourceType}?_id=${encodeURIComponent(id)}&_format=json`
-  const bundle = await upstreamFhirQuery(ctx, url, 'scope constraint existence check')
-  return bundle === null ? null : bundleEntryCount(bundle) > 0
+  const lookup = await lookupStored(ctx, resourceType, id, 'scope constraint existence check')
+  return lookup.status === 'unverifiable' ? null : lookup.status === 'found'
 }
 
 function checkBody(req: ConstraintRequest, resourceType: string, constraints: ScopeConstraint[]): Decision | null {

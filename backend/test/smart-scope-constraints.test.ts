@@ -17,9 +17,12 @@ const LAB_SCOPE = `patient/Observation.rs?category=${LAB}`
 
 type Upstream = (url: string) => Response
 
+function bundleWith(resources: Record<string, unknown>[]): Response {
+  return new Response(JSON.stringify({ resourceType: 'Bundle', type: 'searchset', entry: resources.map((resource) => ({ resource })) }), { status: 200 })
+}
+
 function bundleOf(count: number): Response {
-  const entry = Array.from({ length: count }, (_, i) => ({ resource: { resourceType: 'Observation', id: `o${i}` } }))
-  return new Response(JSON.stringify({ resourceType: 'Bundle', type: 'searchset', entry }), { status: 200 })
+  return bundleWith(Array.from({ length: count }, (_, i) => ({ resourceType: 'Observation', id: `o${i + 1}` })))
 }
 
 function scopedContext(scope: string, overrides: Partial<AccessControlContext> = {}, upstream: Upstream = () => bundleOf(0)): AccessControlContext {
@@ -162,6 +165,8 @@ describe('enforceScopeConstraints', () => {
   beforeEach(() => { process.env.SCOPE_ENFORCEMENT_MODE = 'enforce' })
   afterEach(() => { delete process.env.SCOPE_ENFORCEMENT_MODE })
 
+  const WRITE_SCOPE = `patient/Observation.cud?category=${LAB}`
+
   const run = (ctx: AccessControlContext, req: { queryString?: string; body?: string } = {}) =>
     enforceScopeConstraints(ctx, { queryString: req.queryString ?? '', body: req.body }, constraintsFor(String(ctx.tokenPayload.scope), ctx.method, ctx.resourcePath))
 
@@ -187,6 +192,15 @@ describe('enforceScopeConstraints', () => {
     expect(result.status).toBe(403)
   })
 
+  it('admits a read or delete only on an answer that holds the requested resource itself', async () => {
+    const answering = (resource: Record<string, unknown>) => () => bundleWith([resource])
+    const outcome = { resourceType: 'OperationOutcome', issue: [{ severity: 'warning', code: 'processing' }] }
+    for (const resource of [outcome, { resourceType: 'Observation', id: 'o9' }, { resourceType: 'Condition', id: 'o1' }]) {
+      expect((await run(scopedContext(LAB_SCOPE, { resourcePath: 'Observation/o1' }, answering(resource)))).allowed).toBe(false)
+      expect((await run(scopedContext(WRITE_SCOPE, { method: 'DELETE', resourcePath: 'Observation/o1' }, answering(resource)))).allowed).toBe(false)
+    }
+  })
+
   it('fails closed when the upstream check fails', async () => {
     const result = await run(scopedContext(LAB_SCOPE, { resourcePath: 'Observation/o1' }, () => new Response('boom', { status: 500 })))
     expect(result.allowed).toBe(false)
@@ -204,8 +218,6 @@ describe('enforceScopeConstraints', () => {
     expect(result.allowed).toBe(false)
     expect(fetch).not.toHaveBeenCalled()
   })
-
-  const WRITE_SCOPE = `patient/Observation.cud?category=${LAB}`
 
   it('admits a create whose body satisfies the constraint and refuses one that does not', async () => {
     const ctx = scopedContext(WRITE_SCOPE, { method: 'POST' })
