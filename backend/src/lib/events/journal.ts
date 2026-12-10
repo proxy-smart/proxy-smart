@@ -2,30 +2,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 /**
- * Event journal — the substrate under every events logger: JSONL persistence,
- * ring buffer, pub/sub, bootstrap from disk, analytics refresh.
- *
- * Subclasses own only their event shape, their filters and their aggregation.
+ * Event journal: the substrate under every events logger. A store (the shared Postgres, else this node's
+ * JSONL file), a ring buffer, pub/sub, bootstrap and analytics. Subclasses own only their event shape,
+ * filters and aggregation.
  */
 
-import { appendFile, mkdir, rename, writeFile } from 'fs/promises'
-import { existsSync, createReadStream } from 'fs'
+import { mkdir, writeFile } from 'fs/promises'
+import { existsSync } from 'fs'
 import { join } from 'path'
-import { createInterface } from 'readline'
+import { config } from '../../config'
+import { hasDatabaseUrl } from '../pg-pool'
+import type { PgTableOptions } from '../cache/pg-expiring-table'
+import { FileJournalStore, toJsonl, type JournalEvent, type JournalLogChannel, type JournalStore } from './journal-store'
+import { PostgresJournalStore } from './pg-journal-store'
 
-/** Minimum shape the journal needs to persist, order and window an event. */
-export interface JournalEvent {
-  id: string
-  timestamp: string
-}
-
-/** The log channels of ./logger, structurally. */
-export interface JournalLogChannel {
-  error(message: string, data?: Record<string, unknown>, error?: Error): void
-  warn(message: string, data?: Record<string, unknown>): void
-  info(message: string, data?: Record<string, unknown>): void
-  debug(message: string, data?: Record<string, unknown>): void
-}
+export type { JournalEvent, JournalLogChannel } from './journal-store'
 
 export interface EventJournalConfig<TEvent> {
   /** Accepts a persisted line as an event; lines from older or corrupt files that fail it are skipped. */
@@ -38,7 +29,7 @@ export interface EventJournalConfig<TEvent> {
   idPrefix: string
   channel: JournalLogChannel
   ringBufferSize?: number
-  /** Age limit when loading from disk; omit to take the newest ring buffer's worth. */
+  /** Age limit when loading from the store; omit to take the newest ring buffer's worth. */
   loadWindowMs?: number
   /** Window analytics are computed over. Defaults to 24h. */
   analyticsWindowMs?: number
@@ -48,6 +39,12 @@ export interface EventJournalConfig<TEvent> {
   logDir?: string
   /** Strips what must not be kept, such as who a user is beyond their id; an older log is rewritten through it on load. */
   redact?: (event: TEvent) => TEvent
+  /** The shared Postgres store; by default the deployment's database when one is configured, null for this node's file. */
+  postgres?: PgTableOptions | null
+  /** How long the shared store keeps an event. Defaults to MONITORING_EVENT_RETENTION_DAYS. */
+  retentionMs?: number
+  /** How often a node picks up what the others wrote to the shared store; 0 leaves it to sync(). */
+  syncIntervalMs?: number
 }
 
 /** What the monitoring and websocket route factories need from a journal. */
@@ -59,11 +56,13 @@ export interface MonitoringLogger<TEvent, TAnalytics> {
 }
 
 export const DEFAULT_RING_BUFFER_SIZE = 1000
-const DEFAULT_ANALYTICS_WINDOW_MS = 24 * 60 * 60 * 1000
+export const DAY_MS = 24 * 60 * 60 * 1000
+const DEFAULT_ANALYTICS_WINDOW_MS = DAY_MS
+/** Matches how long a FHIR server change on another node may stay unseen. */
+const DEFAULT_SYNC_INTERVAL_MS = 5_000
 
 export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   protected readonly logDir: string
-  protected readonly eventsFile: string
   protected readonly ringBufferSize: number
   protected readonly analyticsWindowMs: number
   protected readonly channel: JournalLogChannel
@@ -73,17 +72,19 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   private readonly analyticsFile: string | null
   private readonly subscribers = new Set<(event: TEvent) => void>()
   private readonly analyticsSubscribers = new Set<(analytics: TAnalytics) => void>()
+  private readonly store: JournalStore<TEvent>
+  private syncTimer: ReturnType<typeof setInterval> | null = null
   private initialized = false
 
   constructor(protected readonly journalConfig: EventJournalConfig<TEvent>) {
     this.logDir = journalConfig.logDir ?? join(process.cwd(), 'logs', journalConfig.logSubdir)
-    this.eventsFile = join(this.logDir, journalConfig.logFilename)
+    this.channel = journalConfig.channel
+    this.store = this.createStore()
     this.analyticsFile = journalConfig.analyticsFilename
       ? join(this.logDir, journalConfig.analyticsFilename)
       : null
     this.ringBufferSize = journalConfig.ringBufferSize ?? DEFAULT_RING_BUFFER_SIZE
     this.analyticsWindowMs = journalConfig.analyticsWindowMs ?? DEFAULT_ANALYTICS_WINDOW_MS
-    this.channel = journalConfig.channel
   }
 
   /** Domain aggregation over the analytics window. */
@@ -96,12 +97,45 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
       await mkdir(this.logDir, { recursive: true })
     }
 
-    await this.loadPersistedEvents()
+    const since = this.journalConfig.loadWindowMs ? Date.now() - this.journalConfig.loadWindowMs : null
+    this.events = await this.store.load({ since, limit: this.ringBufferSize })
+    this.afterLoad()
     await this.refreshAnalytics()
     this.initialized = true
+
+    const interval = this.journalConfig.syncIntervalMs ?? DEFAULT_SYNC_INTERVAL_MS
+    if (this.store.shared && interval > 0) {
+      this.syncTimer = setInterval(() => void this.sync(), interval)
+      this.syncTimer.unref?.()
+    }
     this.channel.info(`${this.journalConfig.idPrefix} events logger initialized`, {
       eventsLoaded: this.events.length,
+      store: this.store.shared ? 'postgres' : 'file',
     })
+  }
+
+  /** Takes in what other nodes wrote to the shared store since the last pass. */
+  async sync(): Promise<void> {
+    const known = new Set(this.events.map(event => event.id))
+    const arrived = (await this.store.pull(this.ringBufferSize)).filter(event => !known.has(event.id))
+    if (arrived.length === 0) return
+
+    this.events = [...arrived, ...this.events]
+      .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
+      .slice(0, this.ringBufferSize)
+    for (const event of arrived.reverse()) this.notify(event)
+    await this.refreshAnalytics()
+  }
+
+  /** The whole log as JSONL, oldest first; this node's buffer while the shared store is unreachable. */
+  async exportJsonl(): Promise<string> {
+    return (await this.store.exportJsonl()) ?? toJsonl([...this.events].reverse())
+  }
+
+  dispose(): void {
+    if (this.syncTimer) clearInterval(this.syncTimer)
+    this.syncTimer = null
+    this.store.dispose()
   }
 
   // ─── Write path ──────────────────────────────────────────────
@@ -120,10 +154,7 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
     await this.refreshAnalytics()
   }
 
-  /**
-   * Append to the ring buffer and the JSONL file, then notify event
-   * subscribers. Analytics are left alone, so a batch writer refreshes once.
-   */
+  /** Append to the ring buffer and the store, then notify; analytics are left alone, so a batch writer refreshes once. */
   protected async append(unredacted: TEvent, opts?: { dedupe?: boolean }): Promise<void> {
     if (opts?.dedupe && this.events.some(existing => existing.id === unredacted.id)) return
     const event = this.redact(unredacted)
@@ -133,14 +164,11 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
       this.events.length = this.ringBufferSize
     }
 
-    try {
-      await appendFile(this.eventsFile, JSON.stringify(event) + '\n', 'utf8')
-    } catch (error) {
-      this.channel.error(`Failed to persist ${this.journalConfig.idPrefix} event`, {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    }
+    await this.store.append(event)
+    this.notify(event)
+  }
 
+  private notify(event: TEvent): void {
     for (const cb of this.subscribers) {
       try { cb(event) } catch { /* a subscriber must not break the writer */ }
     }
@@ -229,75 +257,23 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
 
   // ─── Bootstrap ───────────────────────────────────────────────
 
-  /** Runs after the ring buffer is populated from disk. */
+  /** Runs after the ring buffer is populated from the store. */
   protected afterLoad(): void { /* overridden where the load feeds further state */ }
-
-  private async loadPersistedEvents(): Promise<void> {
-    if (!existsSync(this.eventsFile)) return
-
-    const cutoff = this.journalConfig.loadWindowMs
-      ? Date.now() - this.journalConfig.loadWindowMs
-      : null
-    const loaded: TEvent[] = []
-    const kept: string[] = []
-    let redacted = false
-
-    try {
-      const stream = createReadStream(this.eventsFile, { encoding: 'utf-8' })
-      const lines = createInterface({ input: stream, crlfDelay: Infinity })
-
-      for await (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed) continue
-
-        try {
-          const parsed: unknown = JSON.parse(trimmed)
-          if (!this.journalConfig.isEvent(parsed)) {
-            kept.push(trimmed)
-            continue
-          }
-          const event = this.redact(parsed)
-          const line = JSON.stringify(event)
-          if (line !== JSON.stringify(parsed)) redacted = true
-          kept.push(line)
-          const at = Date.parse(event.timestamp)
-          if (!Number.isFinite(at)) continue
-          if (cutoff !== null && at < cutoff) continue
-          loaded.push(event)
-        } catch {
-          kept.push(trimmed)
-        }
-      }
-    } catch (error) {
-      this.channel.error(`Failed to load persisted ${this.journalConfig.idPrefix} events`, {
-        error: error instanceof Error ? error.message : String(error),
-      })
-      return
-    }
-
-    if (redacted) await this.rewrite(kept)
-
-    this.events = loaded
-      .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
-      .slice(0, this.ringBufferSize)
-    this.afterLoad()
-  }
 
   private redact(event: TEvent): TEvent {
     return this.journalConfig.redact ? this.journalConfig.redact(event) : event
   }
 
-  private async rewrite(lines: readonly string[]): Promise<void> {
-    const staged = `${this.eventsFile}.redacting`
-    try {
-      await writeFile(staged, lines.map(line => `${line}
-`).join(''), 'utf8')
-      await rename(staged, this.eventsFile)
-      this.channel.info(`Rewrote the ${this.journalConfig.idPrefix} event log without redacted fields`)
-    } catch (error) {
-      this.channel.error(`Failed to rewrite the ${this.journalConfig.idPrefix} event log`, {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    }
+  private createStore(): JournalStore<TEvent> {
+    const { postgres, logSubdir, logFilename, idPrefix, isEvent } = this.journalConfig
+    const codec = { isEvent, redact: (event: TEvent) => this.redact(event) }
+    const shared = postgres === undefined ? (hasDatabaseUrl() ? {} : null) : postgres
+    if (!shared) return new FileJournalStore(join(this.logDir, logFilename), codec, this.channel, idPrefix)
+    return new PostgresJournalStore({
+      ...shared,
+      journal: logSubdir,
+      codec,
+      retentionMs: this.journalConfig.retentionMs ?? config.monitoring.eventRetentionDays * DAY_MS,
+    })
   }
 }

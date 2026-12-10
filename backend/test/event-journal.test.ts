@@ -7,84 +7,8 @@ import { describe, expect, it } from 'bun:test'
 import { join } from 'path'
 import { readFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { t } from 'elysia'
-import { EventJournal, type JournalEvent } from '../src/lib/events/journal'
-import { matchesSchema } from '../src/lib/type-guards'
-import { bucketByHour, countBy, percent, tallyBy, topEntries } from '../src/lib/events/aggregate'
 import { freshStamp, randomSuffix, withDisposableDir, writeJsonl, writeLog } from './helpers/jsonl-log'
-
-interface TestEvent extends JournalEvent {
-  kind: string
-  ok: boolean
-  clientId?: string
-}
-
-const TestEventSchema = t.Object({
-  id: t.String(),
-  timestamp: t.String(),
-  kind: t.String(),
-  ok: t.Boolean(),
-  clientId: t.Optional(t.String()),
-})
-
-interface TestAnalytics {
-  total: number
-  successRate: number
-  byKind: Record<string, number>
-  topClients: Array<[string, number]>
-  hourlyStats: Array<{ hour: string; ok: number; failed: number }>
-}
-
-interface JournalOverrides {
-  ringBufferSize?: number
-  loadWindowMs?: number
-  analyticsWindowMs?: number
-  analyticsFilename?: string
-  redact?: (event: TestEvent) => TestEvent
-}
-
-class TestJournal extends EventJournal<TestEvent, TestAnalytics> {
-  constructor(logDir: string, overrides: JournalOverrides = {}) {
-    super({
-      logSubdir: 'unused',
-      logFilename: 'events.jsonl',
-      idPrefix: 'test',
-      channel: { error() {}, warn() {}, info() {}, debug() {} },
-      isEvent: matchesSchema(TestEventSchema),
-      logDir,
-      ...overrides,
-    })
-  }
-
-  async write(data: Omit<TestEvent, 'id' | 'timestamp'>): Promise<void> {
-    await this.record({ ...data, ...this.stamp() })
-  }
-
-  find(opts?: { limit?: number; since?: Date; kind?: string; clientId?: string }): TestEvent[] {
-    return this.selectEvents(
-      opts,
-      event => !opts?.kind || event.kind === opts.kind,
-      event => !opts?.clientId || event.clientId === opts.clientId,
-    )
-  }
-
-  protected computeAnalytics(recent: TestEvent[]): TestAnalytics {
-    return {
-      total: recent.length,
-      successRate: percent(recent.filter(event => event.ok).length, recent.length, { round: true }),
-      byKind: countBy(recent, event => event.kind),
-      topClients: topEntries(tallyBy(recent, event => event.clientId)),
-      hourlyStats: bucketByHour(
-        recent,
-        () => ({ ok: 0, failed: 0 }),
-        (bucket, event) => {
-          if (event.ok) bucket.ok++
-          else bucket.failed++
-        },
-      ),
-    }
-  }
-}
+import { TestJournal, type JournalOverrides, type TestAnalytics, type TestEvent } from './helpers/test-journal'
 
 /** Run a body against a throwaway log directory, removed afterwards. */
 function withDir(body: (dir: string) => Promise<void>): Promise<void> {
