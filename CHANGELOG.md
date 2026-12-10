@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.4-alpha.202612101840.61aef894f] - 2026-12-10
+
+- ✨ Features
+  - tenancy: background sweeps per tenant and export of realm reconciliation
+  - tenancy: launch sessions and client redirect URIs per tenant
+  - tenancy: SMART app state and SHL per tenant
+
+- 🔧 Chores & Improvements
+  - tenancy: keep operator-only paths and deployment PACS off tenant hosts
+  - Update version references to 0.9.4-alpha.202612101840.61aef894f (alpha) [skip ci]
+
+- 📚 Documentation
+  - docs: update CHANGELOG.md for PR #1642
+  - docs: update CHANGELOG.md for PR #1641
+
+- 🐛 Bug Fixes
+  - (no specific user-facing bug fix details provided beyond features)
+
+- ⚠️ Breaking Changes
+  - (none detected)
+
+- Note: Update commits and merges were skipped per guidelines.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1643
+
+
 ## [0.9.4-alpha.202612101834.92a7e83b7] - 2026-12-10
 
 - ✨ Features: tenancy: keep operator-only paths and deployment PACS off tenant hosts; SMART app state and Smart Health Links per tenant
