@@ -35,9 +35,9 @@ const server = (identifier: string): FHIRServerInfo => ({
   lastUpdated: 0,
 })
 
-const savedEnv = { bases: process.env.FHIR_SERVER_BASE, mtls: process.env.UPSTREAM_MTLS_HOSTS }
+const savedEnv = { bases: process.env.FHIR_SERVER_BASE, mtls: process.env.UPSTREAM_MTLS_HOSTS, pacs: process.env.DICOMWEB_BASE_URL, pacsAuth: process.env.DICOMWEB_UPSTREAM_AUTH }
 afterAll(() => {
-  for (const [name, value] of [['FHIR_SERVER_BASE', savedEnv.bases], ['UPSTREAM_MTLS_HOSTS', savedEnv.mtls]] as const) {
+  for (const [name, value] of [['FHIR_SERVER_BASE', savedEnv.bases], ['UPSTREAM_MTLS_HOSTS', savedEnv.mtls], ['DICOMWEB_BASE_URL', savedEnv.pacs], ['DICOMWEB_UPSTREAM_AUTH', savedEnv.pacsAuth]] as const) {
     if (value === undefined) delete process.env[name]
     else process.env[name] = value
   }
@@ -104,13 +104,17 @@ describe('tenant isolation of shared stores', () => {
     expect(currentFhirServerStore().getServerByName('server-0')?.url).not.toBe('https://acme.example.org/fhir')
   })
 
-  it('keeps the deployment FHIR servers and internal mTLS identity out of tenants', () => {
+  it('keeps the deployment FHIR servers, PACS and internal mTLS identity out of tenants', () => {
     process.env.FHIR_SERVER_BASE = 'http://hapi:8080/fhir'
     process.env.UPSTREAM_MTLS_HOSTS = 'hapi.internal'
+    process.env.DICOMWEB_BASE_URL = 'http://orthanc:8042/dicom-web'
+    process.env.DICOMWEB_UPSTREAM_AUTH = 'Basic cGxhdGZvcm06c2VjcmV0'
     expect(config.fhir.serverBases).toEqual(['http://hapi:8080/fhir'])
     runInTenant(ACME, () => {
       expect(config.fhir.serverBases).toEqual([])
       expect(config.upstreamTls.hosts).toEqual([])
+      expect(config.dicomweb.baseUrl).toBeNull()
+      expect(config.dicomweb.upstreamAuth).toBeNull()
     })
   })
 })

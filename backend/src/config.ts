@@ -466,8 +466,9 @@ export const config = {
     get enabled() {
       return !!this.baseUrl
     },
+    /** The deployment's own PACS; a tenant registers its own DICOM servers and never falls back to this one or its credentials. */
     get baseUrl() {
-      return process.env.DICOMWEB_BASE_URL || null
+      return currentTenant() ? null : process.env.DICOMWEB_BASE_URL || null
     },
     get wadoRoot() {
       return process.env.DICOMWEB_WADO_ROOT || this.baseUrl
@@ -476,6 +477,7 @@ export const config = {
       return process.env.DICOMWEB_QIDO_ROOT || this.baseUrl
     },
     get upstreamAuth() {
+      if (currentTenant()) return null
       if (process.env.DICOMWEB_UPSTREAM_AUTH) return process.env.DICOMWEB_UPSTREAM_AUTH
       const username = process.env.DICOMWEB_USERNAME
       const password = process.env.DICOMWEB_PASSWORD

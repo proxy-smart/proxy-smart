@@ -17,6 +17,22 @@ export interface TenantResolver {
 
 let resolver: TenantResolver | null = null
 
+/** Operator-only: process control, the Keycloak connection and deployment-wide monitoring, whose journals hold every tenant's events. */
+const PLATFORM_ONLY_PATHS: readonly string[] = [
+  '/admin/shutdown',
+  '/admin/restart',
+  '/admin/keycloak-config',
+  '/admin/monitoring',
+  '/oauth/monitoring',
+  '/consent/monitoring',
+]
+
+export function isPlatformOnlyPath(pathname: string): boolean {
+  return PLATFORM_ONLY_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+}
+
+const notFound = (message: string) => Response.json({ error: 'not_found', message }, { status: 404 })
+
 /** Registers the resolver before the app is created; returns a function that removes it. */
 export function registerTenantResolver(next: TenantResolver): () => void {
   if (resolver) throw new Error('A tenant resolver is already registered')
@@ -30,9 +46,8 @@ async function inRequestTenant(request: Request, handle: () => unknown): Promise
   if (!resolver) return handle()
   const resolution = await resolver.resolve(request)
   if (resolution === 'default') return handle()
-  if (resolution === 'unknown') {
-    return Response.json({ error: 'not_found', message: 'No tenant is served on this host.' }, { status: 404 })
-  }
+  if (resolution === 'unknown') return notFound('No tenant is served on this host.')
+  if (isPlatformOnlyPath(new URL(request.url).pathname)) return notFound('Not available on a tenant host.')
   return runInTenant(resolution.tenant, handle)
 }
 
