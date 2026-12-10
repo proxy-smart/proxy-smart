@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { getServiceAccountToken, SHL_WRITE_SCOPE } from '../shl/service-account'
+import { getServiceAccountToken, SHL_WRITE_SCOPE } from '../service-account'
+import { nextPageUrl } from '../fhir-bundle'
 import { isRecord } from '../type-guards'
 import { upstreamFetch as defaultUpstreamFetch, type UpstreamFetch } from '../upstream-fetch'
 import { logger } from '../logger'
@@ -39,8 +40,7 @@ async function storedConsents(upstreamFetch: UpstreamFetch, serverUrl: string, h
     for (const entry of Array.isArray(bundle.entry) ? bundle.entry : []) {
       if (isRecord(entry) && isFhirConsent(entry.resource) && isR4Consent(entry.resource)) consents.push(entry.resource)
     }
-    const link = (Array.isArray(bundle.link) ? bundle.link : []).find((l) => isRecord(l) && l.relation === 'next')
-    next = isRecord(link) && typeof link.url === 'string' && link.url.startsWith(serverUrl) ? link.url : null
+    next = nextPageUrl(bundle, serverUrl)
   }
   return consents
 }

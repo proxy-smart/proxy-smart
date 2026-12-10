@@ -28,9 +28,17 @@ export interface PgExpiringTableOptions extends PgTableOptions {
   columns: string
   /** Columns introduced after the table first shipped, added to existing tables in place. */
   addedColumns?: readonly string[]
+  /** Further indexes, each a column list such as `journal, at`. */
+  indexes?: readonly string[]
 }
 
 const DEFAULT_PURGE_INTERVAL_MS = 60_000
+
+/** How long a write on another node may stay unseen here, for every store that polls the shared database. */
+export const SHARED_SYNC_INTERVAL_MS = 5_000
+
+/** Ids are handed out before commit, so a row can land below one a sync already read; each sync re-reads this many. */
+export const SYNC_LOOKBACK_IDS = 500
 
 
 function message(error: unknown): string {
@@ -86,6 +94,8 @@ export class PgExpiringTable {
       `CREATE TABLE IF NOT EXISTS ${this.name} (${options.columns}, expires_at BIGINT NOT NULL)`,
       `CREATE INDEX IF NOT EXISTS ${this.name}_expires_at_idx ON ${this.name} (expires_at)`,
       ...(options.addedColumns ?? []).map((column) => `ALTER TABLE ${this.name} ADD COLUMN IF NOT EXISTS ${column}`),
+      ...(options.indexes ?? []).map((columns) =>
+        `CREATE INDEX IF NOT EXISTS ${this.name}_${columns.replace(/\W+/g, '_')}_idx ON ${this.name} (${columns})`),
     ])
     const interval = options.purgeIntervalMs ?? DEFAULT_PURGE_INTERVAL_MS
     if (interval > 0) {

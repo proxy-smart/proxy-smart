@@ -20,6 +20,7 @@ const ENV = {
   KEYCLOAK_ADMIN_CLIENT_SECRET: 'admin-secret',
   TRUSTED_PROXY_HOPS: '1',
   AUTH_RATE_LIMIT_PER_MINUTE: '2',
+  CLOUDFRONT_ORIGIN_SECRET: 'origin-secret-value',
 } as const
 
 mockLoggerModule()
@@ -47,12 +48,13 @@ import { rateLimit } from '../src/lib/rate-limit'
 /** A fresh client address per test, so buckets never carry over between tests. */
 const newClient = () => `198.51.100.${Math.floor(Math.random() * 250) + 1}-${randomUUID()}`
 
-function send(method: string, path: string, client: string, spoofed = '6.6.6.6'): Promise<Response> {
+function send(method: string, path: string, client: string, spoofed = '6.6.6.6', extra: Record<string, string> = {}): Promise<Response> {
   return authRoutes.handle(new Request(`${TEST_BASE_URL}/auth/${path}`, {
     method,
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
       'X-Forwarded-For': `${spoofed}, ${client}`,
+      ...extra,
     },
     ...(method === 'POST' && { body: new URLSearchParams({ grant_type: 'client_credentials' }).toString() }),
   }))
@@ -130,6 +132,26 @@ describe('/auth credential endpoints', () => {
     expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
     expect(res.headers.get('x-ratelimit-limit')).toBe('2')
     expect((await res.json()).error).toBe('too_many_requests')
+  })
+
+  it('keys on the CloudFront viewer address, so one viewer reaching the backend through several edges shares a budget', async () => {
+    const viewer = `2001:db8::${Math.floor(Math.random() * 0xffff).toString(16)}:${Math.floor(Math.random() * 0xffff).toString(16)}`
+    const results: number[] = []
+    for (const edge of ['130.176.0.1', '130.176.0.2', '130.176.0.3']) {
+      const headers = { 'X-Origin-Verify': 'origin-secret-value', 'CloudFront-Viewer-Address': `[${viewer}]:443` }
+      results.push((await send('POST', 'token', `${edge}-${randomUUID()}`, '6.6.6.6', headers)).status)
+    }
+
+    expect(results.slice(0, 2)).not.toContain(429)
+    expect(results[2]).toBe(429)
+  })
+
+  it('does not key on a viewer address sent without the origin secret', async () => {
+    const results: number[] = []
+    for (let i = 0; i < 3; i++) {
+      results.push((await send('POST', 'token', newClient(), '6.6.6.6', { 'CloudFront-Viewer-Address': '203.0.113.77:443' })).status)
+    }
+    expect(results).not.toContain(429)
   })
 
   it('keys on the trusted hop, so rotating the client-supplied X-Forwarded-For prefix does not reset the budget', async () => {

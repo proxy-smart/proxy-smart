@@ -16,10 +16,14 @@ const app = new Elysia().use(
     .post('/widgets', () => ({ ok: true })),
 )
 
-async function auditedAction(path: string): Promise<string | undefined> {
-  await app.handle(new Request(`http://localhost${path}`, { method: 'POST' }))
+async function audited(path: string, headers: Record<string, string> = {}) {
+  await app.handle(new Request(`http://localhost${path}`, { method: 'POST', headers }))
   await new Promise((resolve) => setTimeout(resolve, 20))
-  return logSpy.mock.calls.map(([event]) => event).filter((event) => event.path === path).pop()?.action
+  return logSpy.mock.calls.map(([event]) => event).filter((event) => event.path === path).pop()
+}
+
+async function auditedAction(path: string): Promise<string | undefined> {
+  return (await audited(path))?.action
 }
 
 describe.serial('admin audit action classification', () => {
@@ -29,5 +33,20 @@ describe.serial('admin audit action classification', () => {
 
   it('records a POST to a collection as a create', async () => {
     expect(await auditedAction('/admin/widgets')).toBe('create')
+  })
+
+  it('records the viewer address of a request CloudFront verified', async () => {
+    const saved = process.env.CLOUDFRONT_ORIGIN_SECRET
+    process.env.CLOUDFRONT_ORIGIN_SECRET = 'origin-secret-value'
+    try {
+      const event = await audited('/admin/widgets', {
+        'x-origin-verify': 'origin-secret-value',
+        'cloudfront-viewer-address': '203.0.113.50:46532',
+      })
+      expect(event?.ipAddress).toBe('203.0.113.50')
+    } finally {
+      if (saved === undefined) delete process.env.CLOUDFRONT_ORIGIN_SECRET
+      else process.env.CLOUDFRONT_ORIGIN_SECRET = saved
+    }
   })
 })

@@ -10,7 +10,8 @@
  */
 
 import { logger } from './logger'
-import { EventJournal } from './events/journal'
+import { config } from '../config'
+import { DAY_MS, EventJournal } from './events/journal'
 import { bucketByHour, countBy, percent, tallyBy, topEntries } from './events/aggregate'
 import { matchesSchema } from './type-guards'
 import { keycloakUserLabel, labelsFor, type UserLabelLookup } from './user-labels'
@@ -19,20 +20,18 @@ import { AdminAuditEvent as AdminAuditEventSchema, type AdminAuditAnalyticsRespo
 export type AdminAuditEvent = AdminAuditEventType
 export type AdminAuditAnalytics = Omit<AdminAuditAnalyticsResponseType, 'timestamp'>
 
-const LOAD_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
-
-export const ADMIN_AUDIT_LOG = { subdir: 'admin-audit', file: 'admin-audit.jsonl' } as const
-
+const LOAD_WINDOW_MS = 7 * DAY_MS
 
 class AdminAuditLogger extends EventJournal<AdminAuditEvent, AdminAuditAnalytics> {
   constructor() {
     super({
-      logSubdir: ADMIN_AUDIT_LOG.subdir,
-      logFilename: ADMIN_AUDIT_LOG.file,
+      logSubdir: 'admin-audit',
+      logFilename: 'admin-audit.jsonl',
       idPrefix: 'audit',
       channel: logger.admin,
       isEvent: matchesSchema(AdminAuditEventSchema),
       loadWindowMs: LOAD_WINDOW_MS,
+      retentionMs: config.monitoring.adminAuditRetentionDays * DAY_MS,
       redact: (event) => ({ ...event, actor: { sub: event.actor.sub } }),
     })
   }
