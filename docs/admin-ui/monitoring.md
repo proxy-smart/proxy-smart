@@ -4,7 +4,7 @@ Proxy Smart includes a comprehensive monitoring system covering OAuth flows, FHI
 
 ## Overview
 
-| Subsystem | Prefix | SSE Streams | REST Endpoints | Log Files |
+| Subsystem | Prefix | SSE Streams | REST Endpoints | Log Files (no database) |
 |-----------|--------|-------------|----------------|-----------|
 | **OAuth** | `/admin/monitoring/oauth` | 2 (events, analytics) | 5 | `logs/oauth-metrics/` |
 | **FHIR Health** | `/admin/monitoring/fhir` | 2 (checks, summaries) | 2 | `logs/fhir-health/` |
@@ -14,6 +14,10 @@ Proxy Smart includes a comprehensive monitoring system covering OAuth flows, FHI
 | **Consent** | `/admin/monitoring/consent` | 2 (events, analytics) | 3 | `logs/consent-metrics/` |
 | **Admin Audit** | `/admin/monitoring/admin-audit` | 2 (events, analytics) | 3 | `logs/admin-audit/` |
 | **System Status** | `/health`, `/status` | -- | 2 | `logs/keycloak/` |
+
+### Where events are kept
+
+With a database configured (`DATABASE_URL` or the `PG*` variables), the OAuth, FHIR proxy, auth, email, consent and admin audit events are stored in the shared `event_journal` table. Every backend node writes there, loads its recent events from it on startup and picks up what the other nodes wrote every few seconds, so each node's dashboard, stream and export show the whole deployment, and the audit log survives a node being replaced. Events expire after `ADMIN_AUDIT_RETENTION_DAYS` (admin audit, default 365) or `MONITORING_EVENT_RETENTION_DAYS` (everything else, default 7). While the database is unreachable a node keeps serving its own events from memory and writes them once it is back. A node that already kept a JSONL log moves it into the table on its first start with a database and renames the file to `*.jsonl.imported`. Without a database each node keeps its events in the JSONL files listed below.
 
 All monitoring endpoints live under `/admin` and need an `Authorization: Bearer` token with an admin role, or the read-only `proxy-smart-auditor` role. SSE streams take the token in the header too, so read them with `fetch` rather than `EventSource`, which cannot send one. The REST reads are also available as MCP resources; the streams are not.
 
@@ -227,7 +231,7 @@ The `adminAuditPlugin` middleware automatically captures all admin route mutatio
 | `GET` | `/analytics/stream` | SSE | Real-time analytics updates |
 | `GET` | `/events` | REST | Query events (filter: `limit`, `action`, `resource`, `actor`, `success`, `since`) |
 | `GET` | `/analytics` | REST | Analytics snapshot |
-| `GET` | `/events/export` | REST | Download full audit JSONL (streamed) |
+| `GET` | `/events/export` | REST | Download the audit log as JSONL, oldest first |
 
 ### Event Fields
 
@@ -247,7 +251,7 @@ The `adminAuditPlugin` middleware automatically captures all admin route mutatio
 
 ### Log Files
 
-- `logs/admin-audit/admin-audit.jsonl` -- full audit log (replays last 7 days on startup)
+- `logs/admin-audit/admin-audit.jsonl` -- full audit log without a database (replays last 7 days on startup)
 
 ## System Status & Health
 
@@ -294,6 +298,8 @@ Streams automatically clean up when the client disconnects (detected via `contro
 
 ## Log Directory Structure
 
+Without a database, a node keeps these files:
+
 ```
 logs/
 ├── oauth-metrics/
@@ -312,4 +318,4 @@ logs/
     └── last-connection.json
 ```
 
-All JSONL files use newline-delimited JSON (one object per line) and can be downloaded via the export endpoints.
+All JSONL files use newline-delimited JSON (one object per line). The export endpoints answer the same format, from the shared table when a database is configured.

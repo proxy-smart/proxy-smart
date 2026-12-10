@@ -42,7 +42,9 @@ Every environment variable the Proxy Smart backend reads. The tables are generat
 <!-- guido:fields #database-and-multi-node-state -->
 | Variable | Description | Default |
 |---|---|---|
-| `DATABASE_URL` | PostgreSQL connection string for admin configuration and state every backend node must share (token launch context, spent client assertions, App State, SMART Health Link sessions). Unset falls back to the PG* variables, and without either the backend keeps state in files under DATA_DIR and in process memory, which only suits a single node. | *secret* |
+| `DATABASE_URL` | PostgreSQL connection string for admin configuration and state every backend node must share (token launch context, spent client assertions, App State, SMART Health Link sessions, the admin audit log and monitoring events). Unset falls back to the PG* variables, and without either the backend keeps state in files under DATA_DIR and in process memory, which only suits a single node. | *secret* |
+| `ADMIN_AUDIT_RETENTION_DAYS` | Days the shared database keeps admin audit events (every admin change and its actor). Applies only with DATABASE_URL or the PG* variables; without a database the audit log is a file under logs/admin-audit on the node. | `365` |
+| `MONITORING_EVENT_RETENTION_DAYS` | Days the shared database keeps OAuth, consent, FHIR proxy, sign-in and email monitoring events, so every node's dashboard and export show the same history. Applies only with DATABASE_URL or the PG* variables. | `7` |
 | `DATA_DIR` | Directory for file-backed persistence such as configuration files, SMART Health Link sessions when no database is configured, and the documentation search cache. Missing config files are seeded into it from the image on startup; mount a volume here so data survives redeploys. When unset: &lt;working directory&gt;/data, which is /app/backend/data in the Docker image. | -- |
 | `PGDATABASE` | Name of the application database when the connection is given as discrete PG* parts. The backend creates this database at startup if it does not exist yet. Set by the platform or build, not by an operator. | -- |
 | `PGHOST` | PostgreSQL host when the connection is given as discrete PG* parts instead of DATABASE_URL, for example when a platform injects the password as a separate secret. Set by the platform or build, not by an operator. | -- |
@@ -75,6 +77,7 @@ for introspection and loses cross-node replay protection.
 |---|---|---|
 | `AUTH_RATE_LIMIT_PER_MINUTE` | Requests per minute per client address on each OAuth credential endpoint (token, device, introspect, revoke, register); excess requests get 429 with Retry-After. 0 turns the limiter off, and the count is kept per backend node. | `0` |
 | `TRUSTED_PROXY_HOPS` | Number of reverse proxies in front of the backend that append to X-Forwarded-For; the client address is taken that many entries from the right. 0 ignores the header and uses the socket peer, so set it to the exact depth of your proxy chain. | `0` |
+| `CLOUDFRONT_ORIGIN_SECRET` | Secret a CloudFront distribution in front of the backend sends in the X-Origin-Verify origin header. A request carrying it is attributed to the address in CloudFront-Viewer-Address; any other request falls back to TRUSTED_PROXY_HOPS, so a client cannot choose its own address. When unset: CloudFront-Viewer-Address is ignored. | *secret* |
 <!-- /guido:fields -->
 
 Set `TRUSTED_PROXY_HOPS` to the exact depth of your proxy chain. Too low and every client shares

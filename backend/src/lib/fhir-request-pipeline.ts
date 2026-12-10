@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import { ORIGIN_VERIFY_HEADER } from './client-ip'
 import { config } from '../config'
 import type { FHIRServerInfo } from './fhir-server-store'
 import { logger } from './logger'
@@ -74,10 +75,10 @@ export interface FhirProxyResult {
 
 const FORWARDED_RESPONSE_HEADER_RE = /content-type|etag|location|last-modified/
 
-/** RFC 9110 connection-specific headers, the client's cookies and proxy credentials, and CORS: none is the upstream's business. */
+/** RFC 9110 connection-specific headers, the client's cookies, proxy credentials and CDN secret, and CORS: none is the upstream's business. */
 const PROXY_ONLY_HEADERS: ReadonlySet<string> = new Set([
   'host', 'connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade',
-  'proxy-authorization', 'cookie', 'origin', 'content-length',
+  'proxy-authorization', 'cookie', 'origin', 'content-length', ORIGIN_VERIFY_HEADER,
 ])
 
 /** Request headers worth forwarding upstream. */

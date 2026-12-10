@@ -10,6 +10,7 @@ import { ErrorResponse, ServerOperationResponse } from '@/schemas'
 import { smartAppsRoutes } from './smart-apps'
 import { smartAppMapperRoutes } from './smart-app-mappers'
 import { healthcareUsersRoutes } from './healthcare-users'
+import { fhirPersonsRoutes } from './fhir-persons'
 import { profileAdminRoutes } from './profile'
 import { rolesRoutes } from './roles'
 import { identityProvidersRoutes } from './identity-providers'
@@ -104,6 +105,7 @@ export const adminRoutes = new Elysia({ prefix: '/admin' })
   .use(smartAppMapperRoutes)
   .use(profileAdminRoutes)
   .use(healthcareUsersRoutes)
+  .use(fhirPersonsRoutes)
   .use(rolesRoutes)
   .use(identityProvidersRoutes)
   .use(identityProviderMapperRoutes)

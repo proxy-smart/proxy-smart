@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { t } from 'elysia'
-import { ADMIN_AUDIT_LOG, adminAuditLogger } from '@/lib/admin-audit-logger'
+import { adminAuditLogger } from '@/lib/admin-audit-logger'
 import { logger } from '@/lib/logger'
 import { eventWindow } from '@/lib/events/event-window'
 import { AdminAuditEventsResponse, AdminAuditAnalyticsResponse } from '@/schemas/admin-audit'
@@ -51,8 +51,7 @@ export const adminAuditMonitoring = createEventLoggerMonitoringRoutes({
   analyticsGetDescription: 'Get current admin audit analytics (last 24 hours)',
   extraEndpoints: [
     createJsonlExportSpec({
-      logDir: ADMIN_AUDIT_LOG.subdir,
-      logFile: ADMIN_AUDIT_LOG.file,
+      journal: adminAuditLogger,
       downloadPrefix: 'admin-audit',
       summary: 'Export Admin Audit Events',
       description: 'Download the admin audit log as a JSONL file',

@@ -10,6 +10,7 @@ import { parseFhirPath } from './fhir-capabilities'
 import { actorOf, ADDED_BY_POLICY, authorshipAgent, chartPatientOf, signedAdder, type FhirResource, type LinkedIdentity } from './fhir-authorship'
 import { linkedIdentityFor } from './authorship-identity'
 import { operationOutcome } from './fhir-operation-outcome'
+import { nextPageUrl } from './fhir-bundle'
 import { upstreamFhirQuery, type UpstreamQueryContext } from './fhir-upstream-query'
 import { logger } from './logger'
 import { lookupStored } from './patient-compartment/stored-resource'
@@ -141,8 +142,7 @@ async function provenanceAddedBy(ctx: AuthoredLookupContext, agent: string): Pro
       const resource = isRecord(entry) ? entry.resource : undefined
       if (isRecord(resource) && Array.isArray(resource.policy) && resource.policy.includes(ADDED_BY_POLICY)) provenance.push(resource)
     }
-    const next = Array.isArray(bundle.link) ? bundle.link.find((link) => isRecord(link) && link.relation === 'next') : undefined
-    url = isRecord(next) && typeof next.url === 'string' && next.url.startsWith(ctx.serverUrl) ? next.url : null
+    url = nextPageUrl(bundle, ctx.serverUrl)
   }
   return { provenance, truncated: url !== null }
 }

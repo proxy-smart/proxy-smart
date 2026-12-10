@@ -254,6 +254,21 @@ export const config = {
     get trustedProxyHops(): number {
       return nonNegativeInt(process.env.TRUSTED_PROXY_HOPS, 0)
     },
+    /** The value a CloudFront distribution sends in X-Origin-Verify; requests carrying it are taken at CloudFront-Viewer-Address. */
+    get cloudFrontOriginSecret(): string | null {
+      return process.env.CLOUDFRONT_ORIGIN_SECRET?.trim() || null
+    },
+  },
+
+  monitoring: {
+    /** Days the shared database keeps admin audit events. */
+    get adminAuditRetentionDays(): number {
+      return positiveIntEnv('ADMIN_AUDIT_RETENTION_DAYS', 365)
+    },
+    /** Days the shared database keeps OAuth, consent, FHIR proxy, sign-in and email events. */
+    get eventRetentionDays(): number {
+      return positiveIntEnv('MONITORING_EVENT_RETENTION_DAYS', 7)
+    },
   },
 
   rateLimit: {

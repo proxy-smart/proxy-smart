@@ -9,7 +9,8 @@ import { getShlAccessAuditTypeVSConcept } from '@proxy-smart/consent-fhir/values
 import { getShlAccessEntityRoleVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShlAccessEntityRoleVS'
 import { getShlAccessEntityTypeVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShlAccessEntityTypeVS'
 import { shlSessionStore, type ShlSession } from '@/lib/shl/session-store'
-import { getServiceAccountToken, getDefaultFhirServerUrl, SHL_WRITE_SCOPE } from '@/lib/shl/service-account'
+import { serviceAccountFhirHeaders, SHL_WRITE_SCOPE } from '@/lib/service-account'
+import { getDefaultFhirServerUrl } from '@/lib/fhir-server-store'
 import { SHL_CONSENT_IDENTIFIER_SYSTEM } from '@/lib/consent/shl-consent'
 import { logger } from '@/lib/logger'
 import { sha256 } from '../hash'
@@ -79,15 +80,9 @@ export async function emitShlAccessAuditEvent(ctx: ShlAccessContext): Promise<vo
     const auditEvent = buildShlAccessAuditEvent(ctx)
     const fhirServerUrl = ctx.session.fhirServerUrl || (await getDefaultFhirServerUrl())
     if (!fhirServerUrl) return
-    const token = await getServiceAccountToken(SHL_WRITE_SCOPE)
-
     const resp = await upstreamFetch(`${fhirServerUrl}/AuditEvent`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/fhir+json',
-        Accept: 'application/fhir+json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers: await serviceAccountFhirHeaders(SHL_WRITE_SCOPE),
       body: JSON.stringify(auditEvent),
     })
 

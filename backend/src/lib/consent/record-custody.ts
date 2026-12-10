@@ -3,6 +3,7 @@
 
 import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
 import { parseFhirPath } from '../fhir-capabilities'
+import { nextPageUrl } from '../fhir-bundle'
 import { upstreamFhirQuery } from '../fhir-upstream-query'
 import { logger } from '../logger'
 import { normalizeFhirUser, resolveTokenPatientId } from '../patient-context'
@@ -67,8 +68,7 @@ async function consentsOf(ctx: CustodyContext, patientIds: string[]): Promise<Re
     for (const entry of Array.isArray(bundle.entry) ? bundle.entry : []) {
       if (isRecord(entry) && isRecord(entry.resource) && entry.resource.resourceType === 'Consent') consents.push(entry.resource)
     }
-    const next = Array.isArray(bundle.link) ? bundle.link.find((link) => isRecord(link) && link.relation === 'next') : undefined
-    url = isRecord(next) && typeof next.url === 'string' && next.url.startsWith(ctx.serverUrl) ? next.url : null
+    url = nextPageUrl(bundle, ctx.serverUrl)
   }
   return consents
 }

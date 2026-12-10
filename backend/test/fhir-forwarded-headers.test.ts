@@ -29,4 +29,9 @@ describe('headers the FHIR proxy forwards upstream', () => {
       'if-match': 'W/"2"',
     })
   })
+
+  it('keeps the CDN origin secret from upstream servers', () => {
+    const forwarded = forwardableHeaders(new Headers({ authorization: 'Bearer t', 'x-origin-verify': 'origin-secret-value' }))
+    expect(forwarded.has('x-origin-verify')).toBe(false)
+  })
 })

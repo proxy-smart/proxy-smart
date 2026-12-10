@@ -298,6 +298,32 @@
     },
     {
       "method": "GET",
+      "path": "/admin/fhir-persons/:serverName",
+      "tool": "get_admin_fhir-persons_serverName",
+      "summary": "Search FHIR Persons",
+      "resource": "proxy-smart://admin/fhir-persons/{serverName}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/fhir-persons/:serverName",
+      "tool": "create_admin_fhir-persons_serverName",
+      "summary": "Create FHIR Person"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/fhir-persons/:serverName/:personId",
+      "tool": "get_admin_fhir-persons_serverName_personId",
+      "summary": "Get FHIR Person",
+      "resource": "proxy-smart://admin/fhir-persons/{serverName}/{personId}"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/fhir-persons/:serverName/:personId/links",
+      "tool": "update_admin_fhir-persons_serverName_personId_links",
+      "summary": "Replace FHIR Person Links"
+    },
+    {
+      "method": "GET",
       "path": "/admin/fhir-servers/",
       "tool": "get_admin_fhir-servers_",
       "summary": "List FHIR Servers (admin)",

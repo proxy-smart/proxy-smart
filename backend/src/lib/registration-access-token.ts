@@ -17,7 +17,7 @@
  */
 
 import * as crypto from 'crypto'
-import { sha256 } from './hash'
+import { hexDigestsEqual, sha256 } from './hash'
 
 /** Attribute holding the SHA-256 of the registration access token, hex-encoded. */
 export const REGISTRATION_TOKEN_ATTRIBUTE = 'registration.access_token_sha256'
@@ -31,17 +31,7 @@ export function hashRegistrationAccessToken(token: string): string {
   return sha256(token)
 }
 
-/**
- * Whether a presented token matches the stored hash.
- *
- * Compared with `timingSafeEqual` over the hashes. Both sides are fixed-length hex digests, so
- * the length check below only rejects a malformed or absent stored value rather than leaking
- * anything about the token itself.
- */
+/** Whether a presented token matches the stored hash, compared in constant time. */
 export function registrationTokenMatches(presented: string, storedHash: string | undefined): boolean {
-  if (!storedHash) return false
-  const expected = Buffer.from(storedHash, 'hex')
-  const actual = Buffer.from(hashRegistrationAccessToken(presented), 'hex')
-  if (expected.length !== actual.length || expected.length === 0) return false
-  return crypto.timingSafeEqual(expected, actual)
+  return storedHash !== undefined && hexDigestsEqual(storedHash, hashRegistrationAccessToken(presented))
 }
