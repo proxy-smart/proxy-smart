@@ -1,6 +1,6 @@
 {
   "name": "proxy-smart",
-  "version": "0.9.4-alpha.202612101723.d12c77df4",
+  "version": "0.9.4-beta.202612101723.d12c77df4",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/proxy-smart/proxy-smart.git"
