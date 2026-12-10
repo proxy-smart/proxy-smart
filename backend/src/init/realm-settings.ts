@@ -143,6 +143,42 @@ export async function ensureOrganizationsEnabled(): Promise<void> {
   })
 }
 
+/** Realm roles every user must hold through the default role; without offline_access the code exchange fails with "Offline tokens not allowed". */
+const DEFAULT_ROLE_CHILDREN = ['offline_access', 'user']
+
+/** A realm imported from an export keeps an empty default role, and --import-realm never repairs an existing realm, so the composites are reconciled here. */
+export async function ensureDefaultRoleComposites(): Promise<void> {
+  const admin = await getAdminClient()
+  if (!admin) {
+    logger.keycloak.debug('Skipping default-role composites — no admin credentials configured')
+    return
+  }
+  try {
+    const realm = await admin.realms.findOne({ realm: admin.realmName })
+    const defaultRoleId = realm?.defaultRole?.id
+    if (!defaultRoleId) {
+      logger.keycloak.warn('Realm names no default role — skipping default-role composites')
+      return
+    }
+    const granted = new Set((await admin.roles.getCompositeRolesForRealm({ id: defaultRoleId })).map((role) => role.name))
+    const missing = DEFAULT_ROLE_CHILDREN.filter((name) => !granted.has(name))
+    if (missing.length === 0) {
+      logger.keycloak.info('✅ Default role already grants offline_access and user')
+      return
+    }
+    const roles = (await Promise.all(missing.map((name) => admin.roles.findOneByName({ name })))).flatMap((role) => role ?? [])
+    if (roles.length < missing.length) logger.keycloak.warn('Some default-role children do not exist in the realm', { missing })
+    if (roles.length > 0) {
+      await admin.roles.createComposite({ roleId: defaultRoleId }, roles)
+      logger.keycloak.info('✅ Default role now grants', { roles: roles.map((role) => role.name) })
+    }
+  } catch (error) {
+    logger.keycloak.warn('Could not reconcile default-role composites', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
 /** Keycloak's declarative user profile silently drops undeclared attributes, including IdP-imported ones. */
 const SMART_USER_ATTRIBUTES = [
   { name: 'fhirUser', displayName: 'FHIR User Reference', permissions: { view: ['admin', 'user'], edit: ['admin'] }, multivalued: false },
