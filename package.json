@@ -1,6 +1,6 @@
 {
   "name": "proxy-smart",
-  "version": "0.9.4-alpha.202612101845.0ac7acd1d",
+  "version": "0.9.4-alpha.202612101857.ff4c8a2d5",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/proxy-smart/proxy-smart.git"
@@ -134,6 +134,7 @@
     "packages/guards",
     "packages/healthlake",
     "packages/auth",
+    "packages/extension-api",
     "packages/app-store",
     "packages/site-kit",
     "packages/api-client",

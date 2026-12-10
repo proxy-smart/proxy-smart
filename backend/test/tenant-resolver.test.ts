@@ -4,7 +4,8 @@
 import { describe, it, expect, afterEach } from 'bun:test'
 import { Elysia } from 'elysia'
 import { config } from '../src/config'
-import { forEachTenant, registerTenantResolver, tenantContextPlugin, type TenantResolver } from '../src/lib/tenant-resolver'
+import type { TenantResolver } from '@proxy-smart/extension-api'
+import { forEachTenant, registerTenantResolver, tenantContextPlugin } from '../src/lib/tenant-resolver'
 
 const ACME = { realm: 'acme', origin: 'https://acme.example.org' }
 const GLOBEX = { realm: 'globex', origin: 'https://globex.example.org' }
@@ -59,6 +60,7 @@ describe('tenant resolver', () => {
     const operatorApp = new Elysia().use(tenantContextPlugin).post('/admin/restart', () => 'restarting').get('/oauth/monitoring/websocket', () => 'stream')
     expect((await operatorApp.handle(new Request('https://acme.example.org/admin/restart', { method: 'POST' }))).status).toBe(404)
     expect((await operatorApp.handle(new Request('https://acme.example.org/oauth/monitoring/websocket'))).status).toBe(404)
+    expect((await operatorApp.handle(new Request('https://acme.example.org/platform/tenants'))).status).toBe(404)
     expect(await (await operatorApp.handle(new Request('https://api.example.org/admin/restart', { method: 'POST' }))).text()).toBe('restarting')
   })
 

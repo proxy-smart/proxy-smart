@@ -3,17 +3,8 @@
 
 import { Elysia } from 'elysia'
 import { logger } from './logger'
-import { runInTenant, type Tenant } from './tenant-context'
-
-/** 'default' serves the deployment's own realm; 'unknown' answers 404, so an unregistered host reaches no realm. */
-export type TenantResolution = { tenant: Tenant } | 'default' | 'unknown'
-
-/** Supplied by an extension that hosts several realms; without one, every request uses the deployment's realm. */
-export interface TenantResolver {
-  resolve(request: Request): TenantResolution | Promise<TenantResolution>
-  /** Active tenants, for work that runs outside a request. */
-  list(): Promise<Tenant[]>
-}
+import type { TenantResolver } from '@proxy-smart/extension-api'
+import { runInTenant } from './tenant-context'
 
 let resolver: TenantResolver | null = null
 
@@ -25,6 +16,7 @@ const PLATFORM_ONLY_PATHS: readonly string[] = [
   '/admin/monitoring',
   '/oauth/monitoring',
   '/consent/monitoring',
+  '/platform',
 ]
 
 export function isPlatformOnlyPath(pathname: string): boolean {
