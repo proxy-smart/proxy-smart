@@ -5,7 +5,8 @@ import { Type } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
 import { logger } from './logger'
 import { getSharedPool, hasDatabaseUrl, schemaOnce } from './pg-pool'
-import { TtlCache } from './cache/ttl-cache'
+import { TenantTtlCache } from './cache/tenant-ttl-cache'
+import { fromTenantStorageKey, tenantStorageKey } from './tenant-context'
 
 export interface MtlsConfig {
   serverId: string
@@ -207,18 +208,52 @@ class PostgresMtlsStorage implements MtlsStorageBackend {
   }
 }
 
+/** Keeps each tenant's settings apart in the shared table: rows are stored under tenantStorageKey(serverId). */
+class TenantScopedMtlsStorage implements MtlsStorageBackend {
+  constructor(private readonly inner: MtlsStorageBackend) {}
+
+  async get(serverId: string): Promise<MtlsConfig | null> {
+    const stored = await this.inner.get(tenantStorageKey(serverId))
+    return stored ? { ...stored, serverId } : null
+  }
+
+  set(serverId: string, config: MtlsConfig): Promise<void> {
+    const key = tenantStorageKey(serverId)
+    return this.inner.set(key, { ...config, serverId: key })
+  }
+
+  delete(serverId: string): Promise<boolean> {
+    return this.inner.delete(tenantStorageKey(serverId))
+  }
+
+  async list(): Promise<MtlsConfig[]> {
+    return this.own(await this.inner.list())
+  }
+
+  async listExpiringCertificates(daysUntilExpiry: number): Promise<MtlsConfig[]> {
+    return this.own(await this.inner.listExpiringCertificates(daysUntilExpiry))
+  }
+
+  private own(configs: MtlsConfig[]): MtlsConfig[] {
+    return configs.flatMap((config) => {
+      const serverId = fromTenantStorageKey(config.serverId)
+      return serverId === null ? [] : [{ ...config, serverId }]
+    })
+  }
+}
+
 class MtlsStore {
   private storage: MtlsStorageBackend
   private certificateExpiryWarningDays = 30
-  private readonly configs = new TtlCache<MtlsConfig | null>({ ttlMs: 30_000, maxEntries: 100 })
+  private readonly configs = new TenantTtlCache<MtlsConfig | null>({ ttlMs: 30_000, maxEntries: 100 })
 
   constructor() {
     if (hasDatabaseUrl()) {
-      this.storage = new PostgresMtlsStorage()
+      this.storage = new TenantScopedMtlsStorage(new PostgresMtlsStorage())
       logger.info('security', 'mTLS store initialized with PostgreSQL backend')
     } else {
       logger.warn('security', 'No DATABASE_URL configured, using in-memory mTLS storage (data will be lost on restart)')
-      this.storage = new InMemoryMtlsStorage()
+      this.storage = new TenantScopedMtlsStorage(new InMemoryMtlsStorage())
     }
   }
 

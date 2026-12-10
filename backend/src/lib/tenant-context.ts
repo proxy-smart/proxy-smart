@@ -28,6 +28,22 @@ export function tenantKey(key: string): string {
   return `${config.keycloak.realm ?? ''}\u0000${key}`
 }
 
+const STORAGE_PREFIX = 'tenant.'
+
+/** A key in shared storage (database rows, files); the deployment's realm keeps the bare key, so its existing data needs no migration. */
+export function tenantStorageKey(key: string): string {
+  const tenant = currentTenant()
+  return tenant ? `${STORAGE_PREFIX}${tenant.realm}.${key}` : key
+}
+
+/** The key as the current tenant knows it, or null when `stored` belongs to another tenant. */
+export function fromTenantStorageKey(stored: string): string | null {
+  const tenant = currentTenant()
+  if (!tenant) return stored.startsWith(STORAGE_PREFIX) ? null : stored
+  const prefix = `${STORAGE_PREFIX}${tenant.realm}.`
+  return stored.startsWith(prefix) ? stored.slice(prefix.length) : null
+}
+
 /** The current tenant's keys among `keys`, without the tenant prefix. */
 export function ownTenantKeys(keys: Iterable<string>): string[] {
   const prefix = tenantKey('')

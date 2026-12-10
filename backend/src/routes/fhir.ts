@@ -5,7 +5,7 @@ import { Elysia, t, type Context } from 'elysia'
 import { validateAdminToken, validateToken } from '../lib/auth'
 import { AuthenticationError, AuthorizationError, ConfigurationError, extractBearerToken } from '../lib/admin-utils'
 import { config } from '../config'
-import { fhirServerStore, getServerInfoByName, publicServerName, type FHIRServerInfo } from '../lib/fhir-server-store'
+import { currentFhirServerStore, getServerInfoByName, publicServerName, type FHIRServerInfo } from '../lib/fhir-server-store'
 import { withPublicIdentity } from '../lib/capability-identity'
 import { getRuntimeBrandConfig } from '../lib/runtime-config'
 import { CommonErrorResponses, ErrorResponse, CacheRefreshResponse, SmartConfigurationResponse, SmartConfigurationErrorResponse, FhirProxyResponse } from '../schemas'
@@ -320,9 +320,9 @@ export const fhirRoutes = new Elysia({ prefix: `/${config.name}/:server_name/:fh
         return { error: `FHIR server '${params.server_name}' not found` }
       }
 
-      await fhirServerStore.refreshServer(params.server_name)
+      await currentFhirServerStore().refreshServer(params.server_name)
 
-      const updatedServerInfo = fhirServerStore.getServerByName(params.server_name)
+      const updatedServerInfo = currentFhirServerStore().getServerByName(params.server_name)
 
       if (!updatedServerInfo) {
         set.status = 500

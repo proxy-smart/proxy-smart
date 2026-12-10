@@ -105,7 +105,7 @@ import { launchContextStore, type LaunchSession } from '../src/lib/launch-contex
 import { makeLaunchSession } from '@proxy-smart/auth/testing'
 import { hashAuthCode, signLaunchCode as signLaunchCodeWith, toLaunchCodeOptions, type LaunchCodePayload } from '@proxy-smart/auth'
 import { smartProxyConfig, smartLogger } from '../src/routes/auth/smart-proxy-setup'
-import { fhirServerStore } from '../src/lib/fhir-server-store'
+import { currentFhirServerStore } from '../src/lib/fhir-server-store'
 
 const signLaunchCode = (payload: LaunchCodePayload) =>
   signLaunchCodeWith(payload, toLaunchCodeOptions(smartProxyConfig, smartLogger))
@@ -167,8 +167,8 @@ describe('SMART Launch Flow Integration', () => {
   beforeEach(async () => {
     mockFetchFn = createKcReachableFetch()
     // aud has to name a FHIR server that exists, so TEST_FHIR_BASE is backed by one.
-    await fhirServerStore.initializeServers()
-    fhirServerStore.addServer('hapi-fhir-server', {
+    await currentFhirServerStore().initializeServers()
+    currentFhirServerStore().addServer('hapi-fhir-server', {
       name: 'HAPI',
       url: UPSTREAM_FHIR,
       identifier: 'hapi-fhir-server',
@@ -1729,8 +1729,8 @@ describe('SMART Launch Flow Integration', () => {
     let upstreamRequests: string[] = []
 
     beforeEach(async () => {
-      await fhirServerStore.initializeServers()
-      fhirServerStore.addServer('hapi-fhir-server', {
+      await currentFhirServerStore().initializeServers()
+      currentFhirServerStore().addServer('hapi-fhir-server', {
         name: 'HAPI',
         url: UPSTREAM_FHIR,
         identifier: 'hapi-fhir-server',

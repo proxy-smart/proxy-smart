@@ -7,7 +7,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import * as forge from 'node-forge'
 import * as mtls from '../src/lib/mtls'
-import { fhirServerStore } from '../src/lib/fhir-server-store'
+import { currentFhirServerStore } from '../src/lib/fhir-server-store'
 import { presentedIdentity, upstreamFetch, upstreamTls } from '../src/lib/upstream-fetch'
 
 interface Issued { cert: string; key: string }
@@ -99,7 +99,7 @@ describe('upstreamFetch', () => {
   it('prefers the client certificate an admin set for the registered server', async () => {
     deploymentIdentity()
     const own = { cert: 'own-cert', key: 'own-key' }
-    const servers = spyOn(fhirServerStore, 'getAllServers').mockReturnValue([{
+    const servers = spyOn(currentFhirServerStore(), 'getAllServers').mockReturnValue([{
       name: 'hapi', url: `${base}/fhir/`, identifier: 'hapi', metadata: { fhirVersion: '4.0.1', serverName: 'hapi', supported: true }, lastUpdated: 0,
     }])
     const serverTls = spyOn(mtls, 'serverTls').mockImplementation(async (serverId) => serverId === 'hapi' ? own : undefined)
@@ -111,7 +111,7 @@ describe('upstreamFetch', () => {
 })
 
 describe('presentedIdentity', () => {
-  const registered = (url: string) => spyOn(fhirServerStore, 'getServerByName').mockImplementation((id) => id === 'hapi'
+  const registered = (url: string) => spyOn(currentFhirServerStore(), 'getServerByName').mockImplementation((id) => id === 'hapi'
     ? { name: 'hapi', url, identifier: 'hapi', metadata: { fhirVersion: '4.0.1', serverName: 'hapi', supported: true }, lastUpdated: 0 }
     : null)
 

@@ -29,8 +29,8 @@ function servedFrom(url: string, base: string): boolean {
 
 async function registeredServerTls(url: string): Promise<UpstreamTls | undefined> {
   // Imported on use: the server store reaches its upstreams through this module.
-  const { fhirServerStore } = await import('./fhir-server-store')
-  const server = fhirServerStore.getAllServers().find((s) => servedFrom(url, s.url))
+  const { currentFhirServerStore } = await import('./fhir-server-store')
+  const server = currentFhirServerStore().getAllServers().find((s) => servedFrom(url, s.url))
   return server ? serverTls(server.identifier) : undefined
 }
 
@@ -44,8 +44,8 @@ export function deploymentCertificateFor(url: string): string | undefined {
 /** Which client certificate upstreamFetch presents to a registered server, so mTLS the deployment provides is visible to admins. */
 export async function presentedIdentity(serverId: string): Promise<Pick<MtlsConfigResponseType, 'effective' | 'deploymentCertificate'>> {
   if (await serverTls(serverId)) return { effective: 'server' }
-  const { fhirServerStore } = await import('./fhir-server-store')
-  const server = fhirServerStore.getServerByName(serverId)
+  const { currentFhirServerStore } = await import('./fhir-server-store')
+  const server = currentFhirServerStore().getServerByName(serverId)
   const cert = server ? deploymentCertificateFor(server.url) : undefined
   if (!cert) return { effective: 'none' }
   try {

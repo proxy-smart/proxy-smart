@@ -9,6 +9,7 @@ import { logger } from './logger'
 import { DATA_DIR } from './paths'
 import { getSharedPool, hasDatabaseUrl, schemaOnce } from './pg-pool'
 import { isRecord } from './type-guards'
+import { tenantStorageKey as storageKey } from './tenant-context'
 
 /** Bounds how long a write on one task stays invisible to the others. */
 const CACHE_TTL_MS = 5_000
@@ -282,10 +283,11 @@ export class AdminConfigStore {
 
   /** Sync read from the cache; a stale entry refreshes in the background and is still returned. */
   get<T extends object>(
-    key: string,
+    configKey: string,
     defaults: T,
     merge: (defaults: T, raw: AdminConfigValue | null) => T,
   ): T {
+    const key = storageKey(configKey)
     const entry = this.cache.get(key)
     if (!entry) return this.primeSync(key, defaults, merge)
 
@@ -294,7 +296,11 @@ export class AdminConfigStore {
   }
 
   /** Last-writer-wins; the cache updates before the returned write settles. */
-  async set<T extends object>(key: string, value: T): Promise<void> {
+  async set<T extends object>(configKey: string, value: T): Promise<void> {
+    await this.storeScoped(storageKey(configKey), value)
+  }
+
+  private async storeScoped<T extends object>(key: string, value: T): Promise<void> {
     const serialisable = toConfigValue(value)
     this.cache.set(key, { value: serialisable, loadedAt: Date.now(), refreshing: false })
     await this.backend.store(key, serialisable)
@@ -302,17 +308,18 @@ export class AdminConfigStore {
 
   /** Read-modify-write via compare-and-set with retries; same-task calls queue per key. */
   async mutate<T extends object>(
-    key: string,
+    configKey: string,
     defaults: T,
     merge: (defaults: T, raw: AdminConfigValue | null) => T,
     update: (current: T) => T,
   ): Promise<T> {
+    const key = storageKey(configKey)
     const run = async (): Promise<T> => {
       const { loadVersioned, storeIfVersion } = this.backend
       if (!loadVersioned || !storeIfVersion) {
         const raw = await this.backend.load(key)
         const next = update(merge(defaults, raw))
-        await this.set(key, next)
+        await this.storeScoped(key, next)
         return next
       }
 
@@ -344,10 +351,11 @@ export class AdminConfigStore {
 
   /** Read straight from the backend and replace the cached entry. */
   async reload<T extends object>(
-    key: string,
+    configKey: string,
     defaults: T,
     merge: (defaults: T, raw: AdminConfigValue | null) => T,
   ): Promise<T> {
+    const key = storageKey(configKey)
     const raw = await this.backend.load(key)
     this.cache.set(key, {
       value: raw ?? {},
@@ -357,8 +365,8 @@ export class AdminConfigStore {
     return merge(defaults, raw)
   }
 
-  invalidate(key: string): void {
-    this.cache.delete(key)
+  invalidate(configKey: string): void {
+    this.cache.delete(storageKey(configKey))
   }
 
   private primeSync<T extends object>(
