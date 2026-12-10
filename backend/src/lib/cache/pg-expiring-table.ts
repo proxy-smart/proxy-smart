@@ -34,6 +34,12 @@ export interface PgExpiringTableOptions extends PgTableOptions {
 
 const DEFAULT_PURGE_INTERVAL_MS = 60_000
 
+/** How long a write on another node may stay unseen here, for every store that polls the shared database. */
+export const SHARED_SYNC_INTERVAL_MS = 5_000
+
+/** Ids are handed out before commit, so a row can land below one a sync already read; each sync re-reads this many. */
+export const SYNC_LOOKBACK_IDS = 500
+
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)

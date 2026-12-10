@@ -2,14 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { TtlCache } from './cache/ttl-cache'
-import { OutageNotice, PgExpiringTable, type PgTableOptions } from './cache/pg-expiring-table'
+import { OutageNotice, PgExpiringTable, SHARED_SYNC_INTERVAL_MS, SYNC_LOOKBACK_IDS, type PgTableOptions } from './cache/pg-expiring-table'
 import { hasDatabaseUrl } from './pg-pool'
 
 /** No access token outlives this, so neither does its revocation. */
 const MAX_REMEMBERED_MS = 24 * 60 * 60 * 1000
-const DEFAULT_SYNC_INTERVAL_MS = 5_000
-/** Ids are handed out before commit, so a row can land below one a sync already read; each sync re-reads this many. */
-const SYNC_LOOKBACK_IDS = 500
 const MAX_JTI_LENGTH = 128
 
 export interface RevocationRow {
@@ -72,7 +69,7 @@ export class RevokedTokenList {
 
   constructor(options: { shared?: SharedRevocationBackend | null; syncIntervalMs?: number } = {}) {
     this.shared = options.shared ?? null
-    const interval = options.syncIntervalMs ?? DEFAULT_SYNC_INTERVAL_MS
+    const interval = options.syncIntervalMs ?? SHARED_SYNC_INTERVAL_MS
     if (this.shared && interval > 0) {
       void this.sync()
       this.timer = setInterval(() => void this.sync(), interval)

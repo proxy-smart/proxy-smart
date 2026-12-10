@@ -12,7 +12,7 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 import { config } from '../../config'
 import { hasDatabaseUrl } from '../pg-pool'
-import type { PgTableOptions } from '../cache/pg-expiring-table'
+import { SHARED_SYNC_INTERVAL_MS, type PgTableOptions } from '../cache/pg-expiring-table'
 import { FileJournalStore, toJsonl, type JournalCodec, type JournalEvent, type JournalLogChannel, type JournalStore } from './journal-store'
 import { PostgresJournalStore } from './pg-journal-store'
 
@@ -58,8 +58,6 @@ export interface MonitoringLogger<TEvent, TAnalytics> {
 export const DEFAULT_RING_BUFFER_SIZE = 1000
 export const DAY_MS = 24 * 60 * 60 * 1000
 const DEFAULT_ANALYTICS_WINDOW_MS = DAY_MS
-/** Matches how long a FHIR server change on another node may stay unseen. */
-const DEFAULT_SYNC_INTERVAL_MS = 5_000
 
 export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   protected readonly logDir: string
@@ -106,7 +104,7 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
     await this.refreshAnalytics()
     this.initialized = true
 
-    const interval = this.journalConfig.syncIntervalMs ?? DEFAULT_SYNC_INTERVAL_MS
+    const interval = this.journalConfig.syncIntervalMs ?? SHARED_SYNC_INTERVAL_MS
     if (this.store.shared && interval > 0) {
       this.syncTimer = setInterval(() => void this.sync(), interval)
       this.syncTimer.unref?.()

@@ -7,6 +7,7 @@ import { getFHIRServerInfo, getServerIdentifier, clearMetadataCache, isUnknownFh
 import { logger } from './logger'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 import { mutatePersistedServers, readPersistedServers, type PersistedServer, type PersistedServers } from './fhir-server-persistence'
+import { SHARED_SYNC_INTERVAL_MS } from './cache/pg-expiring-table'
 
 export interface FHIRServerInfo {
   name: string
@@ -23,8 +24,6 @@ export interface FHIRServerInfo {
 /** The saved servers this task's registry reflects. */
 let dynamicServers: PersistedServers = new Map()
 
-/** How long a write on another task may stay unseen here. */
-const SYNC_INTERVAL_MS = 5_000
 
 const UNREACHABLE: FHIRVersionInfo = { fhirVersion: UNKNOWN_FHIR_VERSION, serverName: UNKNOWN_SERVER_NAME, supported: false }
 
@@ -280,7 +279,7 @@ async function syncNow(): Promise<void> {
 /** Picks up servers another task added, changed or removed; at most once per interval. */
 function syncWithStore(): Promise<void> {
   if (pendingSync) return pendingSync
-  if (Date.now() - lastSync < SYNC_INTERVAL_MS) return Promise.resolve()
+  if (Date.now() - lastSync < SHARED_SYNC_INTERVAL_MS) return Promise.resolve()
   lastSync = Date.now()
   pendingSync = exclusive(syncNow)
     .catch((error: unknown) => {

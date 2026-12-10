@@ -1,16 +1,10 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { PgExpiringTable, type PgTableOptions } from '../cache/pg-expiring-table'
+import { PgExpiringTable, SYNC_LOOKBACK_IDS, type PgTableOptions } from '../cache/pg-expiring-table'
 import { toJsonl, type JournalCodec, type JournalEvent, type JournalLoad, type JournalStore } from './journal-store'
 
 const TABLE = 'event_journal'
-
-/** One clock for every node, so a pull never misses a row stamped by a node whose clock runs behind. */
-const DB_NOW_MS = `(extract(epoch from clock_timestamp()) * 1000)::bigint`
-
-/** A pull re-reads this far back, covering inserts that committed after a newer row was already pulled. */
-const PULL_OVERLAP_MS = 15_000
 
 /** Expired rows are hours to days past their window, so purging every few minutes is plenty. */
 const PURGE_INTERVAL_MS = 10 * 60_000
@@ -41,8 +35,8 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
       client: options.client,
       purgeIntervalMs: options.purgeIntervalMs ?? PURGE_INTERVAL_MS,
       name: TABLE,
-      columns: 'journal TEXT NOT NULL, id TEXT NOT NULL, at BIGINT NOT NULL, stored_at BIGINT NOT NULL, event JSONB NOT NULL, PRIMARY KEY (journal, id)',
-      indexes: ['journal, at', 'journal, stored_at'],
+      columns: 'seq BIGSERIAL, journal TEXT NOT NULL, id TEXT NOT NULL, at BIGINT NOT NULL, event JSONB NOT NULL, PRIMARY KEY (journal, id)',
+      indexes: ['journal, at', 'journal, seq'],
     })
   }
 
@@ -55,7 +49,7 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
     await this.flush()
     return this.table.outage.attempt('load', async () => {
       const result = await this.table.query(
-        `SELECT event, stored_at::float8 AS stored_at FROM ${TABLE}
+        `SELECT event, seq::float8 AS seq FROM ${TABLE}
          WHERE journal = $1 AND at >= $2 AND expires_at > $3 ORDER BY at DESC LIMIT $4`,
         [this.options.journal, since ?? 0, Date.now(), limit],
       )
@@ -67,9 +61,9 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
     await this.flush()
     return this.table.outage.attempt('pull', async () => {
       const result = await this.table.query(
-        `SELECT event, stored_at::float8 AS stored_at FROM ${TABLE}
-         WHERE journal = $1 AND stored_at > $2 AND expires_at > $3 ORDER BY stored_at DESC LIMIT $4`,
-        [this.options.journal, this.cursor - PULL_OVERLAP_MS, Date.now(), limit],
+        `SELECT event, seq::float8 AS seq FROM ${TABLE}
+         WHERE journal = $1 AND seq > $2 AND expires_at > $3 ORDER BY seq DESC LIMIT $4`,
+        [this.options.journal, this.cursor - SYNC_LOOKBACK_IDS, Date.now(), limit],
       )
       return this.read(result.rows)
     }, [])
@@ -129,10 +123,10 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
       const stamped = Number.isFinite(at) ? at : Date.now()
       values.push(this.options.journal, event.id, stamped, JSON.stringify(event), stamped + this.options.retentionMs)
       const p = index * 5
-      return `($${p + 1}, $${p + 2}, $${p + 3}, ${DB_NOW_MS}, $${p + 4}::jsonb, $${p + 5})`
+      return `($${p + 1}, $${p + 2}, $${p + 3}, $${p + 4}::jsonb, $${p + 5})`
     })
     await this.table.query(
-      `INSERT INTO ${TABLE} (journal, id, at, stored_at, event, expires_at) VALUES ${rows.join(', ')}
+      `INSERT INTO ${TABLE} (journal, id, at, event, expires_at) VALUES ${rows.join(', ')}
        ON CONFLICT (journal, id) DO NOTHING`,
       values,
     )
@@ -142,8 +136,8 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
   private read(rows: ReadonlyArray<Record<string, unknown>>): TEvent[] {
     const events: TEvent[] = []
     for (const row of rows) {
-      const storedAt = Number(row.stored_at)
-      if (Number.isFinite(storedAt) && storedAt > this.cursor) this.cursor = storedAt
+      const seq = Number(row.seq)
+      if (Number.isFinite(seq) && seq > this.cursor) this.cursor = seq
       if (this.options.codec.isEvent(row.event)) events.push(this.options.codec.redact(row.event))
     }
     return events
