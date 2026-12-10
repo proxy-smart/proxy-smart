@@ -22,6 +22,7 @@ COPY package.json bun.lock bunfig.toml .npmrc ./
 COPY backend/package.json ./backend/
 COPY packages/patient-picker/package.json ./packages/patient-picker/
 COPY packages/guards/package.json ./packages/guards/
+COPY packages/extension-api/package.json ./packages/extension-api/
 COPY packages/auth/package.json ./packages/auth/
 COPY packages/app-store/package.json ./packages/app-store/
 COPY packages/site-kit/package.json ./packages/site-kit/
@@ -35,7 +36,7 @@ COPY scripts/bun-install.sh ./scripts/
 FROM install-base AS build-deps
 RUN --mount=type=secret,id=gh_packages_token \
     GH_PACKAGES_TOKEN="$(cat /run/secrets/gh_packages_token 2>/dev/null || true)" \
-    BUN_WORKSPACES="backend packages/guards packages/auth packages/app-store packages/site-kit packages/patient-picker" \
+    BUN_WORKSPACES="backend packages/guards packages/extension-api packages/auth packages/app-store packages/site-kit packages/patient-picker" \
     sh ./scripts/bun-install.sh
 
 # Copy shared Vite config (imported by all SMART apps via ../../config/vite-config)
@@ -45,12 +46,13 @@ COPY config/ ./config/
 FROM install-base AS runtime-deps
 RUN --mount=type=secret,id=gh_packages_token \
     GH_PACKAGES_TOKEN="$(cat /run/secrets/gh_packages_token 2>/dev/null || true)" \
-    BUN_WORKSPACES="backend packages/guards packages/auth packages/app-store packages/site-kit" \
+    BUN_WORKSPACES="backend packages/guards packages/extension-api packages/auth packages/app-store packages/site-kit" \
     sh ./scripts/bun-install.sh --production
 
 # Backend build stage (just the JS bundle)
 FROM build-deps AS backend-build
 COPY packages/guards/ ./packages/guards/
+COPY packages/extension-api/ ./packages/extension-api/
 COPY packages/auth/ ./packages/auth/
 COPY packages/app-store/ ./packages/app-store/
 COPY packages/site-kit/ ./packages/site-kit/
@@ -65,6 +67,7 @@ RUN bun run build
 # export-openapi imports TypeScript source directly, doesn't need dist/
 FROM build-deps AS openapi-gen
 COPY packages/guards/ ./packages/guards/
+COPY packages/extension-api/ ./packages/extension-api/
 COPY packages/auth/ ./packages/auth/
 COPY packages/app-store/ ./packages/app-store/
 COPY packages/site-kit/ ./packages/site-kit/
@@ -138,6 +141,7 @@ COPY --from=runtime-deps /app/node_modules ./node_modules
 
 # Copy workspace packages needed at runtime (resolved via node_modules symlinks)
 COPY --from=backend-build /app/packages/guards ./packages/guards
+COPY --from=backend-build /app/packages/extension-api ./packages/extension-api
 COPY --from=backend-build /app/packages/auth ./packages/auth
 COPY --from=backend-build /app/packages/app-store ./packages/app-store
 
