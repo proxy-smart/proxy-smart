@@ -14,6 +14,8 @@ import type { ShlSession } from '../src/lib/shl/session'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { randomUUID } from 'crypto'
+import { launchContextStore } from '../src/lib/launch-context-store'
+import { createClientConfigCache } from '../src/lib/smart-client-config-cache'
 
 const ACME = { realm: 'acme', origin: 'https://acme.example.org' }
 const GLOBEX = { realm: 'globex', origin: 'https://globex.example.org' }
@@ -95,6 +97,23 @@ describe('tenant isolation of shared stores', () => {
     expect(await runInTenant(GLOBEX, () => store.getByToken('tok-1'))).toBeUndefined()
     expect(await store.get('link-1')).toBeUndefined()
     store.dispose()
+  })
+
+  it('finds a launch session only in the tenant that created it', () => {
+    const session = { clientRedirectUri: 'https://app.example/cb', clientState: 's', clientId: 'growth-chart', scope: 'launch', patient: 'Patient/9', createdAt: Date.now() }
+    runInTenant(ACME, () => launchContextStore.set('launch-1', session))
+
+    expect(runInTenant(ACME, () => launchContextStore.get('launch-1'))?.patient).toBe('Patient/9')
+    expect(runInTenant(GLOBEX, () => launchContextStore.get('launch-1'))).toBeNull()
+    expect(runInTenant(GLOBEX, () => launchContextStore.find((s) => s.clientId === 'growth-chart'))).toBeNull()
+    expect(runInTenant(ACME, () => launchContextStore.find((s) => s.clientId === 'growth-chart'))?.[0]).toBe('launch-1')
+    runInTenant(ACME, () => launchContextStore.delete('launch-1'))
+  })
+
+  it('answers each tenant with its own client redirect URIs', async () => {
+    const cache = createClientConfigCache(async () => ({ status: 'found', config: { redirectUris: [`https://${config.keycloak.realm}.app/cb`] } }))
+    expect((await runInTenant(ACME, () => cache.getSmartClientConfig('growth-chart'))).redirectUris).toEqual(['https://acme.app/cb'])
+    expect((await runInTenant(GLOBEX, () => cache.getSmartClientConfig('growth-chart'))).redirectUris).toEqual(['https://globex.app/cb'])
   })
 
   it('gives each tenant its own FHIR server registry', () => {

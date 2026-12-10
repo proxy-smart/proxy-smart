@@ -23,8 +23,8 @@ export interface ILaunchContextStore {
   update(key: string, partial: Partial<LaunchSession>): boolean
   /** Delete a session (consumed after token exchange). */
   delete(key: string): boolean
-  /** Find a session matching a predicate. Returns [key, session] or null. */
-  find(predicate: (session: LaunchSession) => boolean): [string, LaunchSession] | null
+  /** Find a session matching a predicate, which also sees the session's key. Returns [key, session] or null. */
+  find(predicate: (session: LaunchSession, key: string) => boolean): [string, LaunchSession] | null
   /** Number of active sessions (for monitoring). */
   size(): number
   /** Shutdown the store (cleanup timers, close connections). */

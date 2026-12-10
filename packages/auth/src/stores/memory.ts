@@ -58,11 +58,11 @@ export class MemoryStore implements ILaunchContextStore {
     return this.store.delete(key)
   }
 
-  find(predicate: (session: LaunchSession) => boolean): [string, LaunchSession] | null {
+  find(predicate: (session: LaunchSession, key: string) => boolean): [string, LaunchSession] | null {
     const now = Date.now()
     for (const [key, entry] of this.store) {
       if (now > entry.expiresAt) continue
-      if (predicate(entry.session)) {
+      if (predicate(entry.session, key)) {
         return [key, entry.session]
       }
     }

@@ -25,6 +25,7 @@ import { logger } from '@/lib/logger'
 import { isRecord, optionalString } from '@/lib/type-guards'
 import { upstreamFetch } from '@/lib/upstream-fetch'
 import { TenantMap } from '../cache/tenant-map'
+import { forEachTenant } from '../tenant-resolver'
 
 /** Ties a Consent to its SHL session id; revocation resolves a share by matching it. */
 export const SHL_CONSENT_IDENTIFIER_SYSTEM = NamingSystemRegistry.MaxHealthShlSession.MaxHealthShlSessionSystem
@@ -199,11 +200,11 @@ export async function reconcileShareConsents(): Promise<void> {
 
 let reconcilerTimer: ReturnType<typeof setInterval> | null = null
 
-/** Start the periodic Consent-mirror reconciliation sweep (idempotent to call). */
+/** Start the periodic Consent-mirror reconciliation sweep (idempotent to call); it covers the deployment's realm and every tenant. */
 export function startShareConsentReconciler(intervalMs = 5 * 60_000): void {
   if (reconcilerTimer) return
   reconcilerTimer = setInterval(() => {
-    reconcileShareConsents().catch((error) =>
+    forEachTenant(reconcileShareConsents).catch((error) =>
       logger.consent.debug('SHL consent reconciliation error', { error: error instanceof Error ? error.message : String(error) }),
     )
   }, intervalMs)

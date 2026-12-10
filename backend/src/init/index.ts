@@ -106,7 +106,8 @@ function reportInitializationFailure(error: unknown): void {
   logger.server.warn('⚠️  Server initialization had issues; serving now and retrying in the background')
 }
 
-async function reconcileOnce(): Promise<boolean> {
+/** Brings the current realm in line: Keycloak clients, scopes and runtime settings, then its FHIR servers. Inside runInTenant it sets up that tenant. */
+export async function reconcileRealm(): Promise<boolean> {
   try {
     if (config.keycloak.isConfigured) {
       await initializeKeycloak()
@@ -148,7 +149,7 @@ async function retryInBackground(attempt: () => Promise<boolean>, sleep: (ms: nu
  */
 export async function initializeServer(options: InitializeServerOptions = {}): Promise<void> {
   logger.server.info('Starting Proxy Smart...')
-  const attempt = options.attempt ?? reconcileOnce
+  const attempt = options.attempt ?? reconcileRealm
   if (await attempt()) return
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref()))
   void retryInBackground(attempt, sleep)
