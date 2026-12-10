@@ -4,22 +4,22 @@
 // SMART 2.0 search-parameter constraints on scopes; whatever cannot be evaluated is refused.
 
 import { normalizeSearchParams, parseFhirPath, type ServerCapabilities } from './fhir-capabilities'
-import { bundleEntryCount, upstreamFhirQuery } from './fhir-upstream-query'
+import { lookupStored } from './patient-compartment/stored-resource'
+import { conditionalRequest } from './patient-compartment/write-confinement'
 import { resourceMatchesToken } from './fhir-token-match'
 import { logger } from './logger'
 import { getRuntimeAccessControlConfig } from './runtime-config'
 import { parseJsonRecord } from './type-guards'
 import { resolveScopeOperation, type ConstraintParam, type ScopeConstraint } from './smart-scope-grants'
-import { INSUFFICIENT_SCOPE, refusal, refusedResult, upstreamUnverifiable, type AccessDecision } from './access-decision'
+import { INSUFFICIENT_SCOPE, refusal, refusedResult, upstreamUnverifiable, type QueryDecision } from './access-decision'
 import type { AccessControlContext, AccessControlResult } from './smart-access-control'
 
 export interface ConstraintRequest {
   queryString: string
   body?: string
+  headers?: Headers
   capabilities?: ServerCapabilities | null
 }
-
-type Decision = AccessDecision<{ queryString: string }>
 
 const UNCONFINABLE_PARAM_RE = /^_(rev)?include(:|$)|^_contained(Type)?$/
 
@@ -100,21 +100,19 @@ async function storedResourceMatches(
       continue
     }
     const params = constraint.params.map(([n, v]) => `&${encodeURIComponent(n)}=${encodeURIComponent(v)}`).join('')
-    const url = `${ctx.serverUrl}/${resourceType}?_id=${encodeURIComponent(id)}${params}&_format=json`
-    const bundle = await upstreamFhirQuery(ctx, url, 'scope constraint check')
-    if (bundle === null) undecided = true
-    else if (bundleEntryCount(bundle) > 0) return true
+    const lookup = await lookupStored(ctx, resourceType, id, 'scope constraint check', params)
+    if (lookup.status === 'found') return true
+    if (lookup.status === 'unverifiable') undecided = true
   }
   return undecided ? null : false
 }
 
 async function storedResourceExists(ctx: AccessControlContext, resourceType: string, id: string): Promise<boolean | null> {
-  const url = `${ctx.serverUrl}/${resourceType}?_id=${encodeURIComponent(id)}&_format=json`
-  const bundle = await upstreamFhirQuery(ctx, url, 'scope constraint existence check')
-  return bundle === null ? null : bundleEntryCount(bundle) > 0
+  const lookup = await lookupStored(ctx, resourceType, id, 'scope constraint existence check')
+  return lookup.status === 'unverifiable' ? null : lookup.status === 'found'
 }
 
-function checkBody(req: ConstraintRequest, resourceType: string, constraints: ScopeConstraint[]): Decision | null {
+function checkBody(req: ConstraintRequest, resourceType: string, constraints: ScopeConstraint[]): QueryDecision | null {
   const resource = parseJsonRecord(req.body)
   if (!resource || resource.resourceType !== resourceType) {
     return refusal(`A write under a constrained scope needs a JSON ${resourceType} body to check against ${describeConstraints(constraints)}.`, INSUFFICIENT_SCOPE)
@@ -125,13 +123,13 @@ function checkBody(req: ConstraintRequest, resourceType: string, constraints: Sc
   return null
 }
 
-function unverifiable(stored: boolean | null, label: string, constraints: ScopeConstraint[]): Decision | null {
+function unverifiable(stored: boolean | null, label: string, constraints: ScopeConstraint[]): QueryDecision | null {
   if (stored === true) return null
   if (stored === null) return upstreamUnverifiable(`Could not verify ${label} against the scope's constraint upstream.`)
   return refusal(`${label} is outside the scope's constraint (${describeConstraints(constraints)}).`, INSUFFICIENT_SCOPE)
 }
 
-async function decide(ctx: AccessControlContext, req: ConstraintRequest, constraints: ScopeConstraint[]): Promise<Decision> {
+async function decide(ctx: AccessControlContext, req: ConstraintRequest, constraints: ScopeConstraint[]): Promise<QueryDecision> {
   const path = parseFhirPath(ctx.resourcePath, ctx.method)
   const resourceType = path.resourceType
   if (!resourceType) return refusal('This request cannot be checked against a constrained scope.', INSUFFICIENT_SCOPE)
@@ -146,10 +144,12 @@ async function decide(ctx: AccessControlContext, req: ConstraintRequest, constra
 
   const id = path.isInstance ? path.resourceId : null
   const label = `${resourceType}/${id ?? ''}`
+  const conditional = conditionalRequest(ctx.method, req.queryString, req.headers)
+  if (conditional) return refusal(`${conditional} cannot be checked against a constrained scope.`, INSUFFICIENT_SCOPE)
   if (ctx.method === 'POST' && !id) {
     return checkBody(req, resourceType, constraints) ?? { allowed: true, queryString: req.queryString }
   }
-  if (!id || req.queryString.length > 1) {
+  if (!id) {
     return refusal('Conditional writes cannot be checked against a constrained scope.', INSUFFICIENT_SCOPE)
   }
   if (ctx.method === 'GET' || ctx.method === 'DELETE') {
@@ -160,7 +160,7 @@ async function decide(ctx: AccessControlContext, req: ConstraintRequest, constra
     const bodyRefusal = checkBody(req, resourceType, constraints)
     if (bodyRefusal) return bodyRefusal
     const stored = await storedResourceMatches(ctx, req, resourceType, id, constraints)
-    const allow: Decision = { allowed: true, queryString: req.queryString }
+    const allow: QueryDecision = { allowed: true, queryString: req.queryString }
     if (stored !== false) return unverifiable(stored, label, constraints) ?? allow
     const exists = await storedResourceExists(ctx, resourceType, id)
     if (exists === false) return allow

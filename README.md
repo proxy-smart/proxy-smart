@@ -85,7 +85,7 @@ No clinical data in the proxy means a smaller attack surface, simpler compliance
 
 ### 🏥 SMART App Launch 2.2.0
 
-Full implementation of the [SMART App Launch](http://hl7.org/fhir/smart-app-launch/) specification -- apps that follow the standard work out of the box. OAuth 2.0 with PKCE, JWT validation, scope-based access control, refresh token rotation, and enterprise SSO via SAML 2.0 and OIDC.
+Full implementation of the [SMART App Launch](http://hl7.org/fhir/smart-app-launch/) specification -- apps that follow the standard work out of the box. OAuth 2.0 with PKCE, JWT validation, scope-based access control, refresh tokens, and enterprise SSO via SAML 2.0 and OIDC.
 
 ### 🖥️ Admin Dashboard
 

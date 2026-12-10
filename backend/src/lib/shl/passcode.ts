@@ -29,19 +29,29 @@ export type PasscodeVerdict =
   | { ok: false; status: 401; remainingAttempts: number }
   | { ok: false; status: 404 }
 
+export interface PasscodeAttempts {
+  /** Spends an attempt if one is left: the new total, or null. */
+  claim: (max: number) => Promise<number | null>
+  refund: () => Promise<void>
+}
+
 export interface PasscodeGateInput {
   passcodeHash?: string
   passcodeFailures?: number
   passcode?: string
-  recordFailure: () => Promise<number>
+  attempts: PasscodeAttempts
 }
 
-/** SMART Health Links: a wrong passcode spends an attempt, and a link with none left is gone for good. */
-export async function checkPasscode({ passcodeHash, passcodeFailures = 0, passcode, recordFailure }: PasscodeGateInput): Promise<PasscodeVerdict> {
+/** SMART Health Links: every guess spends an attempt before it is checked, so parallel guesses cannot exceed the limit; a right one gives it back. */
+export async function checkPasscode({ passcodeHash, passcodeFailures = 0, passcode, attempts }: PasscodeGateInput): Promise<PasscodeVerdict> {
   if (!passcodeHash) return { ok: true }
   if (passcodeFailures >= MAX_PASSCODE_ATTEMPTS) return { ok: false, status: 404 }
   if (!passcode) return { ok: false, status: 401, remainingAttempts: MAX_PASSCODE_ATTEMPTS - passcodeFailures }
-  if (await verifyPasscode(passcode, passcodeHash)) return { ok: true }
-  const failures = await recordFailure()
-  return { ok: false, status: 401, remainingAttempts: Math.max(0, MAX_PASSCODE_ATTEMPTS - failures) }
+  const spent = await attempts.claim(MAX_PASSCODE_ATTEMPTS)
+  if (spent === null) return { ok: false, status: 404 }
+  if (await verifyPasscode(passcode, passcodeHash)) {
+    await attempts.refund()
+    return { ok: true }
+  }
+  return { ok: false, status: 401, remainingAttempts: Math.max(0, MAX_PASSCODE_ATTEMPTS - spent) }
 }

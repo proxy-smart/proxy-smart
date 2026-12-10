@@ -14,6 +14,7 @@ import {
   isIdentityAssuranceLevel,
 } from './types'
 import { getFhirUserResourceType } from '@proxy-smart/auth'
+import { referenceTarget } from '../fhir-reference'
 import { logger } from '../logger'
 import { isRecord } from '../type-guards'
 import { getRuntimeIalConfig } from '../runtime-config'
@@ -22,30 +23,10 @@ import { upstreamFetch } from '../upstream-fetch'
 
 export { clearPersonCache, getPersonCacheStats } from './person-cache'
 
-function extractPersonId(fhirUser: string): string | null {
-  if (!fhirUser) {
-    return null
-  }
-
-  const urlMatch = fhirUser.match(/Person\/([a-zA-Z0-9\-.]+)/)
-  if (urlMatch) {
-    return urlMatch[1]
-  }
-  
-  if (fhirUser.startsWith('Person/')) {
-    return fhirUser.replace('Person/', '')
-  }
-  
-  return null
-}
-
-function extractPatientIdFromReference(reference: string): string | null {
-  if (!reference) {
-    return null
-  }
-  
-  const match = reference.match(/Patient\/([a-zA-Z0-9\-.]+)/)
-  return match ? match[1] : null
+/** The Person a fhirUser names; a RelatedPerson is not one. */
+function personIdOf(fhirUser: string): string | null {
+  const target = referenceTarget(fhirUser)
+  return target?.type === 'Person' ? target.id : null
 }
 
 function normalizeAssuranceLevel(assurance: string | undefined): IdentityAssuranceLevel {
@@ -85,10 +66,11 @@ function extractLinkedPatients(person: FhirPerson, personId: string): ResolvedPa
       continue
     }
     
-    const patientId = extractPatientIdFromReference(targetRef)
-    if (!patientId) {
+    const target = referenceTarget(targetRef)
+    if (target?.type !== 'Patient') {
       continue
     }
+    const patientId = target.id
     
     const assuranceLevel = normalizeAssuranceLevel(link.assurance)
     
@@ -121,11 +103,11 @@ export function extractLinkedIdentities(person: FhirPerson): ResolvedFhirIdentit
     const targetRef = link.target?.reference
     if (!targetRef) continue
 
-    const match = targetRef.match(/(Patient|Practitioner|RelatedPerson)\/([a-zA-Z0-9\-.]+)/)
-    const resourceType = LINKED_IDENTITY_TYPES.find((type) => type === match?.[1])
-    if (!match || !resourceType) continue
+    const target = referenceTarget(targetRef)
+    const resourceType = LINKED_IDENTITY_TYPES.find((type) => type === target?.type)
+    if (!target || !resourceType) continue
 
-    const resourceId = match[2]
+    const resourceId = target.id
     const assuranceLevel = normalizeAssuranceLevel(link.assurance)
 
     identities.push({
@@ -159,29 +141,12 @@ export async function resolveFhirUserForClient(
     return rawFhirUser
   }
 
-  // The lookbehind keeps RelatedPerson/ from counting as a Person reference.
-  const isPersonRef = /(?<![A-Za-z])Person\//.test(rawFhirUser)
-
-  if (!isPersonRef) {
-    return undefined
-  }
-
-  const personId = rawFhirUser.match(/(?<![A-Za-z])Person\/([a-zA-Z0-9\-.]+)/)?.[1]
+  const personId = personIdOf(rawFhirUser)
   if (!personId) {
     return undefined
   }
 
-  const cachedPerson = getCachedPerson(serverName, personId)
-  let person: FhirPerson | null
-
-  if (cachedPerson !== undefined) {
-    person = cachedPerson
-  } else {
-    person = await fetchPerson(serverUrl, personId, authHeader)
-    const ialConfig = getIalConfig()
-    setCachedPerson(serverName, personId, person, ialConfig.cacheTtl)
-  }
-
+  const { person } = await loadPerson(serverUrl, serverName, personId, authHeader)
   if (!person) {
     return undefined
   }
@@ -201,18 +166,17 @@ export async function resolveFhirUserForClient(
   return match.reference
 }
 
-async function fetchPerson(
-  serverUrl: string,
-  personId: string,
-  authHeader?: string
-): Promise<FhirPerson | null> {
-  const url = `${serverUrl}/Person/${personId}`
-  
-  logger.consent.debug('Fetching Person from FHIR server', {
-    url: url.replace(serverUrl, '[server]'),
-    personId
-  })
-  
+/** A Person read; only an answer the server gave about the Person itself is worth caching. */
+interface PersonRead {
+  person: FhirPerson | null
+  /** False when the lookup failed, so the next request asks again. */
+  settled: boolean
+}
+
+async function fetchPerson(serverUrl: string, personId: string, authHeader?: string): Promise<PersonRead> {
+  const url = `${serverUrl}/Person/${encodeURIComponent(personId)}`
+  logger.consent.debug('Fetching Person from FHIR server', { personId })
+
   try {
     const response = await upstreamFetch(url, {
       method: 'GET',
@@ -222,44 +186,44 @@ async function fetchPerson(
         ...(authHeader ? { Authorization: authHeader } : {}),
       }
     })
-    
-    if (response.status === 404) {
-      logger.consent.debug('Person not found', { personId })
-      return null
-    }
-    
-    if (!response.ok) {
-      logger.consent.warn('Failed to fetch Person', {
-        status: response.status,
-        statusText: response.statusText,
-        personId
-      })
-      return null
-    }
-    
-    const person: unknown = await response.json()
 
-    if (!isFhirPerson(person)) {
-      logger.consent.warn('Unexpected resource type', {
-        expected: 'Person',
-        actual: isRecord(person) ? person.resourceType : undefined
-      })
-      return null
+    if (response.status === 404 || response.status === 410) {
+      logger.consent.debug('Person not found', { personId })
+      return { person: null, settled: true }
     }
-    
-    logger.consent.debug('Fetched Person', {
-      personId,
-      linkCount: person.link?.length ?? 0
-    })
-    
-    return person
+
+    if (!response.ok) {
+      logger.consent.warn('Failed to fetch Person', { status: response.status, statusText: response.statusText, personId })
+      return { person: null, settled: false }
+    }
+
+    const person: unknown = await response.json()
+    if (!isFhirPerson(person)) {
+      logger.consent.warn('Unexpected resource type', { expected: 'Person', actual: isRecord(person) ? person.resourceType : undefined })
+      return { person: null, settled: false }
+    }
+
+    logger.consent.debug('Fetched Person', { personId, linkCount: person.link?.length ?? 0 })
+    return { person, settled: true }
   } catch (error) {
-    logger.consent.error('Error fetching Person', {
-      error: error instanceof Error ? error.message : 'Unknown error',
-      personId
-    })
-    return null
+    logger.consent.error('Error fetching Person', { error: error instanceof Error ? error.message : 'Unknown error', personId })
+    return { person: null, settled: false }
   }
+}
+
+/** The Person from the cache, else from the server; a failed lookup is not cached. */
+async function loadPerson(
+  serverUrl: string,
+  serverName: string,
+  personId: string,
+  authHeader?: string,
+): Promise<PersonRead & { cached: boolean }> {
+  const cached = getCachedPerson(serverName, personId)
+  if (cached !== undefined) return { person: cached, settled: true, cached: true }
+
+  const read = await fetchPerson(serverUrl, personId, authHeader)
+  if (read.settled) setCachedPerson(serverName, personId, read.person, getIalConfig().cacheTtl)
+  return { ...read, cached: false }
 }
 
 export async function resolvePerson(
@@ -269,73 +233,31 @@ export async function resolvePerson(
   authHeader: string
 ): Promise<PersonResolutionResult> {
   const startTime = performance.now()
-  const ialConfig = getIalConfig()
+  const failure = (error: string, cached: boolean): PersonResolutionResult => ({
+    success: false,
+    error,
+    linkedPatients: [],
+    patientLinkVerified: false,
+    cached,
+    resolutionDurationMs: performance.now() - startTime
+  })
 
-  const personId = extractPersonId(tokenPayload.fhirUser || '')
-  
-  if (!personId) {
-    return {
-      success: false,
-      error: 'No Person reference in fhirUser claim',
-      linkedPatients: [],
-      patientLinkVerified: false,
-      cached: false,
-      resolutionDurationMs: performance.now() - startTime
-    }
-  }
-  
-  const cachedPerson = getCachedPerson(serverName, personId)
-  if (cachedPerson !== undefined) {
-    if (cachedPerson === null) {
-      return {
-        success: false,
-        error: 'Person not found (cached)',
-        linkedPatients: [],
-        patientLinkVerified: false,
-        cached: true,
-        resolutionDurationMs: performance.now() - startTime
-      }
-    }
-    
-    const linkedPatients = extractLinkedPatients(cachedPerson, personId)
-    const validatedPatient = validatePatientLink(linkedPatients, tokenPayload.patient)
-    
-    return {
-      success: true,
-      person: cachedPerson,
-      linkedPatients,
-      validatedPatient,
-      patientLinkVerified: validatedPatient !== undefined,
-      cached: true,
-      resolutionDurationMs: performance.now() - startTime
-    }
-  }
-  
-  const person = await fetchPerson(serverUrl, personId, authHeader)
+  const personId = personIdOf(tokenPayload.fhirUser || '')
+  if (!personId) return failure('No Person reference in fhirUser claim', false)
 
-  setCachedPerson(serverName, personId, person, ialConfig.cacheTtl)
-  
-  if (!person) {
-    return {
-      success: false,
-      error: 'Person not found',
-      linkedPatients: [],
-      patientLinkVerified: false,
-      cached: false,
-      resolutionDurationMs: performance.now() - startTime
-    }
-  }
-  
+  const { person, settled, cached } = await loadPerson(serverUrl, serverName, personId, authHeader)
+  if (!person) return failure(settled ? `Person not found${cached ? ' (cached)' : ''}` : 'Person lookup failed', cached)
+
   const linkedPatients = extractLinkedPatients(person, personId)
   const validatedPatient = validatePatientLink(linkedPatients, tokenPayload.patient)
-  
+
   return {
     success: true,
     person,
     linkedPatients,
     validatedPatient,
     patientLinkVerified: validatedPatient !== undefined,
-    cached: false,
+    cached,
     resolutionDurationMs: performance.now() - startTime
   }
 }
@@ -466,7 +388,7 @@ export async function verifyPatientLinkOnly(
     return { verified: true, reason: 'No patient context to verify' }
   }
   
-  if (!tokenPayload.fhirUser?.includes('Person/')) {
+  if (!personIdOf(tokenPayload.fhirUser ?? '')) {
     return { verified: true, reason: 'fhirUser is not a Person reference' }
   }
   
@@ -500,17 +422,9 @@ export async function identitiesForPerson(
   serverName: string,
   authHeader?: string
 ): Promise<ResolvedFhirIdentity[]> {
-  const personId = extractPersonId(fhirUser)
+  const personId = personIdOf(fhirUser)
   if (!personId) return []
 
-  const cached = getCachedPerson(serverName, personId)
-  let person: FhirPerson | null
-  if (cached !== undefined) {
-    person = cached
-  } else {
-    person = await fetchPerson(serverUrl, personId, authHeader)
-    setCachedPerson(serverName, personId, person, getIalConfig().cacheTtl)
-  }
-
+  const { person } = await loadPerson(serverUrl, serverName, personId, authHeader)
   return person ? extractLinkedIdentities(person) : []
 }

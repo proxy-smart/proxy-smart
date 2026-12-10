@@ -54,6 +54,13 @@ describe('PACS storage usage', () => {
     expect(await measureStudyStorage(['1.2.1'], SERVER, fetcher)).toEqual({ studies: 1, bytes: null, unmeasuredStudies: 1 })
   })
 
+  it('asks a PACS again after its storage API failed to answer, instead of taking it for one without', async () => {
+    let probes = 0
+    const { fetcher } = orthanc({ system: () => (++probes === 1 ? new Response('busy', { status: 503 }) : Response.json({ ApiVersion: 27 })) })
+    expect(await measureStudyStorage(['1.2.1'], SERVER, fetcher)).toEqual({ studies: 1, bytes: null, unmeasuredStudies: 1 })
+    expect(await measureStudyStorage(['1.2.1'], SERVER, fetcher)).toEqual({ studies: 1, bytes: 1000, unmeasuredStudies: 0 })
+  })
+
   it('keeps a study whose size lookup failed out of the total', async () => {
     const { fetcher } = orthanc({ statistics: (uid) => (uid === '1.2.2' ? new Response('boom', { status: 500 }) : Response.json({ DiskSize: SIZES[uid] })) })
     expect(await measureStudyStorage(['1.2.1', '1.2.2'], SERVER, fetcher)).toEqual({ studies: 2, bytes: 1000, unmeasuredStudies: 1 })

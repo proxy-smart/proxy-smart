@@ -65,26 +65,21 @@ export function normalizeFHIRVersion(version: string): string {
   return config.fhir.supportedVersions[0]
 }
 
-/** The origin's `.well-known/smart-configuration` capabilities, or [] when it serves none. */
+/** The origin's `.well-known/smart-configuration` capabilities, or [] when it serves none; a failed probe is not cached. */
 function fetchSmartCapabilities(serverUrl: string): Promise<string[]> {
-  return smartCapabilitiesCache.getOrLoad(serverUrl, () => probeSmartCapabilities(serverUrl))
+  return smartCapabilitiesCache.getOrLoad(serverUrl, () => probeSmartCapabilities(serverUrl)).catch(() => [])
 }
 
 async function probeSmartCapabilities(serverUrl: string): Promise<string[]> {
-  try {
-    const smartConfigUrl = `${serverUrl}/.well-known/smart-configuration`
-    const response = await upstreamFetch(smartConfigUrl, {
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(5000)
-    })
+  const response = await upstreamFetch(`${serverUrl}/.well-known/smart-configuration`, {
+    headers: { 'Accept': 'application/json' },
+    signal: AbortSignal.timeout(5000)
+  })
+  if (response.status >= 500) throw new Error(`HTTP ${response.status}`)
+  if (!response.ok) return []
 
-    if (!response.ok) return []
-
-    const smartConfig: unknown = await response.json()
-    return (isRecord(smartConfig) && stringArray(smartConfig.capabilities)) || []
-  } catch {
-    return []
-  }
+  const smartConfig: unknown = await response.json().catch(() => null)
+  return (isRecord(smartConfig) && stringArray(smartConfig.capabilities)) || []
 }
 
 export async function getFHIRServerInfo(serverUrl: string): Promise<FHIRVersionInfo> {

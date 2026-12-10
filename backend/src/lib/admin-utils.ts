@@ -83,6 +83,18 @@ export function mapHealthcareUser(user: KeycloakUser) {
   }
 }
 
+export function emailChanged(change: { email?: string }, stored: Pick<KeycloakUser, 'email'>): boolean {
+  return change.email !== undefined && change.email.toLowerCase() !== stored.email?.toLowerCase()
+}
+
+/** A changed address is unverified until proven again, unless the caller says otherwise. */
+export function emailVerifiedAfter(
+  change: { email?: string; emailVerified?: boolean },
+  stored: Pick<KeycloakUser, 'email' | 'emailVerified'>,
+): boolean | undefined {
+  return change.emailVerified ?? (emailChanged(change, stored) ? false : stored.emailVerified)
+}
+
 /** Null removes the attribute; legacyAttributeName is written alongside for backwards compatibility. */
 export async function setUserAttribute(
   admin: KeycloakAdminClient,

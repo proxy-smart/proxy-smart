@@ -21,12 +21,14 @@ export type AdminAuditAnalytics = Omit<AdminAuditAnalyticsResponseType, 'timesta
 
 const LOAD_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 
+export const ADMIN_AUDIT_LOG = { subdir: 'admin-audit', file: 'admin-audit.jsonl' } as const
+
 
 class AdminAuditLogger extends EventJournal<AdminAuditEvent, AdminAuditAnalytics> {
   constructor() {
     super({
-      logSubdir: 'admin-audit',
-      logFilename: 'admin-audit.jsonl',
+      logSubdir: ADMIN_AUDIT_LOG.subdir,
+      logFilename: ADMIN_AUDIT_LOG.file,
       idPrefix: 'audit',
       channel: logger.admin,
       isEvent: matchesSchema(AdminAuditEventSchema),

@@ -313,6 +313,15 @@ describe('Patient compartment reads', () => {
       expect(url.searchParams.get('patient')).toBe('Patient/p1')
     })
 
+    it.serial('admits a read only on an answer that holds the requested resource itself', async () => {
+      const answering = (resource: Record<string, unknown>) => ({ upstreamFetch: upstreamReturning([resource]) })
+      expect((await read('Composition/c1', { ctx: answering({ resourceType: 'Composition', id: 'c1' }) })).allowed).toBe(true)
+      const outcome = { resourceType: 'OperationOutcome', issue: [{ severity: 'warning', code: 'processing' }] }
+      for (const resource of [outcome, { resourceType: 'Composition', id: 'c2' }, { resourceType: 'Patient', id: 'c1' }]) {
+        expect((await read('Composition/c1', { ctx: answering(resource) })).allowed).toBe(false)
+      }
+    })
+
     it.serial('checks ownership before an instance operation, whatever the method', async () => {
       expect((await read('Observation/o1/$meta-add', { method: 'POST' })).allowed).toBe(false)
       const owned = { upstreamFetch: upstreamReturning([stored('Patient/p1')]) }

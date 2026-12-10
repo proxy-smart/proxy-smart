@@ -7,8 +7,6 @@ import { DEFAULT_CALLBACK_PATH } from '@proxy-smart/auth'
 import type { UpdateSmartAppRequestType } from '@/schemas'
 import { PREFERRED_IDP_ATTRIBUTE, REQUIRED_ACR_ATTRIBUTE } from '@/lib/smart-client-enrichment'
 
-export type AppType = 'agent' | 'backend-service' | 'standalone-app' | 'ehr-launch'
-export type ClientType = 'public' | 'confidential' | 'backend-service'
 
 // The proxy rewrites redirect_uri to its own callback during SMART launch, so Keycloak must know it.
 export function withProxyCallback(redirectUris: string[], isBackendService: boolean): string[] {

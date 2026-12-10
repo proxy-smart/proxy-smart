@@ -17,7 +17,7 @@ features:
   - title: Stateless by design
     details: Requests pass through to your FHIR servers. Nothing clinical is persisted here, so the proxy is never the system of record.
   - title: SMART App Launch 2.2.0
-    details: OAuth 2.0 with PKCE, JWT validation, scope enforcement, and refresh token rotation, verified against Inferno.
+    details: OAuth 2.0 with PKCE, JWT validation, scope enforcement and refresh tokens, verified against Inferno.
   - title: Administered, not configured
     details: Apps, users, servers, scopes, and identity providers are managed through a React admin UI backed by Keycloak.
   - title: Readable by agents

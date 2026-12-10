@@ -619,9 +619,9 @@
       "clientAuthenticatorType": "client-dummy",
       "redirectUris": [
         "http://localhost:*",
-        "https://beta.proxy-smart.com/*",
-        "https://api.proxy-smart.com/*",
-        "https://proxy-smart.com/*"
+        "https://beta.proxy-smart.com/webapp/*",
+        "https://api.proxy-smart.com/webapp/*",
+        "https://proxy-smart.com/webapp/*"
       ],
       "webOrigins": [
         "http://localhost:*",

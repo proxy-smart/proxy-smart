@@ -40,3 +40,9 @@ export function literalReferenceTarget(reference: string, serverUrl: string): Re
   if (!match || !isFhirId(match[2])) return null
   return { type: match[1], id: match[2], local }
 }
+
+/** The `Type/id` a literal reference names, wherever it points. */
+export function referenceTarget(reference: string): Pick<ReferenceTarget, 'type' | 'id'> | null {
+  const target = literalReferenceTarget(reference, '')
+  return target && { type: target.type, id: target.id }
+}
