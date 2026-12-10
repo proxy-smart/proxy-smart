@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { hexDigestsEqual, sha256 } from '../hash'
+import { timingSafeEqual } from 'node:crypto'
+import { sha256 } from '../hash'
 
 export const MAX_PASSCODE_ATTEMPTS = 10
 
@@ -14,7 +15,7 @@ export function hashPasscode(passcode: string): Promise<string> {
 /** Links minted before argon2id stored an unsalted SHA-256; they still open until they expire. */
 export async function verifyPasscode(passcode: string, stored: string): Promise<boolean> {
   if (LEGACY_SHA256.test(stored)) {
-    return hexDigestsEqual(sha256(passcode), stored)
+    return timingSafeEqual(Buffer.from(sha256(passcode), 'hex'), Buffer.from(stored, 'hex'))
   }
   try {
     return await Bun.password.verify(passcode, stored)
