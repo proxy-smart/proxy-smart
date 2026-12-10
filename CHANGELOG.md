@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.4-alpha.202612101845.0ac7acd1d] - 2026-12-10
+
+- ✨ Features: tenancy-scoped sessions, URIs, and state (per-tenant isolation) for safer multi-tenant operation
+  - feat(tenancy): background sweeps per tenant and an exported realm reconcile
+  - feat(tenancy): launch sessions and client redirect URIs per tenant
+  - feat(tenancy): SMART app state and Smart Health Links per tenant
+- 🔧 Chores & Improvements: version updates and changelog maintenance
+  - Update version to 0.9.4-alpha.202612101845.0ac7acd1d (alpha)
+  - Update changelog for PRs #1642, #1641, #1643
+  - Update version to 0.9.4-beta.202612101840.61aef894f (beta)
+  - Update version to 0.9.4-alpha.202612101840.61aef894f (alpha)
+- 🐛 Bug Fixes: realm default role reconciliation for Keycloak import
+  - fix(keycloak): reconcile the realm default role in the backend
+    - Ensure default role composites are wired and offline_access is granted when importing/exporting realms
+- ⚠️ Breaking Changes: none detected for user-facing behavior in this release
+- 📚 Documentation: changelog updates for PRs
+  - docs: update CHANGELOG.md for PR #1643
+  - docs: update CHANGELOG.md for PR #1642
+  - docs: update CHANGELOG.md for PR #1641
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1644
+
+
 ## [0.9.4-alpha.202612101840.61aef894f] - 2026-12-10
 
 - ✨ Features
