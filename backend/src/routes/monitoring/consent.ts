@@ -88,8 +88,7 @@ export const consentMonitoring = createMonitoringRoutes({
       description: 'Get current consent decision analytics (last 24 hours)',
     }),
     createJsonlExportSpec({
-      logDir: 'consent-metrics',
-      logFile: 'consent-events.jsonl',
+      journal: consentMetricsLogger,
       downloadPrefix: 'consent-events',
       summary: 'Export Consent Events',
       description: 'Download consent events log as JSONL file',

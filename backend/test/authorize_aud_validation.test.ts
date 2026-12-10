@@ -222,13 +222,19 @@ describe.serial('Authorize endpoint aud/resource validation', () => {
   // Edge cases
   // ────────────────────────────────────────────────────────────────────────────
 
-  it('prefers aud over resource when both are provided', async () => {
-    // aud takes precedence (code: query.aud || query.resource)
+  it('refuses a resource named beside aud that the app was not granted (RFC 8707 invalid_target)', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       aud: 'http://localhost:8445/mcp',
       resource: 'https://evil.example.com/fhir'
     })))
-    // aud is valid (MCP endpoint), resource is ignored
+    expectRefused(res, 'invalid_target')
+  })
+
+  it('accepts a resource beside aud that only repeats it', async () => {
+    const res = await authRoutes.handle(new Request(authorizeUrl({
+      aud: 'http://localhost:8445/mcp',
+      resource: 'http://localhost:8445/mcp/'
+    })))
     expectAccepted(res)
   })
 

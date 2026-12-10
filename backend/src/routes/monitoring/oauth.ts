@@ -122,8 +122,7 @@ export const oauthMonitoring = createMonitoringRoutes({
       description: 'Download current OAuth analytics data as JSON file',
     }),
     createJsonlExportSpec({
-      logDir: 'oauth-metrics',
-      logFile: 'oauth-events.jsonl',
+      journal: oauthMetricsLogger,
       downloadPrefix: 'oauth-events',
       summary: 'Export Events Data',
       description: 'Download OAuth events log as JSONL file',

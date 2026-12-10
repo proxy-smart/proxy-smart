@@ -161,6 +161,7 @@ export {
   enrichTokenResponse,
   getRewrittenRedirectUri,
   getSessionAudience,
+  getSessionResources,
   verifyCodeRedemption,
   isProxyCallbackUri,
   type TokenEnricherDeps,

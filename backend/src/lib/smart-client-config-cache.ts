@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { isCimdClientId, resolveCimdRedirectUris } from '@proxy-smart/auth'
+import { audiencesOf } from './audience-mapper'
 import { derivedHomeUrl, usableHomeUrl } from './client-home-url'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { selfOnboardedKind } from '@/lib/realm-clients'
@@ -26,6 +27,8 @@ export interface SmartClientConfig {
   adminManaged?: boolean
   /** Alias of the brokered identity provider the app's users sign in with. */
   preferredIdentityProvider?: string
+  /** Audiences the admin granted the app beyond its FHIR server, as its audience mappers name them. */
+  audienceClients?: string[]
 }
 
 /** `unavailable` stays distinct from `absent`: an empty allowlist fails closed, so an outage would read as misconfiguration. */
@@ -234,6 +237,7 @@ async function fetchClientConfig(clientId: string): Promise<ClientLookup> {
         userRestrictions: parseUserRestrictions(clients[0].attributes),
         adminManaged: clients[0].enabled !== false && !selfRegistered,
         ...(typeof preferredIdentityProvider === 'string' && preferredIdentityProvider && { preferredIdentityProvider }),
+        audienceClients: audiencesOf(clients[0].protocolMappers),
       },
     }
   } catch (error) {

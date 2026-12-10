@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.3-beta.202612101224.8e090a069] - 2026-12-10
+
+- 🔧 Chores & Improvements: Pin Admin UI to 0.8.1 for next production image to ensure API compatibility with this commit
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1631
+
+
+## [0.9.2-beta.202612100454.facdc5bdd] - 2026-12-10
+
+- ✨ Features
+  - 🗂️ Shared event journals: keep event logs in a shared Postgres store; event journals write through a store and move to shared persistence with batched inserts (ON CONFLICT DO NOTHING) and file rotation. (commit: 6065c7669, 093dae9cc)
+  - 🔧 Admin API: add Person search, read, create and linking via admin API endpoints (admin/ fhir-persons). (commit: 585924882)
+  - 🔧 CloudFront integration: take client address from CloudFront when origin secret matches; clientIp reads CloudFront-Viewer-Address for edge-trusted requests. (commit: f01d529f7, 03f2ab6a2)
+  - 🔧 Monitoring/observability: align monitoring event retention/docs with shared state; rename and document shared event logs and CLOUDFRONT_SECRET usage. (commits: 39ca18779, 03f2ab6a2)
+- 🐛 Bug Fixes
+  - 🔒 Revert: preserve legacy passcode comparison behavior while centralizing logic (hexDigestsEqual). (commit: 03f2ab6a2)
+- 📚 Documentation
+  - 🗺️ Docs: document CloudFront client address, shared event logs, and Person routes; update environment references. (commit: 39ca18779)
+- 🔧 Chores & Improvements
+  - 🔄 Refactor: consolidate service account token location; centralize SHL service account binding. (commit: a38952eca)
+- ⚠️ Breaking Changes
+  - None
+
+Note: If you prefer stricter grouping or different wording, I can adjust.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1628
+
+
 ## [0.9.2-beta.202612100354.0268b0a9a] - 2026-12-10
 
 - ✨ Features

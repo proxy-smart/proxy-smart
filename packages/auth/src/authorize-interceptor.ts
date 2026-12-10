@@ -25,6 +25,8 @@ const UNBOUND_LAUNCH = 'Launch code is not bound to a client. Launch the app aga
 const SPENT_LAUNCH = 'The launch parameter has already been used. Launch the app again from the EHR.'
 const AUD_REQUIRED = 'aud is required: name the FHIR server the app wishes to access'
 const AUD_NOT_LAUNCH_ISS = 'aud must be the iss the app was launched with'
+const ONE_RESOURCE_ONLY = 'This authorization server grants one resource per authorization'
+const RESOURCES_NEED_SESSION = 'Further resources can only be granted to a SMART app launch'
 
 const sameBase = (a: string, b: string) => trimTrailingSlashes(a) === trimTrailingSlashes(b)
 
@@ -35,6 +37,8 @@ export interface AuthorizeInterceptorDeps {
   logger?: SmartProxyLogger
   /** Null when the aud/resource is acceptable, otherwise the error message. */
   validateAudience?: (aud: string) => Promise<string | null>
+  /** Null when this client may get tokens for a resource named besides `aud`. Omitted, extra resources are refused. */
+  validateAdditionalResource?: (clientId: string, resource: string) => Promise<string | null>
   /** False answers 503 temporarily_unavailable. */
   isIdpReachable?: () => Promise<boolean>
   /** Registered redirect URIs (RFC 6749 §3.1.2.3); omitted, the proxy enforces no allowlist. */
@@ -80,10 +84,21 @@ async function requiredAcrValues(params: AuthorizeParams, deps: AuthorizeInterce
   return acr ? { acr_values: acr } : {}
 }
 
-/** Validates an /authorize request, opens a callback-interception session when needed, and redirects to the IdP. */
+/** The resources named besides the primary one, each once (RFC 8707 §2: `resource` may repeat). */
+function additionalResourcesOf(primary: string | undefined, params: AuthorizeParams, more: readonly string[]): string[] {
+  const named = [params.resource, ...more].filter((value): value is string => !!value)
+  const others = named.filter((value) => !primary || !sameBase(value, primary))
+  return [...new Set(others.map(trimTrailingSlashes))]
+}
+
+/**
+ * Validates an /authorize request, opens a callback-interception session when needed, and redirects to the IdP.
+ * `moreResources` are the `resource` values past the first; Keycloak is only ever sent one.
+ */
 export async function handleAuthorize(
   params: AuthorizeParams,
   deps: AuthorizeInterceptorDeps,
+  moreResources: readonly string[] = [],
 ): Promise<AuthorizeInterceptResult> {
   const { config, store, idp, logger } = deps
   const callbackPath = config.callbackPath ?? DEFAULT_CALLBACK_PATH
@@ -105,10 +120,17 @@ export async function handleAuthorize(
     return refuse('invalid_request', pkce)
   }
 
-  const aud = params.aud || params.resource
+  const aud = params.aud || params.resource || moreResources[0]
   if (!aud && isSmartResourceRequest(requestedScopes)) return refuse('invalid_request', AUD_REQUIRED)
   if (aud && deps.validateAudience) {
     const error = await deps.validateAudience(aud)
+    if (error) return refuse('invalid_target', error)
+  }
+  const additionalResources = additionalResourcesOf(aud, params, moreResources)
+  for (const resource of additionalResources) {
+    const error = deps.validateAdditionalResource
+      ? await deps.validateAdditionalResource(params.client_id ?? '', resource)
+      : ONE_RESOURCE_ONLY
     if (error) return refuse('invalid_target', error)
   }
 
@@ -201,6 +223,8 @@ export async function handleAuthorize(
     return { ...(await refuse('invalid_request', SPENT_LAUNCH)), resolvedLaunchContext }
   }
 
+  if (additionalResources.length > 0 && !shouldIntercept) return refuse('invalid_target', RESOURCES_NEED_SESSION)
+
   if (shouldIntercept) {
     const session: LaunchSession = {
       clientRedirectUri: params.redirect_uri ?? '',
@@ -210,6 +234,7 @@ export async function handleAuthorize(
       codeChallenge: params.code_challenge,
       codeChallengeMethod: params.code_challenge_method,
       aud: aud || undefined,
+      ...(additionalResources.length > 0 && { resources: additionalResources }),
       needsPatientPicker: needsPatient && !resolvedLaunchContext?.patient,
       needsEncounterPicker: standaloneEncounter,
       // Read at callback: an EHR launch means the human is here in a clinical capacity.

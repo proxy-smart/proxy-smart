@@ -10,7 +10,8 @@ import { identitiesForPerson } from '@/lib/consent/person-resolver'
 import { optionalString } from '@/lib/type-guards'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { findSessionUserId } from '@/lib/kc-session-resolver'
-import { getClientUserRestrictions } from '@/lib/smart-client-config-cache'
+import { getClientUserRestrictions, getSmartClientConfig } from '@/lib/smart-client-config-cache'
+import { resourceAudienceResolver } from '@/lib/resource-audience'
 import { accountClaims, checkUserRestrictions, restrictsAnyone } from '@/lib/client-user-restrictions'
 import {
   IDENTITY_TYPES,
@@ -95,6 +96,16 @@ export async function validateAudience(aud: string): Promise<string | null> {
     aud, expectedPrefix: fhirBasePrefix, mcpEndpoint, externalAudiences,
   })
   return 'aud does not name a FHIR server or other resource this proxy serves'
+}
+
+/** RFC 8707: a resource named besides aud must be a registered resource server the admin gave this app as an audience. */
+export async function validateAdditionalResource(clientId: string, resource: string): Promise<string | null> {
+  const audience = await resourceAudienceResolver.audienceFor(resource)
+  if (!audience) return `No resource server is registered for ${resource}`
+  const { audienceClients = [] } = await getSmartClientConfig(clientId)
+  if (audienceClients.includes(audience) || audienceClients.includes(resource)) return null
+  logger.auth.warn('Authorize rejected — resource not granted to the client', { clientId, resource })
+  return `This app is not granted tokens for ${resource}`
 }
 
 /**

@@ -23,7 +23,7 @@ mock.module('@/lib/fhir-utils', () => ({
 const { config } = await import('../src/config')
 const store = await import('../src/lib/fhir-server-store')
 const { collectSystemStatus } = await import('../src/lib/system-status')
-const { getDefaultFhirServer } = await import('../src/lib/shl/service-account')
+const { getDefaultFhirServer } = await import('../src/lib/fhir-server-store')
 const { initializeFhirServers } = await import('../src/init/fhir-servers')
 
 afterAll(() => {

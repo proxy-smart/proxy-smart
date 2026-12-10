@@ -6,7 +6,7 @@
  * (directly or through their Person links) and whether they act as a practitioner.
  */
 
-import { getAllServers } from './fhir-server-store'
+import { getDefaultFhirServer } from './fhir-server-store'
 import { normalizeFhirUser, resolveTokenPatientIdViaPerson } from './patient-context'
 import { resolveFhirUserForClient } from './consent/person-resolver'
 import { optionalString } from './type-guards'
@@ -28,10 +28,7 @@ export interface CallerIdentity {
 }
 
 export const defaultCallerIdentityDeps: CallerIdentityDeps = {
-  server: async () => {
-    const [first] = await getAllServers()
-    return first ? { url: first.url, identifier: first.identifier } : null
-  },
+  server: getDefaultFhirServer,
   ownPatientId: resolveTokenPatientIdViaPerson,
   practitionerOf: (fhirUser, server, authHeader) =>
     resolveFhirUserForClient(fhirUser, false, server.url, server.identifier, authHeader),

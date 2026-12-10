@@ -191,10 +191,28 @@
     {
       "name": "DATABASE_URL",
       "value": "",
-      "info": "PostgreSQL connection string for admin configuration and state every backend node must share (token launch context, spent client assertions, App State, SMART Health Link sessions). Unset falls back to the PG* variables, and without either the backend keeps state in files under DATA_DIR and in process memory, which only suits a single node.",
+      "info": "PostgreSQL connection string for admin configuration and state every backend node must share (token launch context, spent client assertions, App State, SMART Health Link sessions, the admin audit log and monitoring events). Unset falls back to the PG* variables, and without either the backend keeps state in files under DATA_DIR and in process memory, which only suits a single node.",
       "example": "postgresql://proxy_smart:change-me@postgres:5432/proxy_smart",
       "range": "string",
       "secret": true,
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
+      "name": "ADMIN_AUDIT_RETENTION_DAYS",
+      "value": 365,
+      "info": "Days the shared database keeps admin audit events (every admin change and its actor). Applies only with DATABASE_URL or the PG* variables; without a database the audit log is a file under logs/admin-audit on the node.",
+      "example": "365",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
+      "name": "MONITORING_EVENT_RETENTION_DAYS",
+      "value": 7,
+      "info": "Days the shared database keeps OAuth, consent, FHIR proxy, sign-in and email monitoring events, so every node's dashboard and export show the same history. Applies only with DATABASE_URL or the PG* variables.",
+      "example": "7",
+      "range": "integer(1..2147483647)",
       "link": "docs/environment-variables.md#database-and-multi-node-state",
       "checked": false
     },
@@ -295,6 +313,16 @@
       "info": "Number of reverse proxies in front of the backend that append to X-Forwarded-For; the client address is taken that many entries from the right. 0 ignores the header and uses the socket peer, so set it to the exact depth of your proxy chain.",
       "example": "1",
       "range": "integer(0..2147483647)",
+      "link": "docs/environment-variables.md#client-addresses-and-rate-limiting",
+      "checked": false
+    },
+    {
+      "name": "CLOUDFRONT_ORIGIN_SECRET",
+      "value": "",
+      "info": "Secret a CloudFront distribution in front of the backend sends in the X-Origin-Verify origin header. A request carrying it is attributed to the address in CloudFront-Viewer-Address; any other request falls back to TRUSTED_PROXY_HOPS, so a client cannot choose its own address. When unset: CloudFront-Viewer-Address is ignored.",
+      "example": "change-me",
+      "range": "string",
+      "secret": true,
       "link": "docs/environment-variables.md#client-addresses-and-rate-limiting",
       "checked": false
     },

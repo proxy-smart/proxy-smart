@@ -4,6 +4,7 @@
 import { actorOf, ADDED_BY_POLICY, chartPatientOf, creationOf, recordAdder, type FhirResource } from './fhir-authorship'
 import type { StudyImageErasure } from './dicom-storage'
 import { dicomStudyIdentifierQuery, dicomStudyUidsOf } from './dicomweb-access'
+import { nextPageUrl } from './fhir-bundle'
 import { logger } from './logger'
 import { normalizeFhirUser } from './patient-context'
 import { isRecord } from './type-guards'
@@ -164,8 +165,7 @@ async function collectEntries(req: ErasureRequest, path: string): Promise<FhirRe
     const bundle: unknown = await res.json()
     if (!isRecord(bundle)) break
     entries.push(...asArray(bundle.entry).filter(isRecord))
-    const link = asArray(bundle.link).find((l) => isRecord(l) && l.relation === 'next')
-    next = isRecord(link) && typeof link.url === 'string' && link.url.startsWith(req.serverUrl) ? link.url : null
+    next = nextPageUrl(bundle, req.serverUrl)
   }
   return entries
 }
