@@ -5,6 +5,7 @@
 
 import { normalizeSearchParams, parseFhirPath, type ServerCapabilities } from './fhir-capabilities'
 import { lookupStored } from './patient-compartment/stored-resource'
+import { conditionalRequest } from './patient-compartment/write-confinement'
 import { resourceMatchesToken } from './fhir-token-match'
 import { logger } from './logger'
 import { getRuntimeAccessControlConfig } from './runtime-config'
@@ -16,6 +17,7 @@ import type { AccessControlContext, AccessControlResult } from './smart-access-c
 export interface ConstraintRequest {
   queryString: string
   body?: string
+  headers?: Headers
   capabilities?: ServerCapabilities | null
 }
 
@@ -144,10 +146,12 @@ async function decide(ctx: AccessControlContext, req: ConstraintRequest, constra
 
   const id = path.isInstance ? path.resourceId : null
   const label = `${resourceType}/${id ?? ''}`
+  const conditional = conditionalRequest(ctx.method, req.queryString, req.headers)
+  if (conditional) return refusal(`${conditional} cannot be checked against a constrained scope.`, INSUFFICIENT_SCOPE)
   if (ctx.method === 'POST' && !id) {
     return checkBody(req, resourceType, constraints) ?? { allowed: true, queryString: req.queryString }
   }
-  if (!id || req.queryString.length > 1) {
+  if (!id) {
     return refusal('Conditional writes cannot be checked against a constrained scope.', INSUFFICIENT_SCOPE)
   }
   if (ctx.method === 'GET' || ctx.method === 'DELETE') {

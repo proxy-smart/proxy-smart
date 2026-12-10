@@ -159,7 +159,7 @@ export async function authorizeFhirRequest(target: FhirTarget, caller: FhirCalle
   if (!includes.allowed) return denied(includes.status, includes.body)
   if (scope.scopeConstraints) {
     const capabilities = await getServerCapabilities(target.serverInfo.url, target.serverInfo.identifier)
-    const constrained = await enforceScopeConstraints(acCtx, { queryString, body: req.body, capabilities }, scope.scopeConstraints)
+    const constrained = await enforceScopeConstraints(acCtx, { queryString, body: req.body, headers: req.headers, capabilities }, scope.scopeConstraints)
     if (!constrained.allowed) return denied(constrained.status, constrained.body)
     queryString = constrained.modifiedQueryString ?? queryString
   }

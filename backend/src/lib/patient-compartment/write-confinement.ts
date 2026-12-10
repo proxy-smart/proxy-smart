@@ -23,6 +23,14 @@ type Decision = AccessDecision
 const ALLOW: Decision = { allowed: true }
 const PASSIVE_PARAMS: ReadonlySet<string> = new Set(['_format', '_pretty'])
 
+/** What makes a request conditional or cascading, which no check of one resource can bound; null for a plain one. */
+export function conditionalRequest(method: string, queryString: string, headers?: Headers): string | null {
+  const query = new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
+  if ([...query.keys()].some((name) => !PASSIVE_PARAMS.has(name)) || headers?.has('x-cascade')) return 'Conditional and cascading requests'
+  if (method === 'POST' && headers?.has('if-none-exist')) return 'A conditional create'
+  return null
+}
+
 /** A create, update, patch or delete, including an operation that updates its record; searches by POST and other operations are not. */
 export function isCompartmentWrite(method: string, resourcePath: string): boolean {
   if (method === 'PUT' || method === 'PATCH' || method === 'DELETE') return true
@@ -63,14 +71,11 @@ async function decide(ctx: AccessControlContext, queryString: string, write: Wri
   if (!resourceType || path.compartmentType || path.isHistory || path.isOperation) {
     return refusal(`${ctx.method} ${ctx.resourcePath || '(server base)'} cannot be confined to the patient compartment.`)
   }
-  const query = new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
-  if ([...query.keys()].some((name) => !PASSIVE_PARAMS.has(name)) || write.headers?.has('x-cascade')) {
-    return refusal('Conditional and cascading writes cannot be confined to the patient compartment.')
-  }
+  const conditional = conditionalRequest(ctx.method, queryString, write.headers)
+  if (conditional) return refusal(`${conditional} cannot be confined to the patient compartment.`)
 
   if (ctx.method === 'POST') {
     if (path.isInstance) return refusal(`POST ${ctx.resourcePath} is not a create.`)
-    if (write.headers?.has('if-none-exist')) return refusal('A conditional create cannot be confined to the patient compartment.')
     return checkBody(write.body, resourceType, patientId, ctx.serverUrl)
   }
   const id = path.resourceId

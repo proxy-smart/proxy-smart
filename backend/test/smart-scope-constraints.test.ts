@@ -167,8 +167,12 @@ describe('enforceScopeConstraints', () => {
 
   const WRITE_SCOPE = `patient/Observation.cud?category=${LAB}`
 
-  const run = (ctx: AccessControlContext, req: { queryString?: string; body?: string } = {}) =>
-    enforceScopeConstraints(ctx, { queryString: req.queryString ?? '', body: req.body }, constraintsFor(String(ctx.tokenPayload.scope), ctx.method, ctx.resourcePath))
+  const run = (ctx: AccessControlContext, req: { queryString?: string; body?: string; headers?: Record<string, string> } = {}) =>
+    enforceScopeConstraints(
+      ctx,
+      { queryString: req.queryString ?? '', body: req.body, headers: new Headers(req.headers) },
+      constraintsFor(String(ctx.tokenPayload.scope), ctx.method, ctx.resourcePath),
+    )
 
   it('injects the constraint into a search', async () => {
     const result = await run(scopedContext(LAB_SCOPE), { queryString: '?code=2345-7' })
@@ -235,6 +239,18 @@ describe('enforceScopeConstraints', () => {
     expect((await run(put(stored(false, true)), { body: labObservation() })).allowed).toBe(false)
     expect((await run(put(stored(false, false)), { body: labObservation() })).allowed).toBe(true)
     expect((await run(put(stored(true, true)), { body: labObservation('vital-signs') })).allowed).toBe(false)
+  })
+
+  it('refuses a conditional create and a cascading delete, which reach resources it does not check', async () => {
+    const create = scopedContext(WRITE_SCOPE, { method: 'POST' })
+    expect((await run(create, { body: labObservation(), headers: { 'If-None-Exist': 'code=2345-7' } })).allowed).toBe(false)
+    const remove = scopedContext(WRITE_SCOPE, { method: 'DELETE', resourcePath: 'Observation/o1' }, () => bundleOf(1))
+    expect((await run(remove, { headers: { 'X-Cascade': 'delete' } })).allowed).toBe(false)
+  })
+
+  it('reads by id with a format parameter', async () => {
+    const ctx = scopedContext(LAB_SCOPE, { resourcePath: 'Observation/o1' }, () => bundleOf(1))
+    expect((await run(ctx, { queryString: '?_format=json' })).allowed).toBe(true)
   })
 
   it('verifies the stored resource before a delete', async () => {
