@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
@@ -15,27 +15,43 @@ const ACME = { realm: 'acme', origin: 'https://acme.example.org' }
 const GLOBEX = { realm: 'globex', origin: 'https://globex.example.org' }
 
 class Counter {
-  count = 0
+  private value = 0
   disposed = false
   dispose(): void {
     this.disposed = true
   }
   bump(): number {
-    this.count += 1
-    return this.count
+    this.value += 1
+    return this.value
+  }
+  get count(): number {
+    return this.value
   }
 }
 
 describe('tenantScoped', () => {
-  it('keeps one instance for the deployment realm and one per tenant, with methods bound to it', async () => {
+  it('is the deployment realm\'s instance outside a tenant and a separate one per tenant', async () => {
     const counter = tenantScoped(() => new Counter())
-    const { bump } = counter
-    expect(bump()).toBe(1)
+    expect(counter).toBeInstanceOf(Counter)
+    expect(counter.bump()).toBe(1)
     expect(counter.bump()).toBe(2)
     expect(await runInTenant(ACME, async () => counter.bump())).toBe(1)
     expect(await runInTenant(ACME, async () => counter.bump())).toBe(2)
     expect(await runInTenant(GLOBEX, async () => counter.count)).toBe(0)
     expect(counter.count).toBe(2)
+  })
+})
+
+describe('spies on a tenant-scoped instance', () => {
+  it('replace the method for every realm until restored, then tenants get their own instance again', async () => {
+    const counter = tenantScoped(() => new Counter())
+    const spy = spyOn(counter, 'bump').mockImplementation(() => 42)
+    expect(counter.bump()).toBe(42)
+    expect(await runInTenant(ACME, async () => counter.bump())).toBe(42)
+    expect(spy).toHaveBeenCalledTimes(2)
+    spy.mockRestore()
+    expect(counter.bump()).toBe(1)
+    expect(await runInTenant(ACME, async () => counter.bump())).toBe(1)
   })
 })
 
