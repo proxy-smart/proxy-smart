@@ -20,6 +20,7 @@ import { ensureProxySigningIdp } from './federated-jwt'
 import { ensureTrustedEmailFirstBrokerLogin } from './broker-flows'
 import { ensureUpstreamAcr } from '../lib/upstream-acr'
 import {
+  ensureDefaultRoleComposites,
   ensureKeycloakEventLogging,
   ensureKeycloakSmtp,
   ensureLoginTheme,
@@ -58,6 +59,7 @@ async function initializeKeycloak(): Promise<void> {
   await refreshCorsOrigins()
   await loadRuntimeConfigEagerly()
   await ensureOrganizationsEnabled()
+  await ensureDefaultRoleComposites()
   await ensureLoginTheme()
   await ensureUserProfileAttributes()
   await ensureSystemClients()
