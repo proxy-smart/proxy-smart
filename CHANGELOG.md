@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.4-beta.202612101828.d5a3b25ce] - 2026-12-10
+
+- ✨ Features: 
+  - tenancy: SMART app state isolated per tenant with TenantScopedAppStateBackend; SHL session IDs and viewer tokens stored under tenant storage key
+  - tenancy: admin config, mTLS settings, and FHIR server registry per tenant
+  - tenancy: tenant admin credentials, admin clients, issuer, and MCP handler per tenant
+
+- 🔧 Chores & Improvements:
+  - tenancy: admin config store scopes keys per tenant for per-tenant registrations and settings
+
+- 📚 Documentation:
+  - docs: update CHANGELOG.md
+
+Note: Skipped updates and merges per guidelines.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1641
+
+
 ## [0.9.4-beta.202612101814.b9ee4bce7] - 2026-12-10
 
 - ✨ Features: Beachhead tenant isolation and origins
