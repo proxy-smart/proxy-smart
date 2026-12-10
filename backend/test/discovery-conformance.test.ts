@@ -12,7 +12,7 @@ mockLoggerModule()
 import { smartConfigService } from '../src/lib/smart-config'
 import { buildAuthorizationServerMetadata, buildOpenIdConfiguration } from '../src/lib/oidc-discovery'
 import { fhirRoutes } from '../src/routes/fhir'
-import { fhirServerStore } from '../src/lib/fhir-server-store'
+import { currentFhirServerStore } from '../src/lib/fhir-server-store'
 import { config } from '../src/config'
 
 const KC_REALM = `${TEST_KC_BASE_URL}/realms/${TEST_REALM}`
@@ -67,9 +67,9 @@ describe('discovery advertises only what works through the proxy', () => {
   })
 
   beforeEach(async () => {
-    await fhirServerStore.initializeServers()
-    for (const server of fhirServerStore.getAllServers()) fhirServerStore.removeServer(server.identifier)
-    fhirServerStore.addServer('alpha', {
+    await currentFhirServerStore().initializeServers()
+    for (const server of currentFhirServerStore().getAllServers()) currentFhirServerStore().removeServer(server.identifier)
+    currentFhirServerStore().addServer('alpha', {
       name: 'alpha', url: 'http://upstream-alpha.test/fhir', identifier: 'alpha',
       metadata: { fhirVersion: 'R4', supported: true }, lastUpdated: Date.now(),
     })

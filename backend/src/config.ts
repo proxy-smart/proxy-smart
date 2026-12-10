@@ -218,8 +218,9 @@ export const config = {
   },
 
   fhir: {
+    /** The deployment's own FHIR servers; a tenant registers its own and sees none of these. */
     get serverBases(): string[] {
-      return listEnv('FHIR_SERVER_BASE')
+      return currentTenant() ? [] : listEnv('FHIR_SERVER_BASE')
     },
     supportedVersions: process.env.FHIR_SUPPORTED_VERSIONS?.split(',').map(s => s.trim()) || ['R4'],
     // Upper bound on entries in a batch or transaction Bundle; each entry is authorised separately.
@@ -504,9 +505,9 @@ export const config = {
     get cert() { return pemEnv('UPSTREAM_MTLS_CERT_FILE', 'UPSTREAM_MTLS_CERT_PEM') },
     get key() { return pemEnv('UPSTREAM_MTLS_KEY_FILE', 'UPSTREAM_MTLS_KEY_PEM') },
     get ca() { return pemEnv('UPSTREAM_MTLS_CA_FILE', 'UPSTREAM_MTLS_CA_PEM') },
-    /** Upstream hosts that get this identity; a leading '.' covers every subdomain. */
+    /** Upstream hosts that get this identity; a leading '.' covers every subdomain. Never inside a tenant: a tenant's servers get only their own mTLS settings. */
     get hosts(): string[] {
-      return listEnv('UPSTREAM_MTLS_HOSTS')
+      return currentTenant() ? [] : listEnv('UPSTREAM_MTLS_HOSTS')
     },
   },
 
