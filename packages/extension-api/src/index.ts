@@ -40,6 +40,8 @@ export interface ProxySmartExtensionApi {
   forEachTenant(job: () => Promise<void>): Promise<void>
   /** Brings the current realm in line (clients, scopes, runtime settings, FHIR servers); inside runInTenant it sets up that tenant. */
   reconcileRealm(): Promise<boolean>
+  /** Stops a removed tenant's background work and drops what the backend holds for it in memory. */
+  releaseTenant(realm: string): Promise<void>
   /** Resolves when the token is an admin token of the deployment's own realm; rejects otherwise. */
   verifyPlatformAdmin(token: string): Promise<void>
   /** Queries the deployment's database; rejects when it has none. */

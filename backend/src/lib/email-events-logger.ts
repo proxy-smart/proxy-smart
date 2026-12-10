@@ -13,6 +13,7 @@ import { logger } from './logger'
 import { EMAIL_EVENT_TYPES } from './keycloak-event-types'
 import { matchesSchema } from './type-guards'
 import { EmailEvent as EmailEventSchema, type EmailAnalyticsResponseType, type EmailEventType } from '@/schemas/email-monitoring'
+import { tenantScoped } from './tenant-scoped'
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -51,4 +52,4 @@ class EmailEventsLogger extends BaseEventsLogger<EmailEvent, EmailAnalytics> {
 
 // ─── Singleton export ───────────────────────────────────────────
 
-export const emailEventsLogger = new EmailEventsLogger()
+export const emailEventsLogger = tenantScoped(() => new EmailEventsLogger())

@@ -26,6 +26,8 @@ import {
   type FhirHealthCheckSchemaType,
   type FhirUptimeSummarySchemaType,
 } from '@/schemas/monitoring'
+import { tenantScoped } from './tenant-scoped'
+import { currentTenant, tenantStorageKey } from './tenant-context'
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -65,7 +67,10 @@ export class FhirHealthLogger {
   private readonly slowResponseMs: () => number
 
   constructor(options: FhirHealthLoggerOptions = {}) {
-    this.logDir = options.logDir ?? join(process.cwd(), 'logs', 'fhir-health')
+    const scope = tenantStorageKey('fhir-health')
+    this.logDir = options.logDir
+      ? (currentTenant() ? join(options.logDir, scope) : options.logDir)
+      : join(process.cwd(), 'logs', scope)
     this.servers = options.servers ?? getAllServers
     this.fetch = options.fetch ?? upstreamFetch
     const slow = options.slowResponseMs
@@ -99,6 +104,10 @@ export class FhirHealthLogger {
       clearInterval(this.timer)
       this.timer = null
     }
+  }
+
+  dispose(): void {
+    this.stop()
   }
 
   // ─── Core check logic ──────────────────────────────────────
@@ -263,4 +272,4 @@ export class FhirHealthLogger {
 }
 
 // Singleton
-export const fhirHealthLogger = new FhirHealthLogger()
+export const fhirHealthLogger = tenantScoped(() => new FhirHealthLogger())

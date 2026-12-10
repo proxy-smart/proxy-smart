@@ -6,13 +6,7 @@ import './lib/paths'
 import { config, DEV_FIXTURE_ADMIN_CLIENT_SECRET } from './config'
 import { logger } from './lib/logger'
 import { initializeServer, displayServerEndpoints } from './init'
-import { oauthMetricsLogger } from './lib/oauth-metrics-logger'
-import { consentMetricsLogger } from './lib/consent-metrics-logger'
-import { fhirHealthLogger } from './lib/fhir-health-logger'
-import { fhirProxyMetricsLogger } from './lib/fhir-proxy-metrics-logger'
-import { adminAuditLogger } from './lib/admin-audit-logger'
-import { emailEventsLogger } from './lib/email-events-logger'
-import { authEventsLogger } from './lib/auth-events-logger'
+import { startMonitoringJournals } from './lib/monitoring-journals'
 import { createApp } from './app-factory'
 import { startShareConsentReconciler } from './lib/consent/shl-consent'
 import { startDcrClientReaper } from './lib/dcr-client-reaper'
@@ -70,29 +64,7 @@ loadExtensions()
     // Before anything reads the admin-config store, which lives in that database.
     await ensureApplicationDatabase();
 
-    // Initialize OAuth metrics logger
-    await oauthMetricsLogger.initialize();
-
-    // Initialize Consent metrics logger
-    await consentMetricsLogger.initialize();
-
-    // Initialize Admin audit logger
-    await adminAuditLogger.initialize();
-
-    // Initialize FHIR health logger and start background checks (every 30s)
-    await fhirHealthLogger.initialize();
-    fhirHealthLogger.start();
-
-    // Initialize FHIR proxy metrics logger
-    await fhirProxyMetricsLogger.initialize();
-
-    // Initialize Email events logger and start background polling (every 60s)
-    await emailEventsLogger.initialize();
-    emailEventsLogger.start();
-
-    // Initialize Auth events logger and start background polling (every 60s)
-    await authEventsLogger.initialize();
-    authEventsLogger.start();
+    await startMonitoringJournals();
 
     // Retire dynamically-registered clients past the lifetime they were registered with.
     // Daily, in-process rather than a CI cron so it also runs on customer deployments.

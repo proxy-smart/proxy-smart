@@ -15,6 +15,7 @@ import { hasDatabaseUrl } from '../pg-pool'
 import { SHARED_SYNC_INTERVAL_MS, type PgTableOptions } from '../cache/pg-expiring-table'
 import { FileJournalStore, toJsonl, type JournalCodec, type JournalEvent, type JournalLogChannel, type JournalStore } from './journal-store'
 import { PostgresJournalStore } from './pg-journal-store'
+import { currentTenant, tenantStorageKey } from '../tenant-context'
 
 export type { JournalEvent, JournalLogChannel } from './journal-store'
 
@@ -56,11 +57,15 @@ export interface MonitoringLogger<TEvent, TAnalytics> {
 }
 
 export const DEFAULT_RING_BUFFER_SIZE = 1000
+/** A tenant's journals keep fewer events in memory; the shared store keeps them all. */
+export const TENANT_RING_BUFFER_SIZE = 200
 export const DAY_MS = 24 * 60 * 60 * 1000
 const DEFAULT_ANALYTICS_WINDOW_MS = DAY_MS
 
 export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   protected readonly logDir: string
+  /** The journal's name in the shared store and its log directory; a tenant's is prefixed with its realm. */
+  protected readonly journalName: string
   protected readonly ringBufferSize: number
   protected readonly analyticsWindowMs: number
   protected readonly channel: JournalLogChannel
@@ -76,14 +81,18 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   private initialized = false
 
   constructor(protected readonly journalConfig: EventJournalConfig<TEvent>) {
-    this.logDir = journalConfig.logDir ?? join(process.cwd(), 'logs', journalConfig.logSubdir)
+    this.journalName = tenantStorageKey(journalConfig.logSubdir)
+    const tenant = currentTenant()
+    this.logDir = journalConfig.logDir
+      ? (tenant ? join(journalConfig.logDir, this.journalName) : journalConfig.logDir)
+      : join(process.cwd(), 'logs', this.journalName)
     this.channel = journalConfig.channel
     this.shared = this.createSharedStore()
     this.store = this.shared ?? this.fileStore()
     this.analyticsFile = journalConfig.analyticsFilename
       ? join(this.logDir, journalConfig.analyticsFilename)
       : null
-    this.ringBufferSize = journalConfig.ringBufferSize ?? DEFAULT_RING_BUFFER_SIZE
+    this.ringBufferSize = journalConfig.ringBufferSize ?? (tenant ? TENANT_RING_BUFFER_SIZE : DEFAULT_RING_BUFFER_SIZE)
     this.analyticsWindowMs = journalConfig.analyticsWindowMs ?? DEFAULT_ANALYTICS_WINDOW_MS
   }
 
@@ -274,12 +283,12 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   }
 
   private createSharedStore(): PostgresJournalStore<TEvent> | null {
-    const { postgres, logSubdir } = this.journalConfig
+    const { postgres } = this.journalConfig
     const options = postgres === undefined ? (hasDatabaseUrl() ? {} : null) : postgres
     if (!options) return null
     return new PostgresJournalStore({
       ...options,
-      journal: logSubdir,
+      journal: this.journalName,
       codec: this.codec(),
       retentionMs: this.journalConfig.retentionMs ?? config.monitoring.eventRetentionDays * DAY_MS,
     })
