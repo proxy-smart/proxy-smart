@@ -221,6 +221,15 @@ describe('TokenContextStore', () => {
       expect((await store.getForRefreshToken('rt-offline', 'app'))?.patient).toBe('p')
     }))
 
+    it('carries the further resources a grant named, through another node, and only https ones', () => withCluster(async (nodeA, nodeB) => {
+      const resources = ['https://viewer.example/api/billing']
+      await nodeA.setForRefreshToken('rt-resources', { clientId: 'app', exp: inAnHour(), resources })
+      await nodeA.setForRefreshToken('rt-bad-resources', { clientId: 'app', exp: inAnHour(), resources: ['javascript:alert(1)'] })
+
+      expect((await nodeB.getForRefreshToken('rt-resources', 'app'))?.resources).toEqual(resources)
+      expect((await nodeB.getForRefreshToken('rt-bad-resources', 'app'))?.resources).toBeUndefined()
+    }))
+
     it('forgets a revoked refresh token\'s context', () => withStore(async (store) => {
       await store.setForRefreshToken('rt-revoked', { patient: 'p', clientId: 'app', exp: inAnHour() })
       expect(await store.deleteForRefreshToken('rt-revoked', 'app')).toBe(true)

@@ -256,9 +256,25 @@ export function getSessionAudience(
   code: string | undefined,
   deps: TokenEnricherDeps,
 ): string | null {
+  return codeSession(clientId, clientRedirectUri, code, deps)?.aud ?? null
+}
+
+/** The RFC 8707 resources the code's authorization named besides its `aud`; read before the code is redeemed. */
+export function getSessionResources(
+  clientId: string | undefined,
+  clientRedirectUri: string | undefined,
+  code: string | undefined,
+  deps: TokenEnricherDeps,
+): string[] {
+  return codeSession(clientId, clientRedirectUri, code, deps)?.resources ?? []
+}
+
+function codeSession(
+  clientId: string | undefined,
+  clientRedirectUri: string | undefined,
+  code: string | undefined,
+  deps: TokenEnricherDeps,
+): LaunchSession | null {
   if (!clientRedirectUri) return null
-  const match = findCodeSession(deps.store, clientId, clientRedirectUri, code)
-  if (!match) return null
-  const [, session] = match
-  return session.aud ?? null
+  return findCodeSession(deps.store, clientId, clientRedirectUri, code)?.[1] ?? null
 }

@@ -28,6 +28,7 @@ import { smartProxyConfig, smartStore, keycloakAdapter, smartLogger } from '../s
 import {
   getRewrittenRedirectUri,
   getSessionAudience,
+  getSessionResources,
   hasPatientCompartmentScope,
   parseScopes,
   verifyCodeRedemption,
@@ -43,6 +44,7 @@ import { authEndpointRateLimit } from '@/lib/rate-limit'
 import { clientIp } from '@/lib/client-ip'
 import { optionalString, requireRecord } from '@/lib/type-guards'
 import { logOAuthEvent, parseFormBody } from './shared'
+import { furtherResourceOf, furtherResourceToken } from './further-resource'
 import {
   applyLaunchContext,
   carriedRefreshContext,
@@ -194,6 +196,7 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
     const rewrittenUri = getRewrittenRedirectUri(clientIdForSession, clientRedirectUri, authCode, smartDeps)
     // RFC 8707: Keycloak answers ERROR_NOT_MATCHING unless the resource captured at /authorize is re-sent.
     const sessionAud = getSessionAudience(clientIdForSession, clientRedirectUri, authCode, smartDeps)
+    const sessionResources = grantType === 'authorization_code' ? getSessionResources(clientIdForSession, clientRedirectUri, authCode, smartDeps) : []
 
     const requestedResource = bodyObj.resource
     if (grantType === 'client_credentials') {
@@ -212,6 +215,12 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
     if (grantType === 'refresh_token' && bodyObj.refresh_token && await isRevokedRefreshToken(bodyObj.refresh_token, clientIdForSession, clientApprovals)) {
       return oauthError(set, 400, 'invalid_grant', 'The user disconnected this app; sign in again')
     }
+
+    // Keycloak refreshes the grant's own resource; the token for the further one comes from exchanging that.
+    const further = grantType === 'refresh_token' && bodyObj.refresh_token && bodyObj.resource
+      ? await furtherResourceOf(bodyObj.refresh_token, clientIdForSession, bodyObj.resource)
+      : null
+    if (further) delete bodyObj.resource
 
     const requestToken = (resource: string | undefined) => fetch(kcUrl, {
       method: 'POST',
@@ -239,6 +248,10 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
     const exchange = issued && !refused && grantType === TOKEN_EXCHANGE_GRANT && bodyObj.subject_token
       ? await resolveExchange(bodyObj.subject_token, issued)
       : null
+    const furtherToken = issued && !refused && further ? await furtherResourceToken(issued, further) : null
+    if (issued && !refused && further && !furtherToken) {
+      return oauthError(set, 400, 'invalid_target', `A token for ${further.resource} could not be issued`)
+    }
 
     await logOAuthEvent({
       type: 'token',
@@ -264,6 +277,7 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
       : null
 
     await applyLaunchContext(data, {
+      resources: sessionResources,
       accessToken: issued,
       clientId: clientIdForSession,
       redirectUri: clientRedirectUri,
@@ -273,6 +287,11 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
       exchange,
       carried,
     })
+
+    if (furtherToken) {
+      data.access_token = furtherToken.token
+      if (furtherToken.expiresInSeconds !== undefined) data.expires_in = furtherToken.expiresInSeconds
+    }
 
     // SMART: a patient-restricted grant SHALL come with a patient in context; a launch deferred past the callback that found none ends here.
     if (grantType === 'authorization_code' && !data.patient && hasPatientCompartmentScope(parseScopes(typeof data.scope === 'string' ? data.scope : ''))) {
