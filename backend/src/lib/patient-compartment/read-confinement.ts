@@ -5,13 +5,11 @@
 
 import { parseFhirPath } from '../fhir-capabilities'
 import { logger } from '../logger'
-import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
+import { refusal, upstreamUnverifiable, type QueryDecision } from '../access-decision'
 import type { AccessControlContext, AccessControlResult } from '../smart-access-control'
 import { PATIENT_COMPARTMENT, compartmentSearchParam, confinedBySecurityContext, patientCompartmentVerdict } from './definition'
 import { compartmentPatientId, outsideCompartment } from './enforcement'
 import { lookupStored } from './stored-resource'
-
-type Decision = AccessDecision<{ queryString: string }>
 
 const OWN_RECORD_ONLY = 'You can only access your own patient record'
 const OWNERSHIP_UNVERIFIABLE = 'Failed to validate resource ownership on upstream FHIR server'
@@ -41,7 +39,7 @@ function unconfinableRead(resourcePath: string, method: string, patientId: strin
   return null
 }
 
-async function checkSecurityContext(ctx: AccessControlContext, queryString: string, resourceType: string, id: string, patientId: string): Promise<Decision> {
+async function checkSecurityContext(ctx: AccessControlContext, queryString: string, resourceType: string, id: string, patientId: string): Promise<QueryDecision> {
   const lookup = await lookupStored(ctx, resourceType, id, 'patient resource ownership check')
   if (lookup.status === 'unverifiable') return upstreamUnverifiable(OWNERSHIP_UNVERIFIABLE)
   if (lookup.status === 'found' && patientCompartmentVerdict(lookup.resource, patientId, ctx.serverUrl).member) {
@@ -50,7 +48,7 @@ async function checkSecurityContext(ctx: AccessControlContext, queryString: stri
   return refusal(`${resourceType}/${id} does not belong to your patient record`)
 }
 
-async function decide(ctx: AccessControlContext, queryString: string, patientId: string): Promise<Decision> {
+async function decide(ctx: AccessControlContext, queryString: string, patientId: string): Promise<QueryDecision> {
   const unconfinable = unconfinableRead(ctx.resourcePath, ctx.method, patientId)
   if (unconfinable) return refusal(unconfinable)
 

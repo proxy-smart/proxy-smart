@@ -18,9 +18,7 @@ export interface WriteRequest {
   headers?: Headers
 }
 
-type Decision = AccessDecision
-
-const ALLOW: Decision = { allowed: true }
+const ALLOW: AccessDecision = { allowed: true }
 const PASSIVE_PARAMS: ReadonlySet<string> = new Set(['_format', '_pretty'])
 
 /** What makes a request conditional or cascading, which no check of one resource can bound; null for a plain one. */
@@ -40,7 +38,7 @@ export function isCompartmentWrite(method: string, resourcePath: string): boolea
   return !resolveScopeOperation(method, resourcePath).isSearch
 }
 
-function checkBody(body: string | undefined, resourceType: string, patientId: string, serverUrl: string): Decision {
+function checkBody(body: string | undefined, resourceType: string, patientId: string, serverUrl: string): AccessDecision {
   const resource = parseJson(body)
   if (!isRecord(resource) || resource.resourceType !== resourceType) {
     return refusal(`A write under a patient-confined grant needs a JSON ${resourceType} body to check against the patient compartment.`)
@@ -49,7 +47,7 @@ function checkBody(body: string | undefined, resourceType: string, patientId: st
   return verdict.member ? ALLOW : refusal(verdict.reason)
 }
 
-async function checkStored(ctx: AccessControlContext, resourceType: string, id: string, patientId: string, whenAbsent: Decision = ALLOW): Promise<Decision> {
+async function checkStored(ctx: AccessControlContext, resourceType: string, id: string, patientId: string, whenAbsent: AccessDecision = ALLOW): Promise<AccessDecision> {
   if (resourceType === 'Patient') {
     return id === patientId ? ALLOW : refusal(`Patient/${id} is not the patient this grant is confined to.`)
   }
@@ -61,7 +59,7 @@ async function checkStored(ctx: AccessControlContext, resourceType: string, id: 
   return verdict.member ? ALLOW : refusal(`${label} is outside the patient compartment. ${verdict.reason}`)
 }
 
-async function decide(ctx: AccessControlContext, queryString: string, write: WriteRequest, patientId: string): Promise<Decision> {
+async function decide(ctx: AccessControlContext, queryString: string, write: WriteRequest, patientId: string): Promise<AccessDecision> {
   const path = parseFhirPath(ctx.resourcePath, ctx.method)
   const resourceType = path.resourceType
   const recordUpdate = path.isInstance && !!path.operationName && RECORD_UPDATE_OPERATIONS.has(path.operationName)

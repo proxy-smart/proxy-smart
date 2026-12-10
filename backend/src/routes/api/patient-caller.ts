@@ -7,6 +7,7 @@ import { extractBearerToken } from '@/lib/admin-utils'
 import { normalizeFhirUser, resolveTokenPatientId } from '@/lib/patient-context'
 import { bareId, resolveCallerIdentity } from '@/lib/caller-identity'
 import { logger } from '@/lib/logger'
+import type { ErrorResponseType } from '@/schemas'
 
 export type TokenPayload = Awaited<ReturnType<typeof validateToken>>
 
@@ -15,8 +16,6 @@ export interface PatientCaller {
   payload: TokenPayload
   patientId: string
 }
-
-type Refusal = { error: string }
 
 export const NO_PATIENT_CONTEXT = 'No patient context in token. Checked the patient claim, the launch '
   + 'context stored for this token, and fhirUser. Request launch/patient or '
@@ -29,7 +28,7 @@ export const NOT_THE_PATIENT = 'Only the patient may read this. The token\'s fhi
 export async function authenticateCaller(
   headers: Record<string, string | undefined>,
   set: Context['set'],
-): Promise<{ token: string; payload: TokenPayload } | Refusal> {
+): Promise<{ token: string; payload: TokenPayload } | ErrorResponseType> {
   const token = extractBearerToken(headers)
   if (!token) {
     set.status = 401
@@ -48,7 +47,7 @@ export async function authenticatePatientCaller(
   headers: Record<string, string | undefined>,
   set: Context['set'],
   action: string,
-): Promise<PatientCaller | Refusal> {
+): Promise<PatientCaller | ErrorResponseType> {
   const caller = await authenticateCaller(headers, set)
   if ('error' in caller) return caller
   const { token, payload } = caller
@@ -77,7 +76,7 @@ export async function authenticateSelfPatient(
   headers: Record<string, string | undefined>,
   set: Context['set'],
   action: string,
-): Promise<PatientCaller | Refusal> {
+): Promise<PatientCaller | ErrorResponseType> {
   const caller = await authenticateCaller(headers, set)
   if ('error' in caller) return caller
   const { token, payload } = caller

@@ -11,11 +11,7 @@ import { validateToken } from './auth'
 import { isRuntimeConfigLoaded, loadRuntimeConfig } from './runtime-config'
 import { logger } from './logger'
 import { CommonErrorResponses } from '@/schemas'
-
-interface RouteDoc {
-  summary: string
-  description: string
-}
+import type { RouteDoc } from './keycloak-mapper-routes'
 
 export interface RuntimeSettingsSpec<S extends TSchema> {
   path: string
