@@ -43,13 +43,14 @@ export RESEND_API_KEY
 echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
 
 # ── 2. Caddy Proxy (keep running if healthy and current — avoids downtime) ──
+# Current means compose's hash of the whole service, labels included, so a changed snippet is applied too.
 docker network create caddy 2>/dev/null || true
-CADDY_IMAGE=$(docker compose -p caddy-proxy -f docker-compose.caddy.yml config --images)
+CADDY_HASH=$(docker compose -p caddy-proxy -f docker-compose.caddy.yml config --hash caddy | awk '{print $2}')
 if docker inspect -f '{{.State.Running}}' caddy-proxy 2>/dev/null | grep -q true && \
-   [ "$(docker inspect -f '{{.Config.Image}}' caddy-proxy)" = "$CADDY_IMAGE" ]; then
+   [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' caddy-proxy)" = "$CADDY_HASH" ]; then
   echo '✅ Caddy proxy already running — keeping it'
 else
-  echo "🔄 Caddy proxy not running or not on $CADDY_IMAGE — (re)starting it"
+  echo "🔄 Caddy proxy not running or its configuration changed — (re)starting it"
   docker rm -f caddy-proxy 2>/dev/null || true
   docker compose -p caddy-proxy -f docker-compose.caddy.yml up -d
 fi
@@ -201,6 +202,7 @@ fi
 
 # ── 9–10. Keycloak Configuration (beta-keycloak.sh) ──
 reconcile_keycloak
+apply_client_settings
 
 # ── 11. Seed Data ──
 echo '🏥 Seeding HAPI FHIR with sample data...'

@@ -15,6 +15,9 @@ export interface Refusal {
 
 export type AccessDecision<Grant extends object = object> = ({ allowed: true } & Grant) | Refusal
 
+/** A decision that may narrow the query it admits. */
+export type QueryDecision = AccessDecision<{ queryString: string }>
+
 export function refusal(message: string, error: string = ACCESS_DENIED, status = 403): Refusal {
   return { allowed: false, status, error, message }
 }

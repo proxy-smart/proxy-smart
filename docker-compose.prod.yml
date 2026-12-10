@@ -11,9 +11,8 @@ services:
       # Backend origin, substituted into the login theme's proxy-context script src
       # (keycloak/themes/proxy-smart/login/theme.properties). Keycloak does not read it.
       PROXY_PUBLIC_URL: http://localhost:8445
-      KC_HOSTNAME: localhost
-      KC_HOSTNAME_PORT: 8080
-      KC_PROXY: edge
+      KC_HOSTNAME: http://localhost:8080
+      KC_PROXY_HEADERS: xforwarded
       KC_CACHE: ispn
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak

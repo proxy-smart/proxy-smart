@@ -32,13 +32,12 @@ import { ensureResourceIndicatorsScope, removeResourceAudience } from '@/lib/kc-
 import { resourceServerRejection } from '@/lib/resource-server-exchange'
 import { findRealmAppClient, isRealmAppClient } from '@/lib/realm-clients'
 import {
-  addAudienceMappers,
   assignScopesToNewClient,
-  createClientRoles,
-  enableOfflineAccess,
   replaceAudienceMappers,
   replaceScopesForClient,
   syncClientRoles,
+  unappliedSteps,
+  withOfflineAccess,
 } from './provisioning'
 import { KeyMaterialError } from './key-material'
 
@@ -117,36 +116,36 @@ export const smartAppsRoutes = new Elysia({ prefix: '/smart-apps', tags: ['smart
         standardFlowEnabled: fullClient.standardFlowEnabled
       })
 
-      await assignScopesToNewClient(admin, client, {
+      const scopes = {
         defaultScopes: body.defaultClientScopes
           ?? [...(isBackendService ? BACKEND_SERVICE_DEFAULT_SCOPES : STANDARD_OIDC_DEFAULT_SCOPES)],
         optionalScopes: withSystemScopes(body.optionalClientScopes, body.systemScopes) ?? [],
+      }
+      const unapplied = await assignScopesToNewClient(admin, client, {
+        ...scopes,
+        optionalScopes: withOfflineAccess(scopes, body.allowOfflineAccess),
       })
 
-      if (body.allowOfflineAccess) {
-        await enableOfflineAccess(admin, client)
-      }
-
       if (body.audienceClients && body.audienceClients.length > 0) {
-        await addAudienceMappers(admin, client, body.audienceClients)
+        unapplied.push(...await replaceAudienceMappers(admin, client, body.audienceClients))
       }
 
       if (body.resourceServer) {
         await ensureResourceIndicatorsScope(admin)
       }
 
-      // Re-fetch to pick up the scope assignments
-      const clientAfterScopeAssignment = await admin.clients.findOne({ id: createdClient.id })
-      const finalClientForResponse = clientAfterScopeAssignment || fullClient
-
       if (body.requiredRoles && body.requiredRoles.length > 0) {
-        await createClientRoles(admin, client, body.requiredRoles)
+        unapplied.push(...await syncClientRoles(admin, client, body.requiredRoles))
       }
 
-      // Refresh CORS origins cache (new app may have webOrigins)
       refreshCorsOrigins().catch(() => {})
 
-      return maskClientSecret(finalClientForResponse)
+      const failure = unappliedSteps('created', unapplied)
+      if (failure) {
+        set.status = 500
+        return { error: failure }
+      }
+      return maskClientSecret(await admin.clients.findOne({ id: createdClient.id }) ?? fullClient)
     } catch (error) {
       return handleAdminError(error, set)
     }
@@ -224,25 +223,27 @@ export const smartAppsRoutes = new Elysia({ prefix: '/smart-apps', tags: ['smart
       if (body.resourceServer === true) await ensureResourceIndicatorsScope(admin)
       if (body.resourceServer === false) await removeResourceAudience(admin, client.clientId)
 
+      const unapplied: string[] = []
       if (body.requiredRoles !== undefined) {
-        await syncClientRoles(admin, client, body.requiredRoles)
+        unapplied.push(...await syncClientRoles(admin, client, body.requiredRoles))
       }
 
       if (body.audienceClients !== undefined) {
-        await replaceAudienceMappers(admin, client, body.audienceClients)
+        unapplied.push(...await replaceAudienceMappers(admin, client, body.audienceClients))
       }
 
       const optionalScopes = withSystemScopes(body.optionalClientScopes, body.systemScopes)
-      const rejectedScopes = body.defaultClientScopes || optionalScopes
-        ? await replaceScopesForClient(admin, client, { defaultScopes: body.defaultClientScopes, optionalScopes })
-        : []
+      if (body.defaultClientScopes || optionalScopes) {
+        unapplied.push(...await replaceScopesForClient(admin, client, { defaultScopes: body.defaultClientScopes, optionalScopes }))
+      }
 
       refreshCorsOrigins().catch(() => {})
       invalidateClientConfig(params.clientId)
 
-      if (rejectedScopes.length > 0) {
+      const failure = unappliedSteps('updated', unapplied)
+      if (failure) {
         set.status = 500
-        return { error: `The application was updated, but Keycloak did not attach these scopes: ${rejectedScopes.join(', ')}` }
+        return { error: failure }
       }
       return { success: true, message: 'SMART application updated successfully' }
     } catch (error) {

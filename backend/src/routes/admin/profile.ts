@@ -12,7 +12,7 @@
 
 import { Elysia } from 'elysia'
 import { keycloakPlugin } from '@/lib/keycloak-plugin'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { emailChanged, emailVerifiedAfter, extractBearerToken } from '@/lib/admin-utils'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { validateAdminToken } from '@/lib/auth'
 import { logger } from '@/lib/logger'
@@ -97,16 +97,14 @@ export const profileAdminRoutes = new Elysia({ prefix: '/profile', tags: ['admin
       }
 
       // Keycloak's PUT replaces the representation, so merge rather than assign.
-      const emailChanged = body.email !== undefined && body.email.toLowerCase() !== existing.email?.toLowerCase()
       await admin.users.update({ id: sub }, {
         firstName: body.firstName ?? existing.firstName,
         lastName: body.lastName ?? existing.lastName,
         email: body.email ?? existing.email,
-        // A self-changed address is unverified until proven again.
-        emailVerified: emailChanged ? false : existing.emailVerified,
+        emailVerified: emailVerifiedAfter({ email: body.email }, existing),
       })
 
-      logger.auth.info('Profile updated by owner', { sub, emailChanged })
+      logger.auth.info('Profile updated by owner', { sub, emailChanged: emailChanged(body, existing) })
 
       const updated = await admin.users.findOne({ id: sub })
       const federated = await admin.users.listFederatedIdentities({ id: sub }).catch(() => [])

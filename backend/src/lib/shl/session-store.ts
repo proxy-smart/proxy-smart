@@ -60,9 +60,14 @@ export class ShlSessionStore {
     await this.backend.incrementAccessCount(id)
   }
 
-  async recordPasscodeFailure(id: string): Promise<number> {
+  async claimPasscodeAttempt(id: string, max: number): Promise<number | null> {
     await this.prepared()
-    return this.backend.recordPasscodeFailure(id)
+    return this.backend.claimPasscodeAttempt(id, max)
+  }
+
+  async refundPasscodeAttempt(id: string): Promise<void> {
+    await this.prepared()
+    await this.backend.refundPasscodeAttempt(id)
   }
 
   /** An unseen fingerprint is a new distinct device; a repeat bumps that device's count. */

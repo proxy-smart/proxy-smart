@@ -18,7 +18,7 @@ import {
   type ErrorResponseType,
   type UpdateHealthcareUserRequestType,
 } from '@/schemas'
-import { mapHealthcareUser, requireAdminClient } from '@/lib/admin-utils'
+import { emailVerifiedAfter, mapHealthcareUser, requireAdminClient } from '@/lib/admin-utils'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { logger } from '@/lib/logger'
 import { healthcareUserAccessRoutes } from './healthcare-user-access'
@@ -176,7 +176,10 @@ export const healthcareUsersRoutes = new Elysia({ prefix: '/healthcare-users' })
       }
 
       const created = await admin.users.findOne({ id: createdId })
-      if (!created) return { error: 'Failed to retrieve created user' }
+      if (!created) {
+        set.status = 500
+        return { error: 'Failed to retrieve created user' }
+      }
       return { ...mapHealthcareUser(created), realmRoles: roleOutcome.assigned }
     } catch (error) {
       logger.admin.error('Error creating healthcare user', { error })
@@ -238,7 +241,7 @@ export const healthcareUsersRoutes = new Elysia({ prefix: '/healthcare-users' })
         lastName: body.lastName ?? existingUser.lastName,
         email: body.email ?? existingUser.email,
         enabled: body.enabled ?? existingUser.enabled,
-        emailVerified: body.emailVerified ?? existingUser.emailVerified,
+        emailVerified: emailVerifiedAfter(body, existingUser),
         attributes: { ...existingUser.attributes, ...profileAttributes(body) }
       }
       

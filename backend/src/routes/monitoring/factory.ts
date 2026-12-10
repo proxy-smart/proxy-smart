@@ -125,6 +125,8 @@ export interface EventLoggerMonitoringConfig<E extends TSchema, A extends TSchem
   eventsGetDescription: string
   analyticsGetSummary: string
   analyticsGetDescription: string
+  /** Further REST endpoints under the same prefix, such as a JSONL export. */
+  extraEndpoints?: MonitoringEndpoint[]
 }
 
 /** Events and analytics, each as an SSE stream and a REST endpoint, over a BaseEventsLogger. */
@@ -179,6 +181,7 @@ export function createEventLoggerMonitoringRoutes<E extends TSchema, A extends T
         summary: cfg.analyticsGetSummary,
         description: cfg.analyticsGetDescription,
       }),
+      ...(cfg.extraEndpoints ?? []),
     ],
   })
 }

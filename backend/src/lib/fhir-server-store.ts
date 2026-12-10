@@ -1,16 +1,12 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import { Value } from '@sinclair/typebox/value'
 import { config } from '../config'
 import { getFHIRServerInfo, getServerIdentifier, clearMetadataCache, isUnknownFhirServer, UNKNOWN_FHIR_VERSION, UNKNOWN_SERVER_NAME, type FHIRVersionInfo } from './fhir-utils'
 import { logger } from './logger'
-import { readFileSync, writeFileSync, existsSync } from 'fs'
-import { join } from 'path'
-import { DATA_DIR } from './paths'
-import { isRecord } from './type-guards'
-import { Type, type Static } from '@sinclair/typebox'
-import { Value } from '@sinclair/typebox/value'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { mutatePersistedServers, readPersistedServers, type PersistedServer, type PersistedServers } from './fhir-server-persistence'
 
 export interface FHIRServerInfo {
   name: string
@@ -24,49 +20,17 @@ export interface FHIRServerInfo {
   organizationIds?: string[]
 }
 
-// ── File-backed persistence for dynamically added servers ────────────────────
+/** The saved servers this task's registry reflects. */
+let dynamicServers: PersistedServers = new Map()
 
-const PersistedServer = Type.Object({
-  url: Type.String(),
-  name: Type.Optional(Type.String()),
-  strictCapabilities: Type.Optional(Type.Boolean()),
-  organizationIds: Type.Optional(Type.Array(Type.String())),
-})
-type PersistedServer = Static<typeof PersistedServer>
+/** How long a write on another task may stay unseen here. */
+const SYNC_INTERVAL_MS = 5_000
 
-const SERVERS_JSON_PATH = join(DATA_DIR, 'fhir-servers.json')
+const UNREACHABLE: FHIRVersionInfo = { fhirVersion: UNKNOWN_FHIR_VERSION, serverName: UNKNOWN_SERVER_NAME, supported: false }
 
-function loadPersistedServers(): Map<string, PersistedServer> {
-  try {
-    if (!existsSync(SERVERS_JSON_PATH)) return new Map()
-    const data: unknown = JSON.parse(readFileSync(SERVERS_JSON_PATH, 'utf-8'))
-    if (!isRecord(data) || !isRecord(data.servers)) return new Map()
-    const servers = new Map<string, PersistedServer>()
-    for (const [id, server] of Object.entries(data.servers)) {
-      const known = Value.Clean(PersistedServer, server)
-      if (Value.Check(PersistedServer, known)) servers.set(id, known)
-      else logger.fhir.warn('Skipping malformed entry in fhir-servers.json', { id })
-    }
-    return servers
-  } catch (error) {
-    logger.fhir.warn('Failed to load fhir-servers.json, starting with env-only servers', {
-      error: error instanceof Error ? error.message : String(error)
-    })
-    return new Map()
-  }
-}
+const sameUrl = (a: string, b: string): boolean => trimTrailingSlashes(a) === trimTrailingSlashes(b)
 
-function savePersistedServers(servers: Map<string, PersistedServer>): void {
-  const data = {
-    $schema: 'fhir-servers-runtime',
-    updatedAt: new Date().toISOString(),
-    servers: Object.fromEntries(servers)
-  }
-  writeFileSync(SERVERS_JSON_PATH, JSON.stringify(data, null, 2), 'utf-8')
-}
-
-// Track which identifiers came from file vs env so we know what to persist
-const dynamicServers = loadPersistedServers()
+const isEnvServerUrl = (url: string): boolean => config.fhir.serverBases.some(base => sameUrl(base, url))
 
 export const DEFAULT_PUBLIC_SERVER_NAME = 'FHIR Server'
 
@@ -85,7 +49,7 @@ function named(customName: string | undefined, metadata: FHIRVersionInfo, fallba
 /** The key a server's settings were saved under, so its proxy URLs survive an upstream that is down at startup. */
 function persistedIdentifierFor(url: string): string | undefined {
   for (const [identifier, persisted] of dynamicServers) {
-    if (trimTrailingSlashes(persisted.url) === trimTrailingSlashes(url)) return identifier
+    if (sameUrl(persisted.url, url)) return identifier
   }
   return undefined
 }
@@ -100,31 +64,91 @@ function persistedEntry(server: FHIRServerInfo): PersistedServer {
   return { ...(dynamicServers.get(server.identifier) ?? { url: server.url }), name: server.customName }
 }
 
+async function metadataOrUnreachable(url: string): Promise<FHIRVersionInfo> {
+  try {
+    return await getFHIRServerInfo(url)
+  } catch (error) {
+    logger.fhir.warn(`Failed to fetch metadata for ${url}`, { error })
+    return UNREACHABLE
+  }
+}
+
+function findByUrl(registry: Map<string, FHIRServerInfo>, url: string): FHIRServerInfo | undefined {
+  for (const server of registry.values()) if (sameUrl(server.url, url)) return server
+  return undefined
+}
+
+/** A saved server as the registry holds it; metadata is fetched again only when the URL changed. */
+async function fromPersisted(identifier: string, saved: PersistedServer, current?: FHIRServerInfo): Promise<FHIRServerInfo> {
+  const kept = current && sameUrl(current.url, saved.url) ? current : undefined
+  const metadata = kept ? kept.metadata : await metadataOrUnreachable(saved.url)
+  const fallback = current && !current.customName ? current.name : `Server ${identifier}`
+  return {
+    ...named(saved.name, metadata, fallback),
+    url: kept?.url ?? saved.url,
+    identifier,
+    metadata,
+    lastUpdated: kept?.lastUpdated ?? Date.now(),
+    strictCapabilities: saved.strictCapabilities,
+    organizationIds: saved.organizationIds,
+  }
+}
+
+/** Applies what changed between two saved sets: an env server keeps its place without the settings, an added one goes. */
+async function applyPersisted(
+  registry: Map<string, FHIRServerInfo>,
+  persisted: PersistedServers,
+  previous: PersistedServers,
+): Promise<Map<string, FHIRServerInfo>> {
+  const next = new Map(registry)
+  for (const [identifier, saved] of previous) {
+    if (persisted.has(identifier)) continue
+    const current = next.get(identifier) ?? findByUrl(next, saved.url)
+    if (!current) continue
+    if (isEnvServerUrl(current.url)) next.set(current.identifier, await fromPersisted(current.identifier, { url: current.url }, current))
+    else next.delete(current.identifier)
+  }
+  for (const [identifier, saved] of persisted) {
+    const current = next.get(identifier) ?? findByUrl(next, saved.url)
+    const before = previous.get(identifier)
+    if (current && before && Value.Equal(before, saved)) continue
+    const server = await fromPersisted(current?.identifier ?? identifier, saved, current)
+    next.set(server.identifier, server)
+    if (!current) logger.fhir.info(`Loaded saved FHIR server: ${server.name}`, { url: saved.url, identifier, fhirVersion: server.metadata.fhirVersion })
+  }
+  return next
+}
+
 class FHIRServerStore {
   private servers = new Map<string, FHIRServerInfo>()
   private isInitialized = false
-  private isLoading = false
+  private initializing: Promise<void> | null = null
   private error: string | null = null
-  private readonly CACHE_TTL = 5 * 60 * 1000 // 5 minutes
+  private readonly CACHE_TTL = 5 * 60 * 1000
 
-  async initializeServers(): Promise<void> {
-    // Don't initialize if already initialized or currently loading
-    if (this.isInitialized || this.isLoading) return
+  /** Concurrent callers share one initialization. */
+  initializeServers(): Promise<void> {
+    if (this.isInitialized) return Promise.resolve()
+    this.initializing ??= this.load().finally(() => { this.initializing = null })
+    return this.initializing
+  }
 
-    this.isLoading = true
+  private async load(): Promise<void> {
     this.error = null
-
     try {
+      dynamicServers = await readPersistedServers().catch((error: unknown) => {
+        logger.fhir.warn('Could not read the saved FHIR servers; starting with the configured ones', {
+          error: error instanceof Error ? error.message : String(error),
+        })
+        return new Map()
+      })
       const serverInfos = new Map<string, FHIRServerInfo>()
 
-      // Fetch metadata for all configured servers
       for (let i = 0; i < config.fhir.serverBases.length; i++) {
         const serverUrl = config.fhir.serverBases[i]
-        
         try {
           const metadata = await getFHIRServerInfo(serverUrl)
           const identifier = persistedIdentifierFor(serverUrl) ?? getServerIdentifier(metadata, serverUrl, i)
-          
           const serverInfo: FHIRServerInfo = {
             ...named(undefined, metadata, `Server ${i + 1}`),
             url: serverUrl,
@@ -132,89 +156,19 @@ class FHIRServerStore {
             metadata,
             lastUpdated: Date.now()
           }
-          
-          // Actually add the server to the map when successful
           serverInfos.set(identifier, serverInfo)
-          
-          logger.fhir.info(`Initialized FHIR server: ${serverInfo.name}`, { 
-            url: serverUrl, 
-            fhirVersion: metadata.fhirVersion 
-          })
+          logger.fhir.info(`Initialized FHIR server: ${serverInfo.name}`, { url: serverUrl, fhirVersion: metadata.fhirVersion })
         } catch (error) {
           logger.fhir.warn(`Failed to fetch metadata for ${serverUrl}`, { error })
-          
-          // Add fallback server info when metadata retrieval fails
-          const fallbackIdentifier = `server-${i}`
-          const fallbackServerInfo: FHIRServerInfo = {
-            name: `Server ${i + 1}`,
-            url: serverUrl,
-            identifier: fallbackIdentifier,
-            metadata: {
-              fhirVersion: UNKNOWN_FHIR_VERSION,
-              serverName: UNKNOWN_SERVER_NAME,
-              supported: false
-            },
-            lastUpdated: Date.now()
-          }
-          
-          serverInfos.set(fallbackIdentifier, fallbackServerInfo)
+          const identifier = persistedIdentifierFor(serverUrl) ?? `server-${i}`
+          serverInfos.set(identifier, { name: `Server ${i + 1}`, url: serverUrl, identifier, metadata: UNREACHABLE, lastUpdated: Date.now() })
         }
       }
 
-      // Also load dynamically added servers from fhir-servers.json
-      for (const [identifier, persisted] of dynamicServers) {
-        const envServer = Array.from(serverInfos.values()).find(
-          s => trimTrailingSlashes(s.url) === trimTrailingSlashes(persisted.url)
-        )
-        if (envServer) {
-          serverInfos.set(envServer.identifier, {
-            ...envServer,
-            ...named(persisted.name, envServer.metadata, envServer.name),
-            strictCapabilities: persisted.strictCapabilities,
-            organizationIds: persisted.organizationIds,
-          })
-          continue
-        }
-
-        try {
-          const metadata = await getFHIRServerInfo(persisted.url)
-          const serverInfo: FHIRServerInfo = {
-            ...named(persisted.name, metadata, `Server ${identifier}`),
-            url: persisted.url,
-            identifier,
-            metadata,
-            lastUpdated: Date.now(),
-            strictCapabilities: persisted.strictCapabilities,
-            organizationIds: persisted.organizationIds
-          }
-          serverInfos.set(identifier, serverInfo)
-          logger.fhir.info(`Loaded persisted FHIR server: ${serverInfo.name}`, {
-            url: persisted.url,
-            identifier,
-            fhirVersion: metadata.fhirVersion
-          })
-        } catch (error) {
-          logger.fhir.warn(`Failed to fetch metadata for persisted server ${persisted.url}`, { error })
-          const unreachable = { fhirVersion: UNKNOWN_FHIR_VERSION, serverName: UNKNOWN_SERVER_NAME, supported: false }
-          serverInfos.set(identifier, {
-            ...named(persisted.name, unreachable, `Server ${identifier}`),
-            url: persisted.url,
-            identifier,
-            metadata: unreachable,
-            lastUpdated: Date.now(),
-            strictCapabilities: persisted.strictCapabilities,
-            organizationIds: persisted.organizationIds
-          })
-        }
-      }
-
-      this.servers = serverInfos
+      this.servers = await applyPersisted(serverInfos, dynamicServers, new Map())
       this.isInitialized = true
-      this.isLoading = false
-      this.error = null
     } catch (error) {
       logger.fhir.error('Failed to initialize FHIR servers', { error })
-      this.isLoading = false
       this.error = error instanceof Error ? error.message : 'Unknown error'
     }
   }
@@ -230,7 +184,6 @@ class FHIRServerStore {
 
   async refreshServer(serverName: string): Promise<void> {
     const server = this.servers.get(serverName)
-    
     if (!server) {
       logger.fhir.warn(`Server ${serverName} not found`)
       return
@@ -238,13 +191,7 @@ class FHIRServerStore {
 
     try {
       const metadata = await getFHIRServerInfo(server.url)
-      const updatedServer: FHIRServerInfo = {
-        ...server,
-        metadata,
-        lastUpdated: Date.now()
-      }
-      
-      this.servers.set(serverName, updatedServer)
+      this.servers.set(serverName, { ...server, metadata, lastUpdated: Date.now() })
     } catch (error) {
       logger.fhir.error(`Failed to refresh server ${serverName}`, { error })
     }
@@ -252,7 +199,6 @@ class FHIRServerStore {
 
   async refreshAllServers(): Promise<void> {
     for (const [serverName, server] of this.servers) {
-      // Check if server needs refresh (older than cache TTL)
       if (Date.now() - server.lastUpdated > this.CACHE_TTL) {
         await this.refreshServer(serverName)
       }
@@ -261,6 +207,14 @@ class FHIRServerStore {
 
   getAllServers(): FHIRServerInfo[] {
     return Array.from(this.servers.values())
+  }
+
+  snapshot(): Map<string, FHIRServerInfo> {
+    return new Map(this.servers)
+  }
+
+  replaceAll(servers: Map<string, FHIRServerInfo>): void {
+    this.servers = servers
   }
 
   addServer(identifier: string, serverInfo: FHIRServerInfo): void {
@@ -293,21 +247,58 @@ class FHIRServerStore {
   }
 
   getIsLoading(): boolean {
-    return this.isLoading
+    return this.initializing !== null
   }
 }
 
-// Create a singleton instance
 const fhirServerStore = new FHIRServerStore()
 
-// Helper function to get server URL by name (for backward compatibility)
-export async function getServerByName(serverName: string): Promise<string | null> {
-  // Initialize servers if not done yet
-  if (!fhirServerStore.getIsInitialized()) {
-    await fhirServerStore.initializeServers()
-  }
-  
-  return fhirServerStore.getServerUrlByName(serverName)
+let registryQueue: Promise<unknown> = Promise.resolve()
+
+/** Saved-server writes and syncs run one at a time, so a sync never undoes a write it did not see. */
+function exclusive<T>(run: () => Promise<T>): Promise<T> {
+  const result = registryQueue.then(run, run)
+  registryQueue = result.catch(() => undefined)
+  return result
+}
+
+let lastSync = 0
+let pendingSync: Promise<void> | null = null
+
+async function syncNow(): Promise<void> {
+  lastSync = Date.now()
+  const persisted = await readPersistedServers()
+  if (persisted.size === dynamicServers.size && [...persisted].every(([id, saved]) => {
+    const known = dynamicServers.get(id)
+    return known !== undefined && Value.Equal(known, saved)
+  })) return
+  const previous = dynamicServers
+  dynamicServers = persisted
+  fhirServerStore.replaceAll(await applyPersisted(fhirServerStore.snapshot(), persisted, previous))
+}
+
+/** Picks up servers another task added, changed or removed; at most once per interval. */
+function syncWithStore(): Promise<void> {
+  if (pendingSync) return pendingSync
+  if (Date.now() - lastSync < SYNC_INTERVAL_MS) return Promise.resolve()
+  lastSync = Date.now()
+  pendingSync = exclusive(syncNow)
+    .catch((error: unknown) => {
+      logger.fhir.warn('Could not read the saved FHIR servers; keeping the ones this task knows', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
+    .finally(() => { pendingSync = null })
+  return pendingSync
+}
+
+/** Runs an admin change against the latest saved servers. */
+function savedServerChange<T>(change: () => Promise<T>): Promise<T> {
+  return exclusive(async () => {
+    await ensureServersInitialized()
+    await syncNow()
+    return change()
+  })
 }
 
 let unknownRetry: Promise<void> | null = null
@@ -321,25 +312,24 @@ function retryUnknownServersOnMiss(): Promise<void> {
   return unknownRetry
 }
 
-/** A miss while some upstream is still unknown retries it first: that server may come back under the name asked for. */
+/** A miss first checks the saved servers and retries any unknown upstream: that server may come back under the name asked for. */
 export async function getServerInfoByName(serverName: string): Promise<FHIRServerInfo | null> {
-  if (!fhirServerStore.getIsInitialized()) {
-    await fhirServerStore.initializeServers()
-  }
+  await ensureServersInitialized()
 
   const server = fhirServerStore.getServerByName(serverName)
-  if (server || !fhirServerStore.getAllServers().some(isUnknownFhirServer)) return server
+  if (server) {
+    void syncWithStore()
+    return server
+  }
+  await syncWithStore()
+  if (!fhirServerStore.getAllServers().some(isUnknownFhirServer)) return fhirServerStore.getServerByName(serverName)
   await retryUnknownServersOnMiss()
   return fhirServerStore.getServerByName(serverName)
 }
 
-// Helper function to get all servers
 export async function getAllServers(): Promise<FHIRServerInfo[]> {
-  // Initialize servers if not done yet
-  if (!fhirServerStore.getIsInitialized()) {
-    await fhirServerStore.initializeServers()
-  }
-  
+  await ensureServersInitialized()
+  await syncWithStore()
   return fhirServerStore.getAllServers()
 }
 
@@ -348,111 +338,83 @@ export function fhirResourceUrlFor(server: { identifier: string; metadata: { fhi
   return `${config.baseUrl}/${config.name}/${server.identifier}/${server.metadata.fhirVersion}`
 }
 
-// Add a new server to the store
+function duplicateUrlRejection(url: string, except?: string): Error | null {
+  const existing = fhirServerStore.getAllServers().find(server => sameUrl(server.url, url) && server.identifier !== except)
+  return existing ? new Error(`A server with URL ${url} already exists: ${existing.name}`) : null
+}
+
 export async function addServer(serverUrl: string, name?: string, organizationIds?: string[]): Promise<FHIRServerInfo> {
   try {
-    // Ensure store is initialized first
-    await ensureServersInitialized()
-        
-    // Normalize URL: strip trailing slash to prevent duplicates
-    const normalizedUrl = trimTrailingSlashes(serverUrl)
+    return await savedServerChange(async () => {
+      const normalizedUrl = trimTrailingSlashes(serverUrl)
+      const duplicate = duplicateUrlRejection(normalizedUrl)
+      if (duplicate) throw duplicate
 
-    // Check if a server with this URL already exists
-    const existingServers = fhirServerStore.getAllServers()
-    const existingServer = existingServers.find(server => trimTrailingSlashes(server.url) === normalizedUrl)
-    
-    if (existingServer) {
-      throw new Error(`A server with URL ${normalizedUrl} already exists: ${existingServer.name}`)
-    }
-    // Fetch server metadata
-    const metadata = await getFHIRServerInfo(normalizedUrl)
-    const identifier = uniqueIdentifier(getServerIdentifier(metadata, normalizedUrl, Date.now()))
-    
-    const serverInfo: FHIRServerInfo = {
-      ...named(name, metadata, `Server ${identifier}`),
-      url: normalizedUrl,
-      identifier,
-      metadata,
-      lastUpdated: Date.now(),
-      organizationIds
-    }
+      const metadata = await getFHIRServerInfo(normalizedUrl)
+      const identifier = uniqueIdentifier(getServerIdentifier(metadata, normalizedUrl, Date.now()))
+      const serverInfo: FHIRServerInfo = {
+        ...named(name, metadata, `Server ${identifier}`),
+        url: normalizedUrl,
+        identifier,
+        metadata,
+        lastUpdated: Date.now(),
+        organizationIds
+      }
 
-    // Add to store
-    fhirServerStore.addServer(identifier, serverInfo)
+      dynamicServers = await mutatePersistedServers((servers) => {
+        if (servers.has(identifier)) throw new Error(`A server named ${identifier} was just added elsewhere; try again`)
+        servers.set(identifier, { url: normalizedUrl, name: serverInfo.customName, organizationIds })
+      })
+      fhirServerStore.addServer(identifier, serverInfo)
 
-    // Persist dynamically added server
-    dynamicServers.set(identifier, { url: normalizedUrl, name: serverInfo.customName, organizationIds })
-    savePersistedServers(dynamicServers)
-    
-    logger.fhir.info(`Added new FHIR server: ${serverInfo.name}`, { 
-      url: normalizedUrl, 
-      identifier,
-      version: metadata.fhirVersion 
+      logger.fhir.info(`Added new FHIR server: ${serverInfo.name}`, { url: normalizedUrl, identifier, version: metadata.fhirVersion })
+      return serverInfo
     })
-    
-    return serverInfo
   } catch (error) {
     logger.fhir.error(`Failed to add FHIR server: ${serverUrl}`, { error })
     throw new Error(`Failed to add FHIR server: ${error}`, { cause: error })
   }
 }
 
-// Update an existing server in the store
 export async function updateServer(serverIdentifier: string, newServerUrl: string, name?: string, organizationIds?: string[]): Promise<FHIRServerInfo> {
   try {
-    // Ensure store is initialized first
-    await ensureServersInitialized()
+    return await savedServerChange(async () => {
+      const normalizedUrl = trimTrailingSlashes(newServerUrl)
+      const duplicate = duplicateUrlRejection(normalizedUrl, serverIdentifier)
+      if (duplicate) throw duplicate
 
-    // Normalize URL: strip trailing slash to prevent duplicates
-    const normalizedUrl = trimTrailingSlashes(newServerUrl)
+      const metadata = await getFHIRServerInfo(normalizedUrl)
+      const previous = fhirServerStore.getServerByName(serverIdentifier)
+      const serverInfo: FHIRServerInfo = {
+        ...named(name, metadata, `Server ${serverIdentifier}`),
+        url: normalizedUrl,
+        identifier: serverIdentifier,
+        metadata,
+        lastUpdated: Date.now(),
+        organizationIds,
+        strictCapabilities: previous?.strictCapabilities,
+      }
 
-    // Check if a server with this URL already exists (exclude self)
-    const existingServers = fhirServerStore.getAllServers()
-    const existingServer = existingServers.find(server =>
-      trimTrailingSlashes(server.url) === normalizedUrl && server.identifier !== serverIdentifier
-    )
-    
-    if (existingServer) {
-      throw new Error(`A server with URL ${normalizedUrl} already exists: ${existingServer.name}`)
-    }
-    // Fetch server metadata for the new URL
-    const metadata = await getFHIRServerInfo(normalizedUrl)
-    
-    const previous = fhirServerStore.getServerByName(serverIdentifier)
-    const serverInfo: FHIRServerInfo = {
-      ...named(name, metadata, `Server ${serverIdentifier}`),
-      url: normalizedUrl,
-      identifier: serverIdentifier,
-      metadata,
-      lastUpdated: Date.now(),
-      organizationIds,
-      strictCapabilities: previous?.strictCapabilities,
-    }
+      dynamicServers = await mutatePersistedServers((servers) => {
+        servers.set(serverIdentifier, {
+          url: normalizedUrl,
+          name: serverInfo.customName,
+          organizationIds,
+          strictCapabilities: serverInfo.strictCapabilities,
+        })
+      })
+      fhirServerStore.updateServer(serverIdentifier, serverInfo)
 
-    fhirServerStore.updateServer(serverIdentifier, serverInfo)
-
-    dynamicServers.set(serverIdentifier, {
-      url: normalizedUrl,
-      name: serverInfo.customName,
-      organizationIds,
-      strictCapabilities: serverInfo.strictCapabilities,
+      logger.fhir.info(`Updated FHIR server: ${serverInfo.name}`, { url: newServerUrl, identifier: serverIdentifier, version: metadata.fhirVersion })
+      return serverInfo
     })
-    savePersistedServers(dynamicServers)
-    
-    logger.fhir.info(`Updated FHIR server: ${serverInfo.name}`, { 
-      url: newServerUrl, 
-      identifier: serverIdentifier,
-      version: metadata.fhirVersion 
-    })
-    
-    return serverInfo
   } catch (error) {
     logger.fhir.error(`Failed to update FHIR server: ${newServerUrl}`, { error })
     throw new Error(`Failed to update FHIR server: ${error}`, { cause: error })
   }
 }
 
-// Refresh metadata for a single server (re-fetch from origin)
+/** Re-fetches one server's metadata from its origin. */
 export async function refreshServer(serverIdentifier: string): Promise<FHIRServerInfo> {
   await ensureServersInitialized()
 
@@ -461,10 +423,8 @@ export async function refreshServer(serverIdentifier: string): Promise<FHIRServe
     throw new Error(`Server '${serverIdentifier}' not found`)
   }
 
-  // Clear cache so we get a fresh fetch
   clearMetadataCache(server.url)
   const metadata = await getFHIRServerInfo(server.url)
-
   const updated: FHIRServerInfo = {
     ...server,
     ...named(server.customName, metadata, server.name),
@@ -479,13 +439,13 @@ export async function refreshServer(serverIdentifier: string): Promise<FHIRServe
 /** An env server that was unreachable at startup got a placeholder id; once it answers, it takes the id its metadata names. */
 function recoveredIdentifier(server: FHIRServerInfo, metadata: FHIRVersionInfo): string {
   if (dynamicServers.has(server.identifier)) return server.identifier
-  const index = config.fhir.serverBases.findIndex(base => trimTrailingSlashes(base) === trimTrailingSlashes(server.url))
+  const index = config.fhir.serverBases.findIndex(base => sameUrl(base, server.url))
   if (index < 0) return server.identifier
   const derived = getServerIdentifier(metadata, server.url, index)
   return derived === server.identifier ? derived : uniqueIdentifier(derived)
 }
 
-// Retry metadata fetch for all servers currently showing as Unknown
+/** Retries the metadata fetch of every server still showing as unknown. */
 export async function retryUnknownServers(): Promise<void> {
   await ensureServersInitialized()
 
@@ -516,78 +476,52 @@ export async function retryUnknownServers(): Promise<void> {
   )
 }
 
-// Delete a server from the store
-export async function deleteServer(serverIdentifier: string): Promise<void> {
-  await ensureServersInitialized()
-
+function requireServer(serverIdentifier: string): FHIRServerInfo {
   const server = fhirServerStore.getServerByName(serverIdentifier)
-  if (!server) {
-    throw new Error(`Server '${serverIdentifier}' not found`)
-  }
+  if (!server) throw new Error(`Server '${serverIdentifier}' not found`)
+  return server
+}
 
-  fhirServerStore.removeServer(serverIdentifier)
-  
-  // Remove from persisted file
-  if (dynamicServers.has(serverIdentifier)) {
-    dynamicServers.delete(serverIdentifier)
-    savePersistedServers(dynamicServers)
-  }
-  
-  logger.fhir.info(`Deleted FHIR server: ${server.name}`, {
-    url: server.url,
-    identifier: serverIdentifier,
+export async function deleteServer(serverIdentifier: string): Promise<void> {
+  await savedServerChange(async () => {
+    const server = requireServer(serverIdentifier)
+    if (dynamicServers.has(serverIdentifier)) {
+      dynamicServers = await mutatePersistedServers((servers) => { servers.delete(serverIdentifier) })
+    }
+    fhirServerStore.removeServer(serverIdentifier)
+    logger.fhir.info(`Deleted FHIR server: ${server.name}`, { url: server.url, identifier: serverIdentifier })
   })
 }
 
-// Toggle strict capability enforcement for a server
+/** Saves one setting of a server, env-configured or added. */
+function saveServerSetting(serverIdentifier: string, setting: Partial<Pick<PersistedServer, 'strictCapabilities' | 'organizationIds'>>): Promise<FHIRServerInfo> {
+  return savedServerChange(async () => {
+    const server = requireServer(serverIdentifier)
+    const updated: FHIRServerInfo = { ...server, ...setting }
+    const persisted = { ...persistedEntry(server), ...setting }
+    dynamicServers = await mutatePersistedServers((servers) => { servers.set(serverIdentifier, persisted) })
+    fhirServerStore.updateServer(serverIdentifier, updated)
+    return updated
+  })
+}
+
 export async function setStrictCapabilities(serverIdentifier: string, strict: boolean): Promise<FHIRServerInfo> {
-  await ensureServersInitialized()
-
-  const server = fhirServerStore.getServerByName(serverIdentifier)
-  if (!server) {
-    throw new Error(`Server '${serverIdentifier}' not found`)
-  }
-
-  const updated: FHIRServerInfo = { ...server, strictCapabilities: strict }
-  fhirServerStore.updateServer(serverIdentifier, updated)
-
-  // Persist the setting
-  const persisted = persistedEntry(server)
-  dynamicServers.set(serverIdentifier, { ...persisted, strictCapabilities: strict })
-  savePersistedServers(dynamicServers)
-
-  logger.fhir.info(`Set strictCapabilities=${strict} for server ${server.name}`, { identifier: serverIdentifier })
+  const updated = await saveServerSetting(serverIdentifier, { strictCapabilities: strict })
+  logger.fhir.info(`Set strictCapabilities=${strict} for server ${updated.name}`, { identifier: serverIdentifier })
   return updated
 }
 
-// Update the organization assignments for a server
 export async function setServerOrganizations(serverIdentifier: string, organizationIds: string[]): Promise<FHIRServerInfo> {
-  await ensureServersInitialized()
-
-  const server = fhirServerStore.getServerByName(serverIdentifier)
-  if (!server) {
-    throw new Error(`Server '${serverIdentifier}' not found`)
-  }
-
   const ids = organizationIds.length > 0 ? organizationIds : undefined
-  const updated: FHIRServerInfo = { ...server, organizationIds: ids }
-  fhirServerStore.updateServer(serverIdentifier, updated)
-
-  // Persist the setting
-  const persisted = persistedEntry(server)
-  dynamicServers.set(serverIdentifier, { ...persisted, organizationIds: ids })
-  savePersistedServers(dynamicServers)
-
-  logger.fhir.info(`Set organizationIds for server ${server.name}`, { identifier: serverIdentifier, organizationIds: ids })
+  const updated = await saveServerSetting(serverIdentifier, { organizationIds: ids })
+  logger.fhir.info(`Set organizationIds for server ${updated.name}`, { identifier: serverIdentifier, organizationIds: ids })
   return updated
 }
 
-// Helper function to ensure servers are initialized
 export async function ensureServersInitialized(): Promise<void> {
   if (!fhirServerStore.getIsInitialized()) {
     await fhirServerStore.initializeServers()
   }
 }
 
-// Export the store instance for direct access if needed
 export { fhirServerStore }

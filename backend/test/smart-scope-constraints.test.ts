@@ -17,9 +17,12 @@ const LAB_SCOPE = `patient/Observation.rs?category=${LAB}`
 
 type Upstream = (url: string) => Response
 
+function bundleWith(resources: Record<string, unknown>[]): Response {
+  return new Response(JSON.stringify({ resourceType: 'Bundle', type: 'searchset', entry: resources.map((resource) => ({ resource })) }), { status: 200 })
+}
+
 function bundleOf(count: number): Response {
-  const entry = Array.from({ length: count }, (_, i) => ({ resource: { resourceType: 'Observation', id: `o${i}` } }))
-  return new Response(JSON.stringify({ resourceType: 'Bundle', type: 'searchset', entry }), { status: 200 })
+  return bundleWith(Array.from({ length: count }, (_, i) => ({ resourceType: 'Observation', id: `o${i + 1}` })))
 }
 
 function scopedContext(scope: string, overrides: Partial<AccessControlContext> = {}, upstream: Upstream = () => bundleOf(0)): AccessControlContext {
@@ -162,8 +165,14 @@ describe('enforceScopeConstraints', () => {
   beforeEach(() => { process.env.SCOPE_ENFORCEMENT_MODE = 'enforce' })
   afterEach(() => { delete process.env.SCOPE_ENFORCEMENT_MODE })
 
-  const run = (ctx: AccessControlContext, req: { queryString?: string; body?: string } = {}) =>
-    enforceScopeConstraints(ctx, { queryString: req.queryString ?? '', body: req.body }, constraintsFor(String(ctx.tokenPayload.scope), ctx.method, ctx.resourcePath))
+  const WRITE_SCOPE = `patient/Observation.cud?category=${LAB}`
+
+  const run = (ctx: AccessControlContext, req: { queryString?: string; body?: string; headers?: Record<string, string> } = {}) =>
+    enforceScopeConstraints(
+      ctx,
+      { queryString: req.queryString ?? '', body: req.body, headers: new Headers(req.headers) },
+      constraintsFor(String(ctx.tokenPayload.scope), ctx.method, ctx.resourcePath),
+    )
 
   it('injects the constraint into a search', async () => {
     const result = await run(scopedContext(LAB_SCOPE), { queryString: '?code=2345-7' })
@@ -187,6 +196,15 @@ describe('enforceScopeConstraints', () => {
     expect(result.status).toBe(403)
   })
 
+  it('admits a read or delete only on an answer that holds the requested resource itself', async () => {
+    const answering = (resource: Record<string, unknown>) => () => bundleWith([resource])
+    const outcome = { resourceType: 'OperationOutcome', issue: [{ severity: 'warning', code: 'processing' }] }
+    for (const resource of [outcome, { resourceType: 'Observation', id: 'o9' }, { resourceType: 'Condition', id: 'o1' }]) {
+      expect((await run(scopedContext(LAB_SCOPE, { resourcePath: 'Observation/o1' }, answering(resource)))).allowed).toBe(false)
+      expect((await run(scopedContext(WRITE_SCOPE, { method: 'DELETE', resourcePath: 'Observation/o1' }, answering(resource)))).allowed).toBe(false)
+    }
+  })
+
   it('fails closed when the upstream check fails', async () => {
     const result = await run(scopedContext(LAB_SCOPE, { resourcePath: 'Observation/o1' }, () => new Response('boom', { status: 500 })))
     expect(result.allowed).toBe(false)
@@ -205,8 +223,6 @@ describe('enforceScopeConstraints', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  const WRITE_SCOPE = `patient/Observation.cud?category=${LAB}`
-
   it('admits a create whose body satisfies the constraint and refuses one that does not', async () => {
     const ctx = scopedContext(WRITE_SCOPE, { method: 'POST' })
     expect((await run(ctx, { body: labObservation() })).allowed).toBe(true)
@@ -223,6 +239,18 @@ describe('enforceScopeConstraints', () => {
     expect((await run(put(stored(false, true)), { body: labObservation() })).allowed).toBe(false)
     expect((await run(put(stored(false, false)), { body: labObservation() })).allowed).toBe(true)
     expect((await run(put(stored(true, true)), { body: labObservation('vital-signs') })).allowed).toBe(false)
+  })
+
+  it('refuses a conditional create and a cascading delete, which reach resources it does not check', async () => {
+    const create = scopedContext(WRITE_SCOPE, { method: 'POST' })
+    expect((await run(create, { body: labObservation(), headers: { 'If-None-Exist': 'code=2345-7' } })).allowed).toBe(false)
+    const remove = scopedContext(WRITE_SCOPE, { method: 'DELETE', resourcePath: 'Observation/o1' }, () => bundleOf(1))
+    expect((await run(remove, { headers: { 'X-Cascade': 'delete' } })).allowed).toBe(false)
+  })
+
+  it('reads by id with a format parameter', async () => {
+    const ctx = scopedContext(LAB_SCOPE, { resourcePath: 'Observation/o1' }, () => bundleOf(1))
+    expect((await run(ctx, { queryString: '?_format=json' })).allowed).toBe(true)
   })
 
   it('verifies the stored resource before a delete', async () => {

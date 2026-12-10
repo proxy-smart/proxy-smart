@@ -126,14 +126,17 @@ for (const [name, harness, skip] of backends) {
       const id = randomUUID()
       const minted = h.open()
       await minted.set(id, mk(id, { passcodeHash: 'hash' }))
-      expect(await minted.recordPasscodeFailure(id)).toBe(1)
-      expect(await minted.recordPasscodeFailure(id)).toBe(2)
+      expect(await minted.claimPasscodeAttempt(id, 3)).toBe(1)
+      expect(await minted.claimPasscodeAttempt(id, 3)).toBe(2)
       minted.dispose()
 
       const restarted = h.open()
       try {
         expect((await restarted.get(id))?.passcodeFailures).toBe(2)
-        expect(await restarted.recordPasscodeFailure(id)).toBe(3)
+        expect(await restarted.claimPasscodeAttempt(id, 3)).toBe(3)
+        expect(await restarted.claimPasscodeAttempt(id, 3)).toBeNull()
+        await restarted.refundPasscodeAttempt(id)
+        expect((await restarted.get(id))?.passcodeFailures).toBe(2)
       } finally {
         await restarted.delete(id)
         restarted.dispose()

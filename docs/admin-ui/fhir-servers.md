@@ -41,6 +41,8 @@ Fields:
 
 On creation, the backend fetches the server's `CapabilityStatement` to discover its FHIR version and supported resources and operations. The `server_name` in proxy URLs is derived from the software name the server reports (e.g., `hapi-fhir-server`) and does not change when you rename the server. If an upstream from `FHIR_SERVER_BASE` is unreachable when the proxy starts, the server is listed under a name taken from its host until it answers; the first request for its usual `server_name` after that re-reads its metadata and puts it back under that name. A server whose settings were saved keeps the name they were saved under throughout.
 
+Added servers and the settings saved on any server are kept in the admin config store (Postgres when `DATABASE_URL` is set), so every backend instance serves them and they survive a redeploy. Another instance picks up a change within a few seconds. A `fhir-servers.json` in the data directory from an earlier version is read until the first change is saved.
+
 Adding, updating, refreshing or deleting a server also reconciles its RFC 8707 resource client, so a token can be requested with `resource=<the server's proxy FHIR base>` right away. The first server's base is held by the realm export's `fhir-resource-server`; each other server gets `fhir-resource-server-{server_name}`. `POST /admin/smart-config/reconcile-resource-indicators` repairs them.
 
 ## Public Name

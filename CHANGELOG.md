@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.2-beta.202612100354.0268b0a9a] - 2026-12-10
+
+- ✨ Features
+  - Backend: move FHIR server configuration to admin config store; admin API-backed server management now persists settings across deployments (Postgres when configured) and uses compare-and-set for concurrent updates.
+
+- 🐛 Bug Fixes
+  - realm: fix admin-ui redirects to console-hosted origins; ensure safe redirect behavior and correct smart-callback origin handling.
+  - fix(cli): improve user-federation sync exit status on partial failures.
+  - fix(keycloak-config): route error handling through admin error handler; proper authentication handling and error reporting.
+  - fix(monitoring): enable Admin Audit JSONL export to be served by console routes.
+  - fix(fhir): avoid forwarding cookies and certain sensitive headers to upstream FHIR servers.
+  - fix(cache): prevent caching of negative/errored lookups to avoid stale results.
+  - fix(scopes): constrain scope checks to applicable requests, preventing conditional creates and cascading deletes from bypassing constraints.
+  - fix(users): admin-changing email marks address as verified only when explicitly stated; align email verification state with admin updates.
+  - fix(shl): ensure passcode attempt is counted per request and not shared across simultaneous requests.
+  - fix(consent): use shared reference parser for Person references to improve identity checks and patient link verification.
+  - fix(compose): apply shared proxy response headers and incorporate security header snippet for correct header delivery.
+
+- 📚 Documentation
+  - docs: regenerate admin API reference for admin audit export.
+  - docs: clarify refresh tokens behavior and FHIR server storage; document admin UI storage details for fhir-servers.
+
+- 🔧 Chores & Improvements
+  - refactor(backend): consolidate shared types to a single declaration to improve consistency.
+  - docs: describe how FHIR server storage and admin server updates behave.
+
+- ⚠️ Breaking Changes
+  - None detected in this release.
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1626
+
+
 ## [0.9.1-beta.202612081423.912bcb05b] - 2026-12-08
 
 - 🐛 Bug Fixes: Exchange MCP-audienced tokens for Admin API tokens to satisfy Keycloak 26.8.2 Admin API audience requirements; admin MCP tools now receive proper tokens. 

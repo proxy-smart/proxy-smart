@@ -17,28 +17,23 @@ import { trimTrailingSlashes } from '@proxy-smart/guards'
 const launchUrls = new TtlCache<string | null>({ ttlMs: 5 * 60 * 1000 })
 const registeredApps = new TtlCache<RegisteredClient[]>({ ttlMs: 60 * 1000 })
 
-/**
- * The registered `launch_url` for the given OAuth client id, or `null` when the
- * client is unknown, has no launch URL, or Keycloak is unreachable. Cached.
- */
+/** The registered `launch_url` for the given OAuth client id, or `null` when the client is unknown, has none, or Keycloak is unreachable; only answers are cached. */
 export async function resolveClientLaunchUrl(clientId: string): Promise<string | null> {
   if (!clientId) return null
-  return launchUrls.getOrLoad(clientId, () => readLaunchUrl(clientId))
-}
-
-async function readLaunchUrl(clientId: string): Promise<string | null> {
-  try {
-    const admin = await getAdminClient()
-    if (!admin) return null
-    const clients = await admin.clients.find({ clientId, max: 1 })
-    return registeredLaunchUrls(clients[0]?.attributes)[0] ?? null
-  } catch (error) {
+  return launchUrls.getOrLoad(clientId, () => readLaunchUrl(clientId)).catch((error: unknown) => {
     logger.auth.warn('Failed to resolve client launch_url from Keycloak', {
       clientId,
       error: error instanceof Error ? error.message : String(error),
     })
     return null
-  }
+  })
+}
+
+async function readLaunchUrl(clientId: string): Promise<string | null> {
+  const admin = await getAdminClient()
+  if (!admin) return null
+  const clients = await admin.clients.find({ clientId, max: 1 })
+  return registeredLaunchUrls(clients[0]?.attributes)[0] ?? null
 }
 
 /**

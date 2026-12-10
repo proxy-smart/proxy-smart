@@ -224,7 +224,7 @@ export async function assignStandardOidcScopes(
 }
 
 /** Resolve each name against the realm and attach it; an unknown or rejected name costs only itself. Returns the rejected names. */
-async function addClientScopesByName(
+export async function addClientScopesByName(
   admin: KcAdminClient,
   clientInternalId: string,
   clientId: string,
