@@ -3,12 +3,12 @@
 
 /** Logs keep a user's id only; who that is gets looked up in Keycloak when an event is shown. */
 
-import { TtlCache } from './cache/ttl-cache'
+import { TenantTtlCache } from './cache/tenant-ttl-cache'
 import { getAdminClient } from './kc-admin-factory'
 import { isRecord } from './type-guards'
 
 const LABEL_TTL_MS = 10 * 60_000
-const labels = new TtlCache<string | null>({ ttlMs: LABEL_TTL_MS, maxEntries: 5_000, cleanupIntervalMs: 60_000 })
+const labels = new TenantTtlCache<string | null>({ ttlMs: LABEL_TTL_MS, maxEntries: 5_000, cleanupIntervalMs: 60_000 })
 
 /** Keycloak event detail keys that name a person rather than identify a record. */
 const PERSONAL_DETAIL_KEYS: ReadonlySet<string> = new Set([

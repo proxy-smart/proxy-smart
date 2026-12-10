@@ -6,17 +6,19 @@ import { config } from '../config'
 import { ConfigurationError } from './admin-utils'
 import { logger } from './logger'
 
-let cached: { uri: string; resolve: JWTVerifyGetKey } | null = null
+/** By JWKS URI, which names the realm, so each tenant keeps its own key cache and cooldown. */
+const resolvers = new Map<string, JWTVerifyGetKey>()
 
-/** Keycloak's signing keys, rebuilt when the realm is reconfigured at runtime. */
+/** Keycloak's signing keys for the current realm. */
 export function getJwksResolver(): JWTVerifyGetKey {
   const uri = config.keycloak.jwksUri
   if (!uri) {
     throw new ConfigurationError('Keycloak is not configured - cannot validate tokens')
   }
-  if (cached?.uri !== uri) {
-    cached = { uri, resolve: createRemoteJWKSet(new URL(uri)) }
-    logger.auth.debug('JWKS resolver (re-)initialized', { jwksUri: uri })
-  }
-  return cached.resolve
+  const existing = resolvers.get(uri)
+  if (existing) return existing
+  const resolve = createRemoteJWKSet(new URL(uri))
+  resolvers.set(uri, resolve)
+  logger.auth.debug('JWKS resolver initialized', { jwksUri: uri })
+  return resolve
 }

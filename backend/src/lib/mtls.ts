@@ -5,7 +5,7 @@ import * as forge from 'node-forge'
 import * as crypto from 'crypto'
 import { logger } from './logger'
 import { mtlsStore, type MtlsConfig as StoredMtlsConfig } from './mtls-store'
-import { TtlCache } from './cache/ttl-cache'
+import { TenantTtlCache } from './cache/tenant-ttl-cache'
 import type { MtlsConfig } from '@/schemas'
 
 /** Parse certificate details from PEM content for validation and display. */
@@ -65,7 +65,7 @@ export function validateCertificate(certPem: string, caCertPem?: string): { isVa
   }
 }
 
-const decodedTls = new TtlCache<BunFetchRequestInitTLS | undefined>({ ttlMs: 300_000, maxEntries: 100 })
+const decodedTls = new TenantTtlCache<BunFetchRequestInitTLS | undefined>({ ttlMs: 300_000, maxEntries: 100 })
 
 function decode(serverId: string, mtlsConfig: StoredMtlsConfig): BunFetchRequestInitTLS | undefined {
   const key = `${serverId}:${mtlsConfig.updatedAt}`

@@ -20,13 +20,14 @@ import { proxyBaseUrl } from '../lib/fhir-proxy-base'
 import { handleFhirBundle } from '../lib/fhir-bundle-access'
 import { isPageContinuation } from '../lib/fhir-capabilities'
 import { enforceServerAudience, invalidTokenChallenge, type AudienceTarget } from '../lib/fhir-audience-binding'
+import { TenantMap } from '../lib/cache/tenant-map'
 
 // Single-flight /metadata cache: a discovery burst (e.g. Inferno) otherwise exhausts the upstream
 // HAPI Postgres connections. Safe to share because /metadata is unauthenticated and resource-agnostic.
 const METADATA_TTL_MS = 60_000
 interface MetadataCacheEntry { body: string; contentType: string; status: number; expiresAt: number }
-const metadataCache = new Map<string, MetadataCacheEntry>()
-const metadataInflight = new Map<string, Promise<MetadataCacheEntry>>()
+const metadataCache = new TenantMap<MetadataCacheEntry>()
+const metadataInflight = new TenantMap<Promise<MetadataCacheEntry>>()
 
 async function getCachedMetadata(
   serverName: string,

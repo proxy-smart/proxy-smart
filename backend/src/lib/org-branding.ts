@@ -11,11 +11,12 @@ import { getAdminClient } from './kc-admin-factory'
 import { getAttr, getListAttr } from './keycloak-component-config'
 import { safeCssColor } from './brand-color'
 import { BRAND_PREFIX, brandToAttributes, parseBrandAttributes } from './brand-attributes'
+import { TenantMap } from './cache/tenant-map'
 
-const orgBrandCache = new Map<string, Partial<BrandConfigType>>()
+const orgBrandCache = new TenantMap<Partial<BrandConfigType>>()
 
 export function getAllOrgBrands(): Map<string, Partial<BrandConfigType>> {
-  return orgBrandCache
+  return new Map(orgBrandCache)
 }
 
 /** Parse partial brand config from KC org attributes (`Record<string, string[]>`). */

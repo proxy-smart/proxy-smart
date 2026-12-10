@@ -24,6 +24,7 @@ import { bundleResources } from '@/lib/fhir-bundle'
 import { logger } from '@/lib/logger'
 import { isRecord, optionalString } from '@/lib/type-guards'
 import { upstreamFetch } from '@/lib/upstream-fetch'
+import { TenantMap } from '../cache/tenant-map'
 
 /** Ties a Consent to its SHL session id; revocation resolves a share by matching it. */
 export const SHL_CONSENT_IDENTIFIER_SYSTEM = NamingSystemRegistry.MaxHealthShlSession.MaxHealthShlSessionSystem
@@ -36,7 +37,7 @@ export const SHL_CONSENT_CATEGORY_CODE = SHARE_CATEGORY_CONCEPT.code
 // Revocation propagates within this window: at most one FHIR round-trip per SHL per window.
 const REVOCATION_TTL_MS = 30_000
 export type ShareConsentStatus = 'standing' | 'revoked' | 'unverifiable'
-const revocationCache = new Map<string, { status: ShareConsentStatus; at: number }>()
+const revocationCache = new TenantMap<{ status: ShareConsentStatus; at: number }>()
 
 /** `provision.class` for a study-scoped share only; a whole-patient share omits it (empty = all). */
 function sharedClasses(session: ShlSession): { system: string; code: string }[] | undefined {

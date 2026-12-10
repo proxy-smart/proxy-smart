@@ -30,14 +30,27 @@ import { loadAllOrgBrands } from './org-branding'
 import { brandToAttributes, hasBrandAttributes, parseBrandAttributes, parseBrandPortals } from './brand-attributes'
 import { resolveAppOrUrl } from './client-launch-url'
 import { PUBLIC_APPS_DIR } from './paths'
+import { TenantMap } from './cache/tenant-map'
 
-// Module-level cache
-let consentOverrides: Partial<ConsentConfig> | null = null
-let ialOverrides: Partial<IalConfig> | null = null
-let brandOverrides: Partial<BrandConfigType> | null = null
-let accessControlOverrides: Partial<SmartAccessControlConfigType> | null = null
-let dicomViewerAppClientId: string | null = null
-let loaded = false
+/** One realm's attribute-backed settings; every tenant reads and writes only its own. */
+interface RealmOverrides {
+  consent: Partial<ConsentConfig> | null
+  ial: Partial<IalConfig> | null
+  brand: Partial<BrandConfigType> | null
+  accessControl: Partial<SmartAccessControlConfigType> | null
+  dicomViewerAppClientId: string | null
+  loaded: boolean
+}
+
+const overridesByTenant = new TenantMap<RealmOverrides>()
+
+function realmOverrides(): RealmOverrides {
+  const existing = overridesByTenant.get('runtime-config')
+  if (existing) return existing
+  const created: RealmOverrides = { consent: null, ial: null, brand: null, accessControl: null, dicomViewerAppClientId: null, loaded: false }
+  overridesByTenant.set('runtime-config', created)
+  return created
+}
 
 /** Realm attributes for the fields that are set, under one prefix. */
 function prefixed(prefix: string, values: Record<string, string | undefined>): Record<string, string> {
@@ -235,29 +248,27 @@ export async function loadRuntimeConfig(admin: KcAdminClient): Promise<void> {
     const realm = await admin.realms.findOne({ realm: configuredRealm() })
     const attrs = stringEntries(realm?.attributes)
 
-    consentOverrides = parseConsentFromAttributes(attrs)
-    ialOverrides = parseIalFromAttributes(attrs)
-    brandOverrides = parseBrandFromAttributes(attrs)
-    accessControlOverrides = parseAccessControlFromAttributes(attrs)
-    dicomViewerAppClientId = attrs[DICOM_VIEWER_APP_ATTRIBUTE] || null
+    const overrides = realmOverrides()
+    overrides.consent = parseConsentFromAttributes(attrs)
+    overrides.ial = parseIalFromAttributes(attrs)
+    const brand = parseBrandFromAttributes(attrs)
     // loginTheme is a top-level realm property, not an attribute
-    if (brandOverrides) {
-      brandOverrides.loginTheme = realm?.loginTheme || null
-    } else if (realm?.loginTheme) {
-      brandOverrides = { loginTheme: realm.loginTheme }
-    }
-    loaded = true
+    if (brand) brand.loginTheme = realm?.loginTheme || null
+    overrides.brand = brand ?? (realm?.loginTheme ? { loginTheme: realm.loginTheme } : null)
+    overrides.accessControl = parseAccessControlFromAttributes(attrs)
+    overrides.dicomViewerAppClientId = attrs[DICOM_VIEWER_APP_ATTRIBUTE] || null
+    overrides.loaded = true
 
     // Load per-org brand overrides into cache
     await loadAllOrgBrands(admin)
     await settleDicomServers(admin, attrs[LEGACY_DICOM_SERVERS_ATTRIBUTE])
 
     logger.admin.info('Runtime config loaded from Keycloak', {
-      consentOverrides: !!consentOverrides,
-      ialOverrides: !!ialOverrides,
-      brandOverrides: !!brandOverrides,
-      accessControlOverrides: !!accessControlOverrides,
-      dicomViewerApp: dicomViewerAppClientId,
+      consentOverrides: !!overrides.consent,
+      ialOverrides: !!overrides.ial,
+      brandOverrides: !!overrides.brand,
+      accessControlOverrides: !!overrides.accessControl,
+      dicomViewerApp: overrides.dicomViewerAppClientId,
     })
   } catch (error) {
     logger.admin.warn('Failed to load runtime config from Keycloak, using env var defaults', { error })
@@ -281,7 +292,7 @@ const CONSENT_KEYS = ['enabled', 'mode', 'cacheTtl', 'exemptClients', 'requiredF
 
 /** Effective consent config: saved overrides over the defaults (access-posture.json, then env). */
 export function getRuntimeConsentConfig(): ConsentConfig {
-  return { ...consentDefaults(), ...consentOverrides }
+  return { ...consentDefaults(), ...realmOverrides().consent }
 }
 
 /** Where a patient grants consent: the chosen SMART app, else the configured URL. */
@@ -293,7 +304,7 @@ export function resolveConsentAppUrl(): Promise<string | null> {
 export async function saveConsentConfig(admin: KcAdminClient, settings: ConsentConfigType): Promise<void> {
   const changed = changedFrom({ ...getRuntimeConsentConfig(), ...settings }, consentDefaults(), CONSENT_KEYS)
   await writeAttributeGroup(admin, CONSENT_PREFIX, consentToAttributes(changed))
-  consentOverrides = overridesOrNull(changed)
+  realmOverrides().consent = overridesOrNull(changed)
   logger.admin.info('Consent config saved to Keycloak realm attributes', { overrides: changed })
 }
 
@@ -315,7 +326,7 @@ const IAL_KEYS = ['enabled', 'minimumLevel', 'sensitiveResourceTypes', 'sensitiv
 
 /** Effective IAL config: saved overrides over the env defaults. */
 export function getRuntimeIalConfig(): IalConfig {
-  return { ...ialDefaults(), ...ialOverrides }
+  return { ...ialDefaults(), ...realmOverrides().ial }
 }
 
 /** Where a user links their account to a patient record: the chosen SMART app, else the configured URL. */
@@ -328,7 +339,7 @@ export function resolveOnboardingUrl(): Promise<string | null> {
 export async function saveIalConfig(admin: KcAdminClient, settings: IalConfigSchemaType): Promise<void> {
   const changed = changedFrom({ ...getRuntimeIalConfig(), ...settings }, ialDefaults(), IAL_KEYS)
   await writeAttributeGroup(admin, IAL_PREFIX, ialToAttributes(changed))
-  ialOverrides = overridesOrNull(changed)
+  realmOverrides().ial = overridesOrNull(changed)
   logger.admin.info('IAL config saved to Keycloak realm attributes', { overrides: changed })
 }
 
@@ -345,13 +356,13 @@ const ACCESS_CONTROL_KEYS = ['scopeEnforcement', 'roleBasedFiltering', 'fhirAudi
 
 /** Effective SMART access control config: saved overrides over the defaults (access-posture.json, then env). */
 export function getRuntimeAccessControlConfig(): Required<SmartAccessControlConfigType> {
-  return { ...accessControlDefaults(), ...accessControlOverrides }
+  return { ...accessControlDefaults(), ...realmOverrides().accessControl }
 }
 
 export async function saveAccessControlConfig(admin: KcAdminClient, settings: SmartAccessControlConfigType): Promise<void> {
   const changed = changedFrom({ ...getRuntimeAccessControlConfig(), ...settings }, accessControlDefaults(), ACCESS_CONTROL_KEYS)
   await writeAttributeGroup(admin, AC_PREFIX, accessControlToAttributes(changed))
-  accessControlOverrides = overridesOrNull(changed)
+  realmOverrides().accessControl = overridesOrNull(changed)
   logger.admin.info('Access control config saved to Keycloak realm attributes', { overrides: changed })
 }
 
@@ -359,20 +370,20 @@ export async function saveAccessControlConfig(admin: KcAdminClient, settings: Sm
 
 /** Get the globally configured DICOM viewer SMART app client ID */
 export function getDicomViewerAppClientId(): string | null {
-  return dicomViewerAppClientId
+  return realmOverrides().dicomViewerAppClientId
 }
 
 /** Save the global DICOM viewer app client ID to Keycloak realm attributes */
 export async function saveDicomViewerApp(admin: KcAdminClient, clientId: string | null): Promise<void> {
   await writeAttributeGroup(admin, DICOM_VIEWER_APP_ATTRIBUTE, clientId ? { [DICOM_VIEWER_APP_ATTRIBUTE]: clientId } : {})
 
-  dicomViewerAppClientId = clientId
+  realmOverrides().dicomViewerAppClientId = clientId
   logger.admin.info('DICOM viewer app setting saved', { clientId })
 }
 
 /** Whether runtime config has been loaded from Keycloak at least once */
 export function isRuntimeConfigLoaded(): boolean {
-  return loaded
+  return realmOverrides().loaded
 }
 
 /**
@@ -380,7 +391,7 @@ export function isRuntimeConfigLoaded(): boolean {
  * Bypasses env var getters which are unreliable in concurrent test environments.
  */
 export function __setConsentOverridesForTesting(overrides: Partial<ConsentConfig> | null): void {
-  consentOverrides = overrides
+  realmOverrides().consent = overrides
 }
 
 // ─── Brand ───────────────────────────────────────────────────────────
@@ -446,7 +457,8 @@ export function getRuntimeBrandConfig(): BrandConfigType {
     accentColor: config.brand.accentColor,
   }
 
-  const merged = !brandOverrides ? envDefaults : { ...envDefaults, ...brandOverrides }
+  const { brand } = realmOverrides()
+  const merged = !brand ? envDefaults : { ...envDefaults, ...brand }
 
   // Auto-fill portal fields from deployed patient-portal app when unset
   if (!merged.portalName && !merged.portalUrl) {
@@ -492,6 +504,6 @@ export async function saveBrandConfig(admin: KcAdminClient, settings: BrandConfi
   await admin.realms.update({ realm: realmName }, realmUpdate)
 
   // Re-read from the merged attributes so fields this request left out keep their stored values.
-  brandOverrides = { ...parseBrandFromAttributes(attributes), loginTheme: settings.loginTheme }
+  realmOverrides().brand = { ...parseBrandFromAttributes(attributes), loginTheme: settings.loginTheme }
   logger.admin.info('Brand config saved to Keycloak realm attributes', { name: settings.name })
 }
