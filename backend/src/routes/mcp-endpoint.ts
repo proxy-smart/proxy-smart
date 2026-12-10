@@ -31,6 +31,7 @@ import { searchDocumentation } from '../lib/ai/rag-tools'
 import { registerReadResourceTool } from '../lib/ai/read-resource-tool'
 import { registerToolFormTool } from '../lib/ai/tool-form-tool'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { TenantMap } from '../lib/cache/tenant-map'
 
 // Stateless on purpose: in-memory sessions would not survive a redeploy.
 
@@ -136,13 +137,14 @@ async function authenticateToken(token: string): Promise<AuthResult> {
   }
 }
 
-/** Built once; the tool registry is read per request inside createServer. */
-let handler: ReturnType<typeof createMcpHttpHandler> | null = null
+/** One per tenant, since each names its own realm as the authorization server; the tool registry is read per request inside createServer. */
+const handlers = new TenantMap<ReturnType<typeof createMcpHttpHandler>>()
 
 function mcpHandler() {
-  if (handler) return handler
+  const existing = handlers.get('mcp')
+  if (existing) return existing
   // Fail closed: mcp-http treats an absent authorizationServer as public and drops the Bearer gate.
-  handler = createMcpHttpHandler({
+  const handler = createMcpHttpHandler({
     mcpPath: config.mcp?.path ?? '/mcp',
     authorizationServer: config.oauthIssuer,
     cors: { origin: allowedOrigin },
@@ -165,6 +167,7 @@ function mcpHandler() {
         ? new Response(null, { status: 401 })
         : undefined,
   })
+  handlers.set('mcp', handler)
   return handler
 }
 
