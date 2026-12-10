@@ -1,12 +1,10 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { t, type Static } from 'elysia'
+import { t } from 'elysia'
 import { Value } from '@sinclair/typebox/value'
-import { FhirPersonAssociation } from '@/schemas/admin/users'
+import { FhirPersonAssociation, type FhirPersonAssociationType } from '@/schemas/admin/users'
 import { parseJson } from './type-guards'
-
-export type FhirPersonAssociationType = Static<typeof FhirPersonAssociation>
 
 const FhirPersonAssociations = t.Array(FhirPersonAssociation)
 

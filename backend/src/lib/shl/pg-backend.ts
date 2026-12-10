@@ -74,12 +74,16 @@ export class PostgresShlBackend implements ShlSessionBackend {
     await this.sessions.query(`UPDATE ${SESSIONS} SET access_count = access_count + 1 WHERE id = $1`, [id])
   }
 
-  async recordPasscodeFailure(id: string): Promise<number> {
+  async claimPasscodeAttempt(id: string, max: number): Promise<number | null> {
     const result = await this.sessions.query(
-      `UPDATE ${SESSIONS} SET passcode_failures = passcode_failures + 1 WHERE id = $1 RETURNING passcode_failures`,
-      [id],
+      `UPDATE ${SESSIONS} SET passcode_failures = passcode_failures + 1 WHERE id = $1 AND passcode_failures < $2 RETURNING passcode_failures`,
+      [id, max],
     )
-    return Number(result.rows[0]?.passcode_failures ?? 0)
+    return result.rows.length > 0 ? Number(result.rows[0].passcode_failures) : null
+  }
+
+  async refundPasscodeAttempt(id: string): Promise<void> {
+    await this.sessions.query(`UPDATE ${SESSIONS} SET passcode_failures = GREATEST(passcode_failures - 1, 0) WHERE id = $1`, [id])
   }
 
   /** An access row expires with its session, so both tables purge on their own timers. */

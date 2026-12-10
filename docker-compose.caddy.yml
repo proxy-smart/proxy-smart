@@ -9,6 +9,7 @@
 # Any app stack that needs TLS + routing must:
 #   1. Join the external `caddy` network
 #   2. Add `caddy` and `caddy.reverse_proxy` labels to its containers
+#   3. Add `caddy.import: security_headers` to one container of its site for the headers below
 #
 # To add another site on this VPS, just spin up a new compose stack
 # with the right labels — Caddy picks it up automatically.
@@ -24,13 +25,16 @@ services:
       - "443:443/udp"
     environment:
       - CADDY_INGRESS_NETWORKS=caddy
+    # A snippet sites import; labels here without a site address reach no response. One directive per
+    # field, each set only when the upstream sent none, so a page's own stricter policy stays.
     labels:
-      caddy.header.Strict-Transport-Security: '"max-age=63072000; includeSubDomains; preload"'
-      caddy.header.X-Content-Type-Options: '"nosniff"'
-      caddy.header.X-Frame-Options: '"DENY"'
-      caddy.header.Referrer-Policy: '"strict-origin-when-cross-origin"'
-      caddy.header.Permissions-Policy: '"camera=(), microphone=(), geolocation=()"'
-      caddy.header.-Server: ""
+      caddy: (security_headers)
+      caddy.header_0: '?Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"'
+      caddy.header_1: '?X-Content-Type-Options "nosniff"'
+      caddy.header_2: '?X-Frame-Options "SAMEORIGIN"'
+      caddy.header_3: '?Referrer-Policy "strict-origin-when-cross-origin"'
+      caddy.header_4: '?Permissions-Policy "camera=(), microphone=(), geolocation=()"'
+      caddy.header_5: '-Server'
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - caddy_data:/data

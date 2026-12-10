@@ -53,3 +53,16 @@ describe('beta reverse proxy allowlist', () => {
     expect(caddyMatches(keycloak, '/auth/realms/proxy-smart/protocol/openid-connect/token')).toBe(false)
   })
 })
+
+describe('beta security headers', () => {
+  const caddyProxy = readFileSync(join(import.meta.dir, '..', '..', 'docker-compose.caddy.yml'), 'utf8')
+  const labelValues = (file: string, key: string): string[] =>
+    file.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith(`${key}:`)).map((l) => l.slice(key.length + 1).trim())
+
+  it('imports a header snippet the shared proxy declares', () => {
+    const declared = labelValues(caddyProxy, 'caddy').map((v) => v.replace(/^\((.*)\)$/, '$1'))
+    const imported = labelValues(COMPOSE, 'caddy.import')
+    expect(imported.length).toBeGreaterThan(0)
+    expect(imported.filter((name) => !declared.includes(name))).toEqual([])
+  })
+})

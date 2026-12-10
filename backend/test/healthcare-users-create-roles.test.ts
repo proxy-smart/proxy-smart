@@ -13,6 +13,7 @@ import { Elysia } from 'elysia'
 
 const realmRoleMappings: { id: string; roles: { name: string }[] }[] = []
 let createReturnsId = true
+let createdReadable = true
 
 const REALM_ROLES = [
   { id: 'r1', name: 'admin' },
@@ -39,7 +40,7 @@ const fakeAdmin = {
     // The quirk the guard tripped over: no id on the create result.
     create: async () => (createReturnsId ? { id: createdUser.id } : {}),
     find: async () => [createdUser],
-    findOne: async () => createdUser,
+    findOne: async () => (createdReadable ? createdUser : undefined),
     addRealmRoleMappings: async ({ id, roles }: { id: string; roles: { name: string }[] }) => {
       realmRoleMappings.push({ id, roles })
     },
@@ -77,6 +78,7 @@ function create(body: Record<string, unknown>) {
 beforeEach(() => {
   realmRoleMappings.length = 0
   createReturnsId = true
+  createdReadable = true
 })
 
 describe('POST /healthcare-users — realmRoles', () => {
@@ -110,6 +112,12 @@ describe('POST /healthcare-users — realmRoles', () => {
 
     expect(body.realmRoles).toEqual(['admin'])
     expect(realmRoleMappings[0]!.roles.map(r => r.name)).toEqual(['admin'])
+  })
+
+  it('does not answer 200 when the created user cannot be read back', async () => {
+    createdReadable = false
+    const res = await app().handle(create({}))
+    expect(res.status).toBe(500)
   })
 
   it('creates a user with no roles when none were asked for', async () => {

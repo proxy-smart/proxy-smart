@@ -33,6 +33,7 @@ const MOCKS: ApiMocks = {
   },
   userFederation: {
     putAdminUserFederationByIdMappersByMapperId: ['ldap.updateMapper', { success: true }],
+    postAdminUserFederationByIdSync: ['ldap.sync', { added: 3, failed: 2 }],
   },
 }
 
@@ -110,6 +111,14 @@ describe('keyed and body verbs', () => {
     )
     await userFederationCommand(ctx)
     expect(calls[0]?.args).toMatchObject({ id: 'ldap-1', mapperId: 'm1' })
+  })
+})
+
+describe('user-federation sync', () => {
+  it('fails when some users did not sync, after printing the result', async () => {
+    const { ctx } = createCommandContext(['user-federation', 'sync', 'ldap-1'], MOCKS)
+    await expect(userFederationCommand(ctx)).rejects.toThrow('2 user(s) failed to sync.')
+    expect(stdout.text()).toContain('"failed": 2')
   })
 })
 

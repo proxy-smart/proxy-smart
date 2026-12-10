@@ -105,9 +105,15 @@ export class SqliteShlBackend implements ShlSessionBackend {
     this.db.query('UPDATE shl_sessions SET access_count = access_count + 1 WHERE id = ?').run(id)
   }
 
-  async recordPasscodeFailure(id: string): Promise<number> {
-    const row = this.db.query('UPDATE shl_sessions SET passcode_failures = passcode_failures + 1 WHERE id = ? RETURNING passcode_failures').get(id)
-    return Value.Check(FailuresRow, row) ? row.passcode_failures : 0
+  async claimPasscodeAttempt(id: string, max: number): Promise<number | null> {
+    const row = this.db
+      .query('UPDATE shl_sessions SET passcode_failures = passcode_failures + 1 WHERE id = ? AND passcode_failures < ? RETURNING passcode_failures')
+      .get(id, max)
+    return Value.Check(FailuresRow, row) ? row.passcode_failures : null
+  }
+
+  async refundPasscodeAttempt(id: string): Promise<void> {
+    this.db.query('UPDATE shl_sessions SET passcode_failures = MAX(passcode_failures - 1, 0) WHERE id = ?').run(id)
   }
 
   async recordAccess(id: string, fingerprint: string, now: number): Promise<void> {

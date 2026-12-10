@@ -183,11 +183,8 @@ export const keycloakConfigRoutes = new Elysia({ prefix: '/keycloak-config', tag
   })
 
   // Test Keycloak connection without saving
-  .post('/test', async ({ body, set, headers }) => {
+  .post('/test', async ({ body, set }) => {
     try {
-      const token = extractBearerToken(headers)
-      if (!token) { set.status = 401; return { success: false, error: 'Bearer token required' } }
-      await validateAdminToken(token)
       const isConnected = await testKeycloakConnection(body.baseUrl, body.realm)
       
       if (!isConnected) {
@@ -203,12 +200,7 @@ export const keycloakConfigRoutes = new Elysia({ prefix: '/keycloak-config', tag
         message: 'Successfully connected to Keycloak realm'
       }
     } catch (error) {
-      logger.admin.error('Keycloak connection test failed', { error })
-      set.status = 500
-      return {
-        success: false,
-        error: 'Connection test failed'
-      }
+      return handleAdminError(error, set)
     }
   }, {
     body: TestKeycloakConnectionRequest,
@@ -218,17 +210,15 @@ export const keycloakConfigRoutes = new Elysia({ prefix: '/keycloak-config', tag
       tags: ['admin']
     },
     response: {
-      200: TestKeycloakConnectionResponse
+      ...CommonErrorResponses,
+      200: TestKeycloakConnectionResponse,
+      400: TestKeycloakConnectionResponse,
     }
   })
   
   // Configure Keycloak connection
-  .post('/configure', async ({ body, set, headers }) => {
+  .post('/configure', async ({ body, set }) => {
     try {
-      const token = extractBearerToken(headers)
-      if (!token) { set.status = 401; return { success: false, error: 'Bearer token required' } }
-      await validateAdminToken(token)
-      // First test the connection
       const isConnected = await testKeycloakConnection(body.baseUrl, body.realm)
       
       if (!isConnected) {
@@ -259,12 +249,7 @@ export const keycloakConfigRoutes = new Elysia({ prefix: '/keycloak-config', tag
         restartRequired: true
       }
     } catch (error) {
-      logger.admin.error('Failed to configure Keycloak', { error })
-      set.status = 500
-      return {
-        success: false,
-        error: 'Failed to save Keycloak configuration'
-      }
+      return handleAdminError(error, set)
     }
   }, {
     body: SaveKeycloakConfigRequest,
@@ -274,7 +259,9 @@ export const keycloakConfigRoutes = new Elysia({ prefix: '/keycloak-config', tag
       tags: ['admin']
     },
     response: {
-      200: SaveKeycloakConfigResponse
+      ...CommonErrorResponses,
+      200: SaveKeycloakConfigResponse,
+      400: SaveKeycloakConfigResponse,
     }
   })
 

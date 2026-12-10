@@ -11,7 +11,7 @@ const PERSON = { serverId: 'hapi', personId: 'Person/1' }
 function fakeAdmin(attributes: Record<string, string[]>) {
   const admin = new KcAdminClient({ baseUrl: 'http://127.0.0.1:9', realmName: 'test' })
   const written: UserRepresentation[] = []
-  admin.users.findOne = async (query) => ({ id: query?.id, username: 'jdoe', attributes })
+  admin.users.findOne = async (query) => ({ id: query?.id, username: 'jdoe', email: 'jane@example.com', emailVerified: true, attributes })
   admin.users.update = async (_query, rep) => { written.push(rep) }
   return { admin, written }
 }
@@ -53,5 +53,21 @@ describe('PUT /healthcare-users/:userId profile attributes', () => {
     expect((await put({ fhirUser: '', organization: '' })).status).toBe(200)
     expect(current.written[0]?.attributes?.fhirUser).toBeUndefined()
     expect(current.written[0]?.attributes?.organization).toBeUndefined()
+  })
+})
+
+describe('PUT /healthcare-users/:userId email', () => {
+  it('marks a changed address unverified unless the request says otherwise', async () => {
+    expect((await put({ email: 'jane@elsewhere.example.com' })).status).toBe(200)
+    expect(current.written[0]).toMatchObject({ email: 'jane@elsewhere.example.com', emailVerified: false })
+
+    expect((await put({ email: 'jane@elsewhere.example.com', emailVerified: true })).status).toBe(200)
+    expect(current.written[1]?.emailVerified).toBe(true)
+  })
+
+  it('keeps the verified flag when the address is unchanged or differs only in case', async () => {
+    expect((await put({ email: 'Jane@Example.com' })).status).toBe(200)
+    expect((await put({ firstName: 'Jane' })).status).toBe(200)
+    expect(current.written.map((user) => user.emailVerified)).toEqual([true, true])
   })
 })

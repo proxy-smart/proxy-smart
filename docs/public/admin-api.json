@@ -598,6 +598,13 @@
     },
     {
       "method": "GET",
+      "path": "/admin/monitoring/admin-audit/events/export",
+      "tool": "get_admin_monitoring_admin-audit_events_export",
+      "summary": "Export Admin Audit Events",
+      "resource": "proxy-smart://admin/monitoring/admin-audit/events/export"
+    },
+    {
+      "method": "GET",
       "path": "/admin/monitoring/auth/analytics",
       "tool": "get_admin_monitoring_auth_analytics",
       "summary": "Get Auth Analytics",

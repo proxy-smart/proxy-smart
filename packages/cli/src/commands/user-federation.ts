@@ -12,7 +12,7 @@ import {
   UpdateUserFederationMapperRequestFromJSON,
 } from '../api-client'
 import { flagBool, flagString, type ParsedArgs } from '../args'
-import { CliError } from '../output'
+import { CliError, printJson } from '../output'
 import { requirePositional } from './shared'
 import { jsonVerb, nestedListVerb, verb, verbCommand } from './verbs/core'
 import { crudVerbs } from './verbs/crud'
@@ -44,12 +44,17 @@ function syncAction(args: ParsedArgs): 'triggerFullSync' | 'triggerChangedUsersS
   return action
 }
 
+/** A sync that failed for some users prints its result and exits non-zero. */
 const sync = jsonVerb(
   args => ({ id: requirePositional(args, 2, 'id'), action: syncAction(args) }),
-  (api, { id, action }) => api.userFederation.postAdminUserFederationByIdSync({
-    id,
-    userFederationSyncRequest: { action },
-  }),
+  async (api, { id, action }) => {
+    const result = await api.userFederation.postAdminUserFederationByIdSync({ id, userFederationSyncRequest: { action } })
+    if (result.failed) {
+      printJson(result)
+      throw new CliError(`${result.failed} user(s) failed to sync.`)
+    }
+    return result
+  },
 )
 
 const mappers = mapperVerbs({

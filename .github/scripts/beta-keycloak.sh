@@ -68,6 +68,22 @@ case "$KC_STATE" in
 esac
 }
 
+# Applies realm-idps/clients/<clientId>.json, the enforced settings the declaration gives each client, as a client
+# update: Keycloak replaces the redirect URIs it names and merges the attributes.
+apply_client_settings() {
+echo '🔧 Applying the realm declaration'"'"'s client settings...'
+kc_admin_session 'client settings' || return 0
+local file client uuid code
+for file in "${DEPLOY_DIR}/realm-idps/clients"/*.json; do
+  [ -e "$file" ] || continue
+  client=$(basename "$file" .json)
+  uuid=$(curl -sf "${KC_BASE}/admin/realms/${REALM}/clients?clientId=${client}" -H "Authorization: Bearer $KC_TOKEN"     | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+  if [ -z "$uuid" ]; then echo "  ℹ️ ${client} is not in ${REALM}"; continue; fi
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT "${KC_BASE}/admin/realms/${REALM}/clients/${uuid}"     -H "Authorization: Bearer $KC_TOKEN" -H 'Content-Type: application/json' --data-binary "@${file}")
+  [ "$code" = '204' ] && echo "  ✅ ${client}: $(cat "$file")" || echo "  ⚠️ ${client}: update refused (HTTP ${code})"
+done
+}
+
 reconcile_keycloak() {
 # ── 9. SMTP Configuration (optional) ──
 if [ -n "${RESEND_API_KEY:-}" ]; then
