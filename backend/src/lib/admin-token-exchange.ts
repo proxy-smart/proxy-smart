@@ -15,6 +15,7 @@ import {
   readTokenExchangeClientSecret,
   type ExchangeClientSpec,
 } from '@/lib/token-exchange-client'
+import { logger } from '@/lib/logger'
 import { getMcpResourceAudience } from '@/lib/token-audience'
 import { stringList } from '@/lib/type-guards'
 
@@ -28,6 +29,7 @@ export function adminTokenExchangeClientId(): string {
 export interface SubjectClaims {
   iss?: unknown
   aud?: unknown
+  azp?: unknown
   exp?: unknown
 }
 
@@ -57,7 +59,16 @@ export function createAdminTokenExchanger(deps: AdminTokenExchangeDeps) {
   return {
     /** The token to send to the Admin API for this caller: their own when Keycloak accepts it, else an exchanged one. */
     async tokenFor(subjectToken: string, claims: SubjectClaims): Promise<string> {
-      if (hasAdminApiAudience(claims) || !stringList(claims.aud).includes(deps.clientId())) return subjectToken
+      if (hasAdminApiAudience(claims)) return subjectToken
+      const aud = stringList(claims.aud)
+      if (!aud.includes(deps.clientId())) {
+        logger.auth.warn('Forwarding a token Keycloak will refuse: it has neither the Admin API audience nor the exchange client\'s', {
+          aud,
+          azp: typeof claims.azp === 'string' ? claims.azp : undefined,
+          exchangeClient: deps.clientId(),
+        })
+        return subjectToken
+      }
       const subjectExp = typeof claims.exp === 'number' ? claims.exp : undefined
       const key = createHash('sha256').update(subjectToken).digest('base64url')
       return tokens.get(key, () => exchanger.exchange(subjectToken, { subjectExp }))
