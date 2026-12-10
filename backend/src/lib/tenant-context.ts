@@ -9,6 +9,8 @@ export interface Tenant {
   realm: string
   /** Public origin the tenant is reached on, e.g. https://acme.proxy-smart.com */
   origin: string
+  /** The realm's own admin service client; without it the backend has no admin access in this tenant. */
+  adminClient?: { id: string; secret: string }
 }
 
 const storage = new AsyncLocalStorage<Tenant>()

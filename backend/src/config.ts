@@ -135,11 +135,16 @@ export const config = {
       return currentTenant()?.realm ?? this.defaultRealm
     },
     
+    /** Inside a tenant, that realm's own service client; a tenant never borrows the deployment's credentials. */
     get adminClientId() {
+      const tenant = currentTenant()
+      if (tenant) return tenant.adminClient?.id ?? null
       return process.env.KEYCLOAK_ADMIN_CLIENT_ID || null
     },
 
     get adminClientSecret() {
+      const tenant = currentTenant()
+      if (tenant) return tenant.adminClient?.secret ?? null
       return process.env.KEYCLOAK_ADMIN_CLIENT_SECRET || null
     },
 

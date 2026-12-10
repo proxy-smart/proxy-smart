@@ -41,6 +41,27 @@ describe('tenant context', () => {
     expect(config.keycloak.realm).toBe('proxy-smart')
   })
 
+  it('never lends the deployment admin credentials to a tenant', () => {
+    const previous = [process.env.KEYCLOAK_ADMIN_CLIENT_ID, process.env.KEYCLOAK_ADMIN_CLIENT_SECRET]
+    process.env.KEYCLOAK_ADMIN_CLIENT_ID = 'admin-service'
+    process.env.KEYCLOAK_ADMIN_CLIENT_SECRET = 'deployment-secret'
+    try {
+      runInTenant(ACME, () => {
+        expect(config.keycloak.adminClientId).toBeNull()
+        expect(config.keycloak.adminClientSecret).toBeNull()
+      })
+      runInTenant({ ...ACME, adminClient: { id: 'admin-service', secret: 'acme-secret' } }, () => {
+        expect(config.keycloak.adminClientSecret).toBe('acme-secret')
+      })
+      expect(config.keycloak.adminClientSecret).toBe('deployment-secret')
+    } finally {
+      for (const [name, value] of [['KEYCLOAK_ADMIN_CLIENT_ID', previous[0]], ['KEYCLOAK_ADMIN_CLIENT_SECRET', previous[1]]] as const) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    }
+  })
+
   it('keeps concurrent requests in their own tenant across awaits', async () => {
     const seen = async (realm: string, delayMs: number) =>
       runInTenant({ realm, origin: `https://${realm}.example.org` }, async () => {
