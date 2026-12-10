@@ -5,6 +5,9 @@ import { config } from '@/config'
 import type { MtlsConfigResponseType } from '@/schemas'
 import { parseCertificate, serverTls } from './mtls'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { TenantTtlCache } from './cache/tenant-ttl-cache'
+import { currentTenant } from './tenant-context'
+import { tenantUrlRejection } from './url-validation'
 
 /** How the proxy reaches an upstream server: plain fetch, mTLS, or a stand-in under test. */
 export type UpstreamFetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -63,8 +66,20 @@ export async function upstreamTls(url: string): Promise<UpstreamTls | undefined>
   return coversHost(new URL(url).hostname) ? deploymentTls() : undefined
 }
 
+const tenantTargetChecks = new TenantTtlCache<string | null>({ ttlMs: 60 * 1000, maxEntries: 1000 })
+
+/** Inside a tenant the target is checked again at call time, so a host that later resolves inward is refused, and redirects are not followed. */
+async function tenantGuardedInit(url: string, init: RequestInit | undefined): Promise<RequestInit | undefined> {
+  if (!currentTenant()) return init
+  const target = new URL(url)
+  const rejection = await tenantTargetChecks.getOrLoad(`${target.protocol}//${target.host}`, async () => (await tenantUrlRejection(url)) ?? null)
+  if (rejection) throw new Error(`Upstream ${target.host} refused for this tenant: ${rejection}`)
+  return { ...init, redirect: init?.redirect ?? 'manual' }
+}
+
 /** Fetch from an upstream FHIR or DICOMweb server, presenting a client certificate where one is configured. */
-export const upstreamFetch: UpstreamFetch = async (url, init) => {
+export const upstreamFetch: UpstreamFetch = async (url, rawInit) => {
+  const init = await tenantGuardedInit(url, rawInit)
   const tls = await upstreamTls(url)
   return fetch(url, tls ? { ...init, tls } : init)
 }

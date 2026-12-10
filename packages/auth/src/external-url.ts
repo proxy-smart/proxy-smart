@@ -12,8 +12,11 @@ export interface ExternalUrlPolicy {
   allowInternal?: boolean
   allowedHosts?: readonly string[]
   allowSingleLabelHosts?: boolean
+  protocols?: readonly string[]
   resolve?: HostResolver
 }
+
+const WEB_PROTOCOLS: readonly string[] = ['http:', 'https:']
 
 const NON_PUBLIC_IPV4: readonly [string, number][] = [
   ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
@@ -77,8 +80,9 @@ export function checkExternalUrlSyntax(url: string, policy: ExternalUrlPolicy = 
   } catch {
     return refuse('Invalid URL format')
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return refuse(`Protocol '${parsed.protocol}' is not allowed. Use http: or https:`)
+  const protocols = policy.protocols ?? WEB_PROTOCOLS
+  if (!protocols.includes(parsed.protocol)) {
+    return refuse(`Protocol '${parsed.protocol}' is not allowed. Use ${protocols.join(' or ')}`)
   }
 
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')

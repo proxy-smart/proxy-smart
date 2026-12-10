@@ -29,6 +29,7 @@ import { fromKeycloakConfig, toKeycloakConfig } from '@/lib/keycloak-component-c
 import { maskSecretFields } from '@/lib/secret-mask'
 import { isRecord } from '@/lib/type-guards'
 import { findUserStorageProvider, LDAP_PROVIDER_ID, USER_STORAGE_PROVIDER_TYPE } from '@/lib/user-federation'
+import { ldapUrlRejection } from '@/lib/url-validation'
 import type ComponentRepresentation from '@keycloak/keycloak-admin-client/lib/defs/componentRepresentation.js'
 
 const PROVIDER_NOT_FOUND: ErrorResponseType = { error: 'User federation provider not found' }
@@ -59,6 +60,11 @@ async function runLdapTest(
   payload: LdapTestConnectionRequestType,
   set: { status?: number | string },
 ): Promise<LdapTestConnectionResponseType | ErrorResponseType> {
+  const urlRejection = await ldapUrlRejection(payload.connectionUrl)
+  if (urlRejection) {
+    set.status = 400
+    return { error: urlRejection }
+  }
   try {
     await admin.realms.testLDAPConnection(
       { realm: admin.realmName },
@@ -132,6 +138,11 @@ export const userFederationRoutes = new Elysia({ prefix: '/user-federation' })
 
   .post('/', async ({ getAdmin, body, headers, set }): Promise<UserFederationProviderResponseType | ErrorResponseType> => {
     try {
+      const urlRejection = await ldapUrlRejection(body.config.connectionUrl)
+      if (urlRejection) {
+        set.status = 400
+        return { error: urlRejection }
+      }
       const admin = await requireAdminClient({ getAdmin, headers })
       const componentPayload: ComponentRepresentation = {
         name: body.name,
@@ -191,6 +202,11 @@ export const userFederationRoutes = new Elysia({ prefix: '/user-federation' })
       if (!existing) {
         set.status = 404
         return PROVIDER_NOT_FOUND
+      }
+      const urlRejection = await ldapUrlRejection(body.config?.connectionUrl)
+      if (urlRejection) {
+        set.status = 400
+        return { error: urlRejection }
       }
 
       await admin.components.update({ id: params.id }, {

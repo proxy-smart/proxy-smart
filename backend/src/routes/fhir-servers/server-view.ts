@@ -16,7 +16,7 @@ import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { proxyOAuthEndpoints } from '@/lib/oidc-discovery'
-import { outboundUrlPolicy } from '@/lib/url-validation'
+import { outboundUrlPolicy, tenantUrlRejection } from '@/lib/url-validation'
 import type { ErrorResponseType, FhirServerInfoResponseType, FhirServerListResponseType, FhirServerResponseType } from '@/schemas'
 
 type ServerCoreFields = Omit<FhirServerInfoResponseType, 'endpoints'>
@@ -106,10 +106,10 @@ export function storeNotFound(error: unknown): ErrorResponseType | undefined {
 }
 
 /** Why an admin-supplied FHIR base URL is refused, or undefined when it is acceptable. */
-export function serverUrlRejection(url: string): string | undefined {
+export async function serverUrlRejection(url: string): Promise<string | undefined> {
   if (!URL.canParse(url)) return 'Invalid URL format'
   const check = checkExternalUrlSyntax(url, { ...outboundUrlPolicy, allowSingleLabelHosts: true })
-  return check.valid ? undefined : `URL rejected: ${check.reason}`
+  return check.valid ? tenantUrlRejection(url) : `URL rejected: ${check.reason}`
 }
 
 /** The 400 body for a server whose metadata could not be read, or undefined for any other failure. */
