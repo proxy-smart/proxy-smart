@@ -74,11 +74,18 @@ export interface FhirProxyResult {
 
 const FORWARDED_RESPONSE_HEADER_RE = /content-type|etag|location|last-modified/
 
-/** Request headers worth forwarding upstream: CORS and hop-by-hop headers belong to the proxy. */
+/** RFC 9110 connection-specific headers, the client's cookies and proxy credentials, and CORS: none is the upstream's business. */
+const PROXY_ONLY_HEADERS: ReadonlySet<string> = new Set([
+  'host', 'connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade',
+  'proxy-authorization', 'cookie', 'origin', 'content-length',
+])
+
+/** Request headers worth forwarding upstream. */
 export function forwardableHeaders(source: Headers): Headers {
+  const connectionScoped = new Set((source.get('connection') ?? '').split(',').map((name) => name.trim().toLowerCase()).filter(Boolean))
   const headers = new Headers()
   source.forEach((v, k) => {
-    if (k === 'host' || k === 'connection' || k === 'origin' || k === 'content-length' || k.startsWith('access-control-')) return
+    if (PROXY_ONLY_HEADERS.has(k) || connectionScoped.has(k) || k.startsWith('access-control-')) return
     headers.set(k, v)
   })
   headers.set('accept', 'application/fhir+json')
