@@ -46,6 +46,13 @@ Use the federated-identities endpoints to:
 - Link a new provider (requires the external user ID and username)
 - Unlink a provider
 
+## FHIR Person Links
+
+A user's `fhir_persons` attribute records which Person resource they are on each FHIR server. The console searches, creates and links those Persons through the admin API below, and the backend calls the FHIR server with its own service account: an admin console token is issued for the admin API, not for any FHIR server, so the FHIR proxy would refuse it. Links point at a Patient, Practitioner or RelatedPerson on the same server, and replacing them is refused with 409 when the Person changed since it was read.
+
+<!-- generated:admin-routes /admin/fhir-persons -->
+<!-- /generated:admin-routes -->
+
 ## Launch Contexts
 
 Launch context is resolved during each authorization rather than stored on the user; see [Launch Context](./launch-context.md). The `fhirUser` attribute is the one context value kept on the user, and it decides which FHIR resource the user acts as.

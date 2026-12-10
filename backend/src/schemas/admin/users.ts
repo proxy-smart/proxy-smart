@@ -24,6 +24,64 @@ export const FhirPersonAssociation = t.Object({
   created: t.Optional(t.String({ description: 'Creation timestamp (ISO 8601)' }))
 }, { title: 'FhirPersonAssociation' })
 
+export const PersonLinkTarget = t.Union([t.Literal('Patient'), t.Literal('Practitioner'), t.Literal('RelatedPerson')])
+
+export const IdentityAssurance = t.Union([t.Literal('level1'), t.Literal('level2'), t.Literal('level3'), t.Literal('level4')], {
+  description: 'FHIR Person.link.assurance',
+})
+
+/** The Person fields the admin console reads and edits; the upstream resource keeps everything else. */
+export const AdminFhirPerson = t.Object({
+  resourceType: t.Literal('Person'),
+  id: t.String({ description: 'Logical id on the FHIR server' }),
+  active: t.Optional(t.Boolean()),
+  name: t.Optional(t.Array(t.Object({
+    use: t.Optional(t.String()),
+    text: t.Optional(t.String()),
+    family: t.Optional(t.String()),
+    given: t.Optional(t.Array(t.String())),
+    prefix: t.Optional(t.Array(t.String())),
+    suffix: t.Optional(t.Array(t.String())),
+  }))),
+  telecom: t.Optional(t.Array(t.Object({
+    system: t.Optional(t.String()),
+    value: t.Optional(t.String()),
+    use: t.Optional(t.String()),
+  }))),
+  identifier: t.Optional(t.Array(t.Object({ system: t.Optional(t.String()), value: t.Optional(t.String()) }))),
+  link: t.Optional(t.Array(t.Object({
+    target: t.Object({ reference: t.Optional(t.String()), display: t.Optional(t.String()) }),
+    assurance: t.Optional(t.String()),
+  }))),
+}, { title: 'AdminFhirPerson' })
+
+export const FhirPersonSearchQuery = t.Object({
+  name: t.Optional(t.String({ description: 'Matches any part of the name' })),
+  identifier: t.Optional(t.String({ description: 'system|value or value' })),
+  email: t.Optional(t.String({ description: 'Email address in Person.telecom' })),
+  _id: t.Optional(t.String({ description: 'Logical id' })),
+}, { title: 'FhirPersonSearchQuery' })
+
+export const CreateFhirPersonRequest = t.Object({
+  firstName: t.String({ minLength: 1 }),
+  lastName: t.String({ minLength: 1 }),
+  email: t.Optional(t.String({ format: 'email' })),
+  identifier: t.Optional(t.Array(t.Object({ system: t.Optional(t.String()), value: t.String() }))),
+}, { title: 'CreateFhirPersonRequest' })
+
+export const FhirPersonLinksRequest = t.Object({
+  links: t.Array(t.Object({
+    reference: t.String({ description: 'Patient/<id>, Practitioner/<id> or RelatedPerson/<id> on the same server' }),
+    display: t.Optional(t.String()),
+    assurance: IdentityAssurance,
+  })),
+}, { title: 'FhirPersonLinksRequest' })
+
+export const FhirPersonParams = t.Object({
+  serverName: t.String({ description: 'FHIR server identifier' }),
+  personId: t.String({ description: 'Person logical id' }),
+}, { title: 'FhirPersonParams' })
+
 export const HealthcareUser = t.Object({
   id: t.String({ description: 'User ID' }),
   username: t.String({ description: 'Username' }),
@@ -90,3 +148,8 @@ export type LinkFederatedIdentityRequestType = Static<typeof LinkFederatedIdenti
 export type HealthcareUserType = Static<typeof HealthcareUser>
 export type CreateHealthcareUserRequestType = Static<typeof CreateHealthcareUserRequest>
 export type UpdateHealthcareUserRequestType = Static<typeof UpdateHealthcareUserRequest>
+export type AdminFhirPersonType = Static<typeof AdminFhirPerson>
+export type FhirPersonSearchQueryType = Static<typeof FhirPersonSearchQuery>
+export type CreateFhirPersonRequestType = Static<typeof CreateFhirPersonRequest>
+export type FhirPersonLinksRequestType = Static<typeof FhirPersonLinksRequest>
+export type PersonLinkTargetType = Static<typeof PersonLinkTarget>

@@ -31,6 +31,15 @@ export async function getServiceAccountToken(scope: string = SHL_READ_SCOPE): Pr
   })
 }
 
+/** FHIR JSON headers carrying the deployment's service account token for `scope`. */
+export async function serviceAccountFhirHeaders(scope: string = SHL_READ_SCOPE): Promise<Record<string, string>> {
+  return {
+    'Content-Type': 'application/fhir+json',
+    Accept: 'application/fhir+json',
+    Authorization: `Bearer ${await getServiceAccountToken(scope)}`,
+  }
+}
+
 /** A client_credentials token for callers acting as the deployment, cached per client and scope until 30s before expiry. */
 export async function requestServiceAccountToken(request: ServiceAccountRequest): Promise<string> {
   const { clientId, scope } = request

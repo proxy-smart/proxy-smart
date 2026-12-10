@@ -16,7 +16,7 @@ import { getShareConsentPolicyRuleVSConcept } from '@proxy-smart/consent-fhir/va
 import { getShareConsentScopeVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentScopeVS'
 import { ValueSetRegistry } from '@max-health-inc/fhir-smart'
 import { shlSessionStore, type ShlSession } from '@/lib/shl/session-store'
-import { getServiceAccountToken, SHL_WRITE_SCOPE } from '@/lib/service-account'
+import { getServiceAccountToken, serviceAccountFhirHeaders, SHL_WRITE_SCOPE } from '@/lib/service-account'
 import { getDefaultFhirServerUrl } from '@/lib/fhir-server-store'
 import { invalidateConsentCache } from '@/lib/consent/consent-service'
 import { isFhirConsent } from '@/lib/consent/types'
@@ -130,13 +130,10 @@ const MIRROR_MAX_ATTEMPTS = 3
 
 /** One POST attempt. Returns the created id, or throws so the retry loop can back off. */
 async function writeShareConsent(shlId: string, consent: MaxHealthShareConsent, fhirServerUrl: string): Promise<string | null> {
-  const token = await getServiceAccountToken(SHL_WRITE_SCOPE)
   const resp = await upstreamFetch(`${fhirServerUrl}/Consent`, {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/fhir+json',
-      Accept: 'application/fhir+json',
-      Authorization: `Bearer ${token}`,
+      ...(await serviceAccountFhirHeaders(SHL_WRITE_SCOPE)),
       // Idempotent create, so retries and the sweep never write a second Consent.
       'If-None-Exist': `identifier=${SHL_CONSENT_IDENTIFIER_SYSTEM}|${shlId}`,
     },
