@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.4-alpha.202612101834.92a7e83b7] - 2026-12-10
+
+- ✨ Features: tenancy: keep operator-only paths and deployment PACS off tenant hosts; SMART app state and Smart Health Links per tenant
+- 🎯 Bug Fixes / 🧩 Improvements (combined): tenancy: tenant-scoped state handling to prevent cross-tenant access; tenant-aware storage keys for SHL session IDs and viewer tokens
+- 📚 Documentation: changelog update for PR #1641
+- 🔧 Chores & Improvements: version bump to 0.9.4-alpha.202612101834.92a7e83b7
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1642
+
+
 ## [0.9.4-beta.202612101828.d5a3b25ce] - 2026-12-10
 
 - ✨ Features: 
