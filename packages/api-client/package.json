@@ -1,6 +1,6 @@
 {
   "name": "@proxy-smart/api-client",
-  "version": "0.9.4-alpha.202612101857.ff4c8a2d5",
+  "version": "0.9.4-beta.202612101857.ff4c8a2d5",
   "private": false,
   "type": "module",
   "description": "Typed fetch client for the Proxy Smart admin and FHIR API, generated from its OpenAPI spec.",
