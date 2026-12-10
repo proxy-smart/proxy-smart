@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.3-beta.202612101224.8e090a069] - 2026-12-10
+
+- 🔧 Chores & Improvements: Pin Admin UI to 0.8.1 for next production image to ensure API compatibility with this commit
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1631
+
+
 ## [0.9.2-beta.202612100454.facdc5bdd] - 2026-12-10
 
 - ✨ Features
