@@ -21,6 +21,7 @@ import { ensureApplicationDatabase } from './lib/pg-pool'
 import { existsSync, readFileSync } from 'fs'
 import { securityEnvErrors } from './lib/enforcement-mode'
 import { registerMarketplaceUsage } from './lib/marketplace-metering'
+import { loadExtensions, startExtensions } from './lib/extensions'
 
 // Security guard: refuse to start with dev auth bypass in production
 if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEV_AUTH_BYPASS === 'true') {
@@ -62,8 +63,9 @@ const app = createApp()
 // Export the app instance for type generation
 export { app }
 
-// Initialize and start server
-initializeServer()
+// Extensions first: one that fails to load stops the start, so a deployment never serves half-configured.
+loadExtensions()
+  .then(() => initializeServer())
   .then(async () => {
     // Before anything reads the admin-config store, which lives in that database.
     await ensureApplicationDatabase();
@@ -119,6 +121,7 @@ initializeServer()
         // Repair any SHL shares whose Consent mirror never landed, so every
         // active link stays revocable via the consent portal.
         startShareConsentReconciler()
+        await startExtensions()
         await displayServerEndpoints()
       })
     } catch (listenError) {

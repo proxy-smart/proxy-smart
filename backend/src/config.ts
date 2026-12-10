@@ -112,6 +112,11 @@ export const config = {
   },
   port: process.env.PORT || 8445,
 
+  /** Extension modules loaded at startup, by absolute path; empty unless an image ships one. */
+  get extensions(): string[] {
+    return listEnv('PROXY_SMART_EXTENSIONS')
+  },
+
   // Where Keycloak fetches our JWKS; required where the compose host `backend` does not resolve (ECS),
   // or every private_key_jwt client fails with invalid_client.
   proxySigningJwksUrl: process.env.PROXY_SIGNING_JWKS_URL || null,

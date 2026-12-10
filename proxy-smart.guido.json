@@ -53,6 +53,15 @@
       "checked": false
     },
     {
+      "name": "PROXY_SMART_EXTENSIONS",
+      "value": "",
+      "info": "Comma-separated absolute paths of extension modules the backend loads at startup, before it serves. Each module default-exports a Proxy Smart extension (@proxy-smart/extension-api). A module that fails to load stops the start. When unset: no extensions; the standard image ships none.",
+      "example": "/app/extensions/enterprise/index.js",
+      "range": "string",
+      "link": "docs/environment-variables.md#core",
+      "checked": false
+    },
+    {
       "name": "SITE_URL",
       "value": "",
       "info": "Public website origin used for canonical links on the landing and App Store pages, the post-login fallback redirect and client home URL resolution. Set it when the site and the API live on different hosts. When unset: Falls back to BASE_URL; trailing slashes are stripped.",

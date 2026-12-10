@@ -134,6 +134,7 @@
     "packages/guards",
     "packages/healthlake",
     "packages/auth",
+    "packages/extension-api",
     "packages/app-store",
     "packages/site-kit",
     "packages/api-client",
