@@ -4,9 +4,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { config } from '../config'
 
-/** A tenant is one Keycloak realm; outside any tenant the deployment's own realm applies. */
+/** A tenant is one Keycloak realm served on its own origin; outside any tenant the deployment's own realm and BASE_URL apply. */
 export interface Tenant {
   realm: string
+  /** Public origin the tenant is reached on, e.g. https://acme.proxy-smart.com */
+  origin: string
 }
 
 const storage = new AsyncLocalStorage<Tenant>()
@@ -22,4 +24,12 @@ export function currentTenant(): Tenant | undefined {
 /** Prefixes a cache key with the effective realm, so a module-level cache never answers one tenant with another's entry. */
 export function tenantKey(key: string): string {
   return `${config.keycloak.realm ?? ''}\u0000${key}`
+}
+
+/** The current tenant's keys among `keys`, without the tenant prefix. */
+export function ownTenantKeys(keys: Iterable<string>): string[] {
+  const prefix = tenantKey('')
+  const own: string[] = []
+  for (const key of keys) if (key.startsWith(prefix)) own.push(key.slice(prefix.length))
+  return own
 }
