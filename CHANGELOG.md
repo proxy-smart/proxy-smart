@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.4-beta.202612101814.b9ee4bce7] - 2026-12-10
+
+- ✨ Features: Beachhead tenant isolation and origins
+  - tenancy: per-tenant admin credentials, admin client lifecycle, and MCP handler; tenant can have its own admin service client and credentials
+  - tenancy: tenant origins and a resolver extension point to map requests to tenants; tenant carries realm and origin
+- 🔧 Chores & Improvements: Versioning and internal tweaks
+  - Update version to 0.9.4-beta.202612101814.b9ee4bce7
+  - Update version to 0.9.4-alpha.202612101814.b9ee4bce7
+  - Tenant admin client factory now uses one client per identity (base URL, realm, client, secret) with 401 retry or invalidateToken behavior
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1639
+
+
 ## [0.9.3-beta.202612101224.8e090a069] - 2026-12-10
 
 - 🔧 Chores & Improvements: Pin Admin UI to 0.8.1 for next production image to ensure API compatibility with this commit
