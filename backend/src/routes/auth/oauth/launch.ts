@@ -17,7 +17,7 @@ import { kcUnavailablePage, authErrorPage } from '@/web/status-pages'
 import { acceptsHtml } from '@/web/render'
 import { handleAuthorize, handleCallback, type AuthorizeParams } from '@proxy-smart/auth'
 import { AuthorizationQuery, SmartCallbackQuery, EhrLaunchRequest } from '@/schemas'
-import { admitUser, isKeycloakReachable, logOAuthEvent, parseFormBody, resolveIdentities, validateAudience } from './shared'
+import { admitUser, isKeycloakReachable, logOAuthEvent, parseFormBody, resolveIdentities, validateAdditionalResource, validateAudience } from './shared'
 import { authenticateLaunchCaller, mintLaunchCode } from './launch-mint'
 import { launchStepDeps } from './picker-support'
 import { standInForCimdClient } from '../cimd-client'
@@ -66,20 +66,29 @@ function logAuthorizationStep(
  * The authorization endpoint, for GET and for SMART's authorize-post. A POST is answered with 303
  * so the browser follows the redirect with a GET.
  */
-async function authorize(params: AuthorizeParams, redirectStatus: 302 | 303, flow: FlowRequest): Promise<Response> {
+/** RFC 8707 lets `resource` repeat; the interceptor takes the first as a parameter and the rest beside it. */
+function authorizeRequest(query: typeof AuthorizationQuery.static): { params: AuthorizeParams; moreResources: string[] } {
+  const { resource, ...rest } = query
+  const [first, ...moreResources] = typeof resource === 'string' ? [resource] : resource ?? []
+  return { params: { ...rest, ...(first && { resource: first }) }, moreResources }
+}
+
+async function authorize(query: Parameters<typeof authorizeRequest>[0], redirectStatus: 302 | 303, flow: FlowRequest): Promise<Response> {
+  const { params, moreResources } = authorizeRequest(query)
   const { result } = await handleAuthorize(params, {
     config: smartProxyConfig,
     store: smartStore,
     idp: keycloakAdapter,
     logger: smartLogger,
     validateAudience,
+    validateAdditionalResource,
     isIdpReachable: isKeycloakReachable,
     getRegisteredRedirectUris,
     claimLaunchCode,
     preferredIdentityProvider: getPreferredIdentityProvider,
     requiredAcr: getRequiredAcr,
     standInForCimdClient,
-  })
+  }, moreResources)
 
   const step = { path: '/auth/authorize', method: redirectStatus === 303 ? 'POST' as const : 'GET' as const, clientId: params.client_id, scope: params.scope }
   switch (result.type) {

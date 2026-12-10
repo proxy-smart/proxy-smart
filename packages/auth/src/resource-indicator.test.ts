@@ -15,7 +15,7 @@
 
 import { describe, test, expect } from 'bun:test'
 import { handleAuthorize } from './authorize-interceptor'
-import { getSessionAudience } from './token-enricher'
+import { getSessionAudience, getSessionResources } from './token-enricher'
 import { MemoryStore } from './stores/memory'
 import { DEFAULT_CALLBACK_PATH } from './redirect-uri'
 import {
@@ -139,5 +139,55 @@ describe('getSessionAudience - resolve session aud at the token endpoint', () =>
     store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
     expect(getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, 'some-other-code', { config: BASE_CONFIG, store })).toBeNull()
     expect(getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, undefined, { config: BASE_CONFIG, store })).toBeNull()
+  })
+})
+
+describe('RFC 8707 - further resources named at authorize', () => {
+  const BILLING = 'https://viewer.example.com/api/billing'
+  const allowBilling = async (_clientId: string, resource: string) => (resource === BILLING ? null : 'not this one')
+
+  test('sends Keycloak only the primary resource and keeps the others on the session', async () => {
+    const store = new MemoryStore()
+    const deps = makeAuthorizeDeps(store, { ...AUTHORIZE, validateAdditionalResource: allowBilling })
+
+    const { result, sessionKey } = await handleAuthorize(makeAuthorizeParams({ aud: FHIR_BASE, resource: BILLING }), deps)
+
+    expect(result.type).toBe('redirect')
+    if (result.type === 'redirect') expect(new URL(result.url).searchParams.getAll('resource')).toEqual([FHIR_BASE])
+    expect(store.get(sessionKey ?? '')?.resources).toEqual([BILLING])
+  })
+
+  test('takes repeated resource values past the first', async () => {
+    const store = new MemoryStore()
+    const deps = makeAuthorizeDeps(store, { ...AUTHORIZE, validateAdditionalResource: allowBilling })
+
+    const { sessionKey } = await handleAuthorize(makeAuthorizeParams({ resource: FHIR_BASE }), deps, [BILLING, `${FHIR_BASE}/`])
+
+    expect(store.get(sessionKey ?? '')?.aud).toBe(FHIR_BASE)
+    expect(store.get(sessionKey ?? '')?.resources).toEqual([BILLING])
+  })
+
+  test('refuses a further resource the client may not have, and any when no check is wired', async () => {
+    const refused = await handleAuthorize(
+      makeAuthorizeParams({ aud: FHIR_BASE, resource: 'https://elsewhere.example.com/api' }),
+      makeAuthorizeDeps(new MemoryStore(), { ...AUTHORIZE, validateAdditionalResource: allowBilling }),
+    )
+    const unwired = await handleAuthorize(
+      makeAuthorizeParams({ aud: FHIR_BASE, resource: BILLING }),
+      makeAuthorizeDeps(new MemoryStore(), AUTHORIZE),
+    )
+
+    for (const { result } of [refused, unwired]) {
+      const target = result.type === 'redirect' ? new URL(result.url).searchParams.get('error') : result.type === 'error' ? result.error : null
+      expect(target).toBe('invalid_target')
+    }
+  })
+
+  test('getSessionResources reads them back for the code being redeemed', () => {
+    const store = new MemoryStore()
+    store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE, resources: [BILLING] }))
+
+    expect(getSessionResources(TEST_CLIENT_ID, TEST_REDIRECT_URI, AUTH_CODE, { config: BASE_CONFIG, store })).toEqual([BILLING])
+    expect(getSessionResources(TEST_CLIENT_ID, TEST_REDIRECT_URI, 'another-code', { config: BASE_CONFIG, store })).toEqual([])
   })
 })

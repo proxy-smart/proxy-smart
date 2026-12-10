@@ -54,6 +54,8 @@ export interface TokenContext {
   act?: TokenActor
   fhirContext?: FhirContextItemType[]
   scope?: string
+  /** RFC 8707 resources the authorization named besides its own; a refresh may ask for a token to one of them. */
+  resources?: string[]
 }
 
 interface TtlLimits {
@@ -123,6 +125,15 @@ export function sanitizeFhirContext(value: unknown): FhirContextItemType[] | und
   return json.length <= MAX_FHIR_CONTEXT_BYTES ? JSON.parse(json) : undefined
 }
 
+const MAX_RESOURCES = 8
+
+/** At most a few https resource URLs, each within the value bound. */
+function sanitizeResources(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_RESOURCES) return undefined
+  const urls = value.map((item) => sanitizeStringField(item))
+  return urls.every((url): url is string => !!url && url.startsWith('https://')) ? urls : undefined
+}
+
 function deepFreeze(value: unknown): void {
   if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return
   Object.freeze(value)
@@ -140,6 +151,7 @@ function sanitizeContext(context: Record<string, unknown>): TokenContext | null 
   const act = sanitizeActor(context.act)
   const fhirContext = sanitizeFhirContext(context.fhirContext)
   const scope = sanitizeStringField(context.scope, MAX_SCOPE_LENGTH)
+  const resources = sanitizeResources(context.resources)
   const exp = typeof context.exp === 'number' && Number.isFinite(context.exp) ? context.exp : undefined
   const needPatientBanner = context.need_patient_banner
 
@@ -166,6 +178,7 @@ function sanitizeContext(context: Record<string, unknown>): TokenContext | null 
     ...(act && { act }),
     ...(fhirContext && { fhirContext }),
     ...(scope && { scope }),
+    ...(resources && { resources }),
   }
 }
 

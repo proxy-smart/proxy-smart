@@ -48,6 +48,8 @@ export interface LaunchSession {
   identityUnresolved?: boolean
   /** FHIR server base URL from the aud/resource parameter */
   aud?: string
+  /** RFC 8707 resources named besides `aud`; a refresh may ask for a token to any of them. */
+  resources?: string[]
   /** Populated after the IdP callback */
   userSub?: string
   /** The user has yet to approve this client for this resource and scope; the code waits for it. */
