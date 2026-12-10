@@ -184,6 +184,11 @@ jobs:
           jq -r '.identityProviders[]?.config.issuer // empty | sub("^https?://"; "") | sub("/.*$"; "")'             infra/realm/prod/realm-export.json | sort -u > realm-idps/production-hosts.txt
           ls realm-idps && cat realm-idps/production-hosts.txt
 
+      # Redirect URIs, PKCE and token lifespans the realm tests hold the declaration to; the remote
+      # script applies them to the live clients, which import leaves as they were.
+      - name: Extract the realm's enforced client settings
+        run: bun infra/scripts/realm-client-settings.ts infra/realm/beta/realm-export.json --out realm-idps/clients && ls realm-idps/clients
+
       # The image imports this declaration, and the deploy renames the live realm to match it.
       - name: Read the realm's name
         id: realm
@@ -309,7 +314,8 @@ jobs:
             else
               echo '🔑 Proxy signing key already exists — reusing'
             fi
-            chmod 644 ${DEPLOY_DIR}/proxy-signing-key.pem
+            sudo chown 1001:1001 ${DEPLOY_DIR}/proxy-signing-key.pem
+            sudo chmod 600 ${DEPLOY_DIR}/proxy-signing-key.pem
           "
 
           # Copy deploy files to VPS
