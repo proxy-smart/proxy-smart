@@ -51,6 +51,12 @@ Use the federated-identities endpoints to:
 A user's `fhir_persons` attribute records which Person resource they are on each FHIR server. The console searches, creates and links those Persons through the admin API below, and the backend calls the FHIR server with its own service account: an admin console token is issued for the admin API, not for any FHIR server, so the FHIR proxy would refuse it. Links point at a Patient, Practitioner or RelatedPerson on the same server, and replacing them is refused with 409 when the Person changed since it was read.
 
 <!-- generated:admin-routes /admin/fhir-persons -->
+| Method | Path | Summary |
+|---|---|---|
+| `GET` | `/admin/fhir-persons/:serverName` | Search FHIR Persons |
+| `POST` | `/admin/fhir-persons/:serverName` | Create FHIR Person |
+| `GET` | `/admin/fhir-persons/:serverName/:personId` | Get FHIR Person |
+| `PUT` | `/admin/fhir-persons/:serverName/:personId/links` | Replace FHIR Person Links |
 <!-- /generated:admin-routes -->
 
 ## Launch Contexts
