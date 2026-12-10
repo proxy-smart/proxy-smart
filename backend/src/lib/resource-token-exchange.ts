@@ -8,6 +8,7 @@ import type { FetchedToken } from '@/lib/cache/token-cache'
 import { SUBJECT_SCOPE } from '@/lib/kc-system-provisioning'
 import { RESOURCE_INDICATORS_SCOPE } from '@/lib/smart-client-enrichment'
 import { createTokenExchange, keycloakTokenUrl, readTokenExchangeClientSecret, type ExchangeClientSpec } from '@/lib/token-exchange-client'
+import { TenantMap } from './cache/tenant-map'
 
 /** resource-indicators maps every resource server's audience; roles and the subject scope keep the user's roles and sub. */
 const RESOURCE_EXCHANGE_SCOPES = [RESOURCE_INDICATORS_SCOPE, 'roles', SUBJECT_SCOPE] as const
@@ -19,7 +20,7 @@ const exchangeClientFor = (primaryResource: string): ExchangeClientSpec => ({
   scopes: RESOURCE_EXCHANGE_SCOPES,
 })
 
-const exchanges = new Map<string, ReturnType<typeof createTokenExchange>>()
+const exchanges = new TenantMap<ReturnType<typeof createTokenExchange>>()
 
 function exchangeFor(primaryResource: string): ReturnType<typeof createTokenExchange> {
   let exchange = exchanges.get(primaryResource)

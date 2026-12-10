@@ -7,6 +7,7 @@ import { upstreamFetch, type UpstreamFetch } from '../upstream-fetch'
 import { screenSharedPatientAnswer } from './patient-scope'
 import { applySelectiveFilter, type SelectiveScope } from './scope'
 import { getServiceAccountToken } from '../service-account'
+import { TenantMap } from '../cache/tenant-map'
 
 export interface ShareImaging {
   patientId: string
@@ -25,7 +26,7 @@ const CACHE_TTL_MS = 60_000
 const MAX_CACHED = 5_000
 
 const defaultDeps: SharedStudiesDeps = { fetch: upstreamFetch, token: () => getServiceAccountToken() }
-const cache = new Map<string, { uids: string[]; expiresAt: number }>()
+const cache = new TenantMap<{ uids: string[]; expiresAt: number }>()
 
 export function clearSharedStudiesCache(): void {
   cache.clear()

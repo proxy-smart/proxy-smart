@@ -12,7 +12,7 @@ import jwt from 'jsonwebtoken'
 import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { signProxyAssertion } from '@/lib/proxy-signing'
-import { TtlCache } from '@/lib/cache/ttl-cache'
+import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
 import { invalidateAdminToken, serviceAccountAdminFetch } from '@/lib/kc-admin-factory'
 import { errorResponseStatus } from '@/lib/type-guards'
 import { jtiReplayCache } from '@/lib/cache/jti-replay-cache'
@@ -60,8 +60,8 @@ export class ClientAssertionError extends Error {
   }
 }
 
-const registrations = new TtlCache<ClientRegistration>({ ttlMs: REGISTRATION_TTL_MS, maxEntries: 5_000 })
-const forcedKeyRefreshes = new TtlCache<true>({ ttlMs: REGISTRATION_TTL_MS, maxEntries: 5_000 })
+const registrations = new TenantTtlCache<ClientRegistration>({ ttlMs: REGISTRATION_TTL_MS, maxEntries: 5_000 })
+const forcedKeyRefreshes = new TenantTtlCache<true>({ ttlMs: REGISTRATION_TTL_MS, maxEntries: 5_000 })
 
 /** Clear this node's jti, client and key caches (exposed for testing). */
 export function clearJtiCache(): void {

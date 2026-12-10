@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { TtlCache } from '../cache/ttl-cache'
+import { TenantTtlCache } from '../cache/tenant-ttl-cache'
 import { getAdminClient } from '../kc-admin-factory'
 import { logger } from '../logger'
 import { normalizeFhirUser } from '../patient-context'
@@ -12,8 +12,8 @@ export const FHIR_ORGANIZATION_ATTRIBUTE = 'fhir_organization_id'
 const MEMBERSHIP_TTL_MS = 60_000
 const NO_ORGANIZATIONS: ReadonlySet<string> = new Set()
 const PRACTITIONER_TYPES: ReadonlySet<string> = new Set(['Practitioner', 'PractitionerRole'])
-const memberships = new TtlCache<ReadonlySet<string>>({ ttlMs: MEMBERSHIP_TTL_MS, maxEntries: 10_000, cleanupIntervalMs: 60_000 })
-const serviceAccounts = new TtlCache<{ userId: string | null }>({ ttlMs: MEMBERSHIP_TTL_MS, maxEntries: 1_000, cleanupIntervalMs: 60_000 })
+const memberships = new TenantTtlCache<ReadonlySet<string>>({ ttlMs: MEMBERSHIP_TTL_MS, maxEntries: 10_000, cleanupIntervalMs: 60_000 })
+const serviceAccounts = new TenantTtlCache<{ userId: string | null }>({ ttlMs: MEMBERSHIP_TTL_MS, maxEntries: 1_000, cleanupIntervalMs: 60_000 })
 
 async function loadMemberships(userId: string): Promise<ReadonlySet<string>> {
   const admin = await getAdminClient()

@@ -4,7 +4,7 @@
 // A SMART app's `server_access_type` / `allowed_server_ids` hold on every FHIR request its tokens make.
 
 import { getAdminClient } from './kc-admin-factory'
-import { TtlCache } from './cache/ttl-cache'
+import { TenantTtlCache } from './cache/tenant-ttl-cache'
 import { parseFhirPersons } from './fhir-person-associations'
 import { getClientServerAccess } from './smart-client-config-cache'
 import type { ServerAccess } from './smart-client-enrichment'
@@ -19,7 +19,7 @@ export interface ServerAccessDeps {
   userPersonServerIds(userId: string): Promise<string[]>
 }
 
-const personServers = new TtlCache<string[]>({ ttlMs: 5 * 60 * 1000, maxEntries: 10_000 })
+const personServers = new TenantTtlCache<string[]>({ ttlMs: 5 * 60 * 1000, maxEntries: 10_000 })
 
 async function readUserPersonServerIds(userId: string): Promise<string[]> {
   return personServers.getOrLoad(userId, async () => {

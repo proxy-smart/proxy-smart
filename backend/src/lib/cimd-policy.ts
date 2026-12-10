@@ -12,6 +12,7 @@ import { configuredRealm, writeAttributeGroup } from './runtime-config'
 import { isRecord, stringArray } from './type-guards'
 import { getServiceAccountAdmin } from './service-account-admin'
 import { logger } from './logger'
+import { TenantMap } from './cache/tenant-map'
 
 const CIMD_PREFIX = 'cimd.'
 const TRUSTED_DOMAINS_ATTRIBUTE = `${CIMD_PREFIX}trusted_domains`
@@ -26,7 +27,8 @@ export interface CimdStatus {
 
 type RealmAdmin = Pick<KcAdminClient, 'realms'>
 
-let cached: { domains: string[]; expiresAt: number } | undefined
+const cached = new TenantMap<{ domains: string[]; expiresAt: number }>()
+const CACHE_KEY = 'cimd-trusted-domains'
 type PolicyAdmin = { clientPolicies: Pick<KcAdminClient['clientPolicies'], 'listPolicies' | 'updatePolicy'> }
 
 function parseDomains(raw: string): string[] {
@@ -43,7 +45,7 @@ export async function readCimdTrustedDomains(admin: RealmAdmin): Promise<string[
 export async function writeCimdTrustedDomains(admin: RealmAdmin, domains: readonly string[]): Promise<string[]> {
   const normalized = parseDomains(domains.join(','))
   await writeAttributeGroup(admin, CIMD_PREFIX, { [TRUSTED_DOMAINS_ATTRIBUTE]: normalized.join(',') })
-  cached = undefined
+  cached.delete(CACHE_KEY)
   return normalized
 }
 
@@ -62,10 +64,11 @@ export function isTrustedCimdHost(clientId: string, domains: readonly string[]):
 
 /** The configured domains, re-read at most once a minute; [] when Keycloak cannot be read, so CIMD fails closed. */
 export async function trustedCimdDomains(): Promise<string[]> {
-  if (cached && Date.now() < cached.expiresAt) return cached.domains
+  const hit = cached.get(CACHE_KEY)
+  if (hit && Date.now() < hit.expiresAt) return hit.domains
   try {
     const domains = (await readCimdTrustedDomains(await getServiceAccountAdmin())) ?? []
-    cached = { domains, expiresAt: Date.now() + TRUSTED_DOMAINS_TTL_MS }
+    cached.set(CACHE_KEY, { domains, expiresAt: Date.now() + TRUSTED_DOMAINS_TTL_MS })
     return domains
   } catch (error) {
     logger.auth.warn('Could not read the CIMD trusted domains', { error })

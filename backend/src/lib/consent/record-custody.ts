@@ -15,6 +15,7 @@ import type { AccessControlContext } from '../smart-access-control'
 import { isRecord, parseJsonRecord } from '../type-guards'
 import { resolveFhirUserForClient } from './person-resolver'
 import { signsInAsClinician } from '../clinician-sign-in'
+import { TenantMap } from '../cache/tenant-map'
 
 /** The role a record-holding consent names its holder in. */
 export const CUSTODIAN_ROLE = { system: 'http://terminology.hl7.org/CodeSystem/v3-ParticipationType', code: 'CST' } as const
@@ -27,7 +28,7 @@ const ERASE = 'erase'
 const CLOSED_MESSAGE = 'The patient withdrew the consent this record is held on, so it is closed: nothing can be added, and only the patient can see it.'
 
 type Custody = { closed: boolean; expiresAt: number }
-const custody = new Map<string, Custody>()
+const custody = new TenantMap<Custody>()
 
 export type CustodyContext = Pick<AccessControlContext, 'serverUrl' | 'serverId' | 'serverName' | 'authHeader' | 'upstreamFetch'>
 

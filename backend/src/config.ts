@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'fs'
 import { join, dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { loadMcpEndpointConfig } from './lib/mcp-endpoint-config'
+import { currentTenant } from './lib/tenant-context'
 import { resolveEmbeddingSettings, type EmbeddingSettings } from './lib/ai/embedding-model'
 import { basicAuthHeader } from './lib/http-auth'
 import { ENFORCEMENT_DEFAULTS, parseAssuranceLevel, parseEnforcementMode, parseSecurityFlag, type EnforcementMode } from './lib/enforcement-mode'
@@ -108,8 +109,14 @@ export const config = {
       return process.env.KEYCLOAK_BASE_URL || null
     },
     
-    get realm() {
+    /** The deployment's own realm, the one requests outside a tenant use. */
+    get defaultRealm(): string | null {
       return process.env.KEYCLOAK_REALM || null
+    },
+
+    /** The realm of the current request: its tenant's, else the deployment's. */
+    get realm(): string | null {
+      return currentTenant()?.realm ?? this.defaultRealm
     },
     
     get adminClientId() {
