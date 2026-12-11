@@ -22,10 +22,6 @@ on:
         description: 'beta or release'
         required: true
         type: string
-      source_branch:
-        description: 'Branch to read the deploy scripts from'
-        required: true
-        type: string
     secrets:
       APP_ID:
         required: true
@@ -45,11 +41,12 @@ jobs:
     outputs:
       repos: ${{ steps.parse.outputs.repos }}
     steps:
+      # The scripts come from the commit this workflow runs from, never from a branch named by an input.
       - name: Checkout deploy scripts
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_branch }}
           sparse-checkout: .github/scripts
+          persist-credentials: false
 
       - name: Parse targets
         id: parse
