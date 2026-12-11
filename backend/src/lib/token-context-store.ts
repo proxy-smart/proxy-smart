@@ -56,6 +56,8 @@ export interface TokenContext {
   scope?: string
   /** RFC 8707 resources the authorization named besides its own; a refresh may ask for a token to one of them. */
   resources?: string[]
+  /** The RFC 8707 resource the grant itself is bound to; refreshed tokens are rebound to it. */
+  resource?: string
 }
 
 interface TtlLimits {
@@ -134,6 +136,11 @@ function sanitizeResources(value: unknown): string[] | undefined {
   return urls.every((url): url is string => !!url && url.startsWith('https://')) ? urls : undefined
 }
 
+function sanitizeResourceUrl(value: unknown): string | undefined {
+  const url = sanitizeStringField(value)
+  return url && /^https?:\/\//.test(url) ? url : undefined
+}
+
 function deepFreeze(value: unknown): void {
   if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return
   Object.freeze(value)
@@ -152,6 +159,7 @@ function sanitizeContext(context: Record<string, unknown>): TokenContext | null 
   const fhirContext = sanitizeFhirContext(context.fhirContext)
   const scope = sanitizeStringField(context.scope, MAX_SCOPE_LENGTH)
   const resources = sanitizeResources(context.resources)
+  const resource = sanitizeResourceUrl(context.resource)
   const exp = typeof context.exp === 'number' && Number.isFinite(context.exp) ? context.exp : undefined
   const needPatientBanner = context.need_patient_banner
 
@@ -179,6 +187,7 @@ function sanitizeContext(context: Record<string, unknown>): TokenContext | null 
     ...(fhirContext && { fhirContext }),
     ...(scope && { scope }),
     ...(resources && { resources }),
+    ...(resource && { resource }),
   }
 }
 

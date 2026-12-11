@@ -15,6 +15,7 @@ import {
 } from '../lib/kc-system-provisioning'
 import { KEYCLOAK_BUILTIN_CLIENTS } from '../lib/realm-clients'
 import { ensureAdminTokenExchangeClient } from '../lib/admin-token-exchange'
+import { ensureMcpRebindRequester } from '../lib/resource-rebind'
 import { reconcileLiteralAudiences } from '../lib/audience-mapper'
 import { adoptKeycloakCimdPolicy } from '../lib/cimd-policy'
 import { ensureAdvertisedScopes } from '../lib/smart-scope-provisioning'
@@ -77,6 +78,7 @@ export async function ensureSystemClients(): Promise<void> {
   await ensureResourceServerClients(admin)
   // After the resource clients: the scope's mappers name them as audiences.
   await ensureResourceIndicatorsScope(admin)
+  await ensureMcpRebindRequester(admin)
   // Keycloak's CIMD policy refuses the proxy callback; the proxy stands in for CIMD clients instead.
   await adoptKeycloakCimdPolicy(admin).catch((error) => {
     logger.keycloak.warn('Could not hand CIMD over from Keycloak to the proxy', { error })

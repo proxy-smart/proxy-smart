@@ -112,25 +112,23 @@ interface AuthResult {
   token?: string
 }
 
-/** Rewrites the 401 challenge with the trusted config.baseUrl pointer and the `scope` upstream omits. */
-function withChallenge(res: Response): Response {
+/** Rewrites the 401 challenge with the trusted config.baseUrl pointer and the `scope` upstream omits; RFC 6750 invalid_token once a token was sent. */
+function withChallenge(res: Response, tokenSent: boolean): Response {
   if (res.status !== 401) return res
   const baseUrl = trimTrailingSlashes(config.baseUrl || 'http://localhost:8445')
   const headers = new Headers(res.headers)
+  const error = tokenSent ? 'error="invalid_token", ' : ''
   headers.set(
     'WWW-Authenticate',
-    `Bearer resource_metadata="${baseUrl}/.well-known/oauth-protected-resource", scope="${MCP_SCOPE_CHALLENGE}"`,
+    `Bearer ${error}resource_metadata="${baseUrl}/.well-known/oauth-protected-resource", scope="${MCP_SCOPE_CHALLENGE}"`,
   )
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }
 
 async function authenticateToken(token: string): Promise<AuthResult> {
   try {
-    // MCP resource audience, admin-ui and admin-service are accepted; SMART-app tokens (FHIR-base aud) are not.
-    const mcpAudiences = [getMcpResourceAudience()]
-    if (config.keycloak.adminUiClientId) mcpAudiences.push(config.keycloak.adminUiClientId)
-    if (config.keycloak.adminClientId) mcpAudiences.push(config.keycloak.adminClientId)
-    const payload = await validateToken(token, { audience: mcpAudiences })
+    // RFC 8707: only a token issued for this endpoint; client ids in aud (admin-ui, a resource client) do not count.
+    const payload = await validateToken(token, { audience: getMcpResourceAudience() })
     return { roles: allRoles(readKeycloakClaims(payload)), sub: payload.sub, token }
   } catch {
     throw new McpUnauthorizedError('Unauthorized')
@@ -187,10 +185,10 @@ async function handleMcpRequest(request: Request): Promise<Response> {
 
   // Challenge before the method gate: upstream answers an unauthenticated GET with a bare 405.
   if (!request.headers.get('authorization')) {
-    return withChallenge(new Response(null, { status: 401 }))
+    return withChallenge(new Response(null, { status: 401 }), false)
   }
 
-  return withChallenge(await mcpHandler()(request))
+  return withChallenge(await mcpHandler()(request), true)
 }
 
 export const mcpEndpointRoutes = new Elysia({ tags: ['mcp-endpoint'] })

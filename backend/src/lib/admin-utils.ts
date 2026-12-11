@@ -44,6 +44,15 @@ export class ConfigurationError extends Error {
   }
 }
 
+/** Keycloak refused a token exchange the backend asked for; carries Keycloak's OAuth error, never the token. */
+export class TokenExchangeRefusedError extends ConfigurationError {
+  constructor(message: string, readonly keycloakError: string | undefined, readonly keycloakDescription: string | undefined) {
+    super(message);
+    this.name = 'TokenExchangeRefusedError';
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
 export interface AdminRequestContext {
   getAdmin: (token: string, access?: AdminAccess) => Promise<KeycloakAdminClient>
   headers: Record<string, string | undefined>

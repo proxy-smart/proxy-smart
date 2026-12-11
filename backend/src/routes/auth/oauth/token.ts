@@ -45,6 +45,7 @@ import { clientIp } from '@/lib/client-ip'
 import { optionalString, requireRecord } from '@/lib/type-guards'
 import { logOAuthEvent, parseFormBody } from './shared'
 import { furtherResourceOf, furtherResourceToken } from './further-resource'
+import { bindRefreshedToken, refreshTokenResource } from '@/lib/resource-rebind'
 import {
   applyLaunchContext,
   carriedRefreshContext,
@@ -248,7 +249,18 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
     const exchange = issued && !refused && grantType === TOKEN_EXCHANGE_GRANT && bodyObj.subject_token
       ? await resolveExchange(bodyObj.subject_token, issued)
       : null
-    const furtherToken = issued && !refused && further ? await furtherResourceToken(issued, further) : null
+    // Keycloak accepted the refresh token, which is what lets its context be handed on.
+    const carried = issued && grantType === 'refresh_token' && bodyObj.refresh_token
+      ? await carriedRefreshContext(bodyObj.refresh_token, clientIdForSession)
+      : null
+    const boundResource = carried?.resource ?? (bodyObj.refresh_token ? refreshTokenResource(bodyObj.refresh_token) : undefined)
+    const binding = issued && !refused && grantType === 'refresh_token'
+      ? await bindRefreshedToken(issued, { clientId: clientIdForSession, bound: boundResource, requested: further ? undefined : requestedResource })
+      : null
+    if (binding && !binding.ok) return oauthError(set, 400, 'invalid_target', binding.description)
+    const rebound = binding?.token
+    const primaryToken = rebound?.token ?? issued
+    const furtherToken = primaryToken && !refused && further ? await furtherResourceToken(primaryToken, further) : null
     if (issued && !refused && further && !furtherToken) {
       return oauthError(set, 400, 'invalid_target', `A token for ${further.resource} could not be issued`)
     }
@@ -271,11 +283,6 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
     set.status = resp.status
     if (data.error || !issued) return data
 
-    // Keycloak accepted the refresh token, which is what lets its context be handed on.
-    const carried = grantType === 'refresh_token' && bodyObj.refresh_token
-      ? await carriedRefreshContext(bodyObj.refresh_token, clientIdForSession)
-      : null
-
     await applyLaunchContext(data, {
       resources: sessionResources,
       accessToken: issued,
@@ -286,11 +293,13 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
       grantType,
       exchange,
       carried,
+      resource: grantType === 'authorization_code' ? sessionAud ?? undefined : boundResource,
     })
 
-    if (furtherToken) {
-      data.access_token = furtherToken.token
-      if (furtherToken.expiresInSeconds !== undefined) data.expires_in = furtherToken.expiresInSeconds
+    const replacement = furtherToken ?? rebound
+    if (replacement) {
+      data.access_token = replacement.token
+      if (replacement.expiresInSeconds !== undefined) data.expires_in = replacement.expiresInSeconds
     }
 
     // SMART: a patient-restricted grant SHALL come with a patient in context; a launch deferred past the callback that found none ends here.
