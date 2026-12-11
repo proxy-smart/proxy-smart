@@ -77,6 +77,7 @@ jobs:
       uses: ./.github/actions/bun-install
       with:
         token: ${{ secrets.GH_PACKAGES_TOKEN }}
+        registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
 
     # === BACKEND BUILD ===
     - name: Build Backend

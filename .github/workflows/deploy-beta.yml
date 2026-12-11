@@ -41,6 +41,8 @@ on:
         required: false
       GH_PACKAGES_TOKEN:
         required: false
+      MAXHEALTH_NPM_TOKEN:
+        required: false
       BETA_POSTGRES_PASSWORD:
         required: true
       BETA_KEYCLOAK_ADMIN_PASSWORD:
@@ -133,6 +135,7 @@ jobs:
         uses: ./.github/actions/bun-install
         with:
           token: ${{ secrets.GH_PACKAGES_TOKEN }}
+          registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
 
       # The newest admin UI beta prerelease, before the backend image copies webapp-dist/ in.
       - name: Install admin UI
@@ -159,6 +162,7 @@ jobs:
           # falling back only trades a clear error for an 18-minute stall.
           secrets: |
             gh_packages_token=${{ secrets.GH_PACKAGES_TOKEN }}
+            maxhealth_npm_token=${{ secrets.MAXHEALTH_NPM_TOKEN }}
           cache-from: type=gha,scope=beta-backend-v2
           cache-to: type=gha,mode=max,scope=beta-backend-v2
 

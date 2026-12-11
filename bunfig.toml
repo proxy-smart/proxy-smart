@@ -26,8 +26,9 @@ minimumReleaseAge = 0 # Allow all packages regardless of age
 # Guido validates proxy-smart.guido.json and every deployment's env against it.
 "@quotentiroler" = { url = "https://npm.pkg.github.com", token = "$GH_PACKAGES_TOKEN" }
 # The FHIR clients and smart-auth the generated IG packages depend on; npmjs stops
-# at client-r4 0.3.4 / smart-auth 0.5.1.
-"@babelfhir-ts" = { url = "https://npm.pkg.github.com", token = "$GH_PACKAGES_TOKEN" }
+# at client-r4 0.3.4 / smart-auth 0.5.1. Served by npm.maxhealth.tech, which reads a
+# registry token from $MAXHEALTH_NPM_TOKEN.
+"@babelfhir-ts" = { url = "https://npm.maxhealth.tech/", token = "$MAXHEALTH_NPM_TOKEN" }
 # NOTE: the brand-token contract is now the public-npm package `brandc` (renamed
 # from @max-network/css), so no private-registry scope/token is needed for it.
 
