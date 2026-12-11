@@ -17,7 +17,7 @@ import { buildSmartApiAccess } from '../src/routes/api/shl'
 
 const base = {
   sessionToken: 'opaque-session-token',
-  patientId: 'max-nussbaumer',
+  patientId: 'jonas-berger',
   expiresAt: Date.now() + 3600_000,
 }
 
@@ -61,7 +61,7 @@ describe('buildSmartApiAccess', () => {
   it('carries the session token and patient the viewer needs', () => {
     const doc = parse(buildSmartApiAccess(base))
     expect(doc.access_token).toBe('opaque-session-token')
-    expect(doc.patient).toBe('max-nussbaumer')
+    expect(doc.patient).toBe('jonas-berger')
     expect(doc.token_type).toBe('Bearer')
     expect(doc.scope).toBe('patient/*.read')
   })

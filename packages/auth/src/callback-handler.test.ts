@@ -70,7 +70,7 @@ describe('callback-handler: patient picker gate', () => {
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
       store,
-      autoResolvePatient: async () => 'max-nussbaumer',
+      autoResolvePatient: async () => 'jonas-berger',
     }
 
     const params: CallbackParams = { state: 'session-key', code: 'auth-code-123' }
@@ -83,7 +83,7 @@ describe('callback-handler: patient picker gate', () => {
 
     // Session should have patient set
     const updated = store.get('session-key')
-    expect(updated?.patient).toBe('max-nussbaumer')
+    expect(updated?.patient).toBe('jonas-berger')
     expect(updated?.needsPatientPicker).toBe(false)
   })
 
@@ -92,7 +92,7 @@ describe('callback-handler: patient picker gate', () => {
     const session = makeLaunchSession({
       ...SESSION,
       needsPatientPicker: true,
-      fhirUser: 'Patient/max-nussbaumer', // This is populated from Keycloak protocol mapper
+      fhirUser: 'Patient/jonas-berger', // This is populated from Keycloak protocol mapper
     })
     store.set('session-key', session)
 
@@ -113,7 +113,7 @@ describe('callback-handler: patient picker gate', () => {
 
     // Session should have patient auto-resolved from fhirUser
     const updated = store.get('session-key')
-    expect(updated?.patient).toBe('max-nussbaumer')
+    expect(updated?.patient).toBe('jonas-berger')
     expect(updated?.needsPatientPicker).toBe(false)
   })
 
@@ -122,7 +122,7 @@ describe('callback-handler: patient picker gate', () => {
     const session = makeLaunchSession({
       ...SESSION,
       needsPatientPicker: true,
-      fhirUser: 'Patient/max-nussbaumer',
+      fhirUser: 'Patient/jonas-berger',
     })
     store.set('session-key', session)
 
@@ -141,7 +141,7 @@ describe('callback-handler: patient picker gate', () => {
     expect(result.type === 'redirect' && result.url).not.toContain('patient-picker')
 
     const updated = store.get('session-key')
-    expect(updated?.patient).toBe('max-nussbaumer')
+    expect(updated?.patient).toBe('jonas-berger')
     expect(updated?.needsPatientPicker).toBe(false)
   })
 
