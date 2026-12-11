@@ -1,6 +1,6 @@
 {
   "name": "@proxy-smart/healthlake",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "versionPolicy": "independent",
   "private": false,
   "type": "module",
@@ -33,8 +33,7 @@
     "identity-provider": "bun src/cli.ts"
   },
   "dependencies": {
-    "@babelfhir-ts/smart-auth": "^0.14.0",
-    "@proxy-smart/guards": "^0.2.0",
+    "@proxy-smart/guards": "^0.3.0",
     "jose": "^6.2.15"
   },
   "devDependencies": {
