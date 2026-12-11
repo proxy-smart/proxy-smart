@@ -3,7 +3,7 @@
  *
  * Tests the autoResolvePatient flow by mocking KcAdminClient via DI.
  * Reproduces the beta bug where the patient picker still shows despite
- * the user having fhirUser=Patient/max-nussbaumer on their KC profile.
+ * the user having fhirUser=Patient/jonas-berger on their KC profile.
  *
  * NOTE: We do NOT use mock.module for any @/ path-aliased modules because
  * Bun's mock.module does not reliably intercept them on Linux CI.
