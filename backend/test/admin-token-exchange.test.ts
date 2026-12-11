@@ -9,7 +9,7 @@ import {
   ensureAdminTokenExchangeClient,
   hasAdminApiAudience,
 } from '../src/lib/admin-token-exchange'
-import { AuthenticationError, ConfigurationError } from '../src/lib/admin-utils'
+import { AuthenticationError, ConfigurationError, TokenExchangeRefusedError } from '../src/lib/admin-utils'
 import { fakeKcAdmin } from './helpers/keycloak-admin'
 
 const MCP = 'https://proxy.example/mcp'
@@ -162,8 +162,9 @@ describe('createAdminTokenExchanger', () => {
     await withKeycloak(() => answer, async (kc) => {
       const { instance } = exchanger(kc)
       const error = await instance.tokenFor('mcp-secret-token', mcpClaims()).catch((e: unknown) => e)
-      expect(error).toBeInstanceOf(ConfigurationError)
+      expect(error).toBeInstanceOf(TokenExchangeRefusedError)
       expect(String(error)).not.toContain('mcp-secret-token')
+      expect(String(error)).toContain(answer.body.error)
     })
   })
 

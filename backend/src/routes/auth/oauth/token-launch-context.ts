@@ -130,6 +130,8 @@ export interface LaunchContextInput {
   carried?: TokenContext | null
   /** RFC 8707 resources the code's authorization named besides its own. */
   resources?: string[]
+  /** The RFC 8707 resource the grant is bound to, carried from refresh to refresh. */
+  resource?: string
 }
 
 /**
@@ -195,6 +197,7 @@ async function addLaunchContext(data: TokenResponseBody, input: LaunchContextInp
     act: exchange?.act ?? carried?.act,
     fhirUser: exchange?.fhirUser,
     resources: input.resources?.length ? input.resources : carried?.resources,
+    resource: input.resource,
   })
 }
 
@@ -205,13 +208,13 @@ async function addLaunchContext(data: TokenResponseBody, input: LaunchContextInp
 async function persistLaunchContext(
   data: TokenResponseBody,
   tokenPayload: TokenPayload,
-  binding: { clientId?: string; act?: TokenActor; fhirUser?: string; resources?: string[] },
+  binding: { clientId?: string; act?: TokenActor; fhirUser?: string; resources?: string[]; resource?: string },
 ): Promise<void> {
   const context = { ...contextOf(data) }
   // FHIR access control reads the issued identity from here, granted fhirUser scope or not.
   context.fhirUser ??= binding.fhirUser
   const resources = binding.resources?.length ? binding.resources : undefined
-  if (!hasLaunchContext(context) && !binding.act && !resources) return
+  if (!hasLaunchContext(context) && !binding.act && !resources && !binding.resource) return
 
   const clientId = stringClaim(tokenPayload, 'azp') ?? binding.clientId
   const stored: TokenContext = {
@@ -220,6 +223,7 @@ async function persistLaunchContext(
     scope: optionalString(data.scope),
     ...(binding.act && { act: binding.act }),
     ...(resources && { resources }),
+    ...(binding.resource && { resource: binding.resource }),
   }
 
   const accessJti = stringClaim(tokenPayload, 'jti')

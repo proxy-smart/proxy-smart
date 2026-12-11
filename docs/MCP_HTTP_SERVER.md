@@ -85,13 +85,9 @@ That set is deliberately narrow. Whatever is advertised here is also granted to 
 
 ### Audience binding
 
-`/mcp` accepts a token whose `aud` (or `azp`) is one of:
+`/mcp` accepts only a token whose `aud` names the MCP endpoint resource itself, per RFC 8707 resource indicators (`getMcpResourceAudience()`). Client ids in `aud` or `azp` do not count: an admin UI token, a token naming only `mcp-resource-server`, and a SMART app token audienced to the FHIR base are all answered with 401 and `WWW-Authenticate: Bearer error="invalid_token", resource_metadata=…`.
 
-- the MCP endpoint resource itself, per RFC 8707 resource indicators (`getMcpResourceAudience()`)
-- the admin web app client (`adminUiClientId`)
-- the backend admin service account (`adminClientId`)
-
-A patient-facing SMART app token, whose audience is the FHIR base, is rejected. `adminUiClientId` must be accepted independently of `adminClientId`, because on beta and production the latter is the service account.
+Keycloak refreshes offline grants without their binding (keycloak#53261); the token endpoint rebinds such a refresh to the MCP URL when the grant was authorized for it, see [Keycloak features](keycloak-features.md).
 
 Validation is fail-closed on audience. If Keycloak is not configured with the audience mappers, tokens are rejected rather than waved through.
 
