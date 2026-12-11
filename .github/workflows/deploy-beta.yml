@@ -255,7 +255,6 @@ jobs:
       tag: beta-${{ inputs.app_version }}
       image: ghcr.io/${{ github.repository }}/backend
       channel: beta
-      source_branch: ${{ inputs.source_branch }}
     secrets:
       APP_ID: ${{ secrets.APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

@@ -333,7 +333,6 @@ jobs:
       tag: ${{ inputs.app_version }}
       image: ${{ needs.deploy.outputs.backend_image }}
       channel: release
-      source_branch: ${{ inputs.source_branch }}
     secrets:
       APP_ID: ${{ secrets.APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
