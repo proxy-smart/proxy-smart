@@ -72,7 +72,7 @@ export const InstancePage: FC<{ view: InstanceView }> = ({ view }) => {
   return (
     <Document
       title={title}
-      description={`SMART on FHIR authorization for ${view.brand.name}.`}
+      description={`SMART on FHIR authorization for ${view.brand.name.replace(/\.$/, '')}.`}
       stylesheets={['base', 'instance']}
       head={<link rel="canonical" href={`${view.siteUrl}/`} />}
     >
