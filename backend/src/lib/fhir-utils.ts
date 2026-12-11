@@ -3,7 +3,7 @@
 
 import { config } from '../config'
 import { logger } from './logger'
-import { isRecord, stringArray } from './type-guards'
+import { fetchSmartConfiguration } from '@proxy-smart/guards'
 import { isCapabilityStatement } from './fhir-capability-statement'
 import { upstreamFetch } from './upstream-fetch'
 import { TtlCache } from './cache/ttl-cache'
@@ -71,15 +71,8 @@ function fetchSmartCapabilities(serverUrl: string): Promise<string[]> {
 }
 
 async function probeSmartCapabilities(serverUrl: string): Promise<string[]> {
-  const response = await upstreamFetch(`${serverUrl}/.well-known/smart-configuration`, {
-    headers: { 'Accept': 'application/json' },
-    signal: AbortSignal.timeout(5000)
-  })
-  if (response.status >= 500) throw new Error(`HTTP ${response.status}`)
-  if (!response.ok) return []
-
-  const smartConfig: unknown = await response.json().catch(() => null)
-  return (isRecord(smartConfig) && stringArray(smartConfig.capabilities)) || []
+  const smartConfig = await fetchSmartConfiguration(serverUrl, { fetchFn: upstreamFetch })
+  return smartConfig?.capabilities ?? []
 }
 
 export async function getFHIRServerInfo(serverUrl: string): Promise<FHIRVersionInfo> {

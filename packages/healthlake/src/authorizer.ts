@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose'
-import { discoverEndpoints } from '@babelfhir-ts/smart-auth'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { verifiableSmartConfiguration } from './smart-configuration'
 
 /** What HealthLake sends the token-validation function of a SMART-enabled data store. */
 export interface HealthLakeEvent {
@@ -83,8 +83,7 @@ export function createHealthLakeAuthorizer(config: HealthLakeAuthorizerConfig): 
   const currentVerifier = (): Promise<Verifier> => {
     const pending = verifier
     if (pending) return pending
-    const next = discoverEndpoints(base, fetchFn).then((smart): Verifier => {
-      if (!smart.issuer || !smart.jwks_uri) throw new Error(`${base} publishes no issuer or jwks_uri in its SMART configuration`)
+    const next = verifiableSmartConfiguration(base, fetchFn).then((smart): Verifier => {
       const keys = createRemoteJWKSet(new URL(smart.jwks_uri), { timeoutDuration: JWKS_TIMEOUT_MS, [customFetch]: fetchFn })
       return { issuer: smart.issuer, keys, expires: now() + DISCOVERY_TTL_MS }
     })

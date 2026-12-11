@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { discoverEndpoints } from '@babelfhir-ts/smart-auth'
-import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { isRecord, optionalString, stringArray } from '@proxy-smart/guards'
+import { verifiableSmartConfiguration } from './smart-configuration'
 
 /** HealthLake's `IdentityProviderConfiguration` for a SMART-enabled data store. */
 export interface HealthLakeIdentityProviderConfiguration {
@@ -33,10 +33,9 @@ const APP_STATE = 'smart-app-state'
 function appStateEndpoint(associated: unknown): string | undefined {
   if (!Array.isArray(associated)) return undefined
   for (const entry of associated) {
-    if (typeof entry !== 'object' || entry === null) continue
-    const url: unknown = Reflect.get(entry, 'url')
-    const capabilities: unknown = Reflect.get(entry, 'capabilities')
-    if (typeof url === 'string' && Array.isArray(capabilities) && capabilities.includes(APP_STATE)) return url
+    if (!isRecord(entry)) continue
+    const url = optionalString(entry.url)
+    if (url && stringArray(entry.capabilities)?.includes(APP_STATE)) return url
   }
   return undefined
 }
@@ -51,15 +50,13 @@ export async function healthLakeIdentityProvider(
   options: IdentityProviderOptions = {},
 ): Promise<HealthLakeIdentityProviderConfiguration> {
   const v2 = options.v2 ?? true
-  const smart = await discoverEndpoints(trimTrailingSlashes(fhirBaseUrl),options.fetchFn ?? globalThis.fetch.bind(globalThis))
-  if (!smart.issuer || !smart.jwks_uri) throw new Error(`${fhirBaseUrl} publishes no issuer or jwks_uri in its SMART configuration`)
-  const published: Record<string, unknown> = { ...smart }
-  if (!Array.isArray(published.code_challenge_methods_supported) || published.code_challenge_methods_supported.length === 0) {
+  const smart = await verifiableSmartConfiguration(fhirBaseUrl, options.fetchFn ?? globalThis.fetch.bind(globalThis))
+  if (!smart.code_challenge_methods_supported?.length) {
     throw new Error(`${fhirBaseUrl} publishes no code_challenge_methods_supported, which HealthLake requires`)
   }
   const metadata: Record<string, unknown> = {}
-  for (const key of PASSED_THROUGH) if (published[key] !== undefined) metadata[key] = published[key]
-  const appState = appStateEndpoint(published.associated_endpoints)
+  for (const key of PASSED_THROUGH) if (smart[key] !== undefined) metadata[key] = smart[key]
+  const appState = appStateEndpoint(smart.associated_endpoints)
   if (appState) metadata.smart_app_state_endpoint = appState
   // HealthLake refuses smart-app-state without its endpoint.
   const capabilities = (smart.capabilities ?? []).filter((c) => c !== APP_STATE || appState)
