@@ -55,7 +55,7 @@ The backend stores the full Keycloak client configuration and adds SMART-specifi
 - **PKCE enforcement** -- required for public clients per SMART STU2
 - **Token lifetimes** -- access token and refresh token expiry
 - **Allowed scopes** -- restrict which scopes the app can request
-- **Web origins** -- CORS origins for browser-based apps
+- **Web origins** -- CORS origins for browser-based apps. Each entry is an exact origin, `http(s)://host[:port]` with no path, or `+` for the origins of the app's redirect URIs. `*` and wildcard hosts or ports are refused with a 400. At startup the backend logs a warning naming each registered client whose stored web origins do not follow this rule; it does not change them
 - **Logo URI** -- displayed in consent screens and app store
 - **Preferred identity provider** -- the brokered provider the app's users sign in with. Authorize requests that name none get `kc_idp_hint` for it, so users skip the provider choice and a silent sign-in (`prompt=none`) can reach that provider's session. Must name an enabled provider that signs people in; empty clears it. See [Identity Providers](identity-providers)
 - **Required ACR** -- an `acr` the brokered provider must report for the sign-in, one the provider lists in its `acr_values_supported`. Authorize requests that name no `acr_values` ask the provider for it. The token endpoint only issues tokens whose `upstream_acr` claim matches, refreshes included. A Keycloak session that started with another sign-in method has to end before the app can be used. See [Identity Providers](identity-providers#how-the-user-signed-in-at-the-provider-upstream-acr)
