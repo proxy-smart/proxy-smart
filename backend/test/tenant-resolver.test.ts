@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach } from 'bun:test'
 import { Elysia } from 'elysia'
 import { config } from '../src/config'
 import type { TenantResolver } from '@proxy-smart/extension-api'
-import { forEachTenant, registerTenantResolver, tenantContextPlugin } from '../src/lib/tenant-resolver'
+import { forEachTenant, registerTenantResolver, tenantContextPlugin, tlsAskRoutes } from '../src/lib/tenant-resolver'
 
 const ACME = { realm: 'acme', origin: 'https://acme.example.org' }
 const GLOBEX = { realm: 'globex', origin: 'https://globex.example.org' }
@@ -81,5 +81,37 @@ describe('tenant resolver', () => {
       if (config.keycloak.realm === 'acme') throw new Error('acme is down')
     })
     expect(realms).toEqual([config.keycloak.defaultRealm, 'acme', 'globex'])
+  })
+})
+
+describe('on-demand TLS ask', () => {
+  const ownHost = new URL(config.defaultBaseUrl).hostname
+  const ask = (domain: string, via = 'http://proxy-smart-backend:8445') =>
+    new Elysia().use(tenantContextPlugin).use(tlsAskRoutes)
+      .handle(new Request(`${via}/tenancy/tls-ask?domain=${encodeURIComponent(domain)}`))
+
+  it('allows only the deployment host when no resolver is registered', async () => {
+    expect((await ask(ownHost)).status).toBe(200)
+    expect((await ask('acme.example.org')).status).toBe(404)
+  })
+
+  it('allows a host the resolver maps to a tenant, asked from a host it does not know', async () => {
+    unregister = registerTenantResolver(byHost)
+    const res = await ask('ACME.example.org.')
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('')
+  })
+
+  it('refuses hosts that resolve to the default realm, to no tenant, or are not host names', async () => {
+    unregister = registerTenantResolver(byHost)
+    for (const domain of ['api.example.org', 'unknown.example.org', '', 'acme.example.org:8443', 'acme.example.org/x', 'user@acme.example.org', 'a'.repeat(254)]) {
+      expect({ domain, status: (await ask(domain)).status }).toEqual({ domain, status: 404 })
+    }
+  })
+
+  it('refuses when the resolver fails', async () => {
+    unregister = registerTenantResolver({ resolve: () => Promise.reject(new Error('database down')), list: async () => [] })
+    expect((await ask('acme.example.org')).status).toBe(404)
+    expect((await ask(ownHost)).status).toBe(200)
   })
 })
