@@ -624,10 +624,8 @@
         "https://proxy-smart.com/webapp/*"
       ],
       "webOrigins": [
-        "http://localhost:*",
-        "https://beta.proxy-smart.com",
-        "https://api.proxy-smart.com",
-        "https://proxy-smart.com"
+        "http://localhost:5173",
+        "http://localhost:8445"
       ],
       "protocol": "openid-connect",
       "publicClient": true,
@@ -678,8 +676,6 @@
         "https://insiders.vscode.dev/redirect"
       ],
       "webOrigins": [
-        "http://localhost:*",
-        "http://127.0.0.1:*",
         "https://vscode.dev",
         "https://insiders.vscode.dev"
       ],
@@ -821,10 +817,7 @@
       ],
       "webOrigins": [
         "http://localhost:5176",
-        "http://localhost:8445",
-        "https://beta.proxy-smart.com",
-        "https://patient.maxhealth.tech",
-        "*"
+        "http://localhost:8445"
       ],
       "protocol": "openid-connect",
       "publicClient": true,
@@ -880,15 +873,11 @@
         "http://localhost:5181/*",
         "http://localhost:8445/auth/smart-callback",
         "https://dicom.maxhealth.tech/*",
-        "https://dicom-viewer-3yz.pages.dev/*",
         "https://beta.proxy-smart.com/auth/smart-callback",
         "https://proxy-smart.com/auth/smart-callback"
       ],
       "webOrigins": [
-        "http://localhost:5181",
-        "https://dicom.maxhealth.tech",
-        "https://dicom-viewer-3yz.pages.dev",
-        "*"
+        "http://localhost:5181"
       ],
       "protocol": "openid-connect",
       "publicClient": true,
@@ -943,10 +932,7 @@
       ],
       "webOrigins": [
         "http://localhost:5174",
-        "http://localhost:8445",
-        "https://beta.proxy-smart.com",
-        "https://consent.maxhealth.tech",
-        "*"
+        "http://localhost:8445"
       ],
       "protocol": "openid-connect",
       "publicClient": true,
@@ -1009,10 +995,7 @@
       ],
       "webOrigins": [
         "http://localhost:5175",
-        "http://localhost:8445",
-        "https://beta.proxy-smart.com",
-        "https://dtr.maxhealth.tech",
-        "*"
+        "http://localhost:8445"
       ],
       "protocol": "openid-connect",
       "publicClient": true,
@@ -1074,8 +1057,7 @@
         "http://localhost:8445/auth/smart-callback"
       ],
       "webOrigins": [
-        "http://localhost:4567",
-        "*"
+        "http://localhost:4567"
       ],
       "protocol": "openid-connect",
       "publicClient": true,

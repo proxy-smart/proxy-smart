@@ -25,9 +25,9 @@ import { maskClientSecret } from '@/lib/secret-mask'
 import { BACKEND_SERVICE_DEFAULT_SCOPES, STANDARD_OIDC_DEFAULT_SCOPES } from '@/lib/oauth-scopes'
 import { invalidateClientConfig } from '@/lib/smart-client-config-cache'
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation'
-import { buildCreatePlan, overlappingScopesRejection, validateCreateRequest } from './create-representation'
+import { buildCreatePlan, validateCreateRequest } from './create-representation'
 import { preferredIdentityProviderRejection } from './preferred-identity-provider'
-import { buildUpdateRepresentation } from './update-representation'
+import { buildUpdateRepresentation, validateUpdateRequest } from './update-representation'
 import { ensureResourceIndicatorsScope, removeResourceAudience } from '@/lib/kc-system-provisioning'
 import { resourceServerRejection } from '@/lib/resource-server-exchange'
 import { findRealmAppClient, isRealmAppClient } from '@/lib/realm-clients'
@@ -210,7 +210,7 @@ export const smartAppsRoutes = new Elysia({ prefix: '/smart-apps', tags: ['smart
       }
       const client = { id: existing.id, clientId: existing.clientId }
 
-      const rejection = overlappingScopesRejection(body)
+      const rejection = validateUpdateRequest(body)
         ?? (body.resourceServer ? resourceServerRejection(client.clientId) : null)
         ?? await preferredIdentityProviderRejection((alias) => admin.identityProviders.findOne({ alias }), body.preferredIdentityProvider)
       if (rejection) {
