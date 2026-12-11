@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.5-beta.202612111442.dad6d674d] - 2026-12-11
+
+- 🔧 Chores & Improvements: Minor CI/tenant initialization updates
+  - ci(beta): tenant overlay passes Keycloak admin login to backend and bootstraps tenant realms and least-privilege client at startup (tenant host switching context)
+  - Note: standard backend remains unaffected unless tenant hosts are switched on
+
+**Full Changelog**: https://github.com/proxy-smart/proxy-smart/pull/1654
+
+
 ## [0.9.4-alpha.202612101845.0ac7acd1d] - 2026-12-10
 
 - ✨ Features: tenancy-scoped sessions, URIs, and state (per-tenant isolation) for safer multi-tenant operation
