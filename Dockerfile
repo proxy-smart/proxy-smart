@@ -27,15 +27,17 @@ COPY packages/auth/package.json ./packages/auth/
 COPY packages/app-store/package.json ./packages/app-store/
 COPY packages/site-kit/package.json ./packages/site-kit/
 
-# The registry token comes in as a BuildKit secret so it never lands in an image
-# layer; the retry loop, the fail-fast token check and the workspace narrowing
+# The registry tokens (GitHub Packages, and npm.maxhealth.tech for @babelfhir-ts)
+# come in as BuildKit secrets so they never land in an image layer; the retry loop, the fail-fast token check and the workspace narrowing
 # (BUN_WORKSPACES) are shared with CI.
 COPY scripts/bun-install.sh ./scripts/
 
 # Every dependency of the Docker-relevant workspaces, for the build stages
 FROM install-base AS build-deps
 RUN --mount=type=secret,id=gh_packages_token \
+    --mount=type=secret,id=maxhealth_npm_token \
     GH_PACKAGES_TOKEN="$(cat /run/secrets/gh_packages_token 2>/dev/null || true)" \
+    MAXHEALTH_NPM_TOKEN="$(cat /run/secrets/maxhealth_npm_token 2>/dev/null || true)" \
     BUN_WORKSPACES="backend packages/guards packages/extension-api packages/auth packages/app-store packages/site-kit packages/patient-picker" \
     sh ./scripts/bun-install.sh
 
@@ -45,7 +47,9 @@ COPY config/ ./config/
 # Production dependencies only, for the runtime image: no build or docs tooling
 FROM install-base AS runtime-deps
 RUN --mount=type=secret,id=gh_packages_token \
+    --mount=type=secret,id=maxhealth_npm_token \
     GH_PACKAGES_TOKEN="$(cat /run/secrets/gh_packages_token 2>/dev/null || true)" \
+    MAXHEALTH_NPM_TOKEN="$(cat /run/secrets/maxhealth_npm_token 2>/dev/null || true)" \
     BUN_WORKSPACES="backend packages/guards packages/extension-api packages/auth packages/app-store packages/site-kit" \
     sh ./scripts/bun-install.sh --production
 

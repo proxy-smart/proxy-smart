@@ -121,6 +121,7 @@ jobs:
         uses: ./.github/actions/bun-install
         with:
           token: ${{ secrets.GH_PACKAGES_TOKEN }}
+          registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
 
       # The pinned admin UI release, before the image build copies webapp-dist/ in.
       - name: Install admin UI
@@ -143,6 +144,7 @@ jobs:
             BUILD_SHA=${{ github.sha }}
           secrets: |
             gh_packages_token=${{ secrets.GH_PACKAGES_TOKEN }}
+            maxhealth_npm_token=${{ secrets.MAXHEALTH_NPM_TOKEN }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -162,6 +164,7 @@ jobs:
           # falling back only trades a clear error for an 18-minute stall.
           secrets: |
             gh_packages_token=${{ secrets.GH_PACKAGES_TOKEN }}
+            maxhealth_npm_token=${{ secrets.MAXHEALTH_NPM_TOKEN }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

@@ -26,6 +26,8 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      MAXHEALTH_NPM_TOKEN: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
     steps:
       - uses: actions/checkout@v7
 
@@ -43,14 +45,17 @@ jobs:
         uses: ./.github/actions/bun-install
         with:
           token: ${{ secrets.GH_PACKAGES_TOKEN }}
+          registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
 
       # Resolved once, so the build and its babelfhir-<version> tag name the same release.
-      # @babelfhir-ts/codegen and its parity history are private in another org, hence GH_PACKAGES_TOKEN.
+      # @babelfhir-ts/codegen is on npm.maxhealth.tech (MAXHEALTH_NPM_TOKEN); its parity history is
+      # private in another org, hence GH_PACKAGES_TOKEN.
       - name: Resolve the generator
         env:
           GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
         run: |
-          npm config set @babelfhir-ts:registry https://npm.pkg.github.com --location=user
+          npm config set @babelfhir-ts:registry https://npm.maxhealth.tech/ --location=user
+          npm config set "//npm.maxhealth.tech/:_authToken" '${MAXHEALTH_NPM_TOKEN}' --location=user
           echo "BABELFHIR_VERSION=$(./node_modules/.bin/resolve-babelfhir --explain)" >> "$GITHUB_ENV"
 
       - name: Decide the release (ig-tools release-plan)

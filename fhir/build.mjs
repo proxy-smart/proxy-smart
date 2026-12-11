@@ -11,8 +11,8 @@ import { compileIg, DEFAULT_GENERATOR_PACKAGE, resolveGenerator } from "@max-hea
 
 process.chdir(resolve(import.meta.dirname, ".."));
 
-// @babelfhir-ts/*, the generator and the runtime packages alike, lives on GitHub Packages.
-process.env["npm_config_@babelfhir-ts:registry"] ??= "https://npm.pkg.github.com";
+// @babelfhir-ts/*, the generator and the runtime packages alike, lives on npm.maxhealth.tech.
+process.env["npm_config_@babelfhir-ts:registry"] ??= "https://npm.maxhealth.tech/";
 
 const generator = (await resolveGenerator({ log: (line) => console.log(line) })).version;
 

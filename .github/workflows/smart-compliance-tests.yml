@@ -352,6 +352,7 @@ jobs:
         uses: ./.github/actions/bun-install
         with:
           token: ${{ secrets.GH_PACKAGES_TOKEN }}
+          registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
 
       - name: Build Patient Picker
         if: steps.config.outputs.target != 'deployed'
