@@ -839,6 +839,10 @@ jobs:
           mkdir -p $GITHUB_WORKSPACE/node_modules
           cp -r /tmp/playwright-setup/node_modules/playwright* $GITHUB_WORKSPACE/node_modules/ || true
 
+      - name: Patient Picker layout
+        if: steps.config.outputs.mode == 'conformance' && steps.config.outputs.target != 'deployed'
+        run: cd packages/patient-picker && npm run test:e2e
+
       - name: Setup Ruby
         if: steps.config.outputs.mode == 'conformance'
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0

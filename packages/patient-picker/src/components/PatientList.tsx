@@ -1,8 +1,8 @@
 import { useState, useCallback, useEffect } from "react"
 import { toast } from "sonner"
 import { searchPatients, listPatients, resourcesOfType, type Patient } from "@/lib/api-client"
-import { formatHumanName, Input, Button, Spinner, Badge, ScrollArea } from "@max-health-inc/shared-ui"
-import { SelectableRow, Fact } from "@/components/SelectableRow"
+import { formatHumanName, Input, Button, Spinner, Badge } from "@max-health-inc/shared-ui"
+import { SelectableRow, SelectableRowList, Fact } from "@/components/SelectableRow"
 import { Search, User, Calendar, Hash, ChevronLeft, ChevronRight } from "lucide-react"
 
 const PAGE_SIZE = 10
@@ -138,18 +138,16 @@ export function PatientList({ onSelect, selected }: PatientListProps) {
               {browseTotal !== null ? `${browseTotal} patients` : "All patients"} — select one or search above
             </p>
           )}
-          <ScrollArea className="max-h-[400px]">
-            <div className="space-y-2 pr-1">
-              {displayPatients.map((patient) => (
-                <PatientRow
-                  key={patient.id}
-                  patient={patient}
-                  isSelected={selected?.id === patient.id}
-                  onSelect={onSelect}
-                />
-              ))}
-            </div>
-          </ScrollArea>
+          <SelectableRowList>
+            {displayPatients.map((patient) => (
+              <PatientRow
+                key={patient.id}
+                patient={patient}
+                isSelected={selected?.id === patient.id}
+                onSelect={onSelect}
+              />
+            ))}
+          </SelectableRowList>
 
           {/* Pagination (browse mode only) */}
           {!showSearchResults && browseTotal !== null && browseTotal > PAGE_SIZE && (

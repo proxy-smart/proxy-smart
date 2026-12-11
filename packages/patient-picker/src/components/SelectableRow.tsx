@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import type { ReactNode } from "react"
-import { Badge, Card, CardContent } from "@max-health-inc/shared-ui"
+import { Badge, Card, CardContent, ScrollArea } from "@max-health-inc/shared-ui"
 import type { LucideIcon } from "lucide-react"
 
 /** One choosable resource in a picker list: icon, title, a line of facts, and the selected mark. */
@@ -51,5 +51,14 @@ export function Fact({ icon: Icon, children }: { icon: LucideIcon; children: Rea
       <Icon className="h-3 w-3" />
       {children}
     </span>
+  )
+}
+
+/** Scrolls inside its bound. The viewport must inherit the max-height, or rows overflow onto the submit button below. */
+export function SelectableRowList({ children }: { children: ReactNode }) {
+  return (
+    <ScrollArea className="max-h-[min(400px,50dvh)] [&>[data-slot=scroll-area-viewport]]:max-h-[inherit]">
+      <div className="space-y-2 pr-3">{children}</div>
+    </ScrollArea>
   )
 }
