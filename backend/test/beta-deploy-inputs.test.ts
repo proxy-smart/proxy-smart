@@ -102,3 +102,29 @@ describe('downstream image repositories', () => {
     expect(JSON.parse(run(`downstream_repos_json ''`).stdout)).toEqual([])
   })
 })
+
+describe('service environment for the canary', () => {
+  const bun = process.execPath.replace(/\\/g, '/')
+  const config = (environment: Record<string, string | null>) =>
+    JSON.stringify({ services: { backend: { environment }, keycloak: { environment: { KC: '1' } } } })
+  const envOf = (json: string, service = 'backend') =>
+    run(`printf '%s' "$CONFIG" | service_env ${service} '${bun}'`, { CONFIG: json })
+
+  it('prints the named service environment as an env file, overlay and env_file entries included', () => {
+    const result = envOf(config({ PORT: '8445', KEYCLOAK_ADMIN: 'admin', TENANT_DOMAIN: 'beta.example.com' }))
+    expect(result.code).toBe(0)
+    expect(result.stdout.split('\n')).toEqual(['PORT=8445', 'KEYCLOAK_ADMIN=admin', 'TENANT_DOMAIN=beta.example.com'])
+  })
+
+  it('turns compose dollar escapes back into literal dollars and skips unset entries', () => {
+    expect(envOf(config({ PASSWORD: 'p$$w', UNSET: null })).stdout).toBe('PASSWORD=p$w')
+  })
+
+  it('fails on a missing service or a value an env file cannot hold, without printing the value', () => {
+    expect(envOf(config({ A: '1' }), 'canary').code).not.toBe(0)
+    const multiline = envOf(config({ KEY: 'line1\nsecret-line2' }))
+    expect(multiline.code).not.toBe(0)
+    expect(multiline.stderr).toContain('KEY spans several lines')
+    expect(multiline.stderr).not.toContain('secret-line2')
+  })
+})

@@ -128,32 +128,17 @@ done
 
 # ── 6. Canary Test ──
 echo '🔬 Canary-testing new backend image before swap...'
-ORTHANC_PW=$(grep '^ORTHANC_PASSWORD=' .env.beta | cut -d= -f2)
 CANARY=proxy-smart-backend-canary
 
 docker rm -f $CANARY 2>/dev/null || true
 
+# The canary gets the backend service's own environment, overlays included, on a port of its own.
+(umask 077; $COMPOSE config --format json | service_env backend docker run --rm -i --entrypoint bun "$BACKEND_IMG" > .env.canary)
 docker run -d --name $CANARY \
-  --network proxy-smart-beta-network \
-  --memory 1024m \
-  --env-file .env.beta \
-  --env-file .env.extra \
+  --network proxy-smart-beta-network --memory 1024m \
+  --env-file .env.canary -e PORT=9445 \
   -p 127.0.0.1:9445:9445 \
   -v "$DEPLOY_DIR/proxy-signing-key.pem:/run/secrets/proxy-signing-key.pem:ro" \
-  -e NODE_ENV=production \
-  -e PORT=9445 \
-  -e BASE_URL=https://beta.proxy-smart.com \
-  -e KEYCLOAK_BASE_URL=http://keycloak:8080/auth \
-  -e KEYCLOAK_PUBLIC_URL=https://beta.proxy-smart.com/auth \
-  -e KEYCLOAK_DOMAIN=beta.proxy-smart.com \
-  -e "KEYCLOAK_REALM=${REALM}" \
-  -e KEYCLOAK_ADMIN_CLIENT_ID=admin-service \
-  -e FHIR_SERVER_BASE=http://hapi-fhir:8080/fhir \
-  -e CORS_ORIGINS=https://beta.proxy-smart.com,http://localhost:4567 \
-  -e DICOMWEB_BASE_URL=http://orthanc:8042/dicom-web \
-  -e DICOMWEB_USERNAME=${ORTHANC_USERNAME:-orthanc} \
-  -e DICOMWEB_PASSWORD="$ORTHANC_PW" \
-  -e PROXY_SIGNING_KEY_FILE=/run/secrets/proxy-signing-key.pem \
   "$BACKEND_IMG"
 
 CANARY_OK=false
@@ -181,6 +166,7 @@ if [ "$CANARY_OK" != 'true' ]; then
   docker logs --tail 80 $CANARY 2>&1 || true
 fi
 docker rm -f $CANARY 2>/dev/null || true
+rm -f .env.canary
 
 if [ "$CANARY_OK" != 'true' ]; then
   echo '❌ CANARY FAILED — aborting deploy to keep current version running'
