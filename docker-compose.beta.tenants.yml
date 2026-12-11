@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Max Health Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+# Tenant hosts *.${TENANT_DOMAIN}, layered over docker-compose.beta.yml. Only an extended backend image that
+# registers a tenant resolver serves them; the standard image would answer every subdomain as its own realm.
+#
+#   docker compose -f docker-compose.beta.yml -f docker-compose.beta.tenants.yml --env-file .env.beta up -d
+#
+# Certificates are obtained per host on first use (HTTP-01 or TLS-ALPN-01), after the backend's
+# /tenancy/tls-ask allows the host. The wildcard DNS record must point at this host.
+#
+# Path patterns: a * between segments or before a trailing * makes the whole pattern a glob, whose
+# every * matches within one segment, so deeper paths need their own entries.
+
+services:
+  keycloak:
+    labels:
+      # Main host: another realm's browser endpoints answer 404, so it never shows a tenant's sign-in.
+      caddy.@foreign_realm.path: "/auth/realms/*/protocol/openid-connect/auth /auth/realms/*/protocol/openid-connect/logout /auth/realms/*/protocol/openid-connect/logout/backchannel-logout /auth/realms/*/protocol/openid-connect/certs /auth/realms/*/broker/* /auth/realms/*/broker/*/* /auth/realms/*/login-actions/* /auth/realms/*/device /auth/realms/*/device/* /auth/realms/*/account /auth/realms/*/account/* /auth/realms/*/account/*/* /auth/realms/*/account/*/*/*"
+      caddy.@foreign_realm.not: "path /auth/realms/${KEYCLOAK_REALM:-proxy-smart} /auth/realms/${KEYCLOAK_REALM:-proxy-smart}/*"
+      caddy.respond: "@foreign_realm 404"
+      # Tenant hosts: the same browser endpoints for any realm; the backend's tenant resolver decides the rest.
+      caddy_1: "*.${TENANT_DOMAIN:?Set TENANT_DOMAIN}"
+      caddy_1.@tenant_keycloak.path: "/auth/realms/*/protocol/openid-connect/auth /auth/realms/*/protocol/openid-connect/logout /auth/realms/*/protocol/openid-connect/logout/backchannel-logout /auth/realms/*/protocol/openid-connect/certs /auth/realms/*/broker/* /auth/realms/*/broker/*/* /auth/realms/*/login-actions/* /auth/realms/*/device /auth/realms/*/device/* /auth/realms/*/account /auth/realms/*/account/* /auth/realms/*/account/*/* /auth/realms/*/account/*/*/* /auth/resources/* /auth/js/*"
+      caddy_1.0_reverse_proxy: "@tenant_keycloak {{upstreams 8080}}"
+
+  backend:
+    environment:
+      TENANT_DOMAIN: ${TENANT_DOMAIN:?Set TENANT_DOMAIN}
+    labels:
+      caddy_1: "*.${TENANT_DOMAIN:?Set TENANT_DOMAIN}"
+      caddy_1.tls.on_demand: ""
+      caddy_1.import: security_headers
+      caddy_1.header: X-Robots-Tag "noindex, nofollow"
+      # The deployment's own realm is never served on a tenant host; path matching ignores letter case.
+      caddy_1.@default_realm.path: "/auth/realms/${KEYCLOAK_REALM:-proxy-smart} /auth/realms/${KEYCLOAK_REALM:-proxy-smart}/*"
+      caddy_1.respond: "@default_realm 404"
+      caddy_1.1_reverse_proxy: "{{upstreams 8445}}"

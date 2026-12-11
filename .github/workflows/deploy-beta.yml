@@ -55,6 +55,8 @@ on:
         required: false
       RESEND_API_KEY:
         required: false
+      BETA_EXTRA_ENV:
+        required: false
       APP_ID:
         required: true
       APP_PRIVATE_KEY:
@@ -243,11 +245,67 @@ jobs:
           build-args: |
             BASE_IMAGE=${{ env.IMAGE_PREFIX }}/keycloak:base-beta-${{ inputs.app_version }}
 
+  # Downstream repos build extended images FROM the backend image above; backend-image waits for their tag.
+  downstream-images:
+    name: Notify Downstream Image Repos
+    needs: [build-images]
+    if: needs.build-images.result == 'success' && vars.DOWNSTREAM_IMAGE_REPOS != ''
+    uses: ./.github/workflows/downstream-images.yml
+    with:
+      tag: beta-${{ inputs.app_version }}
+      image: ghcr.io/${{ github.repository }}/backend
+      channel: beta
+      source_branch: ${{ inputs.source_branch }}
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+
+  backend-image:
+    name: Resolve Backend Image
+    needs: [build-images]
+    if: always() && (needs.build-images.result == 'success' || needs.build-images.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      image: ${{ steps.resolve.outputs.image }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      separate_pull: ${{ steps.resolve.outputs.separate_pull }}
+    steps:
+      - name: Checkout deploy scripts
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_branch }}
+          sparse-checkout: .github/scripts
+
+      - name: Resolve backend image
+        id: resolve
+        env:
+          EXTENDED_IMAGE: ${{ vars.BETA_BACKEND_IMAGE }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+          APP_VERSION: ${{ inputs.app_version }}
+        run: |
+          . .github/scripts/deploy-inputs.sh
+          export STANDARD_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/backend"
+          export IMAGE_TAG="beta-${APP_VERSION:-latest}"
+          if [ -n "$EXTENDED_IMAGE" ] && ! printf '%s' "$GH_PACKAGES_TOKEN" \
+              | docker login "$(image_registry "$EXTENDED_IMAGE")" -u "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1; then
+            echo "::warning::Could not sign in to the extended backend image's registry; deploying the standard image"
+            EXTENDED_IMAGE=""
+          fi
+          export EXTENDED_IMAGE
+          image="$(resolve_backend_image)"
+          separate_pull=false
+          if [ "$image" != "${STANDARD_IMAGE}:${IMAGE_TAG}" ] && [ "$(image_namespace "$image")" != "$(image_namespace "$STANDARD_IMAGE")" ]; then
+            separate_pull=true
+          fi
+          echo "Backend image: ${image}"
+          { echo "image=${image}"; echo "tag=${IMAGE_TAG}"; echo "separate_pull=${separate_pull}"; } >> "$GITHUB_OUTPUT"
+
   # ── Deploy to VPS via SSH ──
   deploy:
     name: Deploy Beta (VPS – Docker Compose)
-    needs: [build-images]
-    if: always() && (needs.build-images.result == 'success' || needs.build-images.result == 'skipped')
+    needs: [build-images, backend-image]
+    if: always() && (needs.build-images.result == 'success' || needs.build-images.result == 'skipped') && needs.backend-image.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -281,13 +339,11 @@ jobs:
           known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
 
       - name: Compute image tag
+        env:
+          IMAGE_TAG: ${{ needs.backend-image.outputs.tag }}
+          BACKEND_IMAGE: ${{ needs.backend-image.outputs.image }}
         run: |
-          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> $GITHUB_ENV
-          if [ -n "${{ inputs.app_version }}" ]; then
-            echo "IMAGE_TAG=beta-${{ inputs.app_version }}" >> $GITHUB_ENV
-          else
-            echo "IMAGE_TAG=beta-latest" >> $GITHUB_ENV
-          fi
+          { echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}"; echo "IMAGE_TAG=${IMAGE_TAG}"; echo "BACKEND_IMAGE=${BACKEND_IMAGE}"; } >> "$GITHUB_ENV"
 
       - name: Prepare VPS
         env:
@@ -299,9 +355,19 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           BETA_KEYCLOAK_REALM: ${{ needs.build-images.outputs.keycloak_realm }}
+          BETA_EXTRA_ENV: ${{ secrets.BETA_EXTRA_ENV }}
+          TENANT_DOMAIN: ${{ vars.BETA_TENANT_DOMAIN }}
         run: |
           echo "🚀 Deploying Beta v${{ inputs.app_version || 'latest' }} to VPS..."
           : "${BETA_KEYCLOAK_REALM:?the build job names the realm from the infra declaration}"
+          . .github/scripts/deploy-inputs.sh
+          if [ -n "$TENANT_DOMAIN" ] && ! is_domain_name "$TENANT_DOMAIN"; then
+            echo "::error::BETA_TENANT_DOMAIN must be a lowercase domain name such as beta.example.org"
+            exit 1
+          fi
+          EXTRA_ENV="$BETA_EXTRA_ENV" validate_extra_env BACKEND_IMAGE KEYCLOAK_IMAGE KEYCLOAK_REALM TENANT_DOMAIN \
+            POSTGRES_PASSWORD KC_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_ADMIN_CLIENT_SECRET \
+            SHL_EXCHANGE_CLIENT_SECRET ORTHANC_PASSWORD OPENAI_API_KEY RESEND_API_KEY > "$RUNNER_TEMP/extra.env"
 
           # Create deploy directory
           ${SSH_CMD} "sudo mkdir -p ${DEPLOY_DIR} && sudo chown \$(whoami):\$(whoami) ${DEPLOY_DIR}"
@@ -321,11 +387,11 @@ jobs:
           # Copy deploy files to VPS
           ${SSH_CMD} "rm -rf ${DEPLOY_DIR}/realm-idps"
           ${SCP_CMD} -r realm-idps ${VPS_TARGET}:${DEPLOY_DIR}/realm-idps
-          ${SCP_CMD} docker-compose.beta.yml docker-compose.postgres.yml ${VPS_TARGET}:${DEPLOY_DIR}/
+          ${SCP_CMD} docker-compose.beta.yml docker-compose.beta.tenants.yml docker-compose.postgres.yml ${VPS_TARGET}:${DEPLOY_DIR}/
           ${SCP_CMD} docker-compose.caddy.yml ${VPS_TARGET}:${DEPLOY_DIR}/
           ${SCP_CMD} scripts/seed/fhir-seed-bundle.json ${VPS_TARGET}:${DEPLOY_DIR}/fhir-seed-bundle.json
           ${SCP_CMD} scripts/seed/seed-dicom.sh ${VPS_TARGET}:${DEPLOY_DIR}/seed-dicom.sh
-          ${SCP_CMD} .github/scripts/deploy-beta-remote.sh .github/scripts/beta-keycloak.sh ${VPS_TARGET}:${DEPLOY_DIR}/
+          ${SCP_CMD} .github/scripts/deploy-beta-remote.sh .github/scripts/beta-keycloak.sh .github/scripts/deploy-inputs.sh ${VPS_TARGET}:${DEPLOY_DIR}/
           ${SSH_CMD} "chmod +x ${DEPLOY_DIR}/seed-dicom.sh ${DEPLOY_DIR}/deploy-beta-remote.sh && mkdir -p ${DEPLOY_DIR}/dicom"
 
           # Copy DICOM files if present
@@ -362,15 +428,21 @@ jobs:
             "ORTHANC_PASSWORD=${BETA_ORTHANC_PASSWORD}" \
             "OPENAI_API_KEY=${OPENAI_API_KEY}" \
             "RESEND_API_KEY=${RESEND_API_KEY}" \
-            "BACKEND_IMAGE=${IMAGE_PREFIX}/backend:${IMAGE_TAG}" \
+            "BACKEND_IMAGE=${BACKEND_IMAGE}" \
             "KEYCLOAK_IMAGE=${IMAGE_PREFIX}/keycloak:${IMAGE_TAG}" \
             "KEYCLOAK_REALM=${BETA_KEYCLOAK_REALM}" \
+            ${TENANT_DOMAIN:+"TENANT_DOMAIN=${TENANT_DOMAIN}"} \
           | ${SSH_CMD} "cat > ${DEPLOY_DIR}/.env.beta && chmod 600 ${DEPLOY_DIR}/.env.beta"
+
+          # Read by the backend container and the canary only; written every deploy, so a removed line is gone.
+          ${SSH_CMD} "umask 077 && cat > ${DEPLOY_DIR}/.env.extra" < "$RUNNER_TEMP/extra.env"
+          rm -f "$RUNNER_TEMP/extra.env"
 
       - name: Run deployment
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_ACTOR: ${{ github.actor }}
+          BACKEND_PULL_TOKEN: ${{ needs.backend-image.outputs.separate_pull == 'true' && secrets.GH_PACKAGES_TOKEN || '' }}
         run: |
           # Secrets go over stdin, not in the ssh command. Anything in that
           # command becomes an argument of the remote shell, so it is visible in
@@ -378,7 +450,7 @@ jobs:
           #
           # RESEND_API_KEY is not sent at all: the step above already wrote it
           # into .env.beta (mode 600) on that host, and the script reads it there.
-          printf 'GH_TOKEN=%s\n' "${GH_TOKEN}" \
+          { printf 'GH_TOKEN=%s\n' "${GH_TOKEN}"; [ -z "${BACKEND_PULL_TOKEN}" ] || printf 'BACKEND_PULL_TOKEN=%s\n' "${BACKEND_PULL_TOKEN}"; } \
           | ${SSH_CMD} "DEPLOY_DIR='${DEPLOY_DIR}' GH_ACTOR='${GH_ACTOR}' bash '${DEPLOY_DIR}/deploy-beta-remote.sh'"
 
       - name: Verify deployment

@@ -4,7 +4,7 @@
 # deploy-beta-remote.sh — Runs on VPS to deploy the beta stack
 #
 # Required env vars: DEPLOY_DIR, GH_ACTOR
-# Required on stdin: KEY=VALUE lines carrying the secrets (GH_TOKEN)
+# Required on stdin: KEY=VALUE lines carrying the secrets (GH_TOKEN; BACKEND_PULL_TOKEN when the backend image needs its own login)
 set -euo pipefail
 
 # Secrets arrive on stdin rather than in the ssh command. Anything in that
@@ -26,6 +26,13 @@ fi
 
 cd "$DEPLOY_DIR"
 COMPOSE="docker compose -f docker-compose.beta.yml --env-file .env.beta"
+# Tenant hosts are served only by an extended backend image that registers a tenant resolver.
+TENANT_DOMAIN="$(sed -n 's/^TENANT_DOMAIN=//p' .env.beta 2>/dev/null | head -1 || true)"
+if [ -n "$TENANT_DOMAIN" ]; then
+  COMPOSE="docker compose -f docker-compose.beta.yml -f docker-compose.beta.tenants.yml --env-file .env.beta"
+fi
+touch .env.extra
+chmod 600 .env.extra
 # No default: the live realm is renamed to this name, so a missing one must stop the deploy.
 REALM="$(sed -n 's/^KEYCLOAK_REALM=//p' .env.beta 2>/dev/null | head -1 || true)"
 : "${REALM:?KEYCLOAK_REALM is required in .env.beta}"
@@ -38,6 +45,7 @@ RESEND_API_KEY="$(sed -n 's/^RESEND_API_KEY=//p' .env.beta 2>/dev/null | head -1
 export RESEND_API_KEY
 
 . ./beta-keycloak.sh
+. ./deploy-inputs.sh
 
 # ── 1. GHCR Login ──
 echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
@@ -45,6 +53,7 @@ echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
 # ── 2. Caddy Proxy (keep running if healthy and current — avoids downtime) ──
 # Current means compose's hash of the whole service, labels included, so a changed snippet is applied too.
 docker network create caddy 2>/dev/null || true
+export CADDY_ON_DEMAND_ASK=http://proxy-smart-backend-beta:8445/tenancy/tls-ask
 CADDY_HASH=$(docker compose -p caddy-proxy -f docker-compose.caddy.yml config --hash caddy | awk '{print $2}')
 if docker inspect -f '{{.State.Running}}' caddy-proxy 2>/dev/null | grep -q true && \
    [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' caddy-proxy)" = "$CADDY_HASH" ]; then
@@ -57,7 +66,18 @@ fi
 
 # ── 3. Pull Images ──
 echo '📦 Pulling pre-built images...'
-$COMPOSE pull
+BACKEND_IMG=$(sed -n 's/^BACKEND_IMAGE=//p' .env.beta | head -1)
+if [ -n "${BACKEND_PULL_TOKEN:-}" ]; then
+  # A separate client config, so the registry login above stays in place for the other images.
+  PULL_CONFIG=$(mktemp -d)
+  echo "$BACKEND_PULL_TOKEN" | DOCKER_CONFIG="$PULL_CONFIG" docker login "$(image_registry "$BACKEND_IMG")" -u "$GH_ACTOR" --password-stdin
+  DOCKER_CONFIG="$PULL_CONFIG" docker pull "$BACKEND_IMG"
+  rm -rf "$PULL_CONFIG"
+  mapfile -t OTHER_SERVICES < <($COMPOSE config --services | grep -vx backend)
+  $COMPOSE pull "${OTHER_SERVICES[@]}"
+else
+  $COMPOSE pull
+fi
 
 # ── 4. Start Infrastructure ──
 echo '🏗️ Starting infrastructure services (postgres, keycloak, hapi-fhir, orthanc)...'
@@ -108,7 +128,6 @@ done
 
 # ── 6. Canary Test ──
 echo '🔬 Canary-testing new backend image before swap...'
-BACKEND_IMG=$(grep BACKEND_IMAGE .env.beta | cut -d= -f2)
 ORTHANC_PW=$(grep '^ORTHANC_PASSWORD=' .env.beta | cut -d= -f2)
 CANARY=proxy-smart-backend-canary
 
@@ -118,6 +137,7 @@ docker run -d --name $CANARY \
   --network proxy-smart-beta-network \
   --memory 1024m \
   --env-file .env.beta \
+  --env-file .env.extra \
   -p 127.0.0.1:9445:9445 \
   -v "$DEPLOY_DIR/proxy-signing-key.pem:/run/secrets/proxy-signing-key.pem:ro" \
   -e NODE_ENV=production \

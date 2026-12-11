@@ -35,6 +35,8 @@ services:
       caddy.header_3: '?Referrer-Policy "strict-origin-when-cross-origin"'
       caddy.header_4: '?Permissions-Policy "camera=(), microphone=(), geolocation=()"'
       caddy.header_5: '-Server'
+      # Global option (no site address): consulted only by sites with `tls { on_demand }`, before each certificate.
+      caddy_1.on_demand_tls.ask: ${CADDY_ON_DEMAND_ASK:-http://backend:8445/tenancy/tls-ask}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - caddy_data:/data
