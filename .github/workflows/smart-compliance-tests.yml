@@ -666,7 +666,7 @@ jobs:
             \"serviceAccountsEnabled\": false,
             \"authorizationServicesEnabled\": false,
             \"redirectUris\": [\"http://localhost:4567/*\", \"http://localhost:4567/custom/smart_stu2_2/redirect\", \"http://localhost:4567/custom/smart_stu2/redirect\"],
-            \"webOrigins\": [\"http://localhost:4567\", \"*\"],
+            \"webOrigins\": [\"http://localhost:4567\"],
             \"fullScopeAllowed\": true,
             \"defaultClientScopes\": [\"web-origins\", \"acr\", \"profile\", \"roles\", \"email\", \"openid\", \"resource-indicators\"],
             \"attributes\": {\"pkce.code.challenge.method\": \"S256\", \"use.refresh.tokens\": \"true\", \"oauth2.device.authorization.grant.enabled\": \"false\", \"oidc.ciba.grant.enabled\": \"false\", \"backchannel.logout.session.required\": \"true\"}
@@ -838,6 +838,10 @@ jobs:
         run: |
           mkdir -p $GITHUB_WORKSPACE/node_modules
           cp -r /tmp/playwright-setup/node_modules/playwright* $GITHUB_WORKSPACE/node_modules/ || true
+
+      - name: Patient Picker layout
+        if: steps.config.outputs.mode == 'conformance' && steps.config.outputs.target != 'deployed'
+        run: cd packages/patient-picker && npm run test:e2e
 
       - name: Setup Ruby
         if: steps.config.outputs.mode == 'conformance'

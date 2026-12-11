@@ -1,10 +1,10 @@
 {
   "name": "@proxy-smart/guards",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "versionPolicy": "independent",
   "private": false,
   "type": "module",
-  "description": "Zero-dependency type guards for unknown JSON, plus the access posture contract (enforcement modes, posture keys and their settings) every Proxy Smart deployment declares.",
+  "description": "Zero-dependency type guards for unknown JSON, the SMART configuration reader, plus the access posture contract (enforcement modes, posture keys and their settings) every Proxy Smart deployment declares.",
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
   },
@@ -18,7 +18,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./posture": "./src/posture.ts"
+    "./posture": "./src/posture.ts",
+    "./smart-configuration": "./src/smart-configuration.ts"
   },
   "files": [
     "src",

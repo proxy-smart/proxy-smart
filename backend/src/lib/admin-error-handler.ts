@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import type { Context } from 'elysia'
-import { AuthenticationError, AuthorizationError } from './admin-utils'
+import { AuthenticationError, AuthorizationError, TokenExchangeRefusedError } from './admin-utils'
 import { ADMIN_API_AUDIENCE_HINT } from './keycloak-admin-health'
 import { logger } from './logger'
 import { errorResponseStatus, isRecord } from './type-guards'
+
+const ADMIN_API_REJECTION_HINT =
+  `${ADMIN_API_AUDIENCE_HINT}; a token issued for another resource is exchanged for one first, ` +
+  'and the backend log names a token it could not exchange'
 
 /**
  * Maps admin-route errors to responses: 401 when the token was not accepted, 403 when the grant is
@@ -26,16 +30,25 @@ export function handleAdminError(error: unknown, set: Context['set']) {
     return { error: 'Unauthorized', details: error.message }
   }
 
+  if (error instanceof TokenExchangeRefusedError) {
+    logger.admin.error('Keycloak refused the token exchange for an Admin API token', {
+      error: error.keycloakError,
+      description: error.keycloakDescription,
+    })
+    set.status = 500
+    return { error: 'Token exchange refused', details: error.message }
+  }
+
   const keycloakStatus = errorResponseStatus(error)
 
   if (keycloakStatus) {
     logger.admin.warn(`Returning Keycloak status: ${keycloakStatus}`)
     set.status = keycloakStatus
     
-    // The proxy already accepted this token, so a 401 here names Keycloak as the rejecting hop.
+    // The proxy already accepted this token, so a 401 here names Keycloak's Admin API as the rejecting hop.
     if (keycloakStatus === 401) {
-      logger.admin.error(`Keycloak Admin API rejected a forwarded access token the proxy accepted. ${ADMIN_API_AUDIENCE_HINT}`)
-      return { error: 'Unauthorized', details: `Keycloak rejected the forwarded access token. ${ADMIN_API_AUDIENCE_HINT}` }
+      logger.admin.error(`Keycloak's Admin API answered 401 for a token the proxy accepted. ${ADMIN_API_REJECTION_HINT}`)
+      return { error: 'Unauthorized', details: `Keycloak's Admin API rejected the access token (HTTP 401). ${ADMIN_API_REJECTION_HINT}` }
     } else if (keycloakStatus === 403) {
       // A specific refusal, e.g. an IdP mapper granting an admin role without allowAdminRoleMapping (26.8).
       return {

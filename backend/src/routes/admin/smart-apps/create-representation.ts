@@ -18,6 +18,7 @@ import { homeUrlToStore } from '@/lib/client-home-url'
 import { STANDARD_TOKEN_EXCHANGE_ATTR, resourceServerAttribute, resourceServerRejection } from '@/lib/resource-server-exchange'
 import { appStateAttributes } from '@/lib/app-state/registration'
 import { inlineJwks, keyMaterialAttributes, KeyMaterialError } from './key-material'
+import { webOriginsRejection } from '@/lib/web-origins'
 
 export interface CreatePlan {
   representation: Record<string, unknown>
@@ -35,8 +36,8 @@ export function overlappingScopesRejection(scopes: { defaultClientScopes?: strin
 }
 
 export function validateCreateRequest(body: CreateSmartAppRequestType): string | null {
-  const overlap = overlappingScopesRejection(body)
-  if (overlap) return overlap
+  const requestRejection = overlappingScopesRejection(body) ?? webOriginsRejection(body.webOrigins)
+  if (requestRejection) return requestRejection
 
   const isBackendService = resolveClientType(body, body.publicClient) === 'backend-service'
   if (isBackendService && !body.publicKey && !body.jwksUri && !body.jwksString) {

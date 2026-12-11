@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { useCallback, useEffect, useState } from "react"
-import { Badge, Button, EmptyState, Loader, ScrollArea, formatDateTime } from "@max-health-inc/shared-ui"
+import { Badge, Button, EmptyState, Loader, formatDateTime } from "@max-health-inc/shared-ui"
 import { CalendarClock, CalendarX, Building2, Hash, RotateCw, Stethoscope } from "lucide-react"
 import { listEncounters, type Encounter } from "@/lib/api-client"
-import { SelectableRow, Fact } from "@/components/SelectableRow"
+import { SelectableRow, SelectableRowList, Fact } from "@/components/SelectableRow"
 
 export type EncounterLoad =
   | { state: "loading" }
@@ -70,18 +70,16 @@ export function EncounterList({ selected, onSelect, onLoad }: {
       <p className="text-xs text-muted-foreground">
         {load.encounters.length === 1 ? "1 encounter" : `${load.encounters.length} encounters`}, most recent first
       </p>
-      <ScrollArea className="max-h-[420px]">
-        <div className="space-y-2 pr-1">
-          {load.encounters.map((encounter) => (
-            <EncounterRow
-              key={encounter.id}
-              encounter={encounter}
-              isSelected={!!encounter.id && selected?.id === encounter.id}
-              onSelect={onSelect}
-            />
-          ))}
-        </div>
-      </ScrollArea>
+      <SelectableRowList>
+        {load.encounters.map((encounter) => (
+          <EncounterRow
+            key={encounter.id}
+            encounter={encounter}
+            isSelected={!!encounter.id && selected?.id === encounter.id}
+            onSelect={onSelect}
+          />
+        ))}
+      </SelectableRowList>
     </div>
   )
 }

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { Elysia } from 'elysia'
+import { Elysia, t } from 'elysia'
+import { config } from '../config'
 import { logger } from './logger'
 import type { TenantResolver } from '@proxy-smart/extension-api'
 import { runInTenant } from './tenant-context'
@@ -15,6 +16,9 @@ const PLATFORM_ONLY_PATHS: readonly string[] = [
   '/admin/keycloak-config',
   '/platform',
 ]
+
+/** Called by the deployment's own reverse proxy over its internal network, so the request's host names no tenant. */
+const TLS_ASK_PATH = '/tenancy/tls-ask'
 
 export function isPlatformOnlyPath(pathname: string): boolean {
   return PLATFORM_ONLY_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
@@ -33,10 +37,12 @@ export function registerTenantResolver(next: TenantResolver): () => void {
 
 async function inRequestTenant(request: Request, handle: () => unknown): Promise<unknown> {
   if (!resolver) return handle()
+  const { pathname } = new URL(request.url)
+  if (pathname === TLS_ASK_PATH) return handle()
   const resolution = await resolver.resolve(request)
   if (resolution === 'default') return handle()
   if (resolution === 'unknown') return notFound('No tenant is served on this host.')
-  if (isPlatformOnlyPath(new URL(request.url).pathname)) return notFound('Not available on a tenant host.')
+  if (isPlatformOnlyPath(pathname)) return notFound('Not available on a tenant host.')
   return runInTenant(resolution.tenant, handle)
 }
 
@@ -56,3 +62,36 @@ export async function forEachTenant(job: () => Promise<void>): Promise<void> {
     }
   }
 }
+
+function normalizedHost(value: string): string | null {
+  const host = value.trim().toLowerCase().replace(/\.$/, '')
+  if (!host || host.length > 253) return null
+  try {
+    const url = new URL(`https://${host}`)
+    return url.host === host ? host : null
+  } catch {
+    return null
+  }
+}
+
+/** True for the deployment's own public host and for a host the registered resolver maps to a tenant. */
+export async function servesHost(value: string): Promise<boolean> {
+  const host = normalizedHost(value)
+  if (!host) return false
+  if (host === new URL(config.defaultBaseUrl).hostname) return true
+  if (!resolver) return false
+  try {
+    const resolution = await resolver.resolve(new Request(`https://${host}/`, { headers: { host } }))
+    return typeof resolution === 'object'
+  } catch (error) {
+    logger.server.warn('Tenant resolver failed for a certificate request', { host, error })
+    return false
+  }
+}
+
+/** Lets an on-demand TLS issuer ask whether to obtain a certificate for a host: 200 to issue, 404 to refuse. */
+export const tlsAskRoutes = new Elysia({ name: 'tenancy-tls-ask' })
+  .get(TLS_ASK_PATH, async ({ query }) => new Response(null, { status: (await servesHost(query.domain ?? '')) ? 200 : 404 }), {
+    query: t.Object({ domain: t.Optional(t.String()) }),
+    detail: { hide: true },
+  })

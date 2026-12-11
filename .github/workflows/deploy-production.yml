@@ -84,6 +84,7 @@ jobs:
       deployment_status: ${{ steps.outputs.outputs.deployment_status }}
       deployment_target: ${{ steps.outputs.outputs.deployment_target }}
       images_published: ${{ steps.published.outputs.images_published }}
+      backend_image: ${{ steps.published.outputs.backend_image }}
 
     steps:
       - name: Checkout code
@@ -277,7 +278,11 @@ jobs:
 
       - name: Mark images published
         id: published
-        run: echo "images_published=true" >> "$GITHUB_OUTPUT"
+        env:
+          BACKEND_IMAGE: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}
+        run: |
+          echo "images_published=true" >> "$GITHUB_OUTPUT"
+          echo "backend_image=${BACKEND_IMAGE}" >> "$GITHUB_OUTPUT"
 
       # Production is applied by proxy-smart-infra, not from here. This job builds and
       # pushes the images; this pull request is how they reach production, so its
@@ -318,3 +323,16 @@ jobs:
             echo "deployment_target=aws" >> $GITHUB_OUTPUT
           fi
 
+
+  downstream-images:
+    name: Notify Downstream Image Repos
+    needs: [deploy]
+    if: always() && needs.deploy.outputs.images_published == 'true' && vars.DOWNSTREAM_IMAGE_REPOS != ''
+    uses: ./.github/workflows/downstream-images.yml
+    with:
+      tag: ${{ inputs.app_version }}
+      image: ${{ needs.deploy.outputs.backend_image }}
+      channel: release
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

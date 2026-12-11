@@ -30,7 +30,7 @@
     },
     "backend": {
       "name": "proxy-smart-backend",
-      "version": "0.9.4-alpha.202612101845.0ac7acd1d",
+      "version": "0.9.5-beta.202612110525.b2c3c23c7",
       "dependencies": {
         "@ai-sdk/amazon-bedrock": "^5.0.159",
         "@ai-sdk/openai": "^4.0.93",
@@ -81,13 +81,13 @@
     },
     "packages/api-client": {
       "name": "@proxy-smart/api-client",
-      "version": "0.9.4-alpha.202612101845.0ac7acd1d",
+      "version": "0.9.5-beta.202612110525.b2c3c23c7",
     },
     "packages/app-store": {
       "name": "@proxy-smart/app-store",
       "version": "0.5.1",
       "dependencies": {
-        "@proxy-smart/guards": "^0.2.0",
+        "@proxy-smart/guards": "^0.3.0",
       },
       "devDependencies": {
         "@types/node": "^26.6.6",
@@ -96,7 +96,7 @@
     },
     "packages/auth": {
       "name": "@proxy-smart/auth",
-      "version": "0.9.4-alpha.202612101845.0ac7acd1d",
+      "version": "0.9.5-beta.202612110525.b2c3c23c7",
       "dependencies": {
         "@proxy-smart/guards": "workspace:*",
       },
@@ -111,12 +111,12 @@
     },
     "packages/cli": {
       "name": "@proxy-smart/cli",
-      "version": "0.9.4-alpha.202612101845.0ac7acd1d",
+      "version": "0.9.5-beta.202612110525.b2c3c23c7",
       "bin": {
         "proxy-smart": "./src/index.ts",
       },
       "dependencies": {
-        "@proxy-smart/guards": "^0.2.0",
+        "@proxy-smart/guards": "^0.3.0",
       },
       "devDependencies": {
         "@types/bun": "~1.4.5",
@@ -133,7 +133,7 @@
     },
     "packages/guards": {
       "name": "@proxy-smart/guards",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "devDependencies": {
         "@types/bun": "~1.4.5",
         "typescript": "^6.0.3",
@@ -141,10 +141,9 @@
     },
     "packages/healthlake": {
       "name": "@proxy-smart/healthlake",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
-        "@babelfhir-ts/smart-auth": "^0.14.0",
-        "@proxy-smart/guards": "^0.2.0",
+        "@proxy-smart/guards": "^0.3.0",
         "jose": "^6.2.15",
       },
       "devDependencies": {
@@ -154,7 +153,7 @@
     },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
-      "version": "0.9.4-alpha.202612101845.0ac7acd1d",
+      "version": "0.9.5-beta.202612110525.b2c3c23c7",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.0",
         "@max-health-inc/shared-ui": "^0.69.0",

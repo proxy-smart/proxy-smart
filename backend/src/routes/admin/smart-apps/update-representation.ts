@@ -13,6 +13,12 @@ import { STANDARD_TOKEN_EXCHANGE_ATTR, resourceServerAttribute } from '@/lib/res
 import { appStateAttributes } from '@/lib/app-state/registration'
 import { MASKED_SECRET } from '@/lib/secret-mask'
 import { keyMaterialAttributes } from './key-material'
+import { overlappingScopesRejection } from './create-representation'
+import { webOriginsRejection } from '@/lib/web-origins'
+
+export function validateUpdateRequest(body: UpdateSmartAppRequestType): string | null {
+  return overlappingScopesRejection(body) ?? webOriginsRejection(body.webOrigins)
+}
 
 export function buildUpdateRepresentation(
   body: UpdateSmartAppRequestType,

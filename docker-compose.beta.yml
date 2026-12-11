@@ -23,6 +23,9 @@
 #   KEYCLOAK_ADMIN_CLIENT_SECRET,
 #   SHL_EXCHANGE_CLIENT_SECRET (required — the backend reconciles Keycloak's
 #     shl-exchange client to this value at startup)
+#
+# .env.extra (written by CI, may be empty) adds environment to the backend only.
+# With TENANT_DOMAIN set, add -f docker-compose.beta.tenants.yml for tenant hosts.
 
 services:
   keycloak:
@@ -94,6 +97,8 @@ services:
     container_name: proxy-smart-backend-beta
     restart: unless-stopped
     mem_limit: 1024m
+    # Deployment-specific settings from the deploy's extra environment; the entries below take precedence.
+    env_file: .env.extra
     environment:
       NODE_ENV: production
       PORT: 8445

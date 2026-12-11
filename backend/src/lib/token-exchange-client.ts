@@ -7,7 +7,7 @@
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import { KeycloakAdapter } from '@proxy-smart/auth'
 import { config } from '@/config'
-import { AuthenticationError, ConfigurationError } from '@/lib/admin-utils'
+import { AuthenticationError, ConfigurationError, TokenExchangeRefusedError } from '@/lib/admin-utils'
 import { fetchedTokenFrom, type FetchedToken } from '@/lib/cache/token-cache'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { ensureClientScopes } from '@/lib/kc-system-provisioning'
@@ -40,10 +40,11 @@ function exchangeRefusal(label: string, status: number, body: unknown): Error {
   const error = isRecord(body) ? optionalString(body.error) : undefined
   const description = isRecord(body) ? optionalString(body.error_description) : undefined
   logger.auth.warn(`Keycloak refused the ${label} token exchange`, { status, error, description })
+  const reason = [error ?? `HTTP ${status}`, description].filter(Boolean).join(': ')
   if (status === 400 && (error === 'invalid_grant' || error === 'invalid_token' || description === 'Invalid token')) {
-    return new AuthenticationError('The access token is no longer valid for Keycloak; sign in again')
+    return new AuthenticationError(`Keycloak no longer accepts the access token for the ${label} token exchange (${reason}); sign in again`)
   }
-  return new ConfigurationError(`Keycloak refused the ${label} token exchange (${error ?? `HTTP ${status}`}); see the backend log`)
+  return new TokenExchangeRefusedError(`Keycloak refused the ${label} token exchange (${reason})`, error, description)
 }
 
 export function createTokenExchange(deps: TokenExchangeDeps) {

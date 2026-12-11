@@ -5,6 +5,14 @@ export { isRecord, requireRecord, stringEntries, parseJson, parseJsonRecord } fr
 export { optionalString, optionalNumber, isStringArray, stringArray, stringList, isOneOf } from './values'
 export { hostMatchesDomain, isHttpUrl, sameOrigin, trimTrailingSlashes } from './url'
 export {
+  fetchSmartConfiguration,
+  parseSmartConfiguration,
+  smartConfigurationUrl,
+  type FetchSmartConfigurationOptions,
+  type SmartConfiguration,
+  type SmartConfigurationFetch,
+} from './smart-configuration'
+export {
   ENFORCEMENT_MODES,
   ACCESS_POSTURE_SETTINGS,
   isEnforcementMode,

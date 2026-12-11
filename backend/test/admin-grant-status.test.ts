@@ -19,7 +19,7 @@
 
 import { describe, it, expect } from 'bun:test'
 import type { Context } from 'elysia'
-import { AuthenticationError, AuthorizationError } from '../src/lib/admin-utils'
+import { AuthenticationError, AuthorizationError, TokenExchangeRefusedError } from '../src/lib/admin-utils'
 import { handleAdminError } from '../src/lib/admin-error-handler'
 import { hasAdminRole, KEYCLOAK_REALM_MANAGEMENT_CLIENT, PRODUCT_ADMIN_ROLE } from '../src/lib/admin-roles'
 
@@ -81,6 +81,26 @@ describe('handleAdminError status semantics', () => {
 
     expect(set.status).toBe(403)
     expect(body).toEqual({ error: 'Forbidden', details: reason })
+  })
+
+  it("tells a refused token exchange apart from the Admin API's own 401, with Keycloak's error", () => {
+    const refused = makeSet()
+    const exchange = handleAdminError(
+      new TokenExchangeRefusedError(
+        'Keycloak refused the Admin API token exchange (access_denied: Client is not within the token audience)',
+        'access_denied',
+        'Client is not within the token audience',
+      ),
+      refused,
+    )
+    expect(refused.status).toBe(500)
+    expect(exchange.error).toBe('Token exchange refused')
+    expect(exchange.details).toContain('access_denied')
+
+    const rejected = makeSet()
+    const adminApi = handleAdminError({ response: { status: 401 }, responseData: { error: 'HTTP 401 Unauthorized' } }, rejected)
+    expect(rejected.status).toBe(401)
+    expect(adminApi.details).toContain("Keycloak's Admin API")
   })
 
   it('still reports an unrecognised failure as 500', () => {

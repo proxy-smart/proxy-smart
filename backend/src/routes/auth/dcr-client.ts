@@ -6,6 +6,7 @@
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation'
 import { LOOPBACK_HOSTS, isLoopbackUri, resolveClientHomeUrl } from '@proxy-smart/auth'
 import { config } from '@/config'
+import { redirectUriOrigins } from '@/lib/web-origins'
 import { REGISTRATION_TOKEN_ATTRIBUTE } from '@/lib/registration-access-token'
 import { CIMD_CLIENT_ATTRIBUTE, DYNAMIC_REGISTRATION_ATTRIBUTE } from '@/lib/realm-clients'
 import type { ClientRegistrationRequestType, ClientRegistrationSettingsType } from '@/schemas'
@@ -77,10 +78,6 @@ export function registeredGrantTypes(kind: DcrClientKind, authorizationCode: boo
     : ['authorization_code', 'refresh_token']
 }
 
-function webOrigin(uri: string): string {
-  return parseUrl(uri)?.origin ?? uri
-}
-
 /** How the client registered: RFC 7591 hands it a registration token, a metadata document re-vouches for it on every sign-in. */
 export type RegistrationSource =
   | { via: 'dynamic-registration'; tokenHash: string }
@@ -145,7 +142,7 @@ export function buildDcrClient({ clientId, body, settings, registration, now }: 
     // The proxy asks a metadata-document client itself, per resource, so Keycloak's per-client consent stays off.
     consentRequired: (settings.requireConsent ?? true) && !isBackendService && registration.via !== 'metadata-document',
     redirectUris: withProxyCallback(body.redirect_uris, !standardFlowEnabled),
-    webOrigins: body.redirect_uris.map(webOrigin),
+    webOrigins: redirectUriOrigins(body.redirect_uris),
     clientAuthenticatorType,
     attributes: {
       'smart_app': 'true',

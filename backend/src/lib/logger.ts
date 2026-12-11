@@ -50,6 +50,12 @@ function asError(error: unknown): Error | undefined {
   }
 }
 
+/** JSON.stringify drops an Error's own message and name (both non-enumerable), leaving `{}`. */
+function errorReplacer(_key: string, value: unknown): unknown {
+  if (!(value instanceof Error)) return value;
+  return { ...value, name: value.name, message: value.message, ...(value.cause !== undefined && { cause: value.cause }) };
+}
+
 // Default configuration
 const getDefaultConfig = (): LoggerConfig => {
   // LOG_LEVEL env override takes precedence (useful for CI diagnostics)
@@ -94,7 +100,7 @@ class Logger {
 
   private formatMessage(entry: LogEntry): string {
     if (this.config.format === 'json') {
-      return JSON.stringify(entry);
+      return JSON.stringify(entry, errorReplacer);
     }
 
     // Pretty format
@@ -105,7 +111,7 @@ class Logger {
     let message = `${timestamp}${level} [${category}] ${entry.message}`;
     
     if (entry.data) {
-      message += `\n${JSON.stringify(entry.data, null, 2)}`;
+      message += `\n${JSON.stringify(entry.data, errorReplacer, 2)}`;
     }
     
     if (entry.error) {

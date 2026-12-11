@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: Max Health Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+name: Notify Downstream Image Repos
+
+# Tells each repository in vars.DOWNSTREAM_IMAGE_REPOS (comma-separated owner/repo) that a backend image was
+# pushed, so images built FROM it can follow. Sends repository_dispatch `proxy-smart-image` with
+# { tag, image, channel }. A failed dispatch warns and never fails the release.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Tag of the pushed backend image'
+        required: true
+        type: string
+      image:
+        description: 'Backend image repository, without tag'
+        required: true
+        type: string
+      channel:
+        description: 'beta or release'
+        required: true
+        type: string
+    secrets:
+      APP_ID:
+        required: true
+      APP_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  targets:
+    name: Downstream Targets
+    if: vars.DOWNSTREAM_IMAGE_REPOS != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs:
+      repos: ${{ steps.parse.outputs.repos }}
+    steps:
+      # The scripts come from the commit this workflow runs from, never from a branch named by an input.
+      - name: Checkout deploy scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Parse targets
+        id: parse
+        env:
+          REPOS: ${{ vars.DOWNSTREAM_IMAGE_REPOS }}
+        run: |
+          . .github/scripts/deploy-inputs.sh
+          echo "repos=$(downstream_repos_json "$REPOS")" >> "$GITHUB_OUTPUT"
+
+  dispatch:
+    name: Dispatch to ${{ matrix.target.owner }}/${{ matrix.target.name }}
+    needs: [targets]
+    if: needs.targets.outputs.repos != '' && needs.targets.outputs.repos != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.repos) }}
+    steps:
+      - name: Generate GitHub App token
+        id: app-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ matrix.target.owner }}
+          repositories: ${{ matrix.target.name }}
+
+      - name: Send repository_dispatch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TARGET: ${{ matrix.target.owner }}/${{ matrix.target.name }}
+          TAG: ${{ inputs.tag }}
+          IMAGE: ${{ inputs.image }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$IMAGE" ] || [ -z "$TAG" ]; then
+            echo "::warning::Not notifying ${TARGET}: no app token for it, or no image to name"
+            exit 0
+          fi
+          jq -n --arg tag "$TAG" --arg image "${IMAGE,,}" --arg channel "$CHANNEL" \
+            '{event_type: "proxy-smart-image", client_payload: {tag: $tag, image: $image, channel: $channel}}' \
+            | gh api "repos/${TARGET}/dispatches" --input - \
+            && echo "Notified ${TARGET}: ${IMAGE,,}:${TAG} (${CHANNEL})" \
+            || echo "::warning::Could not notify ${TARGET} of ${TAG}"

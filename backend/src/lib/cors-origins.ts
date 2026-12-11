@@ -6,11 +6,13 @@ import { logger } from '@/lib/logger'
 import { errorResponseStatus } from '@/lib/type-guards'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { TenantMap } from '@/lib/cache/tenant-map'
+import { REDIRECT_URI_ORIGINS, httpOrigin, invalidWebOrigins, redirectUriOrigins } from '@/lib/web-origins'
 
 interface OriginsState {
   /** CORS_ORIGINS merged with the webOrigins of the clients registered in Keycloak. */
   origins: string[]
   nextRefreshAt: number
+  reportedInvalid?: string
 }
 
 const originsByTenant = new TenantMap<OriginsState>()
@@ -29,21 +31,11 @@ export function getAllowedOrigins(): string[] {
   return originsState().origins.length > 0 ? originsState().origins : config.cors.origins
 }
 
-/** scheme://host[:port] with a default port dropped and the host lowercased, or null for anything else. */
-function normalizeOrigin(value: string): string | null {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : null
-  } catch {
-    return null
-  }
-}
-
 /** An exact origin match: a look-alike such as `https://allowed.example.evil` must not pass. */
 export function isOriginAllowed(origin: string): boolean {
-  const candidate = normalizeOrigin(origin)
+  const candidate = httpOrigin(origin)
   if (!candidate) return false
-  return getAllowedOrigins().some(o => normalizeOrigin(o) === candidate)
+  return getAllowedOrigins().some(o => httpOrigin(o) === candidate)
 }
 
 const PUBLIC_READ_METHODS = new Set(['GET', 'HEAD'])
@@ -82,17 +74,15 @@ export async function refreshCorsOrigins(): Promise<void> {
     const dynamicOrigins = new Set<string>()
     for (const client of clients) {
       for (const origin of client.webOrigins ?? []) {
-        if (origin === '+') {
-          // Keycloak's "+" means every origin of the client's redirect URIs.
-          for (const uri of client.redirectUris ?? []) {
-            const derived = normalizeOrigin(uri)
-            if (derived) dynamicOrigins.add(derived)
-          }
+        if (origin === REDIRECT_URI_ORIGINS) {
+          for (const derived of redirectUriOrigins(client.redirectUris ?? [])) dynamicOrigins.add(derived)
         } else if (origin && origin !== '*') {
           dynamicOrigins.add(origin)
         }
       }
     }
+
+    reportInvalidWebOrigins(clients)
 
     const staticOrigins = config.cors.origins
     originsState().origins = [...new Set([...staticOrigins, ...dynamicOrigins])].filter(Boolean)
@@ -120,6 +110,18 @@ export async function refreshCorsOrigins(): Promise<void> {
       originsState().origins = config.cors.origins
     }
   }
+}
+
+/** Warns once per distinct set, so a stored web origin the admin API would refuse is visible without being changed. */
+function reportInvalidWebOrigins(clients: Parameters<typeof invalidWebOrigins>[0]): void {
+  const invalid = invalidWebOrigins(clients)
+  const key = invalid.map(({ clientId, origin }) => `${clientId} ${origin}`).join('\n')
+  if (key === (originsState().reportedInvalid ?? '')) return
+  originsState().reportedInvalid = key
+  if (invalid.length === 0) return
+  logger.admin.warn('Keycloak clients have web origins the admin API refuses; update them to exact origins', {
+    clients: invalid.map(({ clientId, origin }) => ({ clientId, origin })),
+  })
 }
 
 /** Starts at most one background refresh per interval, however many requests arrive. */

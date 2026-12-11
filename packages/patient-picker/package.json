@@ -3,7 +3,7 @@
   "displayName": "Proxy Smart Patient Picker",
   "description": "Patient selection UI shown during SMART standalone launch when patient context is needed.",
   "private": true,
-  "version": "0.9.4-RELEASE.202612102116.873327a6c",
+  "version": "0.9.5-beta.202612112133.7c2d886b8",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5176",
@@ -11,6 +11,7 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "test:e2e": "node --test test/layout.e2e.mjs",
     "preview": "vite preview --port 5176"
   },
   "dependencies": {

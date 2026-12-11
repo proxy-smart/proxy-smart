@@ -1,6 +1,6 @@
 {
   "name": "@proxy-smart/cli",
-  "version": "0.9.4-RELEASE.202612102116.873327a6c",
+  "version": "0.9.5-beta.202612112133.7c2d886b8",
   "private": false,
   "type": "module",
   "description": "Admin CLI for the proxy-smart SMART on FHIR authorization proxy. Authenticates via Keycloak OAuth (device flow or client_credentials) and drives the admin REST API.",
@@ -48,6 +48,6 @@
     "bun"
   ],
   "dependencies": {
-    "@proxy-smart/guards": "^0.2.0"
+    "@proxy-smart/guards": "^0.3.0"
   }
 }
