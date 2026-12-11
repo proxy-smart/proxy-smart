@@ -27,6 +27,9 @@ services:
   backend:
     environment:
       TENANT_DOMAIN: ${TENANT_DOMAIN:?Set TENANT_DOMAIN}
+      # The tenant resolver creates tenant realms; it bootstraps its own least-privilege client from these.
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
     labels:
       caddy_1: "*.${TENANT_DOMAIN:?Set TENANT_DOMAIN}"
       caddy_1.tls.on_demand: ""
