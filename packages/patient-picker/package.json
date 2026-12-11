@@ -3,7 +3,7 @@
   "displayName": "Proxy Smart Patient Picker",
   "description": "Patient selection UI shown during SMART standalone launch when patient context is needed.",
   "private": true,
-  "version": "0.9.5-beta.202612110525.b2c3c23c7",
+  "version": "0.9.5-alpha.202612110612.8e1aa8e24",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5176",
