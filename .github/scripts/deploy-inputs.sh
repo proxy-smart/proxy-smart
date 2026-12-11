@@ -96,3 +96,21 @@ downstream_repos_json() {
   done
   printf '[%s]\n' "${entries[*]}"
 }
+
+# Prints a service's resolved environment as an env file, read from `docker compose config --format json` on stdin.
+# The JavaScript runs under the command given after the service name, so the server needs no JSON tool of its own.
+service_env() {
+  local service="$1"
+  shift
+  "$@" -e '
+    const config = JSON.parse(require("fs").readFileSync(0, "utf8"))
+    const name = process.argv.at(-1)
+    const service = config.services?.[name]
+    if (!service) { console.error(`No service ${name} in the compose config`); process.exit(1) }
+    for (const [key, raw] of Object.entries(service.environment ?? {})) {
+      if (raw === null) continue
+      const value = String(raw).replaceAll("$$", "$")
+      if (/[\r\n]/.test(value)) { console.error(`${key} spans several lines, which an env file cannot hold`); process.exit(1) }
+      console.log(`${key}=${value}`)
+    }' "$service"
+}
