@@ -72,14 +72,17 @@ jobs:
       # while plain public files are cached from startup.
       - name: Verify the served build
         run: |
-          EXPECTED=$(sha256sum webapp-dist/index.html | cut -d' ' -f1)
+          # The served page carries the deployment-stage meta tag, so compare the build's hashed entry script.
+          entry() { grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1; }
+          EXPECTED=$(entry < webapp-dist/index.html)
+          [ -n "$EXPECTED" ] || { echo "::error::the built index.html names no assets/index-*.js entry"; exit 1; }
           for i in $(seq 1 10); do
-            SERVED=$(curl -sf "${VPS_URL}/webapp/" | sha256sum | cut -d' ' -f1)
+            SERVED=$(curl -sf "${VPS_URL}/webapp/" | entry || true)
             if [ "$SERVED" = "$EXPECTED" ]; then
               echo "Admin UI $(jq -r .adminUi webapp-dist/version.json) is live on beta" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 3
           done
-          echo "::error::beta's /webapp/ does not serve the index.html this run built"
+          echo "::error::beta's /webapp/ serves ${SERVED:-no entry script}, not this run's ${EXPECTED}"
           exit 1
