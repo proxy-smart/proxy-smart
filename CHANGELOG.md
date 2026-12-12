@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.7-beta.202612122108.5c05109c7] - 2026-12-12
+
+### 🐛 Bug Fixes
+
+- **ci**: read the beta realm declaration on re-deploys too
+
+
 ## [0.9.5-beta.202612111442.dad6d674d] - 2026-12-11
 
 - 🔧 Chores & Improvements: Minor CI/tenant initialization updates
