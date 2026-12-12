@@ -1338,7 +1338,31 @@
       },
       {
         "name": "proxy-smart-admin",
-        "description": "Administer this Proxy Smart deployment (admin API + admin UI). Product-namespaced because the realm is shared with other Max Health services, so a bare admin role would be ambiguous. See docs/keycloak-features.md."
+        "description": "Administer this Proxy Smart deployment (admin API + admin UI). Product-namespaced because the realm is shared with other Max Health services, so a bare admin role would be ambiguous. See docs/keycloak-features.md.",
+        "composite": true,
+        "composites": {
+          "client": {
+            "realm-management": [
+              "view-realm",
+              "view-users",
+              "view-clients",
+              "view-identity-providers",
+              "view-authorization",
+              "view-events",
+              "query-realms",
+              "query-users",
+              "query-clients",
+              "query-groups",
+              "manage-realm",
+              "manage-users",
+              "manage-clients",
+              "manage-identity-providers",
+              "manage-authorization",
+              "manage-events",
+              "create-client"
+            ]
+          }
+        }
       },
       {
         "name": "offline_access",

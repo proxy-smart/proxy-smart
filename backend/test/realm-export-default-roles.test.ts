@@ -4,6 +4,7 @@
 // The default role composite is the single source of baseline roles; seeded users must not restate it.
 import { describe, it, expect } from 'bun:test'
 import { readRealmExport, realmExportPaths, realmExportLabel, usersWithSeededSecrets, type RealmExport } from './helpers/realm-exports'
+import { KEYCLOAK_REALM_MANAGEMENT_CLIENT, PRODUCT_ADMIN_ROLE, REALM_MANAGEMENT_WRITE_ROLES } from '../src/lib/admin-roles'
 
 /** Every realm export; deployed realms arrive via REALM_EXPORT_PATHS from proxy-smart-infra. */
 const EXPORTS: { name: string; realm: RealmExport }[] = realmExportPaths().map((path) => ({
@@ -63,6 +64,27 @@ describe.skipIf(!HAS_DEV_EXPORT)('the generic admin role', () => {
     for (const role of admin?.composites?.realm ?? []) {
       expect(defined.has(role)).toBe(true)
     }
+  })
+})
+
+describe.skipIf(!HAS_DEV_EXPORT)('the product admin role', () => {
+  const productAdmin = (realm.roles?.realm ?? []).find((r) => r.name === PRODUCT_ADMIN_ROLE)
+  const management = productAdmin?.composites?.client?.[KEYCLOAK_REALM_MANAGEMENT_CLIENT] ?? []
+
+  it('alone passes the Keycloak admin API gate, which needs a realm-management role', () => {
+    expect(productAdmin?.composite).toBe(true)
+    expect(management.some((role) => REALM_MANAGEMENT_WRITE_ROLES.has(role))).toBe(true)
+  })
+
+  it('reads and manages what the admin console shows', () => {
+    for (const role of ['view-realm', 'view-users', 'view-clients', 'view-identity-providers', 'manage-realm', 'manage-users', 'manage-clients', 'manage-identity-providers']) {
+      expect(management).toContain(role)
+    }
+  })
+
+  it('cannot impersonate users', () => {
+    expect(management).not.toContain('impersonation')
+    expect(management).not.toContain('realm-admin')
   })
 })
 
