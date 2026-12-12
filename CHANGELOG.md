@@ -13,6 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **ci**: read the beta realm declaration on re-deploys too
 
 
+
+### 🐛 Bug Fixes
+
+- **keycloak**: apply Red Hat security updates to the Keycloak image
+
+
 ## [0.9.5-beta.202612111442.dad6d674d] - 2026-12-11
 
 - 🔧 Chores & Improvements: Minor CI/tenant initialization updates
