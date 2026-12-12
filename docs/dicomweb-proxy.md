@@ -148,9 +148,10 @@ storescu localhost 4242 path/to/dicom/files/
 
 1. Client sends `GET /dicomweb/studies` with `Authorization: Bearer <smart_token>`
 2. Proxy validates the SMART token (JWT signature, expiry, scopes)
-3. Proxy builds the upstream PACS URL and forwards the request
-4. If `DICOMWEB_UPSTREAM_AUTH` is configured, it's added as the `Authorization` header to the upstream request
-5. The PACS response is streamed back to the client
+3. Proxy authorizes the request through the caller's FHIR access: a study is served when the caller's ImagingStudy search through the FHIR proxy returns it, and a QIDO study search is narrowed to those studies. Patient, user and system-level tokens are decided the same way, so a Backend Services client needs `system/ImagingStudy.rs` (or a covering wildcard such as `system/*.rs`) and stays within the access its registration allows. A system-level store needs an unconstrained grant to create ImagingStudies (for example `system/ImagingStudy.c` or `system/*.cruds`), and a store into an existing study needs read access to it.
+4. Proxy builds the upstream PACS URL and forwards the request
+5. If `DICOMWEB_UPSTREAM_AUTH` is configured, it's added as the `Authorization` header to the upstream request
+6. The PACS response is streamed back to the client
 
 ## Production Deployment
 
