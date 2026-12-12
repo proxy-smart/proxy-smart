@@ -1,4 +1,26 @@
-FROM quay.io/keycloak/keycloak:26.8.2
+FROM quay.io/keycloak/keycloak:26.8.2 AS keycloak
+
+# Keycloak's UBI micro base has no package manager, so Red Hat security updates released after its last rebuild
+# are applied from full UBI. Only the upgraded packages' files and the rpm database are copied back.
+FROM registry.access.redhat.com/ubi9:latest AS os-updates
+COPY --from=keycloak / /mnt/rootfs
+RUN set -eu; \
+    started=$(date +%s); \
+    dnf -q --installroot=/mnt/rootfs --releasever=9 --setopt=reposdir=/etc/yum.repos.d \
+        --setopt=install_weak_deps=false --nodocs -y upgrade; \
+    mkdir -p /out; \
+    rpm --root=/mnt/rootfs -qa --qf '%{NAME}\t%{INSTALLTIME}\n' \
+        | awk -v since="$started" '$2 >= since { print $1 }' | grep -vx gpg-pubkey > /upgraded || true; \
+    while read -r pkg; do \
+        rpm --root=/mnt/rootfs -ql "$pkg" | while read -r file; do \
+            if [ -e "/mnt/rootfs$file" ] && [ ! -d "/mnt/rootfs$file" ]; then cp -a --parents "/mnt/rootfs$file" /out; fi; \
+        done; \
+    done < /upgraded; \
+    cp -a --parents "/mnt/rootfs$(rpm --root=/mnt/rootfs -E %_dbpath)" /out; \
+    echo "Upgraded: $(tr '\n' ' ' < /upgraded)"
+
+FROM keycloak
+COPY --from=os-updates /out/mnt/rootfs/ /
 
 # BASE IMAGE — carries the product (theme, feature flags, optimized build) and
 # deliberately NO realm.

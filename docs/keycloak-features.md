@@ -202,3 +202,10 @@ the one it owns (`proxy-smart-admin`).
 `proxy-smart-admin` is product-namespaced because the realm is shared: a bare `admin`
 would mean administrator of *something*, and the realm also carries roles belonging to
 other Max Health services (for example llm-gateway's `gateway-admin`).
+
+`proxy-smart-admin` is itself a composite of the `realm-management` roles the admin API
+acts with (view, query and manage for realm, users, clients, identity providers,
+authorization and events, plus `create-client`). The backend calls Keycloak's Admin API
+with the admin's own token, and Keycloak authorizes those calls by `realm-management`
+roles alone, so a user holding only `proxy-smart-admin` would otherwise get 403 on
+every admin page. `impersonation` is left out on purpose.
