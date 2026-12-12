@@ -7,6 +7,8 @@
  */
 
 import { describe, it, expect, beforeEach } from 'bun:test'
+import { parseScopes } from '@proxy-smart/auth'
+import { resolveScopeGrant } from '../src/lib/smart-scope-grants'
 import {
   authorizeDicomRead,
   authorizeDicomStore,
@@ -32,6 +34,22 @@ function deps(visible: string[], overrides: Partial<DicomAccessDeps> = {}): Dico
     callerIdentity: async () => ({ patientId: 'own-patient', practitioner: false }),
     refusesNewData: async () => false,
     ...overrides,
+  }
+}
+
+/** FHIR answers the ImagingStudy search as its scope enforcement does: 403 unless the token's scopes grant it. */
+function fhirScoped(scope: string, visible: string[], overrides: Partial<DicomAccessDeps> = {}): DicomAccessDeps & { searches: string[] } {
+  const d = deps(visible, overrides)
+  const search = d.searchImagingStudies
+  return {
+    ...d,
+    searchImagingStudies: async (auth, query) => {
+      if (resolveScopeGrant(parseScopes(scope), 'ImagingStudy', 'GET', `ImagingStudy?${query}`).kind === 'none') {
+        d.searches.push(query)
+        return { status: 403, studyUids: [] }
+      }
+      return search(auth, query)
+    },
   }
 }
 
@@ -84,14 +102,47 @@ describe('DICOMweb reads', () => {
     expect((await authorizeDicomRead(MEMBER, 'Bearer t', '/instances', '', deps([OWN]))).allowed).toBe(false)
   })
 
-  it('leaves system grants unrestricted', async () => {
-    const system = { sub: 'svc', scope: 'system/*.rs' }
-    expect(await authorizeDicomRead(system, 'Bearer t', '/studies', '', deps([]))).toEqual({ allowed: true })
-  })
 
   it('logs instead of refusing in audit-only mode', async () => {
     const decision = await authorizeDicomRead(MEMBER, 'Bearer t', `/studies/${OTHER}`, '', deps([OWN], { mode: () => 'audit-only' }))
     expect(decision).toEqual({ allowed: true })
+  })
+})
+
+describe('DICOMweb reads with system-level grants', () => {
+  beforeEach(clearDicomAccessCache)
+
+  const system = (scope: string) => ({ sub: 'svc', jti: `jti-${scope}`, scope, exp: Math.floor(Date.now() / 1000) + 300 })
+
+  it('refuses study retrieval to a system grant without ImagingStudy read', async () => {
+    const caller = system('system/Observation.rs')
+    for (const subPath of [`/studies/${OWN}`, `/studies/${OWN}/series/9.9/instances/8.8/frames/1`, `/studies/${OWN}/thumbnail`]) {
+      expect(await authorizeDicomRead(caller, 'Bearer t', subPath, '', fhirScoped(caller.scope, [OWN]))).toMatchObject({ allowed: false, status: 403 })
+    }
+  })
+
+  it('gives a system grant without ImagingStudy read no studies on a study search', async () => {
+    const caller = system('system/Observation.rs')
+    const decision = await authorizeDicomRead(caller, 'Bearer t', '/studies', '', fhirScoped(caller.scope, [OWN, OTHER]))
+    expect(decision.allowed).toBe(false)
+  })
+
+  for (const scope of ['system/ImagingStudy.rs', 'system/*.rs', 'system/ImagingStudy.read']) {
+    it(`serves ${scope} the studies the FHIR proxy lets it read, and only those`, async () => {
+      const caller = system(scope)
+      const d = fhirScoped(scope, [OWN])
+      expect(await authorizeDicomRead(caller, 'Bearer t', `/studies/${OWN}/series/9.9/instances/8.8/frames/1`, '', d)).toEqual({ allowed: true })
+      expect(await authorizeDicomRead(caller, 'Bearer t', `/studies/${OTHER}/metadata`, '', d)).toMatchObject({ allowed: false, status: 403 })
+      const search = await authorizeDicomRead(caller, 'Bearer t', '/studies', `?StudyInstanceUID=${OWN},${OTHER}`, d)
+      expect(search.allowed && new URLSearchParams(search.rewrittenQuery).get('StudyInstanceUID')).toBe(OWN)
+    })
+  }
+
+  it('decides user grants through the FHIR proxy as before', async () => {
+    const user = { sub: 'doc', jti: 'jti-doc', scope: 'openid fhirUser user/*.rs', exp: Math.floor(Date.now() / 1000) + 300 }
+    const d = fhirScoped(user.scope, [OWN])
+    expect(await authorizeDicomRead(user, 'Bearer t', `/studies/${OWN}`, '', d)).toEqual({ allowed: true })
+    expect((await authorizeDicomRead(user, 'Bearer t', `/studies/${OTHER}`, '', d)).allowed).toBe(false)
   })
 })
 
@@ -176,6 +227,33 @@ describe('DICOMweb stores', () => {
   it('refuses adding to an existing study the caller cannot read', async () => {
     expect((await authorizeDicomStore(MEMBER, 'Bearer t', `/studies/${OTHER}`, deps([OWN]))).allowed).toBe(false)
     expect(await authorizeDicomStore(MEMBER, 'Bearer t', `/studies/${OWN}`, deps([OWN]))).toEqual({ allowed: true })
+  })
+})
+
+describe('DICOMweb stores with system-level grants', () => {
+  beforeEach(clearDicomAccessCache)
+
+  const noRecord = { callerIdentity: async () => ({ patientId: null, practitioner: false }) }
+
+  it('refuses a store from a system grant that cannot create ImagingStudies', async () => {
+    for (const scope of ['system/Observation.cruds', 'system/ImagingStudy.rs', 'system/*.rs']) {
+      const caller = { sub: 'svc', jti: `jti-${scope}`, scope }
+      expect(await authorizeDicomStore(caller, 'Bearer t', '/studies', fhirScoped(scope, [OWN], noRecord))).toMatchObject({ allowed: false, status: 403 })
+    }
+  })
+
+  it('lets a system grant that creates ImagingStudies store a new study without a record of its own', async () => {
+    for (const scope of ['system/ImagingStudy.crs', 'system/*.cruds', 'system/*.write']) {
+      const caller = { sub: 'svc', jti: `jti-${scope}`, scope }
+      expect(await authorizeDicomStore(caller, 'Bearer t', '/studies', fhirScoped(scope, [], noRecord))).toEqual({ allowed: true })
+    }
+  })
+
+  it('keeps a system store into an existing study within the studies it can read', async () => {
+    const caller = { sub: 'svc', jti: 'jti-svc-store', scope: 'system/ImagingStudy.crs' }
+    const d = fhirScoped(caller.scope, [OWN], noRecord)
+    expect(await authorizeDicomStore(caller, 'Bearer t', `/studies/${OWN}`, d)).toEqual({ allowed: true })
+    expect((await authorizeDicomStore(caller, 'Bearer t', `/studies/${OTHER}`, d)).allowed).toBe(false)
   })
 })
 
