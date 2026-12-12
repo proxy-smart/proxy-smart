@@ -15,6 +15,7 @@ import { logger } from './logger'
 import type { CallerIdentity } from './caller-identity'
 import { isRecord } from './type-guards'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { resolveScopeGrant } from './smart-scope-grants'
 
 export type DicomAccessMode = 'enforce' | 'audit-only' | 'disabled'
 
@@ -99,6 +100,11 @@ export function studyUidOf(subPath: string): string | null {
 export function isSystemGrant(caller: Record<string, unknown>): boolean {
   const scopes = [...parseTokenScopes(caller)]
   return scopes.length > 0 && scopes.every((s) => !s.includes('/') || isSystemScope(s)) && hasSystemScope(scopes)
+}
+
+/** A system client stores imaging only with an unconstrained grant to create ImagingStudies. */
+function grantsImagingStudyCreate(caller: Record<string, unknown>): boolean {
+  return resolveScopeGrant(parseTokenScopes(caller), 'ImagingStudy', 'POST', 'ImagingStudy').kind === 'full'
 }
 
 function tokenKey(caller: Record<string, unknown>, authHeader: string): string {
@@ -211,7 +217,7 @@ export async function authorizeDicomRead(
   const malformed = dicomwebPathRefusal(subPath, 'GET')
   if (malformed) return malformed
   const mode = deps.mode()
-  if (mode === 'disabled' || isSystemGrant(caller)) return { allowed: true }
+  if (mode === 'disabled') return { allowed: true }
 
   const studyUid = studyUidOf(subPath)
   if (studyUid) return decideStudy(caller, authHeader, studyUid, mode, 'study not readable as an ImagingStudy', deps)
@@ -230,13 +236,16 @@ export async function authorizeDicomStore(
   const malformed = dicomwebPathRefusal(subPath, 'POST')
   if (malformed) return malformed
   const mode = deps.mode()
-  if (mode === 'disabled' || isSystemGrant(caller)) return { allowed: true }
+  if (mode === 'disabled') return { allowed: true }
+  const system = isSystemGrant(caller)
+  if (system && !grantsImagingStudyCreate(caller)) return refuse(mode, 'store by a system grant that cannot create ImagingStudies', {})
 
   const studyUid = studyUidOf(subPath)
   if (studyUid) {
     const decision = await decideStudy(caller, authHeader, studyUid, mode, 'store into a study that is not readable', deps)
     if (!decision.allowed) return decision
   }
+  if (system) return { allowed: true }
 
   const identity = await deps.callerIdentity(caller, authHeader)
   if (!identity.patientId && !identity.practitioner) {
