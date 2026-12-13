@@ -609,7 +609,7 @@
     {
       "name": "CONSENT_APP_URL",
       "value": "",
-      "info": "URL of the consent management app, returned as consentRequestUrl in the 403 response when a request is denied for missing consent. Set it so apps can send the patient somewhere to grant consent. A SMART app chosen as the consent app in the admin UI takes precedence.",
+      "info": "URL of the consent management app, returned as consentRequestUrl in the 403 response when a request is denied for missing consent. Set it so apps can send the patient somewhere to grant consent. A SMART app chosen as the consent app in the admin UI takes precedence, else a consent app the deployment serves under public/apps (smart-manifest.json category consent).",
       "example": "https://consent.example-hospital.org/",
       "range": "url",
       "link": "docs/environment-variables.md#consent-enforcement",

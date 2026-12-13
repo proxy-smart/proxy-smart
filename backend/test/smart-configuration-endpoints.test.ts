@@ -11,6 +11,7 @@ const TEST_KC_PUBLIC_URL = 'https://login.example.com'
 mockLoggerModule()
 
 import { smartConfigService } from '../src/lib/smart-config'
+import { runInTenant } from '../src/lib/tenant-context'
 import { buildAuthorizationServerMetadata, sanitizeDiscoveryDocument } from '../src/lib/oidc-discovery'
 
 const KC_REALM = `${TEST_KC_BASE_URL}/realms/${TEST_REALM}`
@@ -67,6 +68,15 @@ describe('SMART configuration advertises revocation, management and authorize-po
     const smart = await smartConfigService.getSmartConfiguration()
 
     expect(smart.management_endpoint).toBe(`${TEST_KC_PUBLIC_URL}/realms/${TEST_REALM}/account/applications`)
+  })
+
+  it('keeps each tenant\'s configuration apart from the deployment\'s cached one', async () => {
+    const deployment = await smartConfigService.getSmartConfiguration()
+    const tenant = await runInTenant({ realm: 'acme', origin: 'https://acme.example.org' }, () => smartConfigService.getSmartConfiguration())
+
+    expect(deployment.token_endpoint).toBe(`${TEST_BASE_URL}/auth/token`)
+    expect(tenant.token_endpoint).toBe('https://acme.example.org/auth/token')
+    expect(tenant.user_access_brand_bundle).toBe('https://acme.example.org/branding.json')
   })
 
   it('points management_endpoint at the consent app when one is configured', async () => {

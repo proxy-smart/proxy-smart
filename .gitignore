@@ -79,8 +79,9 @@ lib/maxhealth.consent-*.tgz
 # (see smart-compliance-tests.yml -> deploy-docs.yml)
 testing/*/report/
 
-# CI checks proxy-smart/proxy-smart-admin-ui out here to build webapp-dist/.
+# The beta admin UI deploy unpacks a release here and stages it in webapp-dist/.
 /admin-ui/
+/webapp-dist/
 
 # .npmrc IS tracked (see the file): bunfig's [install.scopes] token covers the
 # registry endpoint but NOT GitHub's /download/ tarball path, so a host-wide

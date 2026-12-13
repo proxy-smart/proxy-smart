@@ -15,6 +15,7 @@ import { getRuntimeBrandConfig, resolveConsentAppUrl } from './runtime-config'
 import { proxyOAuthCapabilities, proxyOAuthEndpoints } from './oidc-discovery'
 import { brandIdentifier } from './brand-resources'
 import { requireRecord } from './type-guards'
+import { TenantMap } from './cache/tenant-map'
 import { APP_STATE_CAPABILITY, appStateAssociatedEndpoint } from './app-state/endpoint'
 import type { SmartConfigurationResponseType } from '../schemas'
 
@@ -96,10 +97,12 @@ interface CachedConfig {
     timestamp: number
 }
 
+const CONFIG_KEY = 'smart-configuration'
+
 const stringOf = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined)
 
 class SmartConfigService {
-    private cachedConfig: CachedConfig | null = null
+    private readonly cachedConfig = new TenantMap<CachedConfig>()
 
     private get keycloakDiscoveryUrl(): string {
         return `${config.keycloak.baseUrl}/realms/${config.keycloak.realm}/.well-known/openid-configuration`
@@ -108,13 +111,14 @@ class SmartConfigService {
     /** SMART configuration, from cache while it is fresh. */
     async getSmartConfiguration(): Promise<SmartConfigurationResponseType> {
         const now = Date.now()
-        if (this.cachedConfig && (now - this.cachedConfig.timestamp) < config.smart.configCacheTtl) {
-            return this.cachedConfig.config
+        const cached = this.cachedConfig.get(CONFIG_KEY)
+        if (cached && (now - cached.timestamp) < config.smart.configCacheTtl) {
+            return cached.config
         }
 
         const managementEndpoint = (await resolveConsentAppUrl()) || config.keycloak.accountApplicationsUrl
         const freshConfig = this.buildSmartConfigFromOpenID(await this.fetchOpenIdConfiguration(), managementEndpoint)
-        this.cachedConfig = { config: freshConfig, timestamp: now }
+        this.cachedConfig.set(CONFIG_KEY, { config: freshConfig, timestamp: now })
         return freshConfig
     }
 
@@ -168,8 +172,9 @@ class SmartConfigService {
         }
     }
 
+    /** Drops the current tenant's configuration only. */
     clearCache(): void {
-        this.cachedConfig = null
+        this.cachedConfig.clear()
     }
 }
 

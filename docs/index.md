@@ -60,7 +60,7 @@ Every image ships two apps:
 | [Admin UI](./apps/admin-ui.md) | `/webapp` | [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) (private) | Platform administration dashboard |
 | [Patient Picker](./apps/patient-picker.md) | `/patient-picker` | `packages/patient-picker/` | Patient selection during standalone SMART launch |
 
-The admin UI is built and published from its own repository; CI installs that release into `webapp-dist/` before the image build, and the backend serves it at `/webapp`. A deployment that skips it still works: every admin surface is reachable over the API and, since each admin route is derived into an MCP tool, over `/mcp` as well.
+The admin UI is a separate product from its own repository; a deployment that mounts its build serves it at `/webapp`. A deployment without it still works: every admin surface is reachable over the API and, since each admin route is derived into an MCP tool, over `/mcp` as well.
 
 The App Store at `/apps` starts empty. SMART apps are registered through the admin API or the admin UI and run wherever their vendor hosts them.
 

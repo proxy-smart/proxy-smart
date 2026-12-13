@@ -19,6 +19,8 @@ export interface FHIRServerInfo {
   metadata: FHIRVersionInfo
   lastUpdated: number
   strictCapabilities?: boolean
+  /** False keeps the server out of the public brand bundle; listed unless an admin unlisted it. */
+  listedInBrandBundle?: boolean
   organizationIds?: string[]
 }
 
@@ -88,6 +90,7 @@ async function fromPersisted(identifier: string, saved: PersistedServer, current
     metadata,
     lastUpdated: kept?.lastUpdated ?? Date.now(),
     strictCapabilities: saved.strictCapabilities,
+    listedInBrandBundle: saved.listedInBrandBundle,
     organizationIds: saved.organizationIds,
   }
 }
@@ -430,6 +433,7 @@ export async function updateServer(serverIdentifier: string, newServerUrl: strin
         lastUpdated: Date.now(),
         organizationIds,
         strictCapabilities: previous?.strictCapabilities,
+        listedInBrandBundle: previous?.listedInBrandBundle,
       }
 
       registry().saved = await mutatePersistedServers((servers) => {
@@ -438,6 +442,7 @@ export async function updateServer(serverIdentifier: string, newServerUrl: strin
           name: serverInfo.customName,
           organizationIds,
           strictCapabilities: serverInfo.strictCapabilities,
+          listedInBrandBundle: serverInfo.listedInBrandBundle,
         })
       })
       registry().store.updateServer(serverIdentifier, serverInfo)
@@ -531,7 +536,9 @@ export async function deleteServer(serverIdentifier: string): Promise<void> {
 }
 
 /** Saves one setting of a server, env-configured or added. */
-function saveServerSetting(serverIdentifier: string, setting: Partial<Pick<PersistedServer, 'strictCapabilities' | 'organizationIds'>>): Promise<FHIRServerInfo> {
+export type ServerSettings = Partial<Pick<PersistedServer, 'strictCapabilities' | 'listedInBrandBundle'>>
+
+function saveServerSetting(serverIdentifier: string, setting: ServerSettings & Partial<Pick<PersistedServer, 'organizationIds'>>): Promise<FHIRServerInfo> {
   return savedServerChange(async () => {
     const server = requireServer(serverIdentifier)
     const updated: FHIRServerInfo = { ...server, ...setting }
@@ -542,11 +549,14 @@ function saveServerSetting(serverIdentifier: string, setting: Partial<Pick<Persi
   })
 }
 
-export async function setStrictCapabilities(serverIdentifier: string, strict: boolean): Promise<FHIRServerInfo> {
-  const updated = await saveServerSetting(serverIdentifier, { strictCapabilities: strict })
-  logger.fhir.info(`Set strictCapabilities=${strict} for server ${updated.name}`, { identifier: serverIdentifier })
+export async function setServerSettings(serverIdentifier: string, settings: ServerSettings): Promise<FHIRServerInfo> {
+  const updated = await saveServerSetting(serverIdentifier, settings)
+  logger.fhir.info(`Updated settings of server ${updated.name}`, { identifier: serverIdentifier, ...settings })
   return updated
 }
+
+export const setStrictCapabilities = (serverIdentifier: string, strict: boolean): Promise<FHIRServerInfo> =>
+  setServerSettings(serverIdentifier, { strictCapabilities: strict })
 
 export async function setServerOrganizations(serverIdentifier: string, organizationIds: string[]): Promise<FHIRServerInfo> {
   const ids = organizationIds.length > 0 ? organizationIds : undefined

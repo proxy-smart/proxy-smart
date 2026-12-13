@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it, mock } from 'bun:test'
+import { mockFhirServerStore } from './helpers/fhir-server-store'
 
 const updateServer = mock(async () => {
   throw new Error('updateServer must not run for a refused request')
 })
 
 mock.module('@/lib/auth', () => ({ validateAdminToken: async () => ({ sub: 'admin' }) }))
-mock.module('@/lib/fhir-server-store', () => ({
+mockFhirServerStore({
   addServer: mock(async () => null),
   updateServer,
   deleteServer: mock(async () => {}),
@@ -20,7 +21,7 @@ mock.module('@/lib/fhir-server-store', () => ({
   retryUnknownServers: async () => {},
   getAllServers: async () => [],
   publicServerName: () => 'FHIR Server',
-}))
+})
 
 const { fhirServersAdminRoutes } = await import('../src/routes/fhir-servers/admin')
 

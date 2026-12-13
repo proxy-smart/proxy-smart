@@ -17,6 +17,7 @@ export const PersistedServer = Type.Object({
   url: Type.String(),
   name: Type.Optional(Type.String()),
   strictCapabilities: Type.Optional(Type.Boolean()),
+  listedInBrandBundle: Type.Optional(Type.Boolean()),
   organizationIds: Type.Optional(Type.Array(Type.String())),
 })
 export type PersistedServer = Static<typeof PersistedServer>

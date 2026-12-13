@@ -381,6 +381,12 @@
     },
     {
       "method": "PATCH",
+      "path": "/admin/fhir-servers/:server_id/settings",
+      "tool": "update_admin_fhir-servers_server_id_settings",
+      "summary": "Update FHIR Server Settings"
+    },
+    {
+      "method": "PATCH",
       "path": "/admin/fhir-servers/:server_id/strict-capabilities",
       "tool": "update_admin_fhir-servers_server_id_strict-capabilities",
       "summary": "Toggle Strict Capability Enforcement"

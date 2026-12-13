@@ -149,7 +149,7 @@ starting at all. JSON has no comments; document intent here instead.
 
 #### Apps in the image
 
-The image ships the Admin UI and the Patient Picker. The Patient Picker is built from `packages/patient-picker` in this repository. The Admin UI is built and published from [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui); CI installs that release into `webapp-dist/` before the image build (see [Admin UI](apps/admin-ui#development)). A local build without it serves an explanatory page at `/webapp`.
+The image ships the Patient Picker, built from `packages/patient-picker` in this repository. The Admin UI is a separate product from [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) and is not in the image: a deployment mounts its build at `/app/backend/public/webapp`, or sets `ADMIN_UI_URL` to serve it elsewhere (see [Admin UI](apps/admin-ui#development)). Without either, `/webapp` serves an explanatory page.
 
 The App Store starts empty: an image built with the default `DEPLOY_ENV` seeds it from `deploy/default/app-store-config.json`, which lists no apps. A SMART app is registered as a client through the admin API or the admin UI and published to the store from there (see [SMART Apps](admin-ui/smart-apps#app-store)). The app itself runs wherever its vendor hosts it; the store links to its launch URL.
 

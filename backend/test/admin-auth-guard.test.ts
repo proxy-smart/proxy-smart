@@ -230,6 +230,7 @@ describe('FHIR server management is admin-only', () => {
 
   const CASES: [string, string, unknown][] = [
     ['PATCH', '/admin/fhir-servers/hapi-fhir-server/strict-capabilities', { strict: true }],
+    ['PATCH', '/admin/fhir-servers/hapi-fhir-server/settings', { listedInBrandBundle: false }],
     ['DELETE', '/admin/fhir-servers/hapi-fhir-server', undefined],
     ['GET', '/admin/fhir-servers/hapi-fhir-server/mtls', undefined],
   ]

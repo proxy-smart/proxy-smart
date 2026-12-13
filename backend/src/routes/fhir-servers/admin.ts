@@ -9,8 +9,10 @@ import {
   deleteServer,
   refreshServer,
   setStrictCapabilities,
+  setServerSettings,
 } from '@/lib/fhir-server-store'
 import { logger } from '@/lib/logger'
+import { brandBundleService } from '@/lib/brand-bundle'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { reconcileResourceIndicators } from '@/lib/kc-system-provisioning'
@@ -20,6 +22,7 @@ import {
   FhirServerInfoResponse,
   AddFhirServerRequest,
   UpdateFhirServerRequest,
+  UpdateFhirServerSettingsRequest,
   ServerIdParam,
   CommonErrorResponses,
 } from '@/schemas'
@@ -193,8 +196,40 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
       ...CommonErrorResponses
     },
     detail: {
+      deprecated: true,
       summary: 'Toggle Strict Capability Enforcement',
       description: 'Enable or disable strict CapabilityStatement enforcement on the FHIR proxy for this server. When strict, the proxy rejects requests for interactions/operations not declared in the server\'s CapabilityStatement.',
+      tags: ['servers'],
+      security: [{ BearerAuth: [] }]
+    }
+  })
+  .patch('/:server_id/settings', async ({ params, body, set }) => {
+    try {
+      const server = fhirServerView(await setServerSettings(params.server_id, body))
+      brandBundleService.clearCache()
+      return { success: true, server }
+    } catch (error) {
+      const notFound = storeNotFound(error)
+      if (notFound) {
+        set.status = 404
+        return notFound
+      }
+      logger.fhir.error('Failed to update server settings', { error, serverId: params.server_id })
+      return handleAdminError(error, set)
+    }
+  }, {
+    params: ServerIdParam,
+    body: UpdateFhirServerSettingsRequest,
+    response: {
+      200: t.Object({
+        success: t.Boolean(),
+        server: FhirServerResponse,
+      }, { title: 'UpdateFhirServerSettingsResponse' }),
+      ...CommonErrorResponses
+    },
+    detail: {
+      summary: 'Update FHIR Server Settings',
+      description: 'Change one or more settings of a FHIR server: strict CapabilityStatement enforcement, and whether the public brand bundle lists it for patient-facing apps. Settings left out keep their value.',
       tags: ['servers'],
       security: [{ BearerAuth: [] }]
     }
