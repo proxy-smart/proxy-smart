@@ -9,7 +9,6 @@
  * - Subscribe/unsubscribe to events & analytics streams
  * - Client-side filtering
  * - Control actions (clear_logs, export_logs, etc.)
- * - Broadcast utility
  *
  * Each domain (OAuth, Consent, etc.) provides its logger, filter logic,
  * and control action handlers.
@@ -17,7 +16,9 @@
 
 import { Elysia } from 'elysia'
 import { Value } from '@sinclair/typebox/value'
+import type { Tenant } from '@proxy-smart/extension-api'
 import { validateAdminToken } from '../lib/auth'
+import { currentTenant, runInTenant } from '../lib/tenant-context'
 import { logger } from '../lib/logger'
 import { isRecord, optionalString } from '../lib/type-guards'
 import type { MonitoringLogger } from '../lib/events/journal'
@@ -64,6 +65,14 @@ export interface WebSocketFactoryConfig<TEvent, TAnalytics> {
   executeControlAction: (control: ControlMessageType, metricsLogger: MonitoringLogger<TEvent, TAnalytics>) => Promise<Record<string, unknown>>
   /** Optional: setup a 'logs' subscription (oauth has this, consent does not) */
   setupLogSubscription?: (client: WebSocketClient) => void
+  /** Accepts an admin token or throws; defaults to read access on the admin API. */
+  authenticate?: (token: string) => Promise<unknown>
+}
+
+/** Bun calls message handlers outside the upgrade request, so a client keeps the tenant it connected on. */
+interface ConnectedClient extends WebSocketClient {
+  tenant: Tenant | undefined
+  unsubscribe: Map<string, () => void>
 }
 
 // ─── Shared event filtering ──────────────────────────────────────
@@ -131,17 +140,11 @@ export function createControlActionHandler<TEvent, TAnalytics>(
 export function createMonitoringWebSocket<TEvent, TAnalytics>(
   config: WebSocketFactoryConfig<TEvent, TAnalytics>,
 ) {
-  const clients = new Map<string, WebSocketClient>()
+  const clients = new Map<string, ConnectedClient>()
+  const authenticate = config.authenticate ?? ((token: string) => validateAdminToken(token, 'read'))
 
   function generateClientId(): string {
     return `${config.channel.toLowerCase()}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-  }
-
-  function findClientByWs(ws: unknown): WebSocketClient | undefined {
-    for (const client of clients.values()) {
-      if (client.ws === ws) return client
-    }
-    return undefined
   }
 
   // ── Message handlers ───────────────────────────────────────────
@@ -153,7 +156,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
     }
 
     try {
-      await validateAdminToken(message.token, 'read')
+      await authenticate(message.token)
       client.authenticated = true
       logger.ws.info(`${config.channel} monitoring WebSocket client authenticated`, { clientId: client.id })
       client.ws.send(JSON.stringify({
@@ -166,7 +169,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
     }
   }
 
-  function handleSubscribe(client: WebSocketClient, message: WebSocketMessageType) {
+  function handleSubscribe(client: ConnectedClient, message: WebSocketMessageType) {
     if (!client.authenticated) {
       client.ws.send(JSON.stringify({ type: 'error', data: { message: 'Authentication required' } }))
       return
@@ -260,7 +263,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
     }))
   }
 
-  async function handleMessage(client: WebSocketClient, message: WebSocketMessageType) {
+  async function handleMessage(client: ConnectedClient, message: WebSocketMessageType) {
     try {
       switch (message.type) {
         case 'auth': await handleAuth(client, message); break
@@ -285,49 +288,35 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
 
   // ── Subscription setup ─────────────────────────────────────────
 
-  function setupEventSubscription(client: WebSocketClient) {
+  function listen(client: ConnectedClient, subscriptionType: string, unsubscribe: () => void) {
+    client.unsubscribe.get(subscriptionType)?.()
+    client.unsubscribe.set(subscriptionType, unsubscribe)
+  }
+
+  function setupEventSubscription(client: ConnectedClient) {
     const recentEvents = config.metricsLogger.getRecentEvents({ limit: 50 })
     const filteredEvents = config.applyEventFilters(recentEvents, client.filters)
     client.ws.send(JSON.stringify({ type: 'events_data', data: { events: filteredEvents } }))
 
-    config.metricsLogger.subscribe((event) => {
+    listen(client, 'events', config.metricsLogger.subscribe((event) => {
       if (client.subscriptions.has('events') && client.authenticated) {
         const filtered = config.applyEventFilters([event], client.filters)
         if (filtered.length > 0) {
           client.ws.send(JSON.stringify({ type: 'events_update', data: { event: filtered[0] } }))
         }
       }
-    })
+    }))
   }
 
-  function setupAnalyticsSubscription(client: WebSocketClient) {
+  function setupAnalyticsSubscription(client: ConnectedClient) {
     const analytics = config.metricsLogger.getAnalytics()
     client.ws.send(JSON.stringify({ type: 'analytics_data', data: analytics }))
 
-    config.metricsLogger.subscribeAnalytics((analytics) => {
+    listen(client, 'analytics', config.metricsLogger.subscribeAnalytics((analytics) => {
       if (client.subscriptions.has('analytics') && client.authenticated) {
         client.ws.send(JSON.stringify({ type: 'analytics_update', data: analytics }))
       }
-    })
-  }
-
-  // ── Broadcast utility (returned for external use) ──────────────
-
-  function broadcast(type: string, data: Record<string, unknown>) {
-    const message = JSON.stringify({ type, data })
-    for (const client of clients.values()) {
-      if (client.authenticated && client.ws.readyState === 1) {
-        try {
-          client.ws.send(message)
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : 'Unknown error'
-          logger.ws.error(`Failed to broadcast to ${config.channel} WebSocket client`, {
-            error: errorMessage,
-            clientId: client.id,
-          })
-        }
-      }
-    }
+    }))
   }
 
   // ── Build Elysia plugin ────────────────────────────────────────
@@ -338,14 +327,16 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
 
       open(ws) {
         const clientId = generateClientId()
-        const client: WebSocketClient = {
+        const client: ConnectedClient = {
           id: clientId,
           ws,
           authenticated: false,
           subscriptions: new Set(),
           filters: {},
+          tenant: currentTenant(),
+          unsubscribe: new Map(),
         }
-        clients.set(clientId, client)
+        clients.set(ws.id, client)
         logger.ws.info(`${config.channel} monitoring WebSocket connection opened`, { clientId })
         ws.send(JSON.stringify({
           type: 'welcome',
@@ -362,22 +353,22 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
           return
         }
 
-        let client = parsedMessage.clientId ? clients.get(parsedMessage.clientId) : null
-        if (!client) client = findClientByWs(ws)
-
+        const client = clients.get(ws.id)
         if (!client) {
           ws.send(JSON.stringify({ type: 'error', data: { message: 'Client not found' } }))
           return
         }
 
-        void handleMessage(client, parsedMessage)
+        const handle = () => handleMessage(client, parsedMessage)
+        void (client.tenant ? runInTenant(client.tenant, handle) : handle())
       },
 
       close(ws) {
-        const client = findClientByWs(ws)
+        const client = clients.get(ws.id)
         if (client) {
           logger.ws.info(`${config.channel} monitoring WebSocket connection closed`, { clientId: client.id })
-          clients.delete(client.id)
+          for (const unsubscribe of client.unsubscribe.values()) unsubscribe()
+          clients.delete(ws.id)
         }
       },
     })
@@ -395,5 +386,5 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
       },
     })
 
-  return { plugin, broadcast }
+  return { plugin }
 }

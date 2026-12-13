@@ -24,7 +24,7 @@ const executeControlAction = createControlActionHandler<ConsentDecisionEvent, Co
   clearLogsMessage: 'Consent log clear requested via WebSocket control',
 })
 
-const { plugin, broadcast } = createMonitoringWebSocket<ConsentDecisionEvent, ConsentAnalytics>({
+const { plugin } = createMonitoringWebSocket<ConsentDecisionEvent, ConsentAnalytics>({
   prefix: '/consent/monitoring',
   channel: 'Consent',
   tag: 'consent-monitoring',
@@ -35,4 +35,3 @@ const { plugin, broadcast } = createMonitoringWebSocket<ConsentDecisionEvent, Co
 })
 
 export const consentWebSocket = plugin
-export const broadcastToConsentClients = broadcast

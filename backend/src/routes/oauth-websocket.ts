@@ -63,7 +63,7 @@ function setupLogSubscription(client: WebSocketClient) {
   }))
 }
 
-const { plugin, broadcast } = createMonitoringWebSocket<OAuthFlowEvent, OAuthAnalytics>({
+const { plugin } = createMonitoringWebSocket<OAuthFlowEvent, OAuthAnalytics>({
   prefix: '/oauth/monitoring',
   channel: 'OAuth',
   tag: 'oauth-monitoring',
@@ -75,4 +75,3 @@ const { plugin, broadcast } = createMonitoringWebSocket<OAuthFlowEvent, OAuthAna
 })
 
 export const oauthWebSocket = plugin
-export const broadcastToOAuthClients = broadcast
