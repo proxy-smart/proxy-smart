@@ -152,6 +152,23 @@ describe.serial('FHIR health checks', () => {
     expect(checks.map((c) => c.status)).toEqual(['healthy', 'healthy'])
     expect(summary?.checksSlow).toBe(0)
   })
+
+  it('stops reporting uptime for a server once it is removed', async () => {
+    const other: FHIRServerInfo = { ...server, name: 'Other', url: 'https://other.test/fhir', identifier: 'other-server' }
+    let registered = [server, other]
+    await withDisposableDir(scratch('fhir-health'), async (dir) => {
+      const health = new FhirHealthLogger({ logDir: dir, servers: async () => registered, fetch: async () => capability('4.0.1') })
+      await health.initialize()
+      await health.sweep()
+      expect(health.getSummaries().map((s) => s.serverName).sort()).toEqual(['hapi-fhir-server', 'other-server'])
+      registered = [server]
+      await health.sweep()
+      expect(health.getSummaries().map((s) => s.serverName)).toEqual(['hapi-fhir-server'])
+      registered = []
+      await health.sweep()
+      expect(health.getSummaries()).toEqual([])
+    })
+  })
 })
 
 describe('percentile', () => {
