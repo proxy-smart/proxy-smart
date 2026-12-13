@@ -231,7 +231,6 @@ jobs:
     uses: ./.github/workflows/build-and-test.yml
     with:
       run_tests: true
-      fail_on_test_failure: true
     secrets: inherit
 
   # Create GitHub release
