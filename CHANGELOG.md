@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.9-alpha.202612131241.66d8107e3] - 2026-12-13
+
+### ✨ Features
+
+- **fhir-servers**: choose which servers the public brand bundle lists
+
+### 🔧 Maintenance
+
+- mock the FHIR server store from its real exports
+
+
 ## [0.9.8-alpha.202612130230.2d28f8db0] - 2026-12-13
 
 ### ✨ Features
