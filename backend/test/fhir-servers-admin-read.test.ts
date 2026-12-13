@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it, mock } from 'bun:test'
+import { mockFhirServerStore } from './helpers/fhir-server-store'
 
 const HAPI = {
   identifier: 'hapi',
@@ -12,7 +13,7 @@ const HAPI = {
 }
 
 mock.module('@/lib/auth', () => ({ validateAdminToken: async () => ({ sub: 'admin' }) }))
-mock.module('@/lib/fhir-server-store', () => ({
+mockFhirServerStore({
   DEFAULT_PUBLIC_SERVER_NAME: 'FHIR Server',
   publicServerName: () => 'FHIR Server',
   ensureServersInitialized: async () => {},
@@ -25,7 +26,7 @@ mock.module('@/lib/fhir-server-store', () => ({
   deleteServer: mock(async () => {}),
   refreshServer: mock(async () => null),
   setStrictCapabilities: mock(async () => null),
-}))
+})
 
 const { fhirServersAdminRoutes } = await import('../src/routes/fhir-servers/admin')
 
