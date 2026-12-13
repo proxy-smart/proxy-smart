@@ -25,6 +25,7 @@ Admin routes, for admins and auditors:
 | `PUT` | `/admin/fhir-servers/:server_id/mtls` | Update mTLS Configuration |
 | `POST` | `/admin/fhir-servers/:server_id/mtls/certificates` | Upload Certificate |
 | `POST` | `/admin/fhir-servers/:server_id/refresh` | Refresh FHIR Server Metadata |
+| `PATCH` | `/admin/fhir-servers/:server_id/settings` | Update FHIR Server Settings |
 | `PATCH` | `/admin/fhir-servers/:server_id/strict-capabilities` | Toggle Strict Capability Enforcement |
 <!-- /generated:admin-routes -->
 
@@ -61,9 +62,12 @@ Example: `/proxy-smart-backend/hapi-fhir/R4/Patient/123`
 
 All requests through the proxy pass through the authorization pipeline (token validation, scope enforcement, consent checks).
 
-## Strict Capabilities
+## Server settings
 
-When enabled, the proxy rejects requests for resources or interactions not declared in the server's `CapabilityStatement`. Toggle via `PATCH /admin/fhir-servers/:server_id/strict-capabilities`.
+`PATCH /admin/fhir-servers/:server_id/settings` changes one or more settings; the ones left out keep their value.
+
+- **`strictCapabilities`**: the proxy rejects requests for resources or interactions not declared in the server's `CapabilityStatement`. Off by default. The older `PATCH /admin/fhir-servers/:server_id/strict-capabilities` still works and is deprecated.
+- **`listedInBrandBundle`**: whether the public brand bundle at `/branding.json` lists the server. Patient-facing apps, the consent app among them, offer only listed servers. On by default; turn it off for internal or system servers. SMART App Launch leaves which servers to publish to the publisher.
 
 ## DICOM Servers
 

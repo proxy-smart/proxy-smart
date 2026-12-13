@@ -46,6 +46,14 @@ describe('settings an admin saved on an env-configured FHIR server', () => {
     expect(persisted()).toMatchObject({ url: MOVED_SERVER, strictCapabilities: true })
   })
 
+  it('keeps a server out of the brand bundle once an admin unlists it, across a restart', async () => {
+    await store.setServerSettings('hapi', { listedInBrandBundle: false })
+    expect(persisted()).toMatchObject({ listedInBrandBundle: false, strictCapabilities: true })
+    expect(await store.getServerInfoByName('hapi')).toMatchObject({ listedInBrandBundle: false })
+    await store.setServerSettings('hapi', { listedInBrandBundle: true })
+    expect(persisted()).toMatchObject({ listedInBrandBundle: true })
+  })
+
   it('drops a setting the proxy no longer has', async () => {
     expect(await store.getServerInfoByName('hapi')).not.toHaveProperty('mcpEnabled')
     expect(persisted()).not.toHaveProperty('mcpEnabled')

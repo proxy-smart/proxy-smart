@@ -160,7 +160,7 @@ A successful update clears the Brand Bundle cache so the next request to `/brand
 The published bundle at `/branding.json` is a FHIR `Bundle` (type `collection`) containing:
 
 - **Organization** -- the brand itself, with the `organization-brand` extension (logo and license) and one `organization-portal` extension per portal. `brandBundle` is not set: it links to a different bundle, and this one has none to point at
-- **Endpoint** -- one per registered FHIR server, with FHIR version, connection metadata and the developer `contact` URL
+- **Endpoint** -- one per FHIR server listed in the bundle (`listedInBrandBundle`, on by default; see [FHIR servers](./fhir-servers.md#server-settings)), with FHIR version, connection metadata and the developer `contact` URL
 - **Organization per Keycloak Organization** -- linked to the primary brand by `partOf`. Its identifier is its own `identifier` or `website` override, never the primary one; an identifier already used in the bundle is dropped, so `user_access_brand_identifier` matches exactly one Organization
 
 ### Example Bundle Structure

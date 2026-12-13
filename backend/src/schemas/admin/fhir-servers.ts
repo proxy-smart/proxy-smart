@@ -21,6 +21,7 @@ const FhirServerCoreFields = {
   supported: t.Boolean({ description: 'Whether the server is supported by this proxy' }),
   smartCapabilities: t.Optional(t.Array(t.String(), { description: 'SMART App Launch capabilities from the server\'s .well-known/smart-configuration' })),
   strictCapabilities: t.Optional(t.Boolean({ description: 'When true, the proxy enforces the FHIR CapabilityStatement (rejects unsupported interactions/operations). When false (default), requests pass through unchecked.' })),
+  listedInBrandBundle: t.Optional(t.Boolean({ description: 'Whether the public User-Access Brand Bundle (/branding.json) lists this server, so patient-facing apps offer it. Default true.' })),
   organizationIds: t.Optional(t.Array(t.String(), { description: 'Keycloak Organization IDs this server is assigned to. Empty/undefined means available to all organizations.' }))
 }
 
@@ -70,6 +71,11 @@ export const UpdateFhirServerRequest = t.Object({
   name: t.Optional(t.String({ description: 'New name for the server' })),
   organizationIds: t.Optional(t.Array(t.String(), { description: 'Keycloak Organization IDs to assign this server to' }))
 }, { title: 'UpdateFhirServerRequest' })
+
+export const UpdateFhirServerSettingsRequest = t.Object({
+  strictCapabilities: t.Optional(t.Boolean({ description: 'Enforce the FHIR CapabilityStatement: reject interactions and operations it does not declare' })),
+  listedInBrandBundle: t.Optional(t.Boolean({ description: 'List the server in the public User-Access Brand Bundle (/branding.json), where patient-facing apps find it' })),
+}, { title: 'UpdateFhirServerSettingsRequest', minProperties: 1 })
 
 export const ServerIdParam = t.Object({
   server_id: t.String({ description: 'Server identifier' })

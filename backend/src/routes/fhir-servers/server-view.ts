@@ -32,6 +32,7 @@ export function serverCoreFields(server: FHIRServerInfo): ServerCoreFields {
     supported: server.metadata.supported,
     smartCapabilities: server.metadata.smartCapabilities,
     strictCapabilities: server.strictCapabilities ?? false,
+    listedInBrandBundle: server.listedInBrandBundle ?? true,
     organizationIds: server.organizationIds,
   }
 }

@@ -9,7 +9,7 @@ import type { Extension } from 'fhir/r4'
 mockLoggerModule()
 
 const { AdminConfigStore } = await import('../src/lib/admin-config-store')
-const { BrandBundleService } = await import('../src/lib/brand-bundle')
+const { BrandBundleService, brandServers } = await import('../src/lib/brand-bundle')
 const { currentTenant, runInTenant } = await import('../src/lib/tenant-context')
 type BrandConfigType = import('../src/schemas').BrandConfigType
 type BrandServer = import('../src/lib/brand-resources').BrandServer
@@ -255,6 +255,22 @@ describe('brand bundle per tenant', () => {
     expect(names(deployment.bundle)).toContain('Acme Health')
     expect(names(tenant.bundle)).toContain('Tenant Clinic')
     expect(names(tenant.bundle)).not.toContain('Acme Health')
+  })
+})
+
+describe('servers the brand bundle lists', () => {
+  const server = (identifier: string, listedInBrandBundle?: boolean) => ({
+    identifier,
+    name: identifier,
+    url: `https://${identifier}.example.org/fhir`,
+    metadata: { fhirVersion: 'R4', serverName: 'HAPI FHIR', supported: true },
+    lastUpdated: 0,
+    ...(listedInBrandBundle === undefined ? {} : { listedInBrandBundle }),
+  })
+
+  it('lists servers by default and leaves out the ones an admin unlisted', () => {
+    const listed = brandServers([server('main'), server('internal', false), server('lab', true)])
+    expect(listed.map((entry) => entry.identifier)).toEqual(['main', 'lab'])
   })
 })
 
