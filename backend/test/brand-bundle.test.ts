@@ -10,6 +10,7 @@ mockLoggerModule()
 
 const { AdminConfigStore } = await import('../src/lib/admin-config-store')
 const { BrandBundleService } = await import('../src/lib/brand-bundle')
+const { currentTenant, runInTenant } = await import('../src/lib/tenant-context')
 type BrandConfigType = import('../src/schemas').BrandConfigType
 type BrandServer = import('../src/lib/brand-resources').BrandServer
 type BrandResource = import('../src/lib/brand-resources').BrandResource
@@ -234,3 +235,26 @@ describe('brand resources', () => {
     expect(resourceById(bundle, 'endpoint-r4').contact).toEqual([{ system: 'url', value: 'https://developer.acme.example.com' }])
   })
 })
+
+describe('brand bundle per tenant', () => {
+  it('builds and caches each tenant\'s bundle from its own brand', async () => {
+    const service = new BrandBundleService({
+      sources: {
+        brand: () => (currentTenant() ? { ...BASE, name: 'Tenant Clinic', identifier: 'https://tenant.example.org' } : BASE),
+        servers: async () => SERVERS,
+        orgBrands: () => new Map(),
+      },
+      changes: new AdminConfigStore(new MemoryAdminConfigBackend()),
+      cacheTtlMs: 60_000,
+    })
+    const names = (bundle: BrandBundle) => bundle.entry.flatMap(({ resource }) => (resource.resourceType === 'Organization' ? [resource.name] : []))
+
+    const deployment = await service.getBrandBundle()
+    const tenant = await runInTenant({ realm: 'acme', origin: 'https://acme.example.org' }, () => service.getBrandBundle())
+
+    expect(names(deployment.bundle)).toContain('Acme Health')
+    expect(names(tenant.bundle)).toContain('Tenant Clinic')
+    expect(names(tenant.bundle)).not.toContain('Acme Health')
+  })
+})
+

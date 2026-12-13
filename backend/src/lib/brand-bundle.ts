@@ -14,6 +14,7 @@ import { logger } from './logger'
 import { adminConfigStore, type AdminConfigStore, type AdminConfigValue } from './admin-config-store'
 import { weakEtag, ifNoneMatchSatisfied } from './http-caching'
 import { isRecord } from './type-guards'
+import { TenantMap } from './cache/tenant-map'
 import {
   brandIdentifier,
   buildBrandEntries,
@@ -123,8 +124,10 @@ export interface BrandBundleServiceOptions {
   cacheTtlMs?: number
 }
 
+const BUNDLE_KEY = 'brand-bundle'
+
 export class BrandBundleService {
-  private cache: { bundle: BrandBundle; etag: string; builtAt: number } | null = null
+  private readonly cache = new TenantMap<{ bundle: BrandBundle; etag: string; builtAt: number }>()
   private readonly sources: BrandBundleSources
   private readonly changes: AdminConfigStore
   private readonly now: () => number
@@ -139,8 +142,9 @@ export class BrandBundleService {
 
   async getBrandBundle(): Promise<{ bundle: BrandBundle; etag: string }> {
     const now = this.now()
-    if (this.cache && now - this.cache.builtAt < this.cacheTtlMs) {
-      return { bundle: this.cache.bundle, etag: this.cache.etag }
+    const cached = this.cache.get(BUNDLE_KEY)
+    if (cached && now - cached.builtAt < this.cacheTtlMs) {
+      return { bundle: cached.bundle, etag: cached.etag }
     }
 
     const entries = buildBrandEntries({
@@ -164,7 +168,7 @@ export class BrandBundleService {
     await validateBundle(bundle)
 
     const etag = weakEtag(hashes.bundle)
-    this.cache = { bundle, etag, builtAt: now }
+    this.cache.set(BUNDLE_KEY, { bundle, etag, builtAt: now })
     return { bundle, etag }
   }
 
@@ -185,8 +189,9 @@ export class BrandBundleService {
     return brandIdentifier(this.sources.brand())
   }
 
+  /** Drops the current tenant's bundle only. */
   clearCache(): void {
-    this.cache = null
+    this.cache.clear()
   }
 
   private async recordChanges(hashes: ContentHashes, now: string): Promise<ChangeLog> {
