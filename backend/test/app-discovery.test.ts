@@ -5,7 +5,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { discoverApps, type DiscoveredApp } from '../src/lib/app-discovery'
+import { discoverApps, servedAppOfCategory, type DiscoveredApp } from '../src/lib/app-discovery'
+import { config } from '../src/config'
+import { getRuntimeConsentConfig } from '../src/lib/runtime-config'
 import { appStoreAdminRoutes } from '../src/routes/admin/app-store'
 import { getHiddenAppIds, getPublishedApps, hideApp, publishApp, showApp, unpublishApp } from '../src/lib/app-store-config'
 
@@ -22,7 +24,7 @@ function writeManifest(dir: string, manifest: Record<string, string>): void {
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'app-discovery-'))
   writeManifest('patient-portal', { client_id: 'patient-portal', client_name: 'Patient Portal', category: 'clinical' })
-  writeManifest('consent', { client_id: 'consent-app', client_name: 'Consent Manager' })
+  writeManifest('consent', { client_id: 'consent-app', client_name: 'Consent Manager', category: 'consent', logoUri: 'icon.svg' })
   mkdirSync(join(root, 'public', 'apps', 'no-manifest'), { recursive: true })
   process.chdir(root)
 })
@@ -60,6 +62,17 @@ describe.serial('discoverApps', () => {
     expect(visible).not.toContain('patient-portal')
     const all = discoverApps({ includeHidden: true })
     expect(all.filter(app => app.client_id === 'patient-portal').map(app => app.source)).toEqual(['filesystem'])
+  })
+
+  it('turns a logo file the manifest names into the URL its app directory serves it at', () => {
+    const consent = discoverApps().find(app => app.id === 'consent')
+    expect(consent?.logoUri).toBe(`${config.baseUrl}/apps/consent/icon.svg`)
+  })
+
+  it('makes the consent app it serves the default consent app, even while hidden from the store', async () => {
+    await hideApp('consent')
+    expect(servedAppOfCategory('consent')?.client_id).toBe('consent-app')
+    expect(getRuntimeConsentConfig().appClientId).toBe('consent-app')
   })
 
   it('serves the admin list from the same discovery, hidden apps included and flagged', async () => {

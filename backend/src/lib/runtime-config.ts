@@ -29,6 +29,7 @@ import { adoptLegacyDicomServers, LEGACY_DICOM_SERVERS_ATTRIBUTE, loadDicomServe
 import { loadAllOrgBrands } from './org-branding'
 import { brandToAttributes, hasBrandAttributes, parseBrandAttributes, parseBrandPortals } from './brand-attributes'
 import { resolveAppOrUrl } from './client-launch-url'
+import { servedAppOfCategory } from './app-discovery'
 import { PUBLIC_APPS_DIR } from './paths'
 import { TenantMap } from './cache/tenant-map'
 
@@ -284,7 +285,7 @@ function consentDefaults(): ConsentConfig {
     requiredForResourceTypes: config.consent.requiredForResourceTypes,
     exemptResourceTypes: config.consent.exemptResourceTypes,
     appUrl: config.consent.appUrl,
-    appClientId: null,
+    appClientId: servedAppOfCategory('consent')?.client_id ?? null,
   }
 }
 
