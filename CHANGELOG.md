@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.8-alpha.202612130230.2d28f8db0] - 2026-12-13
+
+### ✨ Features
+
+- **status**: say whether a host serves the operator controls
+
+### 🐛 Bug Fixes
+
+- **monitoring**: live monitoring on tenant hosts, uptime of removed servers
+
+### 🔧 Maintenance
+
+- **docker**: describe what the backend image actually serves
+
+
 ## [0.9.7-beta.202612122108.5c05109c7] - 2026-12-12
 
 ### 🐛 Bug Fixes
