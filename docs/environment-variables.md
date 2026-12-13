@@ -143,7 +143,7 @@ address, and test harnesses that request many tokens, need a limit with headroom
 <!-- guido:fields #consent-enforcement -->
 | Variable | Description | Default |
 |---|---|---|
-| `CONSENT_APP_URL` | URL of the consent management app, returned as consentRequestUrl in the 403 response when a request is denied for missing consent. Set it so apps can send the patient somewhere to grant consent. A SMART app chosen as the consent app in the admin UI takes precedence. | -- |
+| `CONSENT_APP_URL` | URL of the consent management app, returned as consentRequestUrl in the 403 response when a request is denied for missing consent. Set it so apps can send the patient somewhere to grant consent. A SMART app chosen as the consent app in the admin UI takes precedence, else a consent app the deployment serves under public/apps (smart-manifest.json category consent). | -- |
 | `CONSENT_CACHE_TTL` | How long a consent decision is cached, in milliseconds. Lower it when consent changes must take effect faster. | `60000` |
 | `CONSENT_ENABLED` | Turns consent checking on FHIR requests on or off. Accepts true or false; any other value stops the backend from starting. The default is the access posture in backend/src/lib/access-posture.json. | `true` |
 | `CONSENT_EXEMPT_CLIENTS` | Comma-separated OAuth client IDs whose requests skip consent checks. Use it for trusted internal clients such as clinical systems that operate under treatment exceptions. | -- |

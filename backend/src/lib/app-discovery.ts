@@ -6,6 +6,8 @@ import { readdirSync, readFileSync, existsSync } from 'fs'
 import { getHiddenAppIds, getPublishedApps, type PublishedApp } from './app-store-config'
 import { resolveAppIcon } from './app-store-icons'
 import { PUBLIC_APPS_DIR } from './paths'
+import { config } from '@/config'
+import { isHttpUrl } from './type-guards'
 
 export interface DiscoveredApp {
     id: string
@@ -23,12 +25,20 @@ export interface DiscoveredApp {
     source: 'filesystem' | 'registered'
 }
 
+const IMAGE_FILE = /\.(svg|png|jpe?g|webp|gif|ico)$/i
+
+/** A manifest may name its logo by a file in the app's own directory; that becomes the URL the app serves it at. */
+function manifestLogo(dirName: string, logo: unknown): unknown {
+    if (typeof logo !== 'string' || isHttpUrl(logo) || !IMAGE_FILE.test(logo)) return logo
+    return new URL(logo, `${config.baseUrl}/apps/${dirName}/`).href
+}
+
 function readManifestApp(dirName: string, hiddenIds: ReadonlySet<string>): DiscoveredApp | null {
     const manifestPath = join(PUBLIC_APPS_DIR, dirName, 'smart-manifest.json')
     if (!existsSync(manifestPath)) return null
     try {
         const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
-        const { icon, logoUri } = resolveAppIcon(manifest.logoUri ?? manifest.icon, manifest.category)
+        const { icon, logoUri } = resolveAppIcon(manifestLogo(dirName, manifest.logoUri) ?? manifest.icon, manifest.category)
         return {
             id: dirName,
             launch_url: `/apps/${dirName}/`,
@@ -73,6 +83,11 @@ function publishedApp(app: PublishedApp, hiddenIds: ReadonlySet<string>): Discov
         hidden: hiddenIds.has(app.clientId),
         source: 'registered',
     }
+}
+
+/** The app this deployment serves under public/apps for a category, e.g. its consent app. */
+export function servedAppOfCategory(category: string): DiscoveredApp | undefined {
+    return filesystemApps(new Set(getHiddenAppIds())).find(app => app.category === category)
 }
 
 /** Filesystem apps under public/apps plus published registered apps; a filesystem app wins a shared client id. */
