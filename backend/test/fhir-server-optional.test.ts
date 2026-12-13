@@ -25,6 +25,7 @@ const store = await import('../src/lib/fhir-server-store')
 const { collectSystemStatus } = await import('../src/lib/system-status')
 const { getDefaultFhirServer } = await import('../src/lib/fhir-server-store')
 const { initializeFhirServers } = await import('../src/init/fhir-servers')
+const { runInTenant } = await import('../src/lib/tenant-context')
 
 afterAll(() => {
   applyEnv(savedEnv)
@@ -77,5 +78,13 @@ describe.serial('a deployment that starts with no FHIR server', () => {
     expect(status.fhir.totalServers).toBe(1)
     expect(status.fhir.servers[0]).toMatchObject({ name: added.identifier, url: 'http://registered.test/fhir', status: 'healthy' })
     expect(await getDefaultFhirServer()).toEqual({ url: 'http://registered.test/fhir', identifier: added.identifier })
+  })
+
+  it('keeps a tenant host from reading the deployment\'s cached status, and says its operator controls are elsewhere', async () => {
+    const deployment = await collectSystemStatus(true)
+    expect(deployment).toMatchObject({ operatorControls: true, fhir: { totalServers: 1 } })
+    const tenant = await runInTenant({ realm: 'acme', origin: 'https://acme.example.org' }, () => collectSystemStatus())
+    expect(tenant).toMatchObject({ operatorControls: false, fhir: { totalServers: 0 } })
+    expect(await collectSystemStatus()).toBe(deployment)
   })
 })

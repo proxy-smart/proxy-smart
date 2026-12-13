@@ -5,57 +5,18 @@ import { getFHIRServerInfo } from './fhir-utils';
 import { getAllServers } from './fhir-server-store';
 import { config } from '../config';
 import { keycloakConnectionLogger } from './keycloak-connection-logger';
-import { adminApiHealth, adminApiReason, type AdminApiHealth, type AdminApiState } from './keycloak-admin-health';
+import { adminApiHealth, adminApiReason, type AdminApiHealth } from './keycloak-admin-health';
+import type { FhirServerInfoType, SystemStatusResponseType } from '../schemas/common';
 import { getAdminClient } from './kc-admin-factory';
+import { currentTenant } from './tenant-context';
+import { TenantTtlCache } from './cache/tenant-ttl-cache';
 
-interface FhirServerEntry {
-  name: string;
-  url: string;
-  status: string;
-  accessible: boolean;
-  version: string;
-  serverName?: string;
-  serverVersion?: string;
-  error?: string;
-}
-
-export type OverallStatus = 'healthy' | 'degraded' | 'unhealthy';
-
-export interface AdminApiStatus {
-  status: AdminApiState | 'unknown';
-  checkedAt?: string;
-  reason?: string;
-}
-
-export interface SystemStatus {
-  version: string;
-  timestamp: string;
-  uptime: number;
-  overall: OverallStatus;
-  fhir: {
-    status: string;
-    totalServers: number;
-    healthyServers: number;
-    servers: FhirServerEntry[];
-  };
-  keycloak: {
-    status: string;
-    accessible: boolean;
-    realm: string;
-    lastConnected?: string;
-    reason?: string;
-    adminApi?: AdminApiStatus;
-  };
-  memory: {
-    used: number;
-    total: number;
-  };
-}
-
-export let lastSystemStatus: SystemStatus | null = null;
-export let lastSystemStatusUpdated = 0;
+export type SystemStatus = SystemStatusResponseType;
+export type OverallStatus = SystemStatus['overall'];
+export type AdminApiStatus = NonNullable<SystemStatus['keycloak']['adminApi']>;
 
 const STATUS_TTL_MS = 30_000;
+const statusCache = new TenantTtlCache<SystemStatus>({ ttlMs: STATUS_TTL_MS });
 
 /**
  * /health always answers 200 (Caddy and the ALB route on the status code alone); the body carries this.
@@ -68,7 +29,7 @@ export function deriveOverall(fhirStatus: string, keycloakStatus: string): Overa
 }
 
 async function collectFhirStatus(): Promise<SystemStatus['fhir']> {
-  const servers: FhirServerEntry[] = [];
+  const servers: FhirServerInfoType[] = [];
   for (const { identifier: name, url: base } of await getAllServers()) {
     try {
       const info = await getFHIRServerInfo(base);
@@ -167,22 +128,18 @@ async function collectKeycloakStatus(): Promise<SystemStatus['keycloak']> {
   }
 }
 
-export async function collectSystemStatus(force = false): Promise<SystemStatus> {
-  const now = Date.now();
-  if (!force && lastSystemStatus && now - lastSystemStatusUpdated < STATUS_TTL_MS) {
-    return lastSystemStatus;
-  }
+async function probeSystemStatus(): Promise<SystemStatus> {
   const [fhir, keycloak] = await Promise.all([
     collectFhirStatus(),
     collectKeycloakStatus()
   ]);
-  const overall = deriveOverall(fhir.status, keycloak.status);
   const memoryUsage = process.memoryUsage();
-  lastSystemStatus = {
+  return {
     version: config.version,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
-    overall,
+    overall: deriveOverall(fhir.status, keycloak.status),
+    operatorControls: !currentTenant(),
     fhir,
     keycloak,
     memory: {
@@ -190,6 +147,12 @@ export async function collectSystemStatus(force = false): Promise<SystemStatus> 
       total: Math.round(memoryUsage.rss / 1024 / 1024)
     }
   };
-  lastSystemStatusUpdated = now;
-  return lastSystemStatus;
+}
+
+/** The current host's status, probed at most every 30 s unless forced; each tenant has its own. */
+export async function collectSystemStatus(force = false): Promise<SystemStatus> {
+  if (!force) return statusCache.getOrLoad('status', probeSystemStatus);
+  const status = await probeSystemStatus();
+  statusCache.set('status', status);
+  return status;
 }

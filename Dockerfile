@@ -1,5 +1,5 @@
 # Multi-stage build for Proxy Smart monorepo
-# Single backend image serves API + all frontend apps (Admin UI, SMART apps, docs)
+# Single backend image serves the API, admin UI, patient picker and docs; no SMART apps are bundled
 ARG BUN_VERSION=1.4.5
 FROM oven/bun:${BUN_VERSION}-slim AS base
 WORKDIR /app
@@ -125,13 +125,11 @@ COPY --from=backend-build /app/backend/public ./backend/public
 # than failing on — the API and /mcp carry the same surface.
 COPY webapp-dist/ ./backend/public/webapp
 
-# Copy built SMART apps into backend public
 COPY --from=patient-picker-build /app/packages/patient-picker/dist ./backend/public/patient-picker
 
-# Verify no localhost URLs leaked into production bundles
-RUN grep -rn 'localhost:8445' /app/backend/public/apps/ 2>/dev/null | head -5 || true
-RUN if grep -rl 'localhost:8445' /app/backend/public/apps/ 2>/dev/null; then \
-      echo "WARNING: Found hardcoded localhost:8445 in app bundles (non-fatal for now)"; \
+# Warns when a localhost URL leaked into a production bundle
+RUN if grep -rl 'localhost:8445' /app/backend/public/webapp /app/backend/public/patient-picker 2>/dev/null; then \
+      echo "WARNING: Found hardcoded localhost:8445 in frontend bundles (non-fatal for now)"; \
     fi
 
 # Copy built VitePress docs
@@ -169,6 +167,6 @@ USER app
 # Expose backend port
 EXPOSE 8445
 
-# Start the backend API server (serves API + all frontend apps)
+# Start the backend API server
 WORKDIR /app/backend
 CMD ["bun", "run", "dist/index.js"]

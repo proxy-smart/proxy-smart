@@ -61,6 +61,8 @@ export class FhirHealthLogger {
   private timer: ReturnType<typeof setInterval> | null = null
   private initialized = false
   private serverCount = Math.max(config.fhir.serverBases.length, 1)
+  /** URLs of the servers the last sweep checked; null until the first sweep, so history loaded at startup still shows. */
+  private registeredUrls: Set<string> | null = null
 
   private readonly servers: () => Promise<FHIRServerInfo[]>
   private readonly fetch: UpstreamFetch
@@ -115,6 +117,7 @@ export class FhirHealthLogger {
   /** Checks every registered server once. */
   async sweep(): Promise<void> {
     const servers = await this.servers()
+    this.registeredUrls = new Set(servers.map((server) => server.url))
     if (servers.length === 0) return
     this.serverCount = servers.length
 
@@ -226,6 +229,7 @@ export class FhirHealthLogger {
     // Group by serverUrl
     const byUrl = new Map<string, FhirHealthCheck[]>()
     for (const c of this.checks) {
+      if (this.registeredUrls && !this.registeredUrls.has(c.serverUrl)) continue
       let arr = byUrl.get(c.serverUrl)
       if (!arr) { arr = []; byUrl.set(c.serverUrl, arr) }
       arr.push(c)
