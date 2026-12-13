@@ -7,7 +7,7 @@
  */
 
 import { sha256 } from './hash'
-import { getAllServers, ensureServersInitialized, publicServerName } from './fhir-server-store'
+import { getAllServers, ensureServersInitialized, publicServerName, type FHIRServerInfo } from './fhir-server-store'
 import { getRuntimeBrandConfig } from './runtime-config'
 import { getAllOrgBrands } from './org-branding'
 import { logger } from './logger'
@@ -103,17 +103,22 @@ function stamp(log: ChangeLog, hashes: ContentHashes, now: string): ChangeLog {
   return { bundle, resources }
 }
 
+/** The servers the bundle names: every one an admin did not unlist. */
+export function brandServers(servers: readonly FHIRServerInfo[]): BrandServer[] {
+  return servers.filter((server) => server.listedInBrandBundle !== false).map((server) => ({
+    identifier: server.identifier,
+    name: publicServerName(server),
+    fhirVersion: server.metadata.fhirVersion,
+    organizationIds: server.organizationIds,
+  }))
+}
+
 const defaultSources: BrandBundleSources = {
   brand: getRuntimeBrandConfig,
   orgBrands: getAllOrgBrands,
   async servers() {
     await ensureServersInitialized()
-    return (await getAllServers()).map((server) => ({
-      identifier: server.identifier,
-      name: publicServerName(server),
-      fhirVersion: server.metadata.fhirVersion,
-      organizationIds: server.organizationIds,
-    }))
+    return brandServers(await getAllServers())
   },
 }
 

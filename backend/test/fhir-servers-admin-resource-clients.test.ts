@@ -4,6 +4,7 @@
 import { describe, expect, it, mock } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { fakeKcAdmin, mockKcAdminFactory } from './helpers/keycloak-admin'
+import { mockFhirServerStore } from './helpers/fhir-server-store'
 
 const PROXY_FHIR = 'http://localhost:8445/proxy-smart-backend'
 const server = (identifier: string) => ({
@@ -19,7 +20,7 @@ let registered = [server('hapi-fhir-server')]
 
 mockLoggerModule()
 mock.module('@/lib/auth', () => ({ validateAdminToken: async () => ({ sub: 'admin' }) }))
-mock.module('@/lib/fhir-server-store', () => ({
+mockFhirServerStore({
   DEFAULT_PUBLIC_SERVER_NAME: 'FHIR Server',
   publicServerName: () => 'FHIR Server',
   ensureServersInitialized: async () => {},
@@ -38,7 +39,7 @@ mock.module('@/lib/fhir-server-store', () => ({
   updateServer: async () => null,
   refreshServer: async () => null,
   setStrictCapabilities: async () => null,
-}))
+})
 
 const { fhirServerResourceClientId } = await import('../src/lib/token-audience')
 const SECOND_CLIENT = fhirServerResourceClientId('healthlake')
