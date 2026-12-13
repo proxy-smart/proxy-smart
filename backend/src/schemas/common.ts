@@ -103,6 +103,7 @@ export const SystemStatusResponse = t.Object({
   timestamp: t.String({ description: 'Timestamp (ISO 8601)' }),
   uptime: t.Number({ description: 'Server uptime in milliseconds' }),
   overall: OverallHealthStatus,
+  operatorControls: t.Boolean({ description: "Whether this host serves the deployment's operator controls (Keycloak connection, restart, shutdown); false on a tenant host" }),
   fhir: t.Object({
     status: t.String({ description: 'FHIR infrastructure status' }),
     totalServers: t.Number({ description: 'Total FHIR servers configured' }),
