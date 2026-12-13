@@ -32,7 +32,7 @@ Consent enforcement and webhooks, Identity Assurance Level thresholds, backend s
 
 ## Development
 
-The admin UI is developed in its own repository and versions independently. A production image carries the admin UI release pinned in `.github/admin-ui.json`, and its build refuses a release whose `proxySmart.apiCompat` does not cover the API client that commit generates. Beta installs the newest `beta` prerelease, which the UI's `test` branch publishes; no build checks the UI repository out. A deployment that serves the admin UI somewhere else sets `ADMIN_UI_URL`, and `/webapp` redirects there. In the UI's repository:
+The admin UI is a separate product, developed in its own repository and versioned independently; the backend image does not carry it. A deployment mounts a release at `/app/backend/public/webapp`, and each release declares the API it supports as `proxySmart.apiCompat`, which a deployment checks against the backend version before pairing them. Beta copies the newest `beta` prerelease, which the UI's `test` branch publishes, into a volume that outlives backend deploys. A deployment that serves the admin UI somewhere else sets `ADMIN_UI_URL`, and `/webapp` redirects there. In the UI's repository:
 
 ```bash
 bun run dev

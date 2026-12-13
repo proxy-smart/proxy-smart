@@ -3,9 +3,10 @@
 
 name: Deploy Admin UI to Beta
 
-# Ships only the admin UI into the running beta backend: no image build, no restart.
-# The backend reads index.html per request and serves /webapp/assets/* from disk, so a
-# copy is live at once. The next full beta deploy replaces it with the UI bundled then.
+# Ships the admin UI into the running beta backend: no image build, no restart. The
+# backend reads index.html per request and serves /webapp/assets/* from disk, so a copy
+# is live at once. The backend image carries no UI; the admin_ui volume keeps this copy
+# across backend deploys.
 on:
   workflow_dispatch:
     inputs:
