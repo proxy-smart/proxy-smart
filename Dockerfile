@@ -120,15 +120,14 @@ COPY --from=backend-build /app/backend/package.json ./backend/package.json
 # Copy backend's public directory (landing page, static assets)
 COPY --from=backend-build /app/backend/public ./backend/public
 
-# Admin UI, built by CI from proxy-smart/proxy-smart-admin-ui straight into
-# webapp-dist/. Empty in a local build, which the /webapp route reports rather
-# than failing on — the API and /mcp carry the same surface.
-COPY webapp-dist/ ./backend/public/webapp
+# No admin UI: it ships from its own repository and a deployment mounts it at
+# backend/public/webapp (or sets ADMIN_UI_URL). Without it /webapp says so; the
+# API and /mcp carry the same surface.
 
 COPY --from=patient-picker-build /app/packages/patient-picker/dist ./backend/public/patient-picker
 
 # Warns when a localhost URL leaked into a production bundle
-RUN if grep -rl 'localhost:8445' /app/backend/public/webapp /app/backend/public/patient-picker 2>/dev/null; then \
+RUN if grep -rl 'localhost:8445' /app/backend/public/patient-picker 2>/dev/null; then \
       echo "WARNING: Found hardcoded localhost:8445 in frontend bundles (non-fatal for now)"; \
     fi
 

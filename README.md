@@ -75,7 +75,7 @@ Then open:
 | Keycloak | http://localhost:8080 |
 | Orthanc (DICOMweb) | http://localhost:8042 |
 
-The dev stack talks to public test FHIR servers (`hapi.fhir.org`, `server.fire.ly`) until you register your own in the admin UI. The admin UI itself is built in its own repository and copied into `webapp-dist/` by CI, so a local build serves an explanatory page at `/webapp` instead of the dashboard.
+The dev stack talks to public test FHIR servers (`hapi.fhir.org`, `server.fire.ly`) until you register your own in the admin UI. The admin UI is a separate product from its own repository and not part of this repository or its image, so `/webapp` serves an explanatory page unless a deployment mounts the UI there; the admin API and `/mcp` carry the same surface.
 
 ## Features
 
@@ -158,7 +158,7 @@ graph TB
 | `deploy/<env>/` | Per-environment App Store seed; `default`, used by a plain image build, is empty |
 | `testing/` | Inferno compliance configs per stage (`dev`, `alpha`, `beta`, `production`) and the Playwright e2e harness |
 
-The admin dashboard is built and published from its own repository (`proxy-smart/proxy-smart-admin-ui`); CI installs that release into `webapp-dist/`, which the backend serves at `/webapp`. Package boundaries and what is published are covered in [docs/packages.md](docs/packages.md).
+The admin dashboard is a separate product from its own repository (`proxy-smart/proxy-smart-admin-ui`). A deployment mounts its build at `backend/public/webapp`, which the backend serves at `/webapp`, or points `/webapp` elsewhere with `ADMIN_UI_URL`. Package boundaries and what is published are covered in [docs/packages.md](docs/packages.md).
 
 ### Tech Stack
 

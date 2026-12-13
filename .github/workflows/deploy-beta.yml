@@ -201,13 +201,6 @@ jobs:
           token: ${{ secrets.GH_PACKAGES_TOKEN }}
           registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
 
-      # The newest admin UI beta prerelease, before the backend image copies webapp-dist/ in.
-      - name: Install admin UI
-        uses: ./.github/actions/install-admin-ui
-        with:
-          packages_token: ${{ secrets.GH_PACKAGES_TOKEN }}
-          version: beta
-
       - name: Build & push backend image
         timeout-minutes: 20
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

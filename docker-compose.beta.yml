@@ -140,6 +140,7 @@ services:
       - ${PROXY_SIGNING_KEY_PATH:-./proxy-signing-key.pem}:/run/secrets/proxy-signing-key.pem:ro
       - backend_data:/app/backend/data
       - apps_static:/app/backend/public/apps
+      - admin_ui:/app/backend/public/webapp
     labels:
       caddy: beta.proxy-smart.com
       caddy.import: security_headers
@@ -238,3 +239,4 @@ volumes:
   orthanc_data:
   backend_data:
   apps_static:
+  admin_ui:

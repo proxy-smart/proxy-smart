@@ -13,7 +13,6 @@ const backendPublicPath = path.join(projectRoot, 'backend', 'public');
 
 // Sources mirror the Dockerfile's COPY stages; keep the two in step.
 const apps = [
-  { name: 'Admin UI',        src: path.join(projectRoot, 'webapp-dist'),                        dest: path.join(backendPublicPath, 'webapp') },
   { name: 'Patient Picker',  src: path.join(projectRoot, 'packages', 'patient-picker', 'dist'), dest: path.join(backendPublicPath, 'patient-picker') },
   { name: 'Docs',            src: path.join(projectRoot, 'docs', '.vitepress', 'dist'),         dest: path.join(backendPublicPath, 'docs') },
 ];

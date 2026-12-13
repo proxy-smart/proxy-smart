@@ -11,9 +11,8 @@ inputs:
     description: 'GitHub Packages token that can read the private admin UI package'
     required: true
   version:
-    description: 'Version or dist-tag to install, e.g. 0.7.0 or beta. Empty: the release pinned in .github/admin-ui.json'
-    required: false
-    default: ''
+    description: 'Version or dist-tag to install, e.g. 0.8.2 or beta'
+    required: true
 
 outputs:
   version:
@@ -32,7 +31,7 @@ runs:
         REQUESTED: ${{ inputs.version }}
       run: |
         set -euo pipefail
-        SPEC="${REQUESTED:-$(jq -er '.version' .github/admin-ui.json)}"
+        SPEC="$REQUESTED"
         STAGE=$(mktemp -d)
         TARBALL=$(npm pack "@proxy-smart/admin-ui@${SPEC}" --pack-destination "$STAGE" --silent)
         rm -rf admin-ui
@@ -63,7 +62,7 @@ runs:
             process.exit(1);
           }
           if (!Bun.semver.satisfies(core, range)) {
-            console.error(`::error::Admin UI ${ui.version} supports @proxy-smart/api-client ${range}, but this commit produced ${client.version}. Release an admin UI that supports it, then pin it in .github/admin-ui.json.`);
+            console.error(`::error::Admin UI ${ui.version} supports @proxy-smart/api-client ${range}, but this commit produced ${client.version}. Release an admin UI that supports it.`);
             process.exit(1);
           }
           console.log(`Admin UI ${ui.version} supports ${range}; this commit produced ${client.version}.`);

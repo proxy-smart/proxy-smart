@@ -103,14 +103,6 @@ jobs:
         # the UI typecheck resolves it through dist/.
         bun run generate
 
-    # === ADMIN UI ===
-    # The pinned admin UI release must support the API client this commit produces, or the
-    # production image would ship a UI against an API it does not speak.
-    - name: Check the pinned admin UI
-      uses: ./.github/actions/install-admin-ui
-      with:
-        packages_token: ${{ secrets.GH_PACKAGES_TOKEN }}
-
     # === BACKEND TESTS ===
     - name: Test Backend
       if: ${{ inputs.run_tests == true || inputs.run_tests == null }}
