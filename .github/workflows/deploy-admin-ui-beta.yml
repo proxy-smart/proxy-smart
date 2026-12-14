@@ -70,7 +70,7 @@ jobs:
             rm -rf /tmp/admin-ui-webapp /tmp/admin-ui-webapp.tar.gz"
 
       # index.html, not version.json: the backend reads the entry document per request,
-      # while plain public files are cached from startup.
+      # while plain public files are cached from startup. The entry script itself must load too.
       - name: Verify the served build
         run: |
           # The served page carries the deployment-stage meta tag, so compare the build's hashed entry script.
@@ -79,11 +79,11 @@ jobs:
           [ -n "$EXPECTED" ] || { echo "::error::the built index.html names no assets/index-*.js entry"; exit 1; }
           for i in $(seq 1 10); do
             SERVED=$(curl -sf "${VPS_URL}/webapp/" | entry || true)
-            if [ "$SERVED" = "$EXPECTED" ]; then
+            if [ "$SERVED" = "$EXPECTED" ] && curl -sf -o /dev/null "${VPS_URL}/webapp/${EXPECTED}"; then
               echo "Admin UI $(jq -r .adminUi webapp-dist/version.json) is live on beta" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 3
           done
-          echo "::error::beta's /webapp/ serves ${SERVED:-no entry script}, not this run's ${EXPECTED}"
+          echo "::error::beta's /webapp/ serves ${SERVED:-no entry script}, or not its file; expected ${EXPECTED} to load"
           exit 1
