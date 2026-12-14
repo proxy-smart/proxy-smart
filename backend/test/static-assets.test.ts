@@ -11,6 +11,7 @@ import {
   MAX_COMPRESSIBLE_BYTES,
   adminUiRedirect,
   assetMountPattern,
+  assetMounts,
   findAssetMounts,
   hashedAssetRoutes,
   negotiateEncoding,
@@ -61,6 +62,21 @@ describe('negotiateEncoding', () => {
 describe('asset mounts', () => {
   it('finds every assets directory a bundler emitted, nested apps included', () => {
     expect(findAssetMounts(root).sort()).toEqual(['apps/viewer/assets', 'webapp/assets'])
+  })
+
+  it('routes the admin UI assets even when the UI is copied in after start', async () => {
+    const late = mkdtempSync(join(tmpdir(), 'static-assets-late-'))
+    try {
+      const mounts = assetMounts(late)
+      expect(mounts).toEqual(['webapp/assets'])
+      const app = new Elysia().use(hashedAssetRoutes(mounts, late))
+      mkdirSync(join(late, 'webapp', 'assets'), { recursive: true })
+      writeFileSync(join(late, 'webapp', 'assets', 'index-late99.js'), script)
+      const response = await app.handle(new Request('http://localhost/webapp/assets/index-late99.js'))
+      expect(response.status).toBe(200)
+    } finally {
+      rmSync(late, { recursive: true, force: true })
+    }
   })
 
   it('matches files inside a mount on either path separator, and nothing else', () => {
