@@ -172,6 +172,17 @@ export async function parseFormBody(
 
 type RequestHeaders = Record<string, string | undefined>
 
+/** Sent by a status page that redeems a made-up code to prove a confidential client can still sign in. */
+export const SIGN_IN_CHECK_HEADER = 'sign-in-check'
+
+/** The expected answer to such a check: the client authenticated and only the made-up code was refused. */
+export function isSignInHealthCheck(input: { headers: RequestHeaders, grantType: string | undefined, clientAuthenticated: boolean, data: Record<string, unknown> }): boolean {
+  return input.grantType === 'authorization_code'
+    && input.clientAuthenticated
+    && input.headers[SIGN_IN_CHECK_HEADER] !== undefined
+    && input.data.error === 'invalid_grant'
+}
+
 /** OIDC Core 3.1.2.6: a provider's answers to prompt=none when it would have to ask the user. The app then signs in as usual. */
 const SILENT_SIGN_IN_ANSWERS: ReadonlySet<unknown> = new Set(['login_required', 'interaction_required', 'consent_required', 'account_selection_required'])
 
