@@ -174,4 +174,21 @@ describe('consent screening through the pipeline', () => {
     if (typeof body !== 'object' || body === null || !('entry' in body) || !Array.isArray(body.entry)) throw new Error('not a bundle')
     expect(body.entry.map((e: { resource: { id: string } }) => e.resource.id)).toEqual(['obs-consented'])
   })
+
+  it.serial('refuses a practitioner write into the chart of a patient who has not consented, without forwarding it', async () => {
+    const forwarded: string[] = []
+    const writer = { ...practitioner, tokenPayload: { ...practitioner.tokenPayload, scope: 'openid user/Observation.cruds' } }
+    const writing: FhirTarget = { ...target, upstreamFetch: async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') forwarded.push(url)
+      return new Response('{}', { status: 201, headers: { 'content-type': 'application/fhir+json' } })
+    } }
+    const write = (patient: string) => executeFhirRequest(writing, writer, {
+      method: 'POST', resourcePath: 'Observation', queryString: '', headers: new Headers(), body: JSON.stringify(observation(patient)),
+    })
+    const refused = await write('other')
+    expect(refused.status).toBe(403)
+    expect(forwarded).toEqual([])
+    expect((await write('consented')).status).toBe(201)
+    expect(forwarded.length).toBe(1)
+  })
 })
