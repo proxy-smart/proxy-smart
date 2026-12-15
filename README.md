@@ -1,7 +1,7 @@
 # Proxy Smart
 
 <p align="center">
-  <strong>A stateless proxy that adds OAuth 2.0 and SMART App Launch authorization to existing FHIR servers.</strong>
+  <strong>A proxy that adds OAuth 2.0 and SMART App Launch authorization to existing FHIR servers, without storing clinical data.</strong>
 </p>
 
 <!-- Version & Spec Badges -->
@@ -13,7 +13,7 @@
 
 <!-- Compliance Badges -->
 <p align="center">
-  <a href="http://hl7.org/fhir/smart-app-launch/"><img src="https://img.shields.io/badge/SMART%20STU2.2-Compliant-2563eb?logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIiPjxwYXRoIGQ9Ik05IDEybDIgMiA0LTQiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSIxMCIvPjwvc3ZnPg==" alt="SMART STU2.2 Compliant"></a>
+  <a href="docs/compliance-reports.md"><img src="https://img.shields.io/badge/Inferno%20SMART%20STU2.2-passing%20on%20beta-2563eb?logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIiPjxwYXRoIGQ9Ik05IDEybDIgMiA0LTQiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSIxMCIvPjwvc3ZnPg==" alt="Inferno SMART STU2.2 passing on beta"></a>
   <a href="https://github.com/proxy-smart/proxy-smart/actions/workflows/smart-compliance-tests.yml"><img src="https://github.com/proxy-smart/proxy-smart/actions/workflows/smart-compliance-tests.yml/badge.svg" alt="Inferno Tests"></a>
 </p>
 
@@ -81,15 +81,15 @@ The dev stack talks to public test FHIR servers (`hapi.fhir.org`, `server.fire.l
 
 ### 🔐 Stateless FHIR Proxy
 
-No clinical data in the proxy means a smaller attack surface, simpler compliance (HIPAA, GDPR), easy horizontal scaling, and less infrastructure to manage. Audit logging for access patterns and OAuth flows is available when needed.
+No clinical data in the proxy means a smaller attack surface, simpler compliance (HIPAA, GDPR), and less infrastructure to manage. What nodes must share (revocations, spent launch codes and client assertions, sessions, settings) lives in PostgreSQL, so backend nodes are interchangeable. Audit logging for access patterns and OAuth flows is available when needed.
 
 ### 🏥 SMART App Launch 2.2.0
 
-Full implementation of the [SMART App Launch](http://hl7.org/fhir/smart-app-launch/) specification -- apps that follow the standard work out of the box. OAuth 2.0 with PKCE, JWT validation, scope-based access control, refresh tokens, and enterprise SSO via SAML 2.0 and OIDC.
+Implements the [SMART App Launch](http://hl7.org/fhir/smart-app-launch/) specification: EHR and standalone launch, PKCE (S256 only), SMART v1 and v2 scopes, launch context, token introspection and revocation, backend services, and enterprise SSO via SAML 2.0 and OIDC. The [implementation checklist](docs/SMART_2.2.0_CHECKLIST.md) gives the status of every requirement, including the few still open.
 
-### 🖥️ Admin Dashboard
+### 🖥️ Admin API, CLI and MCP
 
-Built-in React admin UI for managing SMART apps, FHIR server connections, users, and scopes -- no manual config editing required.
+Every setting (SMART apps, FHIR server connections, users, scopes, access posture) is managed through the admin API, the `proxy-smart` CLI or the MCP endpoint, with no manual config editing. The admin dashboard is a separate product that a deployment can mount at `/webapp`.
 
 ### 🐳 Docker-Ready
 
@@ -182,16 +182,17 @@ Request → JWT Validation → Consent + IAL → SMART Scopes → Role-Based Fil
 
 | Step | What it does | Default |
 |---|---|---|
-| **JWT Validation** | Verifies token signature, expiry, and issuer | Always active |
-| **Consent + IAL** | Enforces patient consent policies and identity assurance level | Configurable |
+| **JWT Validation** | Verifies token signature, expiry, issuer and revocation | Always active |
+| **Audience Binding** | Accepts a token only at the FHIR server its `aud` names | **Enforced** |
+| **Consent + IAL** | Enforces patient consent policies and identity assurance level | **Enforced** |
 | **SMART Scope Enforcement** | Checks the token's `scope` claim permits the requested resource type and operation (e.g., `patient/Observation.read` → allow GET on Observation). Supports SMART v1 and v2 scope syntax. | **Enforced** |
-| **Role-Based Filtering** | Narrows which data is returned based on `fhirUser` identity -- Patients only see their own data, Practitioners only see assigned patients. | **Audit-only** |
+| **Role-Based Filtering** | Confines requests to the patient compartment the token and `fhirUser` allow -- Patients only see their own data, Practitioners only see assigned patients. | **Enforced** |
 
-Scope enforcement and role-based filtering are each configurable to `enforce` (blocks with HTTP 403), `audit-only` (logs the violation and lets the request through), or `disabled`. The variables that set them, with every other setting the backend reads, are in [Environment Variables](docs/environment-variables.md).
+Each stage runs in `enforce` (blocks with HTTP 403), `audit-only` (logs what `enforce` would refuse and lets the request through) or `disabled`. The defaults are declared once, in [`backend/src/lib/access-posture.json`](backend/src/lib/access-posture.json), and a probe fails any deployment that enforces less than it declares; see [Access posture](docs/fhir-proxy.md#access-posture). The variables that override them for one deployment, with every other setting the backend reads, are in [Environment Variables](docs/environment-variables.md).
 
 ## Scalability
 
-Proxy Smart inherits Keycloak's proven horizontal scalability. The proxy layer is stateless -- it adds no bottleneck on top of Keycloak's auth flows.
+Backend nodes share their state through PostgreSQL, so the proxy scales by adding nodes, and sign-in and token issuance scale with Keycloak. The figures below are Keycloak's own published benchmarks, not measurements of Proxy Smart; Proxy Smart's own performance testing is still open (see Roadmap).
 
 ### Official Keycloak Benchmarks ([source](https://www.keycloak.org/high-availability/single-cluster/introduction))
 
@@ -212,7 +213,7 @@ Proxy Smart inherits Keycloak's proven horizontal scalability. The proxy layer i
 
 Base memory per Keycloak pod: **1,250 MB** (includes caches for 10,000 sessions).
 
-### Max Tested Setup
+### Keycloak's Largest Tested Setup
 
 6 Pods across 3 AWS availability zones, each with 40 vCPU / 8 GB RAM, backed by Aurora PostgreSQL multi-AZ -- achieving **1,000 logins + 20,000 token refreshes per second**. CPU usage scales linearly with request count.
 
@@ -291,9 +292,11 @@ bun run docker:prod
 
 ## Roadmap
 
-**Current**: `0.5.x` -- see [Releases](https://github.com/proxy-smart/proxy-smart/releases) for the version on each channel.
+See [Releases](https://github.com/proxy-smart/proxy-smart/releases) for the version on each channel.
 
-EHR and standalone launch, PKCE, v1 and v2 scopes, fhirContext, token introspection, backend services and user-access brands are in, and the Inferno SMART App Launch STU2.2 suite passes on the CI stack and on beta. Production runs a read-only consent-enforcement probe instead. Still open on the protocol side: POST-based authorization, token revocation, per-entry checks for batch and transaction Bundles, standalone encounter selection, and the experimental App State and Task launch features. Before `v1.0.0` there is also hardening: performance and penetration testing. Rate limiting on the OAuth credential endpoints is available and off by default (`AUTH_RATE_LIMIT_PER_MINUTE`).
+The SMART App Launch 2.2.0 surface is in, including POST authorization, token revocation, per-entry checks for batch and transaction Bundles, standalone encounter selection, App State and Task launch. The Inferno SMART App Launch STU2.2 suite passes on the CI stack and on beta; production runs a read-only consent-enforcement probe instead, because the suite writes clients and FHIR fixtures.
+
+Still open on the protocol side: the seeded development realm registers wildcard redirect URIs, the `fhirUser` claim inside the `id_token` can be relative, and constrained scopes have not yet been shown reaching a token end to end. Before `v1.0.0` there is also hardening: an external penetration test and performance testing. Rate limiting on the OAuth credential endpoints is available and off by default (`AUTH_RATE_LIMIT_PER_MINUTE`).
 
 See the [implementation checklist](docs/SMART_2.2.0_CHECKLIST.md) for the per-requirement status.
 
