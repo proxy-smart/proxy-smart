@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.11-beta.202612151642.7875e183d] - 2026-12-15
+
+### 🐛 Bug Fixes
+
+- **startup**: create the application database before extensions register
+
+
 ## [0.9.10-beta.202612151026.4a762ced8] - 2026-12-15
 
 ### 🐛 Bug Fixes
