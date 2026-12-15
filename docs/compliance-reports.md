@@ -52,5 +52,71 @@ write` and the app token it needed to push past branch protection.
 For the specification-level view of what is covered, see the
 [SMART 2.2.0 Checklist](/SMART_2.2.0_CHECKLIST).
 
+## Adversarial multi-node suite
+
+Inferno shows that the proxy speaks SMART correctly. The [Adversarial
+Multi-Node Authorization][adversarial] workflow checks that its authorization
+holds when someone tries to break it, on a deployment of **two backend nodes
+sharing one PostgreSQL and one Keycloak**. Each test sends an attack and fails
+when the proxy lets it through. Most send the same request to both nodes, and
+the cross-node tests write state on one node and assert it on the other.
+
+The stack is Postgres, Keycloak with the dev realm, HAPI FHIR with
+`scripts/seed/fhir-seed-bundle.json`, and two backend nodes started from source
+with one `BASE_URL`, one proxy signing key and one launch-code secret, as a
+deployment behind a load balancer runs them. Patient A is `testuser`
+(`Patient/test-patient`), Patient B is a user the stack adds for
+`Patient/jonas-berger`, and the practitioner is `doctor`, whom only Patient A's
+seeded Consent names.
+
+| Suite | What it attacks |
+| --- | --- |
+| `compartment` | Patient A reading Patient B: direct reads, searches by `patient` and `subject` (also chained, with `_has`, and by `POST _search`), `_include` and `_revinclude`, `$everything`, compartment URLs, instance, type and system history, and a `_getpages` link minted for Patient B. The practitioner reading the patient who gave no consent, on every page of a search |
+| `bundles` | Batch and transaction Bundles that read Patient B, write into or move records of Patient B, hide a delete behind a write of Patient A's own, use conditional writes, or chart into a new Patient; afterwards Patient B's chart is checked unchanged |
+| `tokens` | `alg: none`, HS256 signed with the realm public key, an unknown `kid`, the realm `kid` over a foreign key, claims changed under the original signature, an expired token, another realm's token, a token for the MCP endpoint, a token of another client: each must get `401` from both nodes. Concurrent refresh with one refresh token |
+| `node-state` | An access token revoked on node 1 (RFC 7009) refused on node 2 within `SHARED_SYNC_INTERVAL_MS`, a revoked refresh token, a `private_key_jwt` assertion `jti` and an EHR launch code spent on node 1 and replayed on node 2 |
+| `consent` | A Consent withdrawn through node 1 blocks the practitioner's next request on node 1 and reaches node 2 within `SHARED_SYNC_INTERVAL_MS`; granting it again restores access the same way |
+| `mcp` | MCP tool calls with a patient's token: a FHIR token at `/mcp`, the MCP token at the FHIR endpoint, every administrator tool called by name, and `read_resource` aimed at other patients' routes |
+| `upstream-failure` | With HAPI stopped mid-run, every read answers `5xx` and carries no record of any patient |
+
+Concurrent refresh is pinned as the deployment behaves: the realm does not
+rotate refresh tokens (`revokeRefreshToken` is off), so every concurrent
+refresh succeeds, each new access token stays confined to the same patient, and
+the refresh token keeps working until it is revoked.
+
+Each run uploads an `adversarial-multinode-report` artifact with `summary.json`,
+`summary.md`, the JUnit report of every suite and both nodes' logs, and writes
+the table of scenarios to the job summary.
+
+### Running it locally
+
+Docker and Bun are all it needs:
+
+<!-- doccheck: skip — shell commands -->
+```bash
+bun run test:adversarial
+```
+
+This brings the stack up under the compose project `proxy-smart-adversarial`,
+runs every suite, writes the results to a temporary folder (set
+`ADVERSARIAL_RESULTS_DIR` to choose it) and removes the stack and its volumes.
+To keep the stack up between runs, use the steps one by one from `backend`:
+
+<!-- doccheck: skip — shell commands -->
+```bash
+bun run test/adversarial/stack.ts up     # prints the ADVERSARIAL_* variables
+bun run test/adversarial/stack.ts test   # runs every suite against it
+bun run test/adversarial/stack.ts down
+```
+
+The last suite stops HAPI, so bring the stack up again before another round.
+The stack publishes Postgres on `55432`, Keycloak on `58080`, HAPI on `58081`
+and the nodes on `58445` and `58446`; `ADVERSARIAL_PG_PORT`,
+`ADVERSARIAL_KC_PORT`, `ADVERSARIAL_HAPI_PORT` and `ADVERSARIAL_NODE_PORTS`
+move them. Without the `ADVERSARIAL_*` variables, `bun run test:backend` skips
+these suites.
+
+[adversarial]: https://github.com/proxy-smart/proxy-smart/actions/workflows/adversarial-multinode.yml
+
 [workflow]: https://github.com/proxy-smart/proxy-smart/actions/workflows/smart-compliance-tests.yml
 [pr954]: https://github.com/proxy-smart/proxy-smart/pull/954

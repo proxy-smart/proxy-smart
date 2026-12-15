@@ -72,6 +72,7 @@
     "fhir:build": "node fhir/build.mjs",
     "test": "bun run test:backend",
     "test:backend": "cd backend && bun run test",
+    "test:adversarial": "cd backend && bun run test:adversarial",
     "typecheck": "concurrently \"bun run typecheck:backend\" \"bun run typecheck:packages\"",
     "typecheck:backend": "cd backend && bun run typecheck",
     "typecheck:packages": "bun run --filter './packages/*' typecheck",

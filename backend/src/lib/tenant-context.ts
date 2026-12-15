@@ -20,6 +20,11 @@ export function tenantKey(key: string): string {
   return `${config.keycloak.realm ?? ''}\u0000${key}`
 }
 
+/** A tenantKey without its tenant, whichever tenant it belongs to. */
+export function untenantedKey(stored: string): string {
+  return stored.slice(stored.indexOf('\u0000') + 1)
+}
+
 const STORAGE_PREFIX = 'tenant.'
 
 /** A key in shared storage (database rows, files); the deployment's realm keeps the bare key, so its existing data needs no migration. */

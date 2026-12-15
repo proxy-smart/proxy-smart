@@ -2,24 +2,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect } from 'bun:test'
-import { RevokedTokenList, type SharedRevocationBackend, type RevocationRow } from '../src/lib/revoked-tokens'
+import { RevokedTokenList } from '../src/lib/revoked-tokens'
+import type { FeedRow, SharedFeedBackend } from '../src/lib/cache/shared-feed'
 
 const inFiveMinutes = () => Math.floor(Date.now() / 1000) + 300
 
-class FakeRevocationBackend implements SharedRevocationBackend {
-  readonly rows: RevocationRow[] = []
+class FakeRevocationBackend implements SharedFeedBackend {
+  readonly rows: FeedRow[] = []
   failing = false
 
-  async add(jti: string, expiresAt: number): Promise<void> {
+  async add(value: string, expiresAt: number): Promise<void> {
     if (this.failing) throw new Error('database unreachable')
-    this.rows.push({ id: this.rows.length + 1, jti, expiresAt })
+    this.rows.push({ id: this.rows.length + 1, value, expiresAt })
   }
 
-  insert(row: RevocationRow): void {
+  insert(row: FeedRow): void {
     this.rows.push(row)
   }
 
-  async after(id: number, now: number): Promise<RevocationRow[]> {
+  async after(id: number, now: number): Promise<FeedRow[]> {
     if (this.failing) throw new Error('database unreachable')
     return this.rows.filter((row) => row.id > id && row.expiresAt > now)
   }
@@ -27,7 +28,7 @@ class FakeRevocationBackend implements SharedRevocationBackend {
   dispose(): void {}
 }
 
-function nodes(shared: SharedRevocationBackend | null) {
+function nodes(shared: SharedFeedBackend | null) {
   const a = new RevokedTokenList({ shared, syncIntervalMs: 0 })
   const b = new RevokedTokenList({ shared, syncIntervalMs: 0 })
   return { a, b, dispose: () => { a.dispose(); b.dispose() } }
@@ -86,10 +87,10 @@ describe('revoked access tokens', () => {
     const shared = new FakeRevocationBackend()
     const { b, dispose } = nodes(shared)
     const expiresAt = Date.now() + 300_000
-    shared.insert({ id: 2, jti: 'committed-first', expiresAt })
+    shared.insert({ id: 2, value: 'committed-first', expiresAt })
 
     await b.sync()
-    shared.insert({ id: 1, jti: 'committed-second', expiresAt })
+    shared.insert({ id: 1, value: 'committed-second', expiresAt })
     await b.sync()
 
     expect(b.isRevoked('committed-first')).toBe(true)

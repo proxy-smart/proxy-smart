@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: Max Health Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+# Infrastructure for the multi-node authorization suite; backend/scripts/adversarial-stack.ts starts it and the two backend nodes.
+
+services:
+  postgres:
+    extends:
+      file: ../../docker-compose.postgres.yml
+      service: postgres
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:${ADVERSARIAL_PG_PORT:-55432}:5432"
+
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:?KEYCLOAK_IMAGE is resolved from Dockerfile.keycloak}
+    environment:
+      PROXY_PUBLIC_URL: ${ADVERSARIAL_PUBLIC_URL:-http://localhost:8445}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: postgres
+    command: [start-dev, --import-realm, "--features=cimd,resource-indicators"]
+    volumes:
+      - ../../keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - ../../keycloak/themes/proxy-smart:/opt/keycloak/themes/proxy-smart:ro
+    ports:
+      - "127.0.0.1:${ADVERSARIAL_KC_PORT:-58080}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - proxy-smart
+
+  hapi:
+    image: ${HAPI_IMAGE:?HAPI_IMAGE is resolved from docker-compose.beta.yml}
+    environment:
+      hapi.fhir.default_encoding: json
+      hapi.fhir.fhir_version: R4
+    ports:
+      - "127.0.0.1:${ADVERSARIAL_HAPI_PORT:-58081}:8080"
+    networks:
+      - proxy-smart
+
+networks:
+  proxy-smart:
+
+volumes:
+  postgres_data:

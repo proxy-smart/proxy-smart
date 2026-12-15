@@ -13,9 +13,9 @@ import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
 import {
   checkConsent,
   buildConsentContext,
-  invalidateConsentCache,
   getConsentCacheStats,
 } from '../src/lib/consent/consent-service'
+import { invalidateConsent } from '../src/lib/consent/consent-invalidation'
 import { consentCache } from '../src/lib/consent/consent-cache'
 import type {
   ConsentConfig,
@@ -784,12 +784,32 @@ describe('Consent Enforcement E2E', () => {
       expect(fetchCount).toBe(1)
 
       // Invalidate cache for this patient
-      invalidateConsentCache('patient-123')
+      await invalidateConsent('patient-123')
 
       // Next call → should fetch again
       const r2 = await testCheckConsent(token, 'hapi', 'https://fhir.example.com', 'Patient/patient-123', 'GET', 'Bearer tok')
       expect(r2.cached).toBe(false)
       expect(fetchCount).toBe(2)
+    })
+
+    it.serial('denies while the consent lookup fails, without caching the failure', async () => {
+      setConsentConfig()
+      let upstreamUp = false
+      mockGlobalFetch(async (_input, init) => {
+        expect(new Headers(init?.headers).get('cache-control')).toBe('no-cache')
+        return upstreamUp
+          ? new Response(JSON.stringify(makeConsentBundle([makePermitConsent()])), { status: 200, headers: { 'Content-Type': 'application/fhir+json' } })
+          : new Response('upstream down', { status: 503 })
+      })
+      const token = createToken()
+
+      const down = await testCheckConsent(token, 'hapi', 'https://fhir.example.com', 'Patient/patient-123', 'GET', 'Bearer tok')
+      expect(down.decision).toBe('deny')
+
+      upstreamUp = true
+      const recovered = await testCheckConsent(token, 'hapi', 'https://fhir.example.com', 'Patient/patient-123', 'GET', 'Bearer tok')
+      expect(recovered.decision).toBe('permit')
+      expect(recovered.cached).toBe(false)
     })
 
     it.serial('should report cache statistics', async () => {
@@ -1130,7 +1150,7 @@ describe('Consent Enforcement E2E', () => {
       expect(r1.decision).toBe('permit')
 
       // Phase 2: Consent gets revoked → invalidate cache, now empty bundle
-      invalidateConsentCache('patient-123')
+      await invalidateConsent('patient-123')
       mockFhirConsentResponse([]) // upstream now returns empty
 
       const r2 = await testCheckConsent(token, 'hapi', 'https://fhir.example.com', 'Patient/patient-123', 'GET', 'Bearer tok')
@@ -1148,7 +1168,7 @@ describe('Consent Enforcement E2E', () => {
       expect(r1.decision).toBe('deny')
 
       // Phase 2: Consent created → invalidate cache, now active consent
-      invalidateConsentCache('patient-123')
+      await invalidateConsent('patient-123')
       mockFhirConsentResponse([makePermitConsent()])
 
       const r2 = await testCheckConsent(token, 'hapi', 'https://fhir.example.com', 'Patient/patient-123', 'GET', 'Bearer tok')

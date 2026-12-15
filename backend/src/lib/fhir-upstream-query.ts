@@ -11,6 +11,11 @@ export interface UpstreamQueryContext {
   upstreamFetch: UpstreamFetch
 }
 
+/** Headers for an access-control search: no-cache stops the server answering from search results it cached before a write. */
+export function accessLookupHeaders(authHeader: string): Record<string, string> {
+  return { Accept: 'application/fhir+json', 'Cache-Control': 'no-cache', ...(authHeader && { Authorization: authHeader }) }
+}
+
 /** An access-control lookup on the upstream server; null on any failure, so callers fail closed. */
 export async function upstreamFhirQuery(
   ctx: UpstreamQueryContext,
@@ -18,10 +23,7 @@ export async function upstreamFhirQuery(
   description: string,
 ): Promise<Record<string, unknown> | null> {
   try {
-    const headers: Record<string, string> = { Accept: 'application/fhir+json' }
-    if (ctx.authHeader) headers.Authorization = ctx.authHeader
-
-    const resp = await ctx.upstreamFetch(url, { method: 'GET', headers })
+    const resp = await ctx.upstreamFetch(url, { method: 'GET', headers: accessLookupHeaders(ctx.authHeader) })
     if (!resp.ok) {
       logger.fhir.warn(`Upstream ${description} failed`, {
         server: ctx.serverName,
