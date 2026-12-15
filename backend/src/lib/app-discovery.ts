@@ -90,14 +90,14 @@ export function servedAppOfCategory(category: string): DiscoveredApp | undefined
     return filesystemApps(new Set(getHiddenAppIds())).find(app => app.category === category)
 }
 
-/** Filesystem apps under public/apps plus published registered apps; a filesystem app wins a shared client id. */
+/** Published registered apps plus filesystem apps under public/apps; the realm's published app wins a shared client id. */
 export function discoverApps({ includeHidden = false } = {}): DiscoveredApp[] {
     const hiddenIds = new Set(getHiddenAppIds())
-    const fsApps = filesystemApps(hiddenIds)
-    const fsClientIds = new Set(fsApps.map(app => app.client_id))
+    const published = getPublishedApps().map(app => publishedApp(app, hiddenIds))
+    const publishedClientIds = new Set(published.map(app => app.client_id))
     const apps = [
-        ...fsApps,
-        ...getPublishedApps().filter(app => !fsClientIds.has(app.clientId)).map(app => publishedApp(app, hiddenIds)),
+        ...filesystemApps(hiddenIds).filter(app => !publishedClientIds.has(app.client_id)),
+        ...published,
     ]
     return includeHidden ? apps : apps.filter(app => !app.hidden)
 }

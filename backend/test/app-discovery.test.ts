@@ -21,18 +21,21 @@ function writeManifest(dir: string, manifest: Record<string, string>): void {
   writeFileSync(join(root, 'public', 'apps', dir, 'smart-manifest.json'), JSON.stringify(manifest))
 }
 
-beforeAll(() => {
+async function clearAppStore(): Promise<void> {
+  for (const id of [...getHiddenAppIds()]) await showApp(id)
+  for (const app of [...getPublishedApps()]) await unpublishApp(app.clientId)
+}
+
+beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'app-discovery-'))
   writeManifest('patient-portal', { client_id: 'patient-portal', client_name: 'Patient Portal', category: 'clinical' })
   writeManifest('consent', { client_id: 'consent-app', client_name: 'Consent Manager', category: 'consent', logoUri: 'icon.svg' })
   mkdirSync(join(root, 'public', 'apps', 'no-manifest'), { recursive: true })
   process.chdir(root)
+  await clearAppStore()
 })
 
-afterEach(async () => {
-  for (const id of [...getHiddenAppIds()]) await showApp(id)
-  for (const app of [...getPublishedApps()]) await unpublishApp(app.clientId)
-})
+afterEach(clearAppStore)
 
 afterAll(() => {
   process.chdir(originalCwd)
@@ -51,17 +54,21 @@ describe.serial('discoverApps', () => {
     expect(consent?.hidden).toBe(true)
   })
 
-  it('lets a filesystem app win a client id it shares with a published app, even while hidden', async () => {
-    const published = { name: 'Portal', description: '', launchUrl: 'https://portal.example', category: 'clinical' }
-    await publishApp({ clientId: 'patient-portal', ...published })
-    await publishApp({ clientId: 'viewer', ...published })
+  it('lets an app the realm published win a client id over the copy the image serves', async () => {
+    await publishApp({ clientId: 'consent-app', name: 'Consent', description: '', launchUrl: 'https://consent.example', category: 'consent' })
+
+    const consent = discoverApps().filter(app => app.client_id === 'consent-app')
+    expect(consent.map(app => [app.source, app.launch_url])).toEqual([['registered', 'https://consent.example']])
+    expect(filesystemIds(discoverApps())).toEqual(['patient-portal'])
+  })
+
+  it('keeps a published app hidden when the realm hides it, without falling back to the served copy', async () => {
+    await publishApp({ clientId: 'patient-portal', name: 'Portal', description: '', launchUrl: 'https://portal.example', category: 'clinical' })
     await hideApp('patient-portal')
 
-    const visible = discoverApps().map(app => app.client_id)
-    expect(visible).toContain('viewer')
-    expect(visible).not.toContain('patient-portal')
-    const all = discoverApps({ includeHidden: true })
-    expect(all.filter(app => app.client_id === 'patient-portal').map(app => app.source)).toEqual(['filesystem'])
+    expect(discoverApps().map(app => app.client_id)).not.toContain('patient-portal')
+    const all = discoverApps({ includeHidden: true }).filter(app => app.client_id === 'patient-portal')
+    expect(all.map(app => app.source)).toEqual(['registered'])
   })
 
   it('turns a logo file the manifest names into the URL its app directory serves it at', () => {
