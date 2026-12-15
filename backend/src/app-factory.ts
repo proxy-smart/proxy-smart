@@ -36,7 +36,7 @@ import { acceptsHtml } from './web/render'
 import { instanceResponse } from './web/instance-page'
 import { appStoreResponse, type AppStoreQuery } from './web/app-store-page'
 import { setDispatchApp } from './lib/ai/tool-registry'
-import { adminUiRedirect, findAssetMounts, hashedAssetRoutes, publicStaticPlugin, serveSpaIndex } from './web/static-assets'
+import { adminUiRedirect, assetMounts as routedAssetMounts, hashedAssetRoutes, publicStaticPlugin, serveSpaIndex } from './web/static-assets'
 import { PUBLIC_APPS_DIR, PUBLIC_ROOT } from './lib/paths'
 import { tenantContextPlugin, tlsAskRoutes } from './lib/tenant-resolver'
 import { platformRoutes } from './lib/extensions'
@@ -85,7 +85,7 @@ export const ELYSIA_OPTIONS = {
 } as const
 
 export function createApp() {
-    const assetMounts = findAssetMounts()
+    const assetMounts = routedAssetMounts()
     const app = new Elysia({ ...ELYSIA_OPTIONS })
         .use(tenantContextPlugin)
         .use(tlsAskRoutes)

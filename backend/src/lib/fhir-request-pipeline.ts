@@ -7,6 +7,7 @@ import type { FHIRServerInfo } from './fhir-server-store'
 import { logger } from './logger'
 import { checkConsentWithIal, getConsentConfig } from './consent'
 import { enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
+import { forgetConsentWrite } from './consent/consent-invalidation'
 import { enforceRecordCustody, screenClosedRecords, writtenPatients, type CustodyContext } from './consent/record-custody'
 import { enforceScopeAccess, enforceRoleBasedFiltering, type AccessControlContext } from './smart-access-control'
 import { enforceScopeConstraints } from './smart-scope-constraints'
@@ -253,6 +254,8 @@ export async function forwardToUpstream(
     organizationId: extra.tenantOrgId ?? undefined,
     error: resp.status >= 400 ? `HTTP ${resp.status}` : undefined,
   }).catch((error: unknown) => logger.fhir.error('Failed to record FHIR proxy metrics', undefined, error))
+
+  await forgetConsentWrite(req)
 
   const headers: Record<string, string> = {}
   resp.headers.forEach((v, k) => {

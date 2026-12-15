@@ -20,7 +20,6 @@ import { addedByRequester } from './added-by-requester'
 import { actingPractitioner, requesterOrganizations } from './organization-membership'
 import { consentOperation, consentRuling, namesAnOrganization, type ConsentRequest } from './provision-rules'
 import { consentCache } from './consent-cache'
-import { invalidateRecordCustody } from './record-custody'
 import { resolveFhirUserForClient } from './person-resolver'
 import { logger } from '../logger'
 import { getRuntimeConsentConfig } from '../runtime-config'
@@ -29,6 +28,7 @@ import { normalizeFhirUser, resolveTokenPatientId } from '../patient-context'
 import { isRecord, optionalString } from '../type-guards'
 import { PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { upstreamFetch } from '../upstream-fetch'
+import { accessLookupHeaders } from '../fhir-upstream-query'
 
 // The token decides whose consent governs; the path is a last resort so the check is never skipped.
 async function extractPatientId(
@@ -93,7 +93,7 @@ async function fetchConsents(
   patientId: string,
   clientId: string,
   authHeader: string
-): Promise<FhirConsent[]> {
+): Promise<FhirConsent[] | null> {
   // Actor filtering happens in memory; FHIR Consent search support for actor queries is uneven.
   const searchUrl = `${serverUrl}/Consent?patient=Patient/${patientId}&status=active&_count=100`
 
@@ -104,20 +104,14 @@ async function fetchConsents(
   })
 
   try {
-    const response = await upstreamFetch(searchUrl, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/fhir+json',
-        'Authorization': authHeader
-      }
-    })
+    const response = await upstreamFetch(searchUrl, { method: 'GET', headers: accessLookupHeaders(authHeader) })
 
     if (!response.ok) {
       logger.consent.warn('Failed to fetch consents', { 
         status: response.status,
         statusText: response.statusText
       })
-      return []
+      return null
     }
 
     const bundle: unknown = await response.json()
@@ -133,7 +127,7 @@ async function fetchConsents(
     logger.consent.error('Error fetching consents', { 
       error: error instanceof Error ? error.message : 'Unknown error' 
     })
-    return []
+    return null
   }
 }
 
@@ -348,8 +342,10 @@ export async function consentDecisionFor(
   let consents = consentCache.get(cacheKey)
   const cached = consents !== null
   if (!consents) {
-    consents = await fetchConsents(serverUrl, context.patientId, context.clientId, authHeader)
-    consentCache.set(cacheKey, consents, consentConfig.cacheTtl)
+    // A failed lookup decides as no consent, but is not cached: the next request asks again.
+    const fetched = await fetchConsents(serverUrl, context.patientId, context.clientId, authHeader)
+    if (fetched) consentCache.set(cacheKey, fetched, consentConfig.cacheTtl)
+    consents = fetched ?? []
   }
 
   const practitioner = consents.length > 0
@@ -390,11 +386,6 @@ export async function isOwnRecord(
 ): Promise<boolean> {
   return isSelfAccess(context, (fhirUser) =>
     resolveFhirUserForClient(fhirUser, true, serverUrl, context.serverName, authHeader).catch(() => undefined))
-}
-
-export function invalidateConsentCache(patientId: string, serverName?: string): void {
-  consentCache.invalidatePatient(patientId, serverName)
-  invalidateRecordCustody(patientId)
 }
 
 export function getConsentCacheStats() {

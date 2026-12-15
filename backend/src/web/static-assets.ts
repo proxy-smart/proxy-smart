@@ -85,6 +85,14 @@ export function findAssetMounts(root = PUBLIC_ROOT, depth = MOUNT_SEARCH_DEPTH, 
     })
 }
 
+/** The admin UI may arrive after start (a deployment copies it into a mounted volume), so its route always exists. */
+const DECLARED_ASSET_MOUNTS = ['webapp/assets']
+
+/** The mounts to route: the declared ones, plus every assets directory present at start. */
+export function assetMounts(root = PUBLIC_ROOT): string[] {
+  return [...new Set([...DECLARED_ASSET_MOUNTS, ...findAssetMounts(root)])]
+}
+
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Matches absolute file paths inside any of the mounts, on either path separator. */

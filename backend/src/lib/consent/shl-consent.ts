@@ -18,7 +18,8 @@ import { ValueSetRegistry } from '@max-health-inc/fhir-smart'
 import { shlSessionStore, type ShlSession } from '@/lib/shl/session-store'
 import { getServiceAccountToken, serviceAccountFhirHeaders, SHL_WRITE_SCOPE } from '@/lib/service-account'
 import { getDefaultFhirServerUrl } from '@/lib/fhir-server-store'
-import { invalidateConsentCache } from '@/lib/consent/consent-service'
+import { invalidateConsent } from '@/lib/consent/consent-invalidation'
+import { accessLookupHeaders } from '@/lib/fhir-upstream-query'
 import { isFhirConsent } from '@/lib/consent/types'
 import { bundleResources } from '@/lib/fhir-bundle'
 import { logger } from '@/lib/logger'
@@ -99,7 +100,7 @@ async function lookupShareConsent(shlId: string, fhirServerUrl: string, serviceT
     const token = await serviceToken()
     const query = encodeURIComponent(`${SHL_CONSENT_IDENTIFIER_SYSTEM}|${shlId}`)
     const resp = await upstreamFetch(`${fhirServerUrl}/Consent?identifier=${query}&_count=1`, {
-      headers: { Accept: 'application/fhir+json', Authorization: `Bearer ${token}` },
+      headers: accessLookupHeaders(`Bearer ${token}`),
     })
     if (!resp.ok) {
       logger.consent.warn('SHL revocation check answered with an error', { shlId, status: resp.status })
@@ -171,7 +172,7 @@ export async function emitShareConsent(shlId: string, session: ShlSession): Prom
     try {
       const consentId = await writeShareConsent(shlId, consent, fhirServerUrl)
       await shlSessionStore.markConsentMirrored(shlId)
-      invalidateConsentCache(session.patientId) // make the new active consent visible immediately
+      await invalidateConsent(session.patientId)
       logger.consent.info('SHL mirrored to Consent', { shlId, consentId, patientId: session.patientId })
       return consentId
     } catch (error) {

@@ -43,7 +43,7 @@ import { clientBasicAuth } from '@/lib/http-auth'
 import { authEndpointRateLimit } from '@/lib/rate-limit'
 import { clientIp } from '@/lib/client-ip'
 import { optionalString, requireRecord } from '@/lib/type-guards'
-import { logOAuthEvent, parseFormBody } from './shared'
+import { isSignInHealthCheck, logOAuthEvent, parseFormBody } from './shared'
 import { furtherResourceOf, furtherResourceToken } from './further-resource'
 import { bindRefreshedToken, refreshTokenResource } from '@/lib/resource-rebind'
 import {
@@ -265,7 +265,10 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
       return oauthError(set, 400, 'invalid_target', `A token for ${further.resource} could not be issued`)
     }
 
-    await logOAuthEvent({
+    const clientAuthenticated = Boolean(basicAuth || bodyObj.client_secret || hasClientAssertion(bodyObj))
+    if (isSignInHealthCheck({ headers, grantType, clientAuthenticated, data })) {
+      logger.auth.debug('Sign-in health check answered', { clientId: clientIdForSession })
+    } else await logOAuthEvent({
       type: 'token',
       path: '/auth/token',
       clientId: clientIdForSession || 'unknown',

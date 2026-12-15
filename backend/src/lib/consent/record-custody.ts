@@ -34,13 +34,9 @@ export type CustodyContext = Pick<AccessControlContext, 'serverUrl' | 'serverId'
 
 export type CustodyDecision = AccessDecision<{ screenReads: boolean }>
 
-/** Forget what is known about these patients' records, or about every record. */
+/** Forget what is known about these patients' records, or about every record, in every tenant. */
 export function invalidateRecordCustody(patientId?: string): void {
-  if (!patientId) {
-    custody.clear()
-    return
-  }
-  for (const key of custody.keys()) if (key.endsWith(`|${patientId}`)) custody.delete(key)
+  custody.deleteInEveryTenant((key) => !patientId || key.endsWith(`|${patientId}`))
 }
 
 function isCustodianConsent(consent: Record<string, unknown>): boolean {

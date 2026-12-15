@@ -103,6 +103,12 @@ Consent enforcement has three modes:
 | `audit-only` | Checks consent and logs decisions, but never blocks requests |
 | `enforce` | Blocks requests without valid consent |
 
+#### Consent changes
+
+Consent decisions and record custody are cached per node for `CONSENT_CACHE_TTL`. A write that touches a `Consent` through the proxy (create, update, patch, delete, or a transaction entry doing one of these) clears them on the node that forwarded it as soon as the FHIR server answers, so the next request on that node is decided on the new Consent. The node also records the change in the shared Postgres, and every other node clears its cache on its next shared-state sync (`SHARED_SYNC_INTERVAL_MS`, 5 seconds). A new Consent clears only its patient's decisions; any other Consent write clears them all, since the patient the Consent named before is not known. The consent webhook and `POST /admin/consent/cache/invalidate` go through the same path. A Consent changed at the FHIR server directly, bypassing the proxy, takes effect within `CONSENT_CACHE_TTL`, or at once when the webhook reports it.
+
+Every access-control search the proxy sends upstream (consents, record custody, stored-resource checks) carries `Cache-Control: no-cache`, so a FHIR server that reuses cached search results, as HAPI FHIR does by default, cannot answer from results it cached before the change.
+
 #### Whose consent is evaluated
 
 The patient the **token** is about, resolved in this order: a `patient` claim, then the launch context captured at token exchange, then `fhirUser` when it names a `Patient`. The requested URL is a last resort only, used when the token identifies no patient at all.
@@ -161,7 +167,7 @@ A closed record stays where it is, but:
 
 `Consent` itself stays reachable, so the record can be opened again by making a custodian Consent `active`. Refusals are `403` with `error: record_closed`; when the Consent lookup fails the proxy answers `502` rather than guessing. A transaction cannot hold a read that would need screening, so send such reads in a batch.
 
-The answer is cached per patient for the consent cache TTL; `invalidateConsentCache` (and the consent webhook that calls it) clears it. The rule follows `CONSENT_ENABLED` and `CONSENT_MODE`: `audit-only` logs what it would refuse.
+The answer is cached per patient for the consent cache TTL. See [Consent changes](#consent-changes) for what clears it. The rule follows `CONSENT_ENABLED` and `CONSENT_MODE`: `audit-only` logs what it would refuse.
 
 ### 5. SMART Scope Enforcement
 

@@ -28,7 +28,6 @@ export {
   checkConsent,
   buildConsentContext,
   getConsentConfig,
-  invalidateConsentCache,
   getConsentCacheStats
 } from './consent-service'
 export { checkConsentWithIal, buildConsentContextWithIal } from './consent-ial'
@@ -43,3 +42,4 @@ export {
 } from './person-resolver'
 
 export { consentCache, ConsentCache } from './consent-cache'
+export { invalidateConsent } from './consent-invalidation'

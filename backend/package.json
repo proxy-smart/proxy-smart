@@ -1,12 +1,13 @@
 {
   "name": "proxy-smart-backend",
   "displayName": "Proxy Smart Backend",
-  "version": "0.9.10-RELEASE.202612151603.c22b69ba6",
+  "version": "0.9.11-beta.202612151642.7875e183d",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "bun test --isolate",
     "test:watch": "bun test --isolate --watch",
+    "test:adversarial": "bun run test/adversarial/stack.ts run",
     "dev": "bun run --watch --watch-path src src/index.ts",
     "start": "bun run src/index.ts",
     "mcp": "bun run src/mcp-server.ts",

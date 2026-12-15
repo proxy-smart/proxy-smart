@@ -31,6 +31,10 @@ Every stage runs the access posture production runs: compartment filtering and c
 
 `enforcement` runs only the probe. A deployed stage with a `probe` block (`beta` and `production`) runs `.github/scripts/consent-enforcement-probe.mjs`, which writes nothing. Its client `ci-enforcement-probe` holds no FHIR scope. It asserts that a read without consent gets `403 consent_denied`, that the issuer is self-consistent and that `/metadata` answers. It asserts each stage at the mode `backend/src/lib/access-posture.json` declares in the release the stage runs, read from its `/status` version and tag, so a release that probes production before its own deploy is held to the posture production still runs: consent when `consent` is `enforce`, and, when `fhirAudience` is `enforce`, that a token issued for the MCP endpoint is refused at the FHIR endpoint.
 
+## Adversarial multi-node suite
+
+`.github/workflows/adversarial-multinode.yml` runs `bun run test:adversarial`: attacks on the authorization model against two backend nodes sharing one Postgres and one Keycloak. `adversarial/docker-compose.yml` is its infrastructure; the suites live in `backend/test/adversarial/`. [Compliance Reports](../docs/compliance-reports.md#adversarial-multi-node-suite) lists what it tests and how to run it locally.
+
 ## Credentials
 
 A local stage may carry its fixture credentials in the config file, since the realm export they belong to is public anyway. A deployed stage never does: it takes them from CI secrets, and the run fails when one is missing.
