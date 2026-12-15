@@ -6,6 +6,7 @@ import './lib/paths'
 import { config, DEV_FIXTURE_ADMIN_CLIENT_SECRET } from './config'
 import { logger } from './lib/logger'
 import { initializeServer, displayServerEndpoints } from './init'
+import { prepareStartup } from './init/startup'
 import { startMonitoringJournals } from './lib/monitoring-journals'
 import { createApp } from './app-factory'
 import { startShareConsentReconciler } from './lib/consent/shl-consent'
@@ -57,13 +58,9 @@ const app = createApp()
 // Export the app instance for type generation
 export { app }
 
-// Extensions first: one that fails to load stops the start, so a deployment never serves half-configured.
-loadExtensions()
-  .then(() => initializeServer())
+// An extension that fails to load stops the start, so a deployment never serves half-configured.
+prepareStartup({ ensureDatabase: ensureApplicationDatabase, loadExtensions: () => loadExtensions(), initializeServer: () => initializeServer() })
   .then(async () => {
-    // Before anything reads the admin-config store, which lives in that database.
-    await ensureApplicationDatabase();
-
     await startMonitoringJournals();
 
     // Retire dynamically-registered clients past the lifetime they were registered with.
