@@ -30,7 +30,7 @@
     },
     "backend": {
       "name": "proxy-smart-backend",
-      "version": "0.9.10-beta.202612150005.e0042d334",
+      "version": "0.9.12-beta.202612152156.730299874",
       "dependencies": {
         "@ai-sdk/amazon-bedrock": "^5.0.159",
         "@ai-sdk/openai": "^4.0.93",
@@ -61,6 +61,7 @@
         "jsonwebtoken": "^9.0.3",
         "kill-the-clipboard": "^1.1.0",
         "node-forge": "^1.4.0",
+        "nodemailer": "^10.6.7",
         "pg": "^8.23.1",
         "resend": "^6.32.1",
         "zod": "^4.6.7",
@@ -81,7 +82,7 @@
     },
     "packages/api-client": {
       "name": "@proxy-smart/api-client",
-      "version": "0.9.10-beta.202612150005.e0042d334",
+      "version": "0.9.12-beta.202612152156.730299874",
     },
     "packages/app-store": {
       "name": "@proxy-smart/app-store",
@@ -96,7 +97,7 @@
     },
     "packages/auth": {
       "name": "@proxy-smart/auth",
-      "version": "0.9.10-beta.202612150005.e0042d334",
+      "version": "0.9.12-beta.202612152156.730299874",
       "dependencies": {
         "@proxy-smart/guards": "workspace:*",
       },
@@ -111,7 +112,7 @@
     },
     "packages/cli": {
       "name": "@proxy-smart/cli",
-      "version": "0.9.10-beta.202612150005.e0042d334",
+      "version": "0.9.12-beta.202612152156.730299874",
       "bin": {
         "proxy-smart": "./src/index.ts",
       },
@@ -153,7 +154,7 @@
     },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
-      "version": "0.9.10-beta.202612150005.e0042d334",
+      "version": "0.9.12-beta.202612152156.730299874",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.0",
         "@max-health-inc/shared-ui": "^0.69.0",
@@ -1553,6 +1554,8 @@
     "node-forge": ["node-forge@1.4.3", "", {}, "sha512-P6wzfh6t70avmV8FrVEAd/36sOPJQ+hkaJVX1Laap9J/77m7M0eyozDvc8SwnDf4P7MP94gwbAAo0rg3YVXT+g=="],
 
     "node-releases": ["node-releases@2.0.57", "", {}, "sha512-kQK9LGGFiHtrWiNhZtA7Qbw17AQz+dmsEKODRIVTXA9+e5MS/2gZEBhYJt13GrAz5/IOZKddH/0Z3TP/Zgo+yw=="],
+
+    "nodemailer": ["nodemailer@10.6.7", "", {}, "sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ=="],
 
     "npm-run-path": ["npm-run-path@6.0.0", "", { "dependencies": { "path-key": "^4.0.0", "unicorn-magic": "^0.3.0" } }, "sha512-9qny7Z9DsQU8Ou39ERsPU4OZQlSTP47ShQzuKZ6PRXpYLtIFgl/DEBYEXKlvcEa+9tHVcK8CF81Y2V72qaZhWA=="],
 

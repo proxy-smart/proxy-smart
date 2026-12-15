@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-/** Transactional email through Resend when RESEND_API_KEY is set; the sender is EMAIL_FROM, shared with Keycloak's SMTP. */
+/** Transactional email through Resend (RESEND_API_KEY) or an SMTP server (SMTP_HOST); the sender is EMAIL_FROM, shared with Keycloak's SMTP. */
 
 import { Resend } from 'resend'
-import { config } from '../config'
+import { createTransport, type Transporter } from 'nodemailer'
+import { config, type SmtpServer } from '../config'
 import { logger } from './logger'
 
 export interface EmailSender {
@@ -23,21 +24,56 @@ export function emailSender(): EmailSender {
   return { address, name, header: `${name} <${address}>` }
 }
 
-let _resend: Resend | null = null
+export const RESEND_SMTP_HOST = 'smtp.resend.com'
 
-function getClient(): Resend | null {
-  if (_resend) return _resend
-  const apiKey = process.env.RESEND_API_KEY
-  if (!apiKey) return null
-  _resend = new Resend(apiKey)
-  return _resend
+export type MailService = { kind: 'resend'; apiKey: string } | { kind: 'smtp'; server: SmtpServer }
+
+/** Resend when its key is set, else the SMTP server, else none. */
+export function mailService(): MailService | null {
+  const apiKey = config.email.resendApiKey
+  if (apiKey) return { kind: 'resend', apiKey }
+  const server = config.email.smtp
+  return server ? { kind: 'smtp', server } : null
+}
+
+export function isEmailConfigured(): boolean {
+  return mailService() !== null
+}
+
+/** The SMTP server Keycloak sends a realm's email through; Resend is reached over its own SMTP endpoint. */
+export function keycloakSmtpServer(service: MailService): SmtpServer {
+  return service.kind === 'resend'
+    ? { host: RESEND_SMTP_HOST, port: 465, implicitTls: true, user: 'resend', password: service.apiKey }
+    : service.server
+}
+
+const resendClients = new Map<string, Resend>()
+const smtpTransports = new Map<string, Transporter>()
+
+function resendClient(apiKey: string): Resend {
+  const existing = resendClients.get(apiKey)
+  if (existing) return existing
+  const client = new Resend(apiKey)
+  resendClients.set(apiKey, client)
+  return client
+}
+
+function smtpTransport(server: SmtpServer): Transporter {
+  const key = JSON.stringify(server)
+  const existing = smtpTransports.get(key)
+  if (existing) return existing
+  const transport = createTransport({
+    host: server.host,
+    port: server.port,
+    secure: server.implicitTls,
+    requireTLS: !server.implicitTls,
+    ...(server.user ? { auth: { user: server.user, pass: server.password ?? '' } } : {}),
+  })
+  smtpTransports.set(key, transport)
+  return transport
 }
 
 const recipientCount = (to: string | string[]): number => (Array.isArray(to) ? to.length : 1)
-
-export function isEmailConfigured(): boolean {
-  return !!process.env.RESEND_API_KEY
-}
 
 export interface SendEmailOptions {
   to: string | string[]
@@ -49,36 +85,30 @@ export interface SendEmailOptions {
   replyTo?: string
 }
 
-/**
- * Send a transactional email via Resend.
- * Returns true on success, false if email is not configured or sending failed.
- */
+async function deliver(service: MailService, opts: SendEmailOptions, to: string[], from: string): Promise<string | undefined> {
+  if (service.kind === 'smtp') {
+    const info = await smtpTransport(service.server).sendMail({ from, to, subject: opts.subject, html: opts.html, text: opts.text, replyTo: opts.replyTo })
+    return info.messageId
+  }
+  const { data, error } = await resendClient(service.apiKey).emails.send({ from, to, subject: opts.subject, html: opts.html, text: opts.text, replyTo: opts.replyTo })
+  if (error) throw new Error(error.message)
+  return data?.id
+}
+
+/** Returns true on success, false if email is not configured or sending failed. */
 export async function sendEmail(opts: SendEmailOptions): Promise<boolean> {
-  const client = getClient()
-  if (!client) {
-    logger.server.debug('Email not configured (RESEND_API_KEY missing) — skipping send')
+  const service = mailService()
+  if (!service) {
+    logger.server.debug('Email not configured (neither RESEND_API_KEY nor SMTP_HOST) — skipping send')
     return false
   }
 
   try {
-    const { data, error } = await client.emails.send({
-      from: opts.from ?? emailSender().header,
-      to: Array.isArray(opts.to) ? opts.to : [opts.to],
-      subject: opts.subject,
-      html: opts.html,
-      text: opts.text,
-      replyTo: opts.replyTo,
-    })
-
-    if (error) {
-      logger.server.error('Failed to send email', { error, recipients: recipientCount(opts.to), subject: opts.subject })
-      return false
-    }
-
-    logger.server.info('Email sent', { id: data?.id, recipients: recipientCount(opts.to), subject: opts.subject })
+    const id = await deliver(service, opts, Array.isArray(opts.to) ? opts.to : [opts.to], opts.from ?? emailSender().header)
+    logger.server.info('Email sent', { id, via: service.kind, recipients: recipientCount(opts.to), subject: opts.subject })
     return true
   } catch (err) {
-    logger.server.error('Email send threw', { err, recipients: recipientCount(opts.to), subject: opts.subject })
+    logger.server.error('Failed to send email', { err, via: service.kind, recipients: recipientCount(opts.to), subject: opts.subject })
     return false
   }
 }

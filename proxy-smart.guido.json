@@ -1354,7 +1354,7 @@
     {
       "name": "EMAIL_FROM",
       "value": "",
-      "info": "Sender of the backend's email and of the Keycloak realm's email when RESEND_API_KEY is set: an address, or Name <address>. Its domain must be verified with Resend. A bare address is named after BRAND_NAME. When unset: BRAND_NAME <noreply@HOST>, HOST being the host of BASE_URL.",
+      "info": "Sender of the backend's email and of the Keycloak realm's email when RESEND_API_KEY or SMTP_HOST is set: an address, or Name <address>. The mail service must accept it (a domain verified with Resend, or an identity verified in Amazon SES). A bare address is named after BRAND_NAME. When unset: BRAND_NAME <noreply@HOST>, HOST being the host of BASE_URL.",
       "example": "Example Health <noreply@example.org>",
       "range": "string",
       "link": "docs/environment-variables.md#email",
@@ -1363,7 +1363,44 @@
     {
       "name": "RESEND_API_KEY",
       "value": "",
-      "info": "Resend API key for transactional email. When set, the backend sends its own emails through Resend from EMAIL_FROM and configures the Keycloak realm to use Resend SMTP with that sender and password reset enabled; a realm SMTP server other than Resend is left alone. When unset, emails are skipped.",
+      "info": "Resend API key for transactional email. When set, the backend sends its own emails through Resend from EMAIL_FROM and configures the Keycloak realm to use Resend SMTP with that sender and password reset enabled; a realm SMTP server other than Resend is left alone. Takes precedence over SMTP_HOST. When neither is set, emails are skipped.",
+      "example": "change-me",
+      "range": "string",
+      "secret": true,
+      "link": "docs/environment-variables.md#email",
+      "checked": false
+    },
+    {
+      "name": "SMTP_HOST",
+      "value": "",
+      "info": "SMTP server for transactional email when RESEND_API_KEY is unset, such as email-smtp.us-east-1.amazonaws.com for Amazon SES. When set, the backend sends its own emails through it from EMAIL_FROM and configures every Keycloak realm it reconciles, tenant realms included, to send through it with password reset enabled. When unset, no SMTP server is configured.",
+      "example": "email-smtp.us-east-1.amazonaws.com",
+      "range": "string",
+      "link": "docs/environment-variables.md#email",
+      "checked": false
+    },
+    {
+      "name": "SMTP_PORT",
+      "value": "587",
+      "info": "Port of SMTP_HOST. 465 connects with TLS from the first byte; any other port requires STARTTLS.",
+      "example": "587",
+      "range": "integer",
+      "link": "docs/environment-variables.md#email",
+      "checked": false
+    },
+    {
+      "name": "SMTP_USER",
+      "value": "",
+      "info": "User name for SMTP_HOST, such as the SMTP user of Amazon SES. When unset: the server is used without authentication.",
+      "example": "AKIAIOSFODNN7EXAMPLE",
+      "range": "string",
+      "link": "docs/environment-variables.md#email",
+      "checked": false
+    },
+    {
+      "name": "SMTP_PASSWORD",
+      "value": "",
+      "info": "Password of SMTP_USER.",
       "example": "change-me",
       "range": "string",
       "secret": true,

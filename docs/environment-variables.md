@@ -301,8 +301,12 @@ Only a deployment from the paid AWS Marketplace listing sets `MARKETPLACE_PRODUC
 <!-- guido:fields #email -->
 | Variable | Description | Default |
 |---|---|---|
-| `EMAIL_FROM` | Sender of the backend's email and of the Keycloak realm's email when RESEND_API_KEY is set: an address, or Name &lt;address&gt;. Its domain must be verified with Resend. A bare address is named after BRAND_NAME. When unset: BRAND_NAME &lt;noreply@HOST&gt;, HOST being the host of BASE_URL. | -- |
-| `RESEND_API_KEY` | Resend API key for transactional email. When set, the backend sends its own emails through Resend from EMAIL_FROM and configures the Keycloak realm to use Resend SMTP with that sender and password reset enabled; a realm SMTP server other than Resend is left alone. When unset, emails are skipped. | *secret* |
+| `EMAIL_FROM` | Sender of the backend's email and of the Keycloak realm's email when RESEND_API_KEY or SMTP_HOST is set: an address, or Name &lt;address&gt;. The mail service must accept it (a domain verified with Resend, or an identity verified in Amazon SES). A bare address is named after BRAND_NAME. When unset: BRAND_NAME &lt;noreply@HOST&gt;, HOST being the host of BASE_URL. | -- |
+| `RESEND_API_KEY` | Resend API key for transactional email. When set, the backend sends its own emails through Resend from EMAIL_FROM and configures the Keycloak realm to use Resend SMTP with that sender and password reset enabled; a realm SMTP server other than Resend is left alone. Takes precedence over SMTP_HOST. When neither is set, emails are skipped. | *secret* |
+| `SMTP_HOST` | SMTP server for transactional email when RESEND_API_KEY is unset, such as email-smtp.us-east-1.amazonaws.com for Amazon SES. When set, the backend sends its own emails through it from EMAIL_FROM and configures every Keycloak realm it reconciles, tenant realms included, to send through it with password reset enabled. When unset, no SMTP server is configured. | -- |
+| `SMTP_PORT` | Port of SMTP_HOST. 465 connects with TLS from the first byte; any other port requires STARTTLS. | `587` |
+| `SMTP_USER` | User name for SMTP_HOST, such as the SMTP user of Amazon SES. When unset: the server is used without authentication. | -- |
+| `SMTP_PASSWORD` | Password of SMTP_USER. | *secret* |
 <!-- /guido:fields -->
 
 ## Source offer (AGPL)

@@ -6,7 +6,7 @@
 import { config } from '../config'
 import { logger } from '../lib/logger'
 import { getAdminClient } from '../lib/kc-admin-factory'
-import { emailSender } from '../lib/email'
+import { emailSender, keycloakSmtpServer, mailService, RESEND_SMTP_HOST, type EmailSender, type MailService } from '../lib/email'
 import { ENABLED_EVENT_TYPES } from '../lib/keycloak-event-types'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 
@@ -51,44 +51,47 @@ async function reconcileRealm(step: RealmReconciliation): Promise<void> {
   }
 }
 
-const RESEND_SMTP_HOST = 'smtp.resend.com'
 const RESEND_SMTP_HOSTS = new Set([RESEND_SMTP_HOST, 'smtp.resend.dev'])
 
-function smtpSatisfied(realm: Realm, sender: { address: string; name: string }): boolean {
+/** Resend leaves an operator's own SMTP server alone; an SMTP_HOST is authoritative, down to port and user. */
+function smtpSatisfied(realm: Realm, service: MailService, sender: EmailSender): boolean {
   const smtp = realm.smtpServer
   if (!realm.resetPasswordAllowed || !smtp?.host) return false
-  if (!RESEND_SMTP_HOSTS.has(smtp.host)) return true
-  return smtp.host === RESEND_SMTP_HOST && smtp.from === sender.address && smtp.fromDisplayName === sender.name
+  if (service.kind === 'resend' && !RESEND_SMTP_HOSTS.has(smtp.host)) return true
+  const desired = keycloakSmtpServer(service)
+  const sameServer = service.kind === 'resend' || (smtp.port === String(desired.port) && (smtp.user ?? null) === desired.user)
+  return sameServer && smtp.host === desired.host && smtp.from === sender.address && smtp.fromDisplayName === sender.name
 }
 
-/** SMTP via Resend plus password reset, when RESEND_API_KEY is set; an SMTP server other than Resend is left alone. */
+/** The realm's SMTP server and password reset, from RESEND_API_KEY or SMTP_HOST; without either the realm is left alone. */
 export async function ensureKeycloakSmtp(): Promise<void> {
-  const resendApiKey = process.env.RESEND_API_KEY
-  if (!resendApiKey) {
-    logger.keycloak.debug('Skipping SMTP setup — RESEND_API_KEY not configured')
+  const service = mailService()
+  if (!service) {
+    logger.keycloak.debug('Skipping SMTP setup — neither RESEND_API_KEY nor SMTP_HOST is configured')
     return
   }
   const sender = emailSender()
+  const server = keycloakSmtpServer(service)
 
   await reconcileRealm({
     name: 'SMTP setup',
-    isSatisfied: realm => smtpSatisfied(realm, sender),
+    isSatisfied: realm => smtpSatisfied(realm, service, sender),
     satisfiedMessage: '✅ Keycloak SMTP and password reset already configured',
     patch: () => ({
       resetPasswordAllowed: true,
       smtpServer: {
-        host: RESEND_SMTP_HOST,
-        port: '465',
+        host: server.host,
+        port: String(server.port),
         from: sender.address,
         fromDisplayName: sender.name,
         replyTo: sender.address,
-        ssl: 'true',
-        auth: 'true',
-        user: 'resend',
-        password: resendApiKey,
+        ssl: String(server.implicitTls),
+        starttls: String(!server.implicitTls),
+        auth: String(server.user !== null),
+        ...(server.user !== null ? { user: server.user, password: server.password ?? '' } : {}),
       },
     }),
-    updatedMessage: '✅ Keycloak SMTP configured (Resend) and password reset enabled',
+    updatedMessage: `✅ Keycloak SMTP configured (${service.kind === 'resend' ? 'Resend' : server.host}) and password reset enabled`,
   })
 }
 
