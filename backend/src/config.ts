@@ -88,6 +88,14 @@ export function pemEnv(fileVar: string, inlineVar: string): string | null {
   return pem
 }
 
+export interface SmtpServer {
+  host: string
+  port: number
+  implicitTls: boolean
+  user: string | null
+  password: string | null
+}
+
 export const config = {
   /** BASE_URL, the deployment's own public origin; normalized so `${baseUrl}/path` never doubles a slash. */
   get defaultBaseUrl(): string {
@@ -540,6 +548,17 @@ export const config = {
   email: {
     get from(): string {
       return process.env.EMAIL_FROM?.trim() || `${config.brand.name} <noreply@${new URL(config.baseUrl).hostname}>`
+    },
+    get resendApiKey(): string | null {
+      return process.env.RESEND_API_KEY?.trim() || null
+    },
+    /** An SMTP server, such as Amazon SES; used when RESEND_API_KEY is unset. Port 465 means TLS from the first byte, any other port STARTTLS. */
+    get smtp(): SmtpServer | null {
+      const host = process.env.SMTP_HOST?.trim()
+      if (!host) return null
+      const port = Number(process.env.SMTP_PORT?.trim() || 587)
+      const user = process.env.SMTP_USER?.trim() || null
+      return { host, port, implicitTls: port === 465, user, password: user ? process.env.SMTP_PASSWORD ?? '' : null }
     },
   },
 
