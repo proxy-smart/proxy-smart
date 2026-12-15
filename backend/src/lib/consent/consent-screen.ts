@@ -10,6 +10,7 @@ import { isRecord } from '../type-guards'
 import { buildConsentContext, consentDecisionFor, getConsentConfig, isOwnRecord } from './consent-service'
 import { consentOperation } from './provision-rules'
 import { screenAnswer, type ScreenedAnswer } from './screen-answer'
+import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
 import type { ConsentConfig, SmartTokenPayload } from './types'
 
 export interface ConsentScreenContext {
@@ -60,6 +61,24 @@ async function refusedPatients(ctx: ConsentScreenContext, config: ConsentConfig,
     if (decision !== 'permit') refused.add(patientId)
   }))
   return refused
+}
+
+/** Every chart a broad-scope write touches needs the patient's consent, as for a read. */
+export async function enforceWriteConsent(ctx: ConsentScreenContext, chartsOf: () => Promise<string[] | null>): Promise<AccessDecision> {
+  const config = getConsentConfig()
+  if (!config.enabled || config.mode === 'disabled') return { allowed: true }
+  if (consentOperation(ctx.method, ctx.resourcePath) === 'read' || !screensConsent(ctx.tokenPayload)) return { allowed: true }
+  const type = parseFhirPath(ctx.resourcePath, ctx.method).resourceType
+  if (!type || !governedType(config, type)) return { allowed: true }
+  const patients = await chartsOf()
+  if (!patients) return upstreamUnverifiable('The record this write changes could not be checked right now. Please try again.')
+  const refused = await refusedPatients(ctx, config, patients)
+  if (refused.size === 0) return { allowed: true }
+  const enforce = config.mode === 'enforce'
+  logger.consent.warn('Write into the record of a patient who has not consented', {
+    resourcePath: ctx.resourcePath, method: ctx.method, server: ctx.serverName, patients: [...refused], wouldDeny: !enforce,
+  })
+  return enforce ? refusal(CONSENT_DENIED, 'consent_denied') : { allowed: true }
 }
 
 function governedType(config: ConsentConfig, resourceType: string): boolean {

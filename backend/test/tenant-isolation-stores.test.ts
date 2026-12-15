@@ -16,6 +16,7 @@ import { tmpdir } from 'os'
 import { randomUUID } from 'crypto'
 import { launchContextStore } from '../src/lib/launch-context-store'
 import { createClientConfigCache } from '../src/lib/smart-client-config-cache'
+import { consentCache } from '../src/lib/consent/consent-cache'
 
 const ACME = { realm: 'acme', origin: 'https://acme.example.org' }
 const GLOBEX = { realm: 'globex', origin: 'https://globex.example.org' }
@@ -108,6 +109,18 @@ describe('tenant isolation of shared stores', () => {
     expect(runInTenant(GLOBEX, () => launchContextStore.find((s) => s.clientId === 'growth-chart'))).toBeNull()
     expect(runInTenant(ACME, () => launchContextStore.find((s) => s.clientId === 'growth-chart'))?.[0]).toBe('launch-1')
     runInTenant(ACME, () => launchContextStore.delete('launch-1'))
+  })
+
+  it('keeps cached consent decisions for a repeated server, patient and client per tenant', () => {
+    const key = { serverName: 'hapi-fhir-server', patientId: '1', clientId: 'growth-chart' }
+    const permit = [{ resourceType: 'Consent' as const, status: 'active' as const, scope: {}, category: [] }]
+    runInTenant(ACME, () => consentCache.set(key, permit, 60_000))
+
+    expect(runInTenant(ACME, () => consentCache.get(key))).toEqual(permit)
+    expect(runInTenant(GLOBEX, () => consentCache.get(key))).toBeNull()
+    expect(consentCache.get(key)).toBeNull()
+    runInTenant(ACME, () => consentCache.invalidateServer('hapi-fhir-server'))
+    expect(runInTenant(ACME, () => consentCache.get(key))).toBeNull()
   })
 
   it('answers each tenant with its own client redirect URIs', async () => {

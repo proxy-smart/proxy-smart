@@ -1,0 +1,133 @@
+# SPDX-FileCopyrightText: Max Health Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+name: Adversarial Multi-Node Authorization
+
+on:
+  push:
+    branches:
+      - "dev/*"
+    paths:
+      - 'backend/**'
+      - 'packages/**'
+      - 'keycloak/**'
+      - 'scripts/seed/**'
+      - 'testing/adversarial/**'
+      - 'Dockerfile.keycloak'
+      - 'docker-compose.postgres.yml'
+      - 'bun.lock'
+      - '.github/workflows/adversarial-multinode.yml'
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - 'backend/**'
+      - 'packages/**'
+      - 'keycloak/**'
+      - 'scripts/seed/**'
+      - 'testing/adversarial/**'
+      - 'Dockerfile.keycloak'
+      - 'docker-compose.postgres.yml'
+      - 'bun.lock'
+      - '.github/workflows/adversarial-multinode.yml'
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: adversarial-multinode-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  verified:
+    name: Tree already verified
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      verified: ${{ steps.lookup.outputs.verified }}
+    steps:
+      - id: lookup
+        uses: max-network/.github/.github/actions/verified-tree@main
+        with:
+          mode: lookup
+          key: adversarial-multinode
+
+  adversarial:
+    name: Two nodes, one Postgres, one Keycloak
+    needs: verified
+    if: ${{ !cancelled() && needs.verified.outputs.verified != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun-version
+
+      - name: Install dependencies
+        timeout-minutes: 20
+        uses: ./.github/actions/bun-install
+        with:
+          token: ${{ secrets.GH_PACKAGES_TOKEN }}
+          registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
+
+      - name: Start Postgres, Keycloak, HAPI FHIR and two backend nodes
+        id: stack
+        working-directory: backend
+        env:
+          ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
+        run: bun run test/adversarial/stack.ts up
+
+      - name: Run the attack suites against both nodes
+        id: suites
+        working-directory: backend
+        env:
+          ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
+        run: bun run test/adversarial/stack.ts test
+
+      # Stops HAPI mid-run and starts it again, so it runs on its own after the other suites.
+      - name: Fail the FHIR server mid-run
+        id: upstream
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        working-directory: backend
+        env:
+          ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
+        run: bun run test/adversarial/stack.ts test upstream-failure
+
+      - name: Publish the results
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        working-directory: backend
+        env:
+          ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
+        run: bun run test/adversarial/stack.ts report
+
+      - name: Stop the stack
+        if: always()
+        working-directory: backend
+        env:
+          ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
+        run: bun run test/adversarial/stack.ts down
+
+      - name: Upload results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: adversarial-multinode-report
+          path: ${{ runner.temp }}/adversarial/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Record the verified tree
+        uses: max-network/.github/.github/actions/verified-tree@main
+        with:
+          mode: record
+          key: adversarial-multinode

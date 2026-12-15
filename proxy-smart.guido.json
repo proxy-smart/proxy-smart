@@ -200,7 +200,7 @@
     {
       "name": "DATABASE_URL",
       "value": "",
-      "info": "PostgreSQL connection string for admin configuration and state every backend node must share (token launch context, spent client assertions, App State, SMART Health Link sessions, the admin audit log and monitoring events). Unset falls back to the PG* variables, and without either the backend keeps state in files under DATA_DIR and in process memory, which only suits a single node.",
+      "info": "PostgreSQL connection string for admin configuration and state every backend node must share (token launch context, spent client assertions and launch codes, revoked access tokens, Consent changes, App State, SMART Health Link sessions, the admin audit log and monitoring events). Unset falls back to the PG* variables, and without either the backend keeps state in files under DATA_DIR and in process memory, which only suits a single node.",
       "example": "postgresql://proxy_smart:change-me@postgres:5432/proxy_smart",
       "range": "string",
       "secret": true,
@@ -618,7 +618,7 @@
     {
       "name": "CONSENT_CACHE_TTL",
       "value": 60000,
-      "info": "How long a consent decision is cached, in milliseconds. Lower it when consent changes must take effect faster.",
+      "info": "How long a consent decision is cached, in milliseconds. A Consent written through the proxy takes effect at once on the node that took it and within 5 seconds on the others; this bounds only changes made at the FHIR server directly.",
       "example": "60000",
       "range": "integer(0..2147483647)",
       "link": "docs/environment-variables.md#consent-enforcement",

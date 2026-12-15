@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.10-beta.202612151026.4a762ced8] - 2026-12-15
+
+### 🐛 Bug Fixes
+
+- **consent**: screen writes by broad-scope tokens for consent
+
+### 📚 Documentation
+
+- **readme**: describe the access posture and roadmap as they stand
+- **readme**: name the security test suite in the testing stack
+- add a security policy
+
+### 🔧 Maintenance
+
+- **release**: refuse to release a version that is already released
+- **release**: set 0.9.10 by hand for the consent hotfix
+- bump amazon-ecr-login to 2.2.1 and setup-ruby to 1.349.0
+- **config**: take the doccheck that skips nested checkouts
+- add an adversarial authorization suite on two backend nodes
+
+
+## [0.9.10-alpha.202612151603.c22b69ba6] - 2026-12-15
+
+### 🔧 Maintenance
+
+- **release**: refuse to release a version that is already released
+- **release**: set 0.9.10 by hand for the consent hotfix
+
+
+## [0.9.9-RELEASE.202612131700.dfa86a389] - 2026-12-15
+
+### 🐛 Bug Fixes
+
+- **consent**: screen writes by broad-scope tokens for consent
+
+### 📚 Documentation
+
+- add a security policy
+
+
 ## [0.9.9-alpha.202612131241.66d8107e3] - 2026-12-13
 
 ### ✨ Features
