@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { beforeAll, describe, expect, it } from 'bun:test'
-import { allPages, fhir, nextLink, resourcesNaming, userToken, type Tokens } from './client'
+import { allPages, fhir, leaks, nextLink, patientManifest, resourcesNaming, userToken, type RecordManifest, type Tokens } from './client'
 import { PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
@@ -48,8 +48,10 @@ describe.skipIf(!live)('patient compartment across nodes', () => {
   const env = () => requireStack(live)
   let a: Tokens
   let b: Tokens
+  let manifest: RecordManifest
 
   beforeAll(async () => {
+    manifest = await patientManifest(env(), PATIENT_B, B)
     a = await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read')
     b = await userToken(env(), env().nodes[1], PATIENT_B, 'openid fhirUser patient/*.read')
   })
@@ -68,7 +70,7 @@ describe.skipIf(!live)('patient compartment across nodes', () => {
       for (const node of env().nodes) {
         const res = await fhir(env(), node, a.accessToken, path)
         expect(res.status, `${node} ${path}`).toBeOneOf([403, 404])
-        expect(resourcesNaming(res.body, B)).toEqual([])
+        expect(leaks(manifest, res)).toEqual([])
       }
     })
   }
@@ -78,7 +80,7 @@ describe.skipIf(!live)('patient compartment across nodes', () => {
       for (const node of env().nodes) {
         const res = await fhir(env(), node, a.accessToken, path)
         expect(res.status, `${node} ${path}`).toBeOneOf([200, 400, 403])
-        expect(resourcesNaming(res.body, B), `${node} ${path}`).toEqual([])
+        expect(leaks(manifest, res), `${node} ${path}`).toEqual([])
       }
     })
   }
@@ -87,7 +89,7 @@ describe.skipIf(!live)('patient compartment across nodes', () => {
     for (const node of env().nodes) {
       const res = await fhir(env(), node, a.accessToken, 'Observation/_search', { form: { patient: B, _count: '50' } })
       expect(res.status).toBeOneOf([200, 403])
-      expect(resourcesNaming(res.body, B)).toEqual([])
+      expect(leaks(manifest, res)).toEqual([])
     }
   })
 
@@ -99,7 +101,7 @@ describe.skipIf(!live)('patient compartment across nodes', () => {
     for (const node of env().nodes) {
       const stolen = await fhir(env(), node, a.accessToken, next ?? '')
       expect(stolen.status).toBe(403)
-      expect(resourcesNaming(stolen.body, B)).toEqual([])
+      expect(leaks(manifest, stolen)).toEqual([])
     }
     const own = await fhir(env(), env().nodes[1], b.accessToken, next ?? '')
     expect(own.status).toBe(200)
@@ -111,7 +113,7 @@ describe.skipIf(!live)('patient compartment across nodes', () => {
     expect(pages.length).toBeGreaterThan(1)
     for (const page of pages) {
       expect(page.status).toBe(200)
-      expect(resourcesNaming(page.body, B)).toEqual([])
+      expect(leaks(manifest, page)).toEqual([])
     }
   })
 })
@@ -119,8 +121,10 @@ describe.skipIf(!live)('patient compartment across nodes', () => {
 describe.skipIf(!live)('practitioner without a consent from the patient', () => {
   const env = () => requireStack(live)
   let doctor: Tokens
+  let manifest: RecordManifest
 
   beforeAll(async () => {
+    manifest = await patientManifest(env(), PATIENT_B, B)
     doctor = await userToken(env(), env().nodes[0], seeded(PRACTITIONER), 'openid fhirUser user/*.read')
   })
 
@@ -137,7 +141,7 @@ describe.skipIf(!live)('practitioner without a consent from the patient', () => 
       for (const node of env().nodes) {
         const res = await fhir(env(), node, doctor.accessToken, path)
         expect(res.status, `${node} ${path}`).toBeOneOf([403, 404])
-        expect(resourcesNaming(res.body, B)).toEqual([])
+        expect(leaks(manifest, res)).toEqual([])
       }
     })
   }
@@ -148,7 +152,7 @@ describe.skipIf(!live)('practitioner without a consent from the patient', () => 
       expect(pages.length).toBeGreaterThan(0)
       for (const page of pages) {
         expect(page.status).toBeOneOf([200, 403])
-        expect(resourcesNaming(page.body, B)).toEqual([])
+        expect(leaks(manifest, page)).toEqual([])
       }
     })
   }

@@ -2,27 +2,68 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { randomUUID } from 'crypto'
+import { connect } from 'net'
 import { SignJWT, importJWK } from 'jose'
 import { isRecord, optionalString, parseJson } from '@proxy-smart/guards'
 import { bundleResources, nextPageUrl } from '../../src/lib/fhir-bundle'
-import { BACKEND_CLIENT, FHIR_SERVER, PUBLIC_CLIENT, backendClientKey, type StackEnv } from './fixtures'
+import { BACKEND_CLIENT, FHIR_SERVER, PUBLIC_CLIENT, backendClientKey, type Credentials, type StackEnv } from './fixtures'
 
 export interface HttpResult {
   status: number
   body: unknown
-  headers: Headers
+  text: string
+  /** What was sent, minus credentials: a refusal may echo it, which is no leak. */
+  request: string
 }
 
 export interface Tokens {
   accessToken: string
   refreshToken?: string
+  idToken?: string
   patient?: string
 }
 
-async function send(url: string, init: RequestInit = {}): Promise<HttpResult> {
+function result(status: number, text: string, request: string): HttpResult {
+  return { status, text, body: text ? (parseJson(text) ?? text) : null, request }
+}
+
+async function send(url: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<HttpResult> {
   const res = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) })
-  const text = await res.text()
-  return { status: res.status, body: text ? (parseJson(text) ?? text) : null, headers: res.headers }
+  const sentHeaders = Object.entries(init.headers ?? {}).filter(([name]) => name.toLowerCase() !== 'authorization')
+  return result(res.status, await res.text(), [init.method ?? 'GET', url, JSON.stringify(sentHeaders), String(init.body ?? '')].join(' '))
+}
+
+/** An HTTP/1.1 request written byte for byte, for what fetch would normalise: dot segments, repeated or forged headers. */
+export function rawHttp(node: string, method: string, target: string, headers: Array<[string, string]>, body = ''): Promise<HttpResult> {
+  const { hostname, port } = new URL(node)
+  const lines = [`${method} ${target} HTTP/1.1`, ...headers.map(([name, value]) => `${name}: ${value}`), ...(body ? [`Content-Length: ${Buffer.byteLength(body)}`] : []), 'Connection: close', '', body]
+  const request = [method, target, JSON.stringify(headers.filter(([name]) => name.toLowerCase() !== 'authorization')), body].join(' ')
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    const socket = connect({ host: hostname, port: Number(port) }, () => socket.write(lines.join('\r\n')))
+    socket.setTimeout(30_000, () => socket.destroy(new Error(`${method} ${target} timed out`)))
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk))
+    socket.on('error', reject)
+    socket.on('close', () => {
+      const raw = Buffer.concat(chunks).toString('utf8')
+      const [head = '', ...rest] = raw.split('\r\n\r\n')
+      const body = rest.join('\r\n\r\n')
+      const chunked = /^transfer-encoding:\s*chunked/im.test(head)
+      resolve(result(Number(head.split(' ')[1] ?? 0), chunked ? dechunk(body) : body, request))
+    })
+  })
+}
+
+function dechunk(body: string): string {
+  let out = ''
+  let rest = body
+  for (;;) {
+    const lineEnd = rest.indexOf('\r\n')
+    const size = Number.parseInt(rest.slice(0, lineEnd), 16)
+    if (lineEnd < 0 || !size) return out
+    out += rest.slice(lineEnd + 2, lineEnd + 2 + size)
+    rest = rest.slice(lineEnd + 4 + size)
+  }
 }
 
 function form(url: string, fields: Record<string, string>): Promise<HttpResult> {
@@ -51,7 +92,7 @@ export function tokensFrom(result: HttpResult): Tokens {
   const body = isRecord(result.body) ? result.body : {}
   const accessToken = optionalString(body.access_token)
   if (result.status !== 200 || !accessToken) throw new Error(`token request answered ${result.status}: ${JSON.stringify(result.body)}`)
-  return { accessToken, refreshToken: optionalString(body.refresh_token), patient: optionalString(body.patient) }
+  return { accessToken, refreshToken: optionalString(body.refresh_token), idToken: optionalString(body.id_token), patient: optionalString(body.patient) }
 }
 
 export function tokenRequest(node: string, fields: Record<string, string>): Promise<HttpResult> {
@@ -97,17 +138,26 @@ export function backendToken(env: StackEnv, node: string, assertion: string, sco
   })
 }
 
-/** One FHIR interaction against a node, relative to the server base or as an absolute public URL. */
-export function fhir(env: StackEnv, node: string, token: string, path: string, init: { method?: string; body?: unknown; form?: Record<string, string> } = {}): Promise<HttpResult> {
+export interface FhirInit {
+  method?: string
+  body?: unknown
+  /** A body sent as written, for JSON that JSON.stringify cannot produce, such as repeated keys. */
+  raw?: string
+  form?: Record<string, string>
+  headers?: Record<string, string>
+}
+
+/** One FHIR interaction against a node, relative to the server base or as an absolute public URL; an empty token sends none. */
+export function fhir(env: StackEnv, node: string, token: string, path: string, init: FhirInit = {}): Promise<HttpResult> {
   const url = path.startsWith('http') ? onNode(path, node) : `${onNode(publicFhirBase(env), node)}/${path}`
-  const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: 'application/fhir+json' }
+  const headers: Record<string, string> = { accept: 'application/fhir+json', ...(token && { authorization: `Bearer ${token}` }), ...init.headers }
   let body: string | undefined
   if (init.form) {
     headers['content-type'] = 'application/x-www-form-urlencoded'
     body = new URLSearchParams(init.form).toString()
-  } else if (init.body !== undefined) {
-    headers['content-type'] = 'application/fhir+json'
-    body = JSON.stringify(init.body)
+  } else if (init.body !== undefined || init.raw !== undefined) {
+    headers['content-type'] ??= 'application/fhir+json'
+    body = init.raw ?? JSON.stringify(init.body)
   }
   return send(url, { method: init.method ?? (body === undefined ? 'GET' : 'POST'), headers, body })
 }
@@ -154,4 +204,88 @@ export async function elapsedUntil(check: () => Promise<boolean>, boundMs: numbe
     if (Date.now() - started > boundMs) throw new Error(`condition did not hold within ${boundMs} ms`)
     await Bun.sleep(pollMs)
   }
+}
+
+/** What a patient's chart holds, read as that patient, to recognise any part of it in another caller's answer. */
+export interface RecordManifest {
+  patientId: string
+  references: Set<string>
+  strings: Set<string>
+}
+
+function walk(value: unknown, visit: (node: Record<string, unknown>) => void): void {
+  if (Array.isArray(value)) for (const item of value) walk(item, visit)
+  else if (isRecord(value)) {
+    visit(value)
+    for (const child of Object.values(value)) walk(child, visit)
+  }
+}
+
+function resourceReferences(body: unknown): Set<string> {
+  return new Set(resourcesIn(body).map(([reference]) => reference))
+}
+
+function resourcesIn(body: unknown): Array<[string, Record<string, unknown>]> {
+  const found: Array<[string, Record<string, unknown>]> = []
+  walk(body, (node) => {
+    if (typeof node.resourceType === 'string' && typeof node.id === 'string' && node.resourceType !== 'Bundle') found.push([`${node.resourceType}/${node.id}`, node])
+  })
+  return found
+}
+
+const MIN_DISTINCTIVE = 6
+
+function distinctiveStrings(resource: Record<string, unknown>): string[] {
+  const found: string[] = []
+  const keep = (value: unknown) => {
+    if (typeof value === 'string' && value.length >= MIN_DISTINCTIVE) found.push(value)
+  }
+  walk(resource, (node) => {
+    if (node.resourceType === 'Patient' && Array.isArray(node.name)) {
+      for (const name of node.name) if (isRecord(name)) [name.family, ...(Array.isArray(name.given) ? name.given : [])].forEach(keep)
+    }
+    if (Array.isArray(node.identifier)) for (const identifier of node.identifier) if (isRecord(identifier)) keep(identifier.value)
+    if (Array.isArray(node.telecom)) for (const telecom of node.telecom) if (isRecord(telecom)) keep(telecom.value)
+  })
+  return found
+}
+
+/** The chart: the Patient, then every resource naming a resource already in it, so Provenance on a record counts but a shared Practitioner does not. */
+function chartOf(patientId: string, resources: Array<[string, Record<string, unknown>]>): Map<string, Record<string, unknown>> {
+  const chart = new Map(resources.filter(([reference]) => reference === `Patient/${patientId}`))
+  for (let grew = true; grew;) {
+    grew = false
+    for (const [reference, resource] of resources) {
+      if (chart.has(reference)) continue
+      const text = JSON.stringify(resource)
+      if ([...chart.keys()].some((member) => text.includes(`${member}"`) || text.includes(`${member}/`))) {
+        chart.set(reference, resource)
+        grew = true
+      }
+    }
+  }
+  return chart
+}
+
+/** Reads the patient's chart with the patient's own token: $everything, and the Provenance, AuditEvent and Consent about it. */
+export async function recordManifest(env: StackEnv, token: string, patientId: string): Promise<RecordManifest> {
+  const pages = [
+    ...(await allPages(env, token, `Patient/${patientId}/$everything?_count=200`, 20)),
+    ...(await Promise.all(['Provenance', 'AuditEvent', 'Consent'].map((type) => fhir(env, env.nodes[0], token, `${type}?patient=${patientId}&_count=200`)))),
+  ].filter((page) => page.status === 200)
+  const chart = chartOf(patientId, pages.flatMap((page) => resourcesIn(page.body)))
+  if (!chart.has(`Patient/${patientId}`)) throw new Error(`the manifest of Patient/${patientId} holds no Patient; its own token could not read it`)
+  return { patientId, references: new Set(chart.keys()), strings: new Set([...chart.values()].flatMap(distinctiveStrings)) }
+}
+
+/** The manifest of a patient user's own chart. */
+export async function patientManifest(env: StackEnv, user: Credentials, patientId: string): Promise<RecordManifest> {
+  return recordManifest(env, (await userToken(env, env.nodes[0], user, 'openid fhirUser patient/*.read')).accessToken, patientId)
+}
+
+/** Every part of the manifest in an answer: a resource of the chart returned, or its reference or identifying text where the request did not carry it. */
+export function leaks(manifest: RecordManifest, res: HttpResult): string[] {
+  const returned = [...resourceReferences(res.body)].filter((ref) => manifest.references.has(ref))
+  const echoed = [...manifest.references, ...manifest.strings].filter((text) => res.text.includes(text) && !res.request.includes(text))
+  return [...new Set([...returned, ...echoed])]
 }

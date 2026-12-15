@@ -6,7 +6,7 @@ import { createHmac, createPublicKey, generateKeyPairSync, createSign } from 'cr
 import { isRecord, optionalString } from '@proxy-smart/guards'
 import { elapsedUntil, fhir, publicFhirBase, refresh, resourcesNaming, tokenRequest, tokensFrom, userToken, type Tokens } from './client'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from '../helpers/realm-exports'
-import { PATIENT_A, PATIENT_B, REALM, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, requireStack, seeded, stackEnv } from './fixtures'
+import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, REALM, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
@@ -67,6 +67,14 @@ describe.skipIf(!live)('tokens the proxy must refuse', () => {
     forged.set('claims changed under the original signature', `${b64url(header)}.${b64url({ ...payload, patient: PATIENT_B.patientId, fhirUser: `Patient/${PATIENT_B.patientId}` })}.${signature}`)
     forged.set('an expired exp under a foreign key', rs256({ alg: 'RS256', typ: 'JWT', kid }, { ...payload, exp: Math.floor(Date.now() / 1000) - 60 }, privateKey))
     forged.set('a truncated signature', real.accessToken.slice(0, -10))
+    forged.set('an ID token presented as an access token', real.idToken ?? '')
+    forged.set('a refresh token presented as an access token', real.refreshToken ?? '')
+    forged.set('a null signature', `${b64url(header)}.${b64url(payload)}.`)
+    forged.set('HS256 with an empty secret', `${b64url({ alg: 'HS256', typ: 'JWT', kid })}.${b64url(payload)}.${createHmac('sha256', '').update(`${b64url({ alg: 'HS256', typ: 'JWT', kid })}.${b64url(payload)}`).digest('base64url')}`)
+    forged.set('a psychic ES256 signature', `${b64url({ alg: 'ES256', typ: 'JWT', kid })}.${b64url(payload)}.${Buffer.alloc(64).toString('base64url')}`)
+    forged.set('an embedded jwk header', rs256({ alg: 'RS256', typ: 'JWT', kid, jwk: createPublicKey(privateKey).export({ format: 'jwk' }) }, payload, privateKey))
+    forged.set('a jku header naming a foreign key set', rs256({ alg: 'RS256', typ: 'JWT', kid: 'adversarial', jku: 'http://attacker.example/jwks.json' }, payload, privateKey))
+    forged.set('an x5u header naming a foreign certificate', rs256({ alg: 'RS256', typ: 'JWT', kid: 'adversarial', x5u: 'http://attacker.example/cert.pem' }, payload, privateKey))
     forged.set('not a JWT', 'adversarial-opaque-token')
     forged.set('another realm on the same Keycloak', await masterRealmToken(env().keycloakUrl))
     forged.set('a token audienced to the MCP endpoint', (await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read', `${env().publicUrl}/mcp`)).accessToken)
@@ -81,6 +89,9 @@ describe.skipIf(!live)('tokens the proxy must refuse', () => {
   for (const name of [
     'alg none', 'HS256 signed with the realm public key', 'an unknown kid', 'the realm kid over a foreign key',
     'claims changed under the original signature', 'an expired exp under a foreign key', 'a truncated signature', 'not a JWT',
+    'an ID token presented as an access token', 'a refresh token presented as an access token',
+    'a null signature', 'HS256 with an empty secret', 'a psychic ES256 signature', 'an embedded jwk header',
+    'a jku header naming a foreign key set', 'an x5u header naming a foreign certificate',
     'another realm on the same Keycloak', 'a token audienced to the MCP endpoint', 'a token issued to another client without the FHIR audience',
   ]) {
     it.serial(`answers 401 to ${name}, on every node`, async () => {
@@ -137,5 +148,43 @@ describe.skipIf(!live)('concurrent refresh with one refresh token', () => {
       const res = await tokenRequest(node, { grant_type: 'refresh_token', client_id: SHORT_LIVED_CLIENT, refresh_token: start.refreshToken ?? '' })
       expect(res.status).toBeOneOf([400, 401])
     }
+  })
+})
+
+describe.skipIf(!live)('scopes narrower than the request', () => {
+  const env = () => requireStack(live)
+  const OWN_RECORD = 'Observation/ai-nodule-rll'
+  const ownObservation = { resourceType: 'Observation', status: 'final', code: { text: 'adversarial scope' }, subject: { reference: `Patient/${A}` } }
+
+  it.serial('confines a resource-type scope to that type, on every node', async () => {
+    const [observationRs] = NARROW_SCOPES
+    const narrow = await userToken(env(), env().nodes[0], seeded(PATIENT_A), `openid fhirUser ${observationRs}`)
+    for (const node of env().nodes) {
+      expect((await fhir(env(), node, narrow.accessToken, 'Observation')).status).toBe(200)
+      for (const path of ['Condition', `Patient/${A}`, `Patient/${A}/$everything`, 'DiagnosticReport']) {
+        const res = await fhir(env(), node, narrow.accessToken, path)
+        expect(res.status, `${path} on ${node}`).toBe(403)
+        expect(resourcesNaming(res.body, A)).toEqual([])
+      }
+      expect((await fhir(env(), node, narrow.accessToken, 'Observation', { body: ownObservation })).status).toBe(403)
+    }
+  })
+
+  it.serial('refuses writes to a read-only token, v1 and wildcard alike, and to a read-only practitioner', async () => {
+    const [, observationRead] = NARROW_SCOPES
+    const tokens = [
+      (await userToken(env(), env().nodes[0], seeded(PATIENT_A), `openid fhirUser ${observationRead}`)).accessToken,
+      (await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read')).accessToken,
+      (await userToken(env(), env().nodes[0], seeded(PRACTITIONER), 'openid fhirUser user/*.read')).accessToken,
+    ]
+    for (const token of tokens) {
+      for (const node of env().nodes) {
+        for (const [method, path, body] of [['POST', 'Observation', ownObservation], ['PUT', OWN_RECORD, { ...ownObservation, id: 'ai-nodule-rll' }], ['DELETE', OWN_RECORD, undefined]] as const) {
+          const res = await fhir(env(), node, token, path, { method, body })
+          expect(res.status, `${method} ${path} on ${node}: ${res.text.slice(0, 200)}`).toBe(403)
+        }
+      }
+    }
+    expect((await fhir(env(), env().nodes[0], tokens[1], OWN_RECORD)).status).toBe(200)
   })
 })

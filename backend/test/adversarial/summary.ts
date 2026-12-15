@@ -40,9 +40,8 @@ export function junitScenarios(xml: string, suite: string): ScenarioResult[] {
 }
 
 export function summarize(resultsDir: string, suites: string[]): SuiteSummary {
-  const scenarios = suites.flatMap((path) => {
-    const suite = path.split('/').pop()?.replace(/\.test\.ts$/, '') ?? path
-    const report = join(resultsDir, `${path.split('/').pop()}.junit.xml`)
+  const scenarios = suites.flatMap((suite) => {
+    const report = join(resultsDir, `${suite}.junit.xml`)
     const found = existsSync(report) ? junitScenarios(readFileSync(report, 'utf8'), suite) : []
     return found.length > 0 ? found : [{ suite, group: suite, name: 'suite produced no results', outcome: 'failed' as const }]
   })

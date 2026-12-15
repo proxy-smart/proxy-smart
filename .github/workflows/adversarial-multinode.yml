@@ -80,11 +80,42 @@ jobs:
           token: ${{ secrets.GH_PACKAGES_TOKEN }}
           registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
 
-      # Starts Postgres, Keycloak and HAPI FHIR, then two backend nodes on the shared Postgres; tears all of it down afterwards.
-      - name: Run the adversarial suite
+      - name: Start Postgres, Keycloak, HAPI FHIR and two backend nodes
+        id: stack
+        working-directory: backend
         env:
           ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
-        run: bun run test:adversarial
+        run: bun run test/adversarial/stack.ts up
+
+      - name: Run the attack suites against both nodes
+        id: suites
+        working-directory: backend
+        env:
+          ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
+        run: bun run test/adversarial/stack.ts test
+
+      # Stops HAPI mid-run and starts it again, so it runs on its own after the other suites.
+      - name: Fail the FHIR server mid-run
+        id: upstream
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        working-directory: backend
+        env:
+          ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
+        run: bun run test/adversarial/stack.ts test upstream-failure
+
+      - name: Publish the results
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        working-directory: backend
+        env:
+          ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
+        run: bun run test/adversarial/stack.ts report
+
+      - name: Stop the stack
+        if: always()
+        working-directory: backend
+        env:
+          ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
+        run: bun run test/adversarial/stack.ts down
 
       - name: Upload results
         if: ${{ !cancelled() }}

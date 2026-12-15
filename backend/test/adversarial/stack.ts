@@ -7,7 +7,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import KcAdminClient from '@keycloak/keycloak-admin-client'
 import { isRecord, optionalString } from '@proxy-smart/guards'
-import { PATIENT_B, PUBLIC_CLIENT, REALM, REPO_ROOT, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, stackEnvVars, type StackEnv } from './fixtures'
+import { NARROW_SCOPES, PATIENT_B, PUBLIC_CLIENT, REALM, REPO_ROOT, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, stackEnvVars, type StackEnv } from './fixtures'
 import { summarize, writeSummary } from './summary'
 import { elapsedUntil } from './client'
 
@@ -22,8 +22,9 @@ const PORTS = {
 const PUBLIC_URL = process.env.ADVERSARIAL_PUBLIC_URL ?? 'http://localhost:8445'
 const RESULTS = process.env.ADVERSARIAL_RESULTS_DIR ?? join(tmpdir(), PROJECT)
 const BACKEND = join(REPO_ROOT, 'backend')
-/** Run in this order; the last stops the FHIR server. */
-const SUITES = ['compartment', 'bundles', 'tokens', 'node-state', 'consent', 'mcp', 'upstream-failure'].map((name) => `test/adversarial/${name}.test.ts`)
+const SUITES = ['compartment', 'requests', 'bundles', 'tokens', 'node-state', 'consent', 'mcp']
+/** Stops the FHIR server mid-run, so it runs on its own after the others. */
+const FAILURE_SUITE = 'upstream-failure'
 
 /** The image a file pins, so this stack runs the versions the other stacks run. */
 function pinnedImage(file: string, pattern: RegExp): string {
@@ -75,7 +76,7 @@ async function seedFhir(): Promise<void> {
   if (!res.ok) throw new Error(`seeding the FHIR fixtures answered ${res.status}: ${(await res.text()).slice(0, 500)}`)
 }
 
-/** Patient B, and a copy of the public test client whose tokens expire within seconds. */
+/** Patient B, resource-type scopes on the public test client, and a copy of it whose tokens expire within seconds. */
 async function seedKeycloak(): Promise<void> {
   const admin = new KcAdminClient({ baseUrl: keycloakUrl, realmName: 'master' })
   await admin.auth({ grantType: 'password', clientId: 'admin-cli', username: 'admin', password: 'admin' })
@@ -96,22 +97,28 @@ async function seedKeycloak(): Promise<void> {
 
   const [template] = await admin.clients.find({ clientId: PUBLIC_CLIENT })
   if (!template?.id) throw new Error(`${PUBLIC_CLIENT} is missing from the imported realm`)
+  const templateId = template.id
+  for (const name of NARROW_SCOPES) {
+    const existing = (await admin.clientScopes.find()).find((scope) => scope.name === name)
+    const clientScopeId = existing?.id ?? (await admin.clientScopes.create({
+      name, protocol: 'openid-connect', attributes: { 'include.in.token.scope': 'true', 'display.on.consent.screen': 'false' },
+    })).id
+    await admin.clients.addOptionalClientScope({ id: templateId, clientScopeId })
+  }
+
   if ((await admin.clients.find({ clientId: SHORT_LIVED_CLIENT })).length > 0) return
-  const { id: templateId, ...representation } = template
+  const { id: _templateId, ...representation } = template
   const { id } = await admin.clients.create({
     ...representation,
     clientId: SHORT_LIVED_CLIENT,
     name: 'Short-lived token client',
     attributes: { ...template.attributes, 'access.token.lifespan': String(SHORT_LIVED_SECONDS) },
   })
-  const assigned = [
-    ...(await admin.clients.listDefaultClientScopes({ id: templateId })).map((scope) => ({ scope, kind: 'default' as const })),
-    ...(await admin.clients.listOptionalClientScopes({ id: templateId })).map((scope) => ({ scope, kind: 'optional' as const })),
-  ]
-  for (const { scope, kind } of assigned) {
-    if (!scope.id) continue
-    if (kind === 'default') await admin.clients.addDefaultClientScope({ id, clientScopeId: scope.id })
-    else await admin.clients.addOptionalClientScope({ id, clientScopeId: scope.id })
+  for (const scope of await admin.clients.listDefaultClientScopes({ id: templateId })) {
+    if (scope.id) await admin.clients.addDefaultClientScope({ id, clientScopeId: scope.id })
+  }
+  for (const scope of await admin.clients.listOptionalClientScopes({ id: templateId })) {
+    if (scope.id) await admin.clients.addOptionalClientScope({ id, clientScopeId: scope.id })
   }
 }
 
@@ -212,11 +219,11 @@ function down(): void {
   docker([...composeArgs(), 'down', '-v', '--remove-orphans'])
 }
 
-async function runSuites(env: StackEnv): Promise<number> {
+async function runSuites(env: StackEnv, suites: string[]): Promise<number> {
   let failed = 0
-  for (const suite of SUITES) {
-    const report = join(RESULTS, `${suite.split('/').pop()}.junit.xml`)
-    const run = Bun.spawn(['bun', 'test', '--timeout', '180000', `./${suite}`, '--reporter=junit', `--reporter-outfile=${report}`], {
+  for (const suite of suites) {
+    const report = join(RESULTS, `${suite}.junit.xml`)
+    const run = Bun.spawn(['bun', 'test', '--timeout', '300000', `./test/adversarial/${suite}.test.ts`, '--reporter=junit', `--reporter-outfile=${report}`], {
       cwd: BACKEND,
       env: { ...process.env, ...stackEnvVars(env) },
       stdout: 'inherit',
@@ -227,14 +234,14 @@ async function runSuites(env: StackEnv): Promise<number> {
   return failed
 }
 
-async function test(env: StackEnv): Promise<number> {
-  const failedSuites = await runSuites(env)
-  const summary = summarize(RESULTS, SUITES)
+/** Every suite that ran, in the job summary and in summary.json; fails when any scenario failed or none passed. */
+function report(): number {
+  const summary = summarize(RESULTS, [...SUITES, FAILURE_SUITE])
   writeSummary(RESULTS, summary)
   const stepSummary = optionalString(process.env.GITHUB_STEP_SUMMARY)
   if (stepSummary) appendFileSync(stepSummary, readFileSync(join(RESULTS, 'summary.md'), 'utf8'))
   console.info(`\n${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped; results in ${RESULTS}`)
-  return failedSuites > 0 || summary.failed > 0 || summary.passed === 0 ? 1 : 0
+  return summary.failed > 0 || summary.passed === 0 ? 1 : 0
 }
 
 async function run(): Promise<number> {
@@ -245,31 +252,38 @@ async function run(): Promise<number> {
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
   try {
-    return await test((await up()).env)
+    const { env } = await up()
+    const failed = await runSuites(env, SUITES) + await runSuites(env, [FAILURE_SUITE])
+    return Math.max(report(), failed > 0 ? 1 : 0)
   } finally {
     down()
   }
 }
 
-async function main(command: string): Promise<number> {
+function stateEnv(): StackEnv {
+  const state = readState()
+  if (!state) throw new Error(`no stack is up (${STATE_FILE} is missing); run the up command first`)
+  return state.env
+}
+
+async function main(command: string, args: string[]): Promise<number> {
   switch (command) {
     case 'run':
       return run()
     case 'up':
       console.info(Object.entries(stackEnvVars((await up()).env)).map(([key, value]) => `${key}=${value}`).join('\n'))
       return 0
-    case 'test': {
-      const state = readState()
-      if (!state) throw new Error(`no stack is up (${STATE_FILE} is missing); run the up command first`)
-      return test(state.env)
-    }
+    case 'test':
+      return (await runSuites(stateEnv(), args.length > 0 ? args : SUITES)) > 0 ? 1 : 0
+    case 'report':
+      return report()
     case 'down':
       down()
       return 0
     default:
-      console.error('usage: bun run test/adversarial/stack.ts [run|up|test|down]')
+      console.error('usage: bun run test/adversarial/stack.ts run | up | test [suite...] | report | down')
       return 2
   }
 }
 
-process.exit(await main(process.argv[2] ?? 'run'))
+process.exit(await main(process.argv[2] ?? 'run', process.argv.slice(3)))

@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { isRecord } from '@proxy-smart/guards'
 import { SHARED_SYNC_INTERVAL_MS } from '../../src/lib/cache/pg-expiring-table'
-import { elapsedUntil, errorCode, fhir, resourcesNaming, userToken, type Tokens } from './client'
+import { elapsedUntil, errorCode, fhir, leaks, patientManifest, userToken, type RecordManifest, type Tokens } from './client'
 import { CONSENT_A, PATIENT_A, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
@@ -16,12 +16,14 @@ describe.skipIf(!live)('consent withdrawn through one node', () => {
   let patient: Tokens
   let doctor: Tokens
   let consent: Record<string, unknown>
+  let manifest: RecordManifest
 
   const doctorReads = async (node: string) => (await fhir(env(), node, doctor.accessToken, PATIENT)).status
   const setStatus = (node: string, status: string) =>
     fhir(env(), node, patient.accessToken, `Consent/${CONSENT_A}`, { method: 'PUT', body: { ...consent, status } })
 
   beforeAll(async () => {
+    manifest = await patientManifest(env(), seeded(PATIENT_A), PATIENT_A.patientId)
     patient = await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.*')
     doctor = await userToken(env(), env().nodes[1], seeded(PRACTITIONER), 'openid fhirUser user/*.read')
     const read = await fhir(env(), env().nodes[0], patient.accessToken, `Consent/${CONSENT_A}`)
@@ -55,7 +57,7 @@ describe.skipIf(!live)('consent withdrawn through one node', () => {
     for (const node of env().nodes) {
       const search = await fhir(env(), node, doctor.accessToken, `Observation?patient=${PATIENT_A.patientId}`)
       expect(search.status).toBeOneOf([200, 403])
-      expect(resourcesNaming(search.body, PATIENT_A.patientId), node).toEqual([])
+      expect(leaks(manifest, search), node).toEqual([])
     }
   })
 

@@ -109,8 +109,8 @@ async function ownPatientOf(ctx: AccessControlContext): Promise<string | null> {
   return patient?.startsWith('Patient/') ? patient.slice('Patient/'.length) : null
 }
 
-/** The patients a write lands in: from its body, and from what it replaces or removes. */
-async function writtenPatients(ctx: AccessControlContext, body: string | undefined): Promise<string[] | null> {
+/** The patients a write lands in: from its body, and from what it replaces or removes; null when the stored record could not be read. */
+export async function writtenPatients(ctx: AccessControlContext, body: string | undefined): Promise<string[] | null> {
   const patients = new Set<string>()
   const resource = parseJsonRecord(body)
   if (resource) for (const id of compartmentPatients(resource, ctx.serverUrl)) patients.add(id)

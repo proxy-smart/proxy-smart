@@ -14,6 +14,8 @@ export const BACKEND_CLIENT = 'inferno-backend-services'
 /** A copy of the public client the stack adds, whose access tokens expire within seconds. */
 export const SHORT_LIVED_CLIENT = 'adversarial-short-lived'
 export const SHORT_LIVED_SECONDS = 5
+/** Scopes for one resource type, which the stack adds to the public client. */
+export const NARROW_SCOPES = ['patient/Observation.rs', 'patient/Observation.read']
 
 /** Patient A and the practitioner its seeded Consent names come from the dev realm; Patient B is added by the stack. */
 export const PATIENT_A = { username: 'testuser', patientId: 'test-patient' }

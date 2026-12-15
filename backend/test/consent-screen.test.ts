@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { fakeFetch } from './helpers/fake-fetch'
-import { screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from '../src/lib/consent/consent-screen'
+import { enforceWriteConsent, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from '../src/lib/consent/consent-screen'
 import { consentCache } from '../src/lib/consent/consent-cache'
 import { executeFhirRequest, type FhirTarget } from '../src/lib/fhir-request-pipeline'
 
@@ -66,6 +66,17 @@ describe('screenUnconsentedRecords', () => {
     const body = screened.body
     if (typeof body !== 'object' || body === null || !('entry' in body) || !Array.isArray(body.entry)) throw new Error('not a bundle')
     expect(body.entry.map((e: { resource: { id: string } }) => e.resource.id)).toEqual(['obs-consented'])
+  })
+
+  it('refuses a write by a caller not confined to one patient into the chart of a patient who has not consented', async () => {
+    const write = (method: string, resourcePath: string) => ctx({ method, resourcePath, tokenPayload: { sub: 'dr-1', azp: 'viewer', scope: 'openid user/Observation.cruds', fhirUser: 'Practitioner/dr-1' } })
+    for (const [method, path] of [['POST', 'Observation'], ['PUT', 'Observation/o1'], ['PATCH', 'Observation/o1'], ['DELETE', 'Observation/o1']]) {
+      expect(await enforceWriteConsent(write(method, path), async () => ['other'])).toMatchObject({ allowed: false, status: 403, error: 'consent_denied' })
+      expect(await enforceWriteConsent(write(method, path), async () => ['consented'])).toEqual({ allowed: true })
+    }
+    expect(await enforceWriteConsent(write('PUT', 'Observation/o1'), async () => null)).toMatchObject({ allowed: false, status: 502 })
+    expect(await enforceWriteConsent(write('GET', 'Observation'), async () => ['other'])).toEqual({ allowed: true })
+    expect(await enforceWriteConsent(ctx({ method: 'POST', resourcePath: 'Observation', tokenPayload: { sub: 'p', azp: 'viewer', scope: 'openid patient/*.cruds' } }), async () => ['other'])).toEqual({ allowed: true })
   })
 
   it('asks once per patient however many records they have', async () => {

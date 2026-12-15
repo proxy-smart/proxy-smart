@@ -6,9 +6,9 @@ import { config } from '../config'
 import type { FHIRServerInfo } from './fhir-server-store'
 import { logger } from './logger'
 import { checkConsentWithIal, getConsentConfig } from './consent'
-import { screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
+import { enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
 import { forgetConsentWrite } from './consent/consent-invalidation'
-import { enforceRecordCustody, screenClosedRecords, type CustodyContext } from './consent/record-custody'
+import { enforceRecordCustody, screenClosedRecords, writtenPatients, type CustodyContext } from './consent/record-custody'
 import { enforceScopeAccess, enforceRoleBasedFiltering, type AccessControlContext } from './smart-access-control'
 import { enforceScopeConstraints } from './smart-scope-constraints'
 import { enforceTenantIsolation } from './tenant-isolation'
@@ -151,6 +151,8 @@ export async function authorizeFhirRequest(target: FhirTarget, caller: FhirCalle
   } else {
     const consentDenial = await checkConsent(target, caller, req)
     if (consentDenial) return consentDenial
+    const writeConsent = await enforceWriteConsent(consentScreenContext(target, caller, req.resourcePath, req.method), () => writtenPatients(acCtx, req.body))
+    if (!writeConsent.allowed) return denied(writeConsent.status, { error: writeConsent.error, message: writeConsent.message })
     const custody = await enforceRecordCustody(acCtx, req.body)
     if (!custody.allowed) return denied(custody.status, { error: custody.error, message: custody.message })
     screenReads = custody.screenReads

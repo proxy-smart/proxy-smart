@@ -117,6 +117,8 @@ The URL never outranks the token. Judging the URL's patient would check a token 
 
 A token that is not confined to one patient (it carries `user/`, `system/` or `agent/` scopes) is also checked against the records it receives. Every record in a read's answer belongs to a patient, and the proxy evaluates that patient's consent for the requester: a Bundle keeps only the entries of patients who consented, and a single record of a patient who did not is refused with `403 consent_denied`. The patient's own records, exempt clients and exempt resource types are left alone, and `audit-only` only logs what would be taken out. A transaction cannot be screened this way, so its reads are refused for such a token; send them in a batch.
 
+Writes by such a token are held to the same rule. A create, update, patch or delete lands in the chart of every patient its body names and of the patient the record it replaces held, read from the server before the write; each of them must have consented to the requester, or the write is refused with `403 consent_denied` before it reaches the server. That covers writing or editing a `Consent`, so a requester cannot grant themselves access. When the stored record cannot be read, the write is refused with `502`.
+
 Because the answer is what gets checked, a read for such a token must return records that still name their patient, as FHIR JSON. While consent is enforced on a patient-compartment type:
 
 - `_summary=count` and `_summary=text` are refused with `403` and an OperationOutcome, since neither answer names the patient.
