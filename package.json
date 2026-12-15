@@ -7,7 +7,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@max-health-inc/config": "^4.6.2",
+    "@max-health-inc/config": "^4.9.0",
     "@max-health-inc/ig-tools": "^0.7.0",
     "@quotentiroler/guido-cli": "1.3.2",
     "@tailwindcss/vite": "^4.3.4",
@@ -72,6 +72,7 @@
     "fhir:build": "node fhir/build.mjs",
     "test": "bun run test:backend",
     "test:backend": "cd backend && bun run test",
+    "test:adversarial": "cd backend && bun run test:adversarial",
     "typecheck": "concurrently \"bun run typecheck:backend\" \"bun run typecheck:packages\"",
     "typecheck:backend": "cd backend && bun run typecheck",
     "typecheck:packages": "bun run --filter './packages/*' typecheck",

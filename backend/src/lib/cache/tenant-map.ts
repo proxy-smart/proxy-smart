@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { ownTenantKeys, tenantKey } from '../tenant-context'
+import { ownTenantKeys, tenantKey, untenantedKey } from '../tenant-context'
 
 /** A Map whose keys belong to the current tenant: lookups, iteration and clear() never reach another tenant's entries. */
 export class TenantMap<TValue> implements Iterable<[string, TValue]> {
@@ -39,6 +39,13 @@ export class TenantMap<TValue> implements Iterable<[string, TValue]> {
   /** Drops the current tenant's entries only. */
   clear(): void {
     for (const key of this.keys()) this.entries.delete(tenantKey(key))
+  }
+
+  /** Drops matching entries of every tenant, for work that runs outside any request. */
+  deleteInEveryTenant(matches: (key: string) => boolean): void {
+    for (const stored of [...this.entries.keys()]) {
+      if (matches(untenantedKey(stored))) this.entries.delete(stored)
+    }
   }
 
   *[Symbol.iterator](): Iterator<[string, TValue]> {

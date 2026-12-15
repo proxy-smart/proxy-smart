@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.10-alpha.202612151603.c22b69ba6] - 2026-12-15
+
+### 🔧 Maintenance
+
+- **release**: refuse to release a version that is already released
+- **release**: set 0.9.10 by hand for the consent hotfix
+
+
+## [0.9.9-RELEASE.202612131700.dfa86a389] - 2026-12-15
+
+### 🐛 Bug Fixes
+
+- **consent**: screen writes by broad-scope tokens for consent
+
+### 📚 Documentation
+
+- add a security policy
+
+
 ## [0.9.9-alpha.202612131241.66d8107e3] - 2026-12-13
 
 ### ✨ Features

@@ -276,7 +276,7 @@ Let the pre-push hook do the synchronizing, and use `bun run version:check` to c
 
 `bun run version:set` exists for hotfixes and for pinning a specific version. Because it bypasses the normal bump, run `version:check` afterwards and say in the commit message why the version was set by hand.
 
-Versions flow through the branches automatically. Feature branches merge into `develop`, which produces alpha versions; an auto-PR promotes `develop` to `test`, which auto-merges and produces beta versions deployed to the VPS; a reviewed PR promotes `test` to `main` for production versions. Hotfixes go straight to `main` and are the one case where the version bump is manual.
+Versions flow through the branches automatically. Feature branches merge into `develop`, which produces alpha versions; an auto-PR promotes `develop` to `test`, which auto-merges and produces beta versions deployed to the VPS; a reviewed PR promotes `test` to `main` for production versions. Hotfixes go straight to `main` and are the one case where the version bump is manual. A push to `main` whose release version is already tagged fails the Production Release run instead of publishing its images under that tag again, so set the hotfix's version on its branch before it merges.
 
 ## Troubleshooting
 

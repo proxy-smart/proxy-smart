@@ -63,6 +63,19 @@ jobs:
             echo "should_release=true" >> $GITHUB_OUTPUT
           fi
 
+      # A release inherits its version from package.json, so a push that did not set a new one
+      # would publish its images under a tag production already pins. Re-runs are allowed.
+      - name: Refuse to release a version that is already released
+        if: ${{ steps.check.outputs.should_release == 'true' && github.event_name == 'push' && github.run_attempt == 1 && !contains(github.event.head_commit.message || '', '🔄 Update version') && !contains(github.event.head_commit.message || '', '🤖 Update client APIs') && !contains(github.event.head_commit.message || '', 'Production release') && !contains(github.event.head_commit.message || '', '🎉') }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v$(sed -E 's/-(alpha|beta|RELEASE)\./-RELEASE./' <<<"$VERSION")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG is already released. A change that reaches main outside a promotion from test sets its own version first with bun run version:set (docs/tutorials/version-management.md)."
+            exit 1
+          fi
+          echo "Releasing $TAG"
+
   # Production releases run full security and compliance testing
   production-release:
     name: Production Release

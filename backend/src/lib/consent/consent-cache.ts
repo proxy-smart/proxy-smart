@@ -3,9 +3,11 @@
 
 import type { FhirConsent, ConsentCacheKey, ConsentCacheEntry } from './types'
 import { logger } from '../logger'
+import { tenantKey, untenantedKey } from '../tenant-context'
 
+/** Server identifiers, patient ids and client ids repeat across tenants, so the key carries the tenant. */
 function generateCacheKey(key: ConsentCacheKey): string {
-  return `${key.serverName}:${key.patientId}:${key.clientId}`
+  return tenantKey(`${key.serverName}:${key.patientId}:${key.clientId}`)
 }
 
 class ConsentCache {
@@ -74,10 +76,10 @@ class ConsentCache {
 
   invalidatePatient(patientId: string, serverName?: string): number {
     let invalidated = 0
-    const prefix = serverName ? `${serverName}:${patientId}:` : `:${patientId}:`
-    
+
     for (const key of this.cache.keys()) {
-      if (key.includes(prefix) || key.startsWith(`${patientId}:`)) {
+      const [server, patient] = untenantedKey(key).split(':')
+      if (patient === patientId && (!serverName || server === serverName)) {
         this.cache.delete(key)
         invalidated++
       }
@@ -97,7 +99,7 @@ class ConsentCache {
     let invalidated = 0
     
     for (const key of this.cache.keys()) {
-      if (key.startsWith(`${serverName}:`)) {
+      if (untenantedKey(key).startsWith(`${serverName}:`)) {
         this.cache.delete(key)
         invalidated++
       }

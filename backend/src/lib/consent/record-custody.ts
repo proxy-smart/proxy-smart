@@ -34,13 +34,9 @@ export type CustodyContext = Pick<AccessControlContext, 'serverUrl' | 'serverId'
 
 export type CustodyDecision = AccessDecision<{ screenReads: boolean }>
 
-/** Forget what is known about these patients' records, or about every record. */
+/** Forget what is known about these patients' records, or about every record, in every tenant. */
 export function invalidateRecordCustody(patientId?: string): void {
-  if (!patientId) {
-    custody.clear()
-    return
-  }
-  for (const key of custody.keys()) if (key.endsWith(`|${patientId}`)) custody.delete(key)
+  custody.deleteInEveryTenant((key) => !patientId || key.endsWith(`|${patientId}`))
 }
 
 function isCustodianConsent(consent: Record<string, unknown>): boolean {
@@ -113,8 +109,8 @@ async function ownPatientOf(ctx: AccessControlContext): Promise<string | null> {
   return patient?.startsWith('Patient/') ? patient.slice('Patient/'.length) : null
 }
 
-/** The patients a write lands in: from its body, and from what it replaces or removes. */
-async function writtenPatients(ctx: AccessControlContext, body: string | undefined): Promise<string[] | null> {
+/** The patients a write lands in: from its body, and from what it replaces or removes; null when the stored record could not be read. */
+export async function writtenPatients(ctx: AccessControlContext, body: string | undefined): Promise<string[] | null> {
   const patients = new Set<string>()
   const resource = parseJsonRecord(body)
   if (resource) for (const id of compartmentPatients(resource, ctx.serverUrl)) patients.add(id)
