@@ -6,7 +6,7 @@ import type RealmRepresentation from '@keycloak/keycloak-admin-client/lib/defs/r
 import { fakeKcAdmin, mockKcAdminFactory } from './helpers/keycloak-admin'
 import { overrideEnv, useTestEnv } from './helpers/test-env'
 
-overrideEnv({ BASE_URL: 'https://api.buyer.example', BRAND_NAME: 'Buyer Health', KEYCLOAK_REALM: 'proxy-smart', EMAIL_FROM: undefined, RESEND_API_KEY: undefined })
+overrideEnv({ BASE_URL: 'https://api.buyer.example', BRAND_NAME: 'Buyer Health', KEYCLOAK_REALM: 'proxy-smart', EMAIL_FROM: undefined, RESEND_API_KEY: undefined, SMTP_HOST: undefined, SMTP_PORT: undefined, SMTP_USER: undefined, SMTP_PASSWORD: undefined })
 
 const sent: { from: string }[] = []
 mock.module('resend', () => ({
@@ -20,6 +20,21 @@ mock.module('resend', () => ({
   },
 }))
 
+const smtpSent: { from?: string; to?: string[] }[] = []
+const transports: unknown[] = []
+mock.module('nodemailer', () => {
+  const createTransport = (options: unknown) => {
+    transports.push(options)
+    return {
+      sendMail: async (message: { from?: string; to?: string[] }) => {
+        smtpSent.push(message)
+        return { messageId: 'smtp-1' }
+      },
+    }
+  }
+  return { createTransport, default: { createTransport } }
+})
+
 const { admin } = fakeKcAdmin()
 let realm: RealmRepresentation = {}
 const writes: RealmRepresentation[] = []
@@ -27,7 +42,7 @@ admin.realms.findOne = async () => realm
 admin.realms.update = async (_query, patch) => { writes.push(patch) }
 mockKcAdminFactory(async () => admin)
 
-const { emailSender, sendEmail } = await import('@/lib/email')
+const { emailSender, isEmailConfigured, sendEmail } = await import('@/lib/email')
 const { ensureKeycloakSmtp } = await import('@/init/realm-settings')
 
 describe.serial('emailSender', () => {
@@ -95,5 +110,73 @@ describe.serial('ensureKeycloakSmtp', () => {
     realm = { resetPasswordAllowed: true, smtpServer: { host: 'smtp.hospital.example', from: 'it@hospital.example' } }
     await ensureKeycloakSmtp()
     expect(writes).toEqual([])
+  })
+})
+
+const SES = { SMTP_HOST: 'email-smtp.us-east-1.amazonaws.com', SMTP_USER: 'AKIAEXAMPLE', SMTP_PASSWORD: 'smtp-secret', EMAIL_FROM: 'Clinic Mail <mail@clinic.example>' }
+
+describe.serial('sendEmail over SMTP', () => {
+  useTestEnv({ ...SES, RESEND_API_KEY: undefined, SMTP_PORT: '587' })
+  it('sends through the configured SMTP server from the configured sender, requiring STARTTLS', async () => {
+    smtpSent.length = 0
+    expect(isEmailConfigured()).toBe(true)
+    expect(await sendEmail({ to: 'owner@tenant.example', subject: 'Hi', html: '<p>Hi</p>' })).toBe(true)
+    expect(transports[transports.length - 1]).toMatchObject({ host: SES.SMTP_HOST, port: 587, secure: false, requireTLS: true, auth: { user: SES.SMTP_USER, pass: SES.SMTP_PASSWORD } })
+    expect(smtpSent.map((m) => m.from)).toEqual(['Clinic Mail <mail@clinic.example>'])
+  })
+})
+
+describe.serial('without any mail service', () => {
+  useTestEnv({ RESEND_API_KEY: undefined, SMTP_HOST: undefined })
+  it('reports email as not configured and skips sending', async () => {
+    expect(isEmailConfigured()).toBe(false)
+    expect(await sendEmail({ to: 'owner@tenant.example', subject: 'Hi', html: '<p>Hi</p>' })).toBe(false)
+  })
+})
+
+describe.serial('ensureKeycloakSmtp with an SMTP server', () => {
+  beforeEach(() => { writes.length = 0 })
+
+  describe.serial('on the submission port', () => {
+    useTestEnv({ ...SES, RESEND_API_KEY: undefined, SMTP_PORT: undefined })
+    it('configures the realm with STARTTLS on 587, the credentials and the sender, and turns on password reset', async () => {
+      realm = {}
+      await ensureKeycloakSmtp()
+      expect(writes[0]).toMatchObject({
+        resetPasswordAllowed: true,
+        smtpServer: { host: SES.SMTP_HOST, port: '587', starttls: 'true', ssl: 'false', auth: 'true', user: SES.SMTP_USER, password: SES.SMTP_PASSWORD, from: 'mail@clinic.example', fromDisplayName: 'Clinic Mail', replyTo: 'mail@clinic.example' },
+      })
+    })
+
+    it('replaces a realm server that differs from the configured one', async () => {
+      realm = { resetPasswordAllowed: true, smtpServer: { host: 'smtp.hospital.example', port: '25', from: 'it@hospital.example' } }
+      await ensureKeycloakSmtp()
+      expect(writes[0]?.smtpServer).toMatchObject({ host: SES.SMTP_HOST, from: 'mail@clinic.example' })
+    })
+
+    it('leaves a realm already on the configured server and sender alone', async () => {
+      realm = { resetPasswordAllowed: true, smtpServer: { host: SES.SMTP_HOST, port: '587', from: 'mail@clinic.example', fromDisplayName: 'Clinic Mail', user: SES.SMTP_USER, password: '**********' } }
+      await ensureKeycloakSmtp()
+      expect(writes).toEqual([])
+    })
+  })
+
+  describe.serial('on the implicit TLS port', () => {
+    useTestEnv({ ...SES, RESEND_API_KEY: undefined, SMTP_PORT: '465' })
+    it('uses TLS from the first byte', async () => {
+      realm = {}
+      await ensureKeycloakSmtp()
+      expect(writes[0]?.smtpServer).toMatchObject({ port: '465', ssl: 'true', starttls: 'false' })
+    })
+  })
+
+  describe.serial('without credentials', () => {
+    useTestEnv({ SMTP_HOST: 'relay.internal.example', SMTP_PORT: '25', SMTP_USER: undefined, SMTP_PASSWORD: undefined, RESEND_API_KEY: undefined, EMAIL_FROM: 'mail@clinic.example' })
+    it('configures an unauthenticated relay', async () => {
+      realm = {}
+      await ensureKeycloakSmtp()
+      expect(writes[0]?.smtpServer).toMatchObject({ host: 'relay.internal.example', port: '25', auth: 'false' })
+      expect(writes[0]?.smtpServer).not.toHaveProperty('password')
+    })
   })
 })

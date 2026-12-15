@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.12-beta.202612152156.730299874] - 2026-12-15
+
+### ✨ Features
+
+- **email**: send through any SMTP server as well as Resend
+
+
 ## [0.9.11-beta.202612151642.7875e183d] - 2026-12-15
 
 ### 🐛 Bug Fixes
