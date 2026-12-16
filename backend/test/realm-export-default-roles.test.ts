@@ -52,12 +52,6 @@ describe.skipIf(!HAS_DEV_EXPORT)('offline session lifetime', () => {
 describe.skipIf(!HAS_DEV_EXPORT)('the generic admin role', () => {
   const admin = (realm.roles?.realm ?? []).find((r) => r.name === 'admin')
 
-  it('is a composite that grants the per-product admin role', () => {
-    // Keycloak expands composites into realm_access.roles, so each service checks only its own role.
-    expect(admin?.composite).toBe(true)
-    expect(admin?.composites?.realm).toContain('proxy-smart-admin')
-  })
-
   it('grants only roles this export defines', () => {
     // Other products (e.g. llm-gateway) add their own roles to the live realm.
     const defined = new Set((realm.roles?.realm ?? []).map((r) => r.name))

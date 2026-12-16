@@ -33,8 +33,8 @@ async function withOAuthLogger(run: (logger: OAuthMetricsLogger) => Promise<void
   })
 }
 
-describe.serial('OAuth health', () => {
-  it('counts successes exactly and calls a quiet, working token endpoint healthy', async () => {
+describe('OAuth health', () => {
+  it.serial('counts successes exactly and calls a quiet, working token endpoint healthy', async () => {
     await withOAuthLogger(async (logger) => {
       for (let i = 0; i < 12; i++) await logger.logEvent(flow())
       await logger.logEvent(flow({ status: 'error', errorCode: 'invalid_client' }))
@@ -49,7 +49,7 @@ describe.serial('OAuth health', () => {
     })
   })
 
-  it('turns degraded, then unhealthy, as requests fail, and says how many', async () => {
+  it.serial('turns degraded, then unhealthy, as requests fail, and says how many', async () => {
     await withOAuthLogger(async (logger) => {
       for (let i = 0; i < 8; i++) await logger.logEvent(flow())
       for (let i = 0; i < 2; i++) await logger.logEvent(flow({ status: 'error' }))
@@ -63,7 +63,7 @@ describe.serial('OAuth health', () => {
     })
   })
 
-  it('does not count a refresh of an ended session against the token endpoint, but still counts other refused grants', async () => {
+  it.serial('does not count a refresh of an ended session against the token endpoint, but still counts other refused grants', async () => {
     await withOAuthLogger(async (logger) => {
       const endedSession = flow({ status: 'error', grantType: 'refresh_token', errorCode: 'invalid_grant' })
       for (let i = 0; i < 10; i++) await logger.logEvent(flow())
@@ -78,7 +78,7 @@ describe.serial('OAuth health', () => {
     })
   })
 
-  it('does not judge a handful of requests', async () => {
+  it.serial('does not judge a handful of requests', async () => {
     await withOAuthLogger(async (logger) => {
       await logger.logEvent(flow({ status: 'error' }))
       await logger.logEvent(flow({ responseTime: 5000 }))
@@ -86,7 +86,7 @@ describe.serial('OAuth health', () => {
     })
   })
 
-  it('counts only tokens that have not expired as active', async () => {
+  it.serial('counts only tokens that have not expired as active', async () => {
     await withOAuthLogger(async (logger) => {
       await logger.logEvent(flow({ expiresIn: 300 }))
       await logger.logEvent(flow({ expiresIn: 0 }))
@@ -97,7 +97,7 @@ describe.serial('OAuth health', () => {
   })
 })
 
-describe.serial('FHIR health checks', () => {
+describe('FHIR health checks', () => {
   const server: FHIRServerInfo = {
     name: 'HAPI', url: 'https://hapi.test/fhir', identifier: 'hapi-fhir-server',
     metadata: { fhirVersion: 'R4', serverName: 'HAPI FHIR Server', supported: true }, lastUpdated: 0,
@@ -120,25 +120,25 @@ describe.serial('FHIR health checks', () => {
     })
   }
 
-  it('asks the server every time instead of reading cached metadata', async () => {
+  it.serial('asks the server every time instead of reading cached metadata', async () => {
     const { checks, fetches } = await sweepWith(async () => capability('4.0.1'))
     expect(fetches).toBe(2)
     expect(checks.map((c) => c.status)).toEqual(['healthy', 'healthy'])
     expect(checks[0]).toMatchObject({ serverName: 'hapi-fhir-server', serverUrl: 'https://hapi.test/fhir', fhirVersion: 'R4' })
   })
 
-  it('reports a server that does not answer as unhealthy, under the same name', async () => {
+  it.serial('reports a server that does not answer as unhealthy, under the same name', async () => {
     const { checks } = await sweepWith(async () => { throw new Error('ECONNRESET: The socket connection was closed') })
     expect(checks[0]).toMatchObject({ status: 'unhealthy', serverName: 'hapi-fhir-server', error: 'ECONNRESET: The socket connection was closed' })
   })
 
-  it('reports an error status as unhealthy, and a server it cannot use as degraded', async () => {
+  it.serial('reports an error status as unhealthy, and a server it cannot use as degraded', async () => {
     expect((await sweepWith(async () => new Response('down', { status: 503 }))).checks[0]).toMatchObject({ status: 'unhealthy', error: 'HTTP 503 from /metadata' })
     expect((await sweepWith(async () => new Response('{}', { status: 200 }))).checks[0]?.status).toBe('degraded')
     expect((await sweepWith(async () => capability('1.0.2'))).checks[0]).toMatchObject({ status: 'degraded', fhirVersion: 'DSTU2' })
   })
 
-  it('calls a server that answers correctly but slowly degraded, and still counts it as up', async () => {
+  it.serial('calls a server that answers correctly but slowly degraded, and still counts it as up', async () => {
     const slowly = () => new Promise<Response>((resolve) => setTimeout(() => resolve(capability('4.0.1')), 40))
     const { checks, summary } = await sweepWith(slowly, 10)
     expect(checks[0]?.status).toBe('degraded')
@@ -147,13 +147,13 @@ describe.serial('FHIR health checks', () => {
     expect(summary?.p95ResponseTimeMs).toBeGreaterThanOrEqual(40)
   })
 
-  it('does not call a fast answer slow', async () => {
+  it.serial('does not call a fast answer slow', async () => {
     const { checks, summary } = await sweepWith(async () => capability('4.0.1'), 5_000)
     expect(checks.map((c) => c.status)).toEqual(['healthy', 'healthy'])
     expect(summary?.checksSlow).toBe(0)
   })
 
-  it('stops reporting uptime for a server once it is removed', async () => {
+  it.serial('stops reporting uptime for a server once it is removed', async () => {
     const other: FHIRServerInfo = { ...server, name: 'Other', url: 'https://other.test/fhir', identifier: 'other-server' }
     let registered = [server, other]
     await withDisposableDir(scratch('fhir-health'), async (dir) => {
@@ -172,7 +172,7 @@ describe.serial('FHIR health checks', () => {
 })
 
 describe('percentile', () => {
-  it('takes the nearest rank, so one slow value in twenty is what the 95th sees', () => {
+  it.serial('takes the nearest rank, so one slow value in twenty is what the 95th sees', () => {
     const values = [...Array.from({ length: 19 }, () => 100), 900]
     expect(percentile(values, 95)).toBe(100)
     expect(percentile([...values, 900], 95)).toBe(900)
@@ -181,12 +181,12 @@ describe('percentile', () => {
   })
 })
 
-describe.serial('FHIR proxy request speed', () => {
+describe('FHIR proxy request speed', () => {
   function request(responseTimeMs: number): Omit<FhirProxyEvent, 'id' | 'timestamp'> {
     return { serverName: 'hapi-fhir-server', method: 'GET', resourcePath: 'Patient/1', resourceType: 'Patient', statusCode: 200, responseTimeMs }
   }
 
-  it('reports the 95th percentile, the slowest request and how many were slow, overall and per hour', async () => {
+  it.serial('reports the 95th percentile, the slowest request and how many were slow, overall and per hour', async () => {
     await withDisposableDir(scratch('fhir-proxy-speed'), async (dir) => {
       const metrics = new FhirProxyMetricsLogger(dir)
       await metrics.initialize()
@@ -203,7 +203,7 @@ describe.serial('FHIR proxy request speed', () => {
 })
 
 describe('FHIR proxy events', () => {
-  it('the API schema carries what the proxy records, actor chain and organization included', () => {
+  it.serial('the API schema carries what the proxy records, actor chain and organization included', () => {
     const event = {
       id: 'fhir-px-1', timestamp: new Date().toISOString(), serverName: 'hapi-fhir-server', method: 'GET',
       resourcePath: 'Patient/1', resourceType: 'Patient', statusCode: 200, responseTimeMs: 12,

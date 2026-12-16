@@ -26,16 +26,16 @@ async function auditedAction(path: string): Promise<string | undefined> {
   return (await audited(path))?.action
 }
 
-describe.serial('admin audit action classification', () => {
-  it('records a server control POST as an action', async () => {
+describe('admin audit action classification', () => {
+  it.serial('records a server control POST as an action', async () => {
     expect(await auditedAction('/admin/shutdown')).toBe('action')
   })
 
-  it('records a POST to a collection as a create', async () => {
+  it.serial('records a POST to a collection as a create', async () => {
     expect(await auditedAction('/admin/widgets')).toBe('create')
   })
 
-  it('records the viewer address of a request CloudFront verified', async () => {
+  it.serial('records the viewer address of a request CloudFront verified', async () => {
     const saved = process.env.CLOUDFRONT_ORIGIN_SECRET
     process.env.CLOUDFRONT_ORIGIN_SECRET = 'origin-secret-value'
     try {

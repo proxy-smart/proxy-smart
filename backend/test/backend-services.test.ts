@@ -247,6 +247,7 @@ describe('Backend Services', () => {
       const assertion = createClientAssertion({ aud: 'https://wrong.example.com/token' })
       const err = await assertionRejection(translateClientAssertion(assertion))
       expect(err).toBeInstanceOf(ClientAssertionError)
+      expect(err.oauthError).toBe('invalid_client')
       expect(err.description).toContain('audience')
     })
 
@@ -338,49 +339,12 @@ describe('Backend Services', () => {
       expect(result.internalId).toBe(TEST_INTERNAL_CLIENT_UUID)
     })
 
-    it('throws ClientAssertionError for an invalid JWT string', async () => {
-      await expect(validateClientAssertion('not.a.jwt', undefined)).rejects.toBeInstanceOf(ClientAssertionError)
-    })
-
-    it('throws ClientAssertionError for wrong aud', async () => {
-      const assertion = createClientAssertion({ aud: 'https://wrong.example.com/token' })
-      const err = await assertionRejection(validateClientAssertion(assertion, undefined))
-      expect(err).toBeInstanceOf(ClientAssertionError)
-      expect(err.oauthError).toBe('invalid_client')
-      expect(err.description).toContain('audience')
-    })
-
-    it('throws ClientAssertionError for mismatched iss/sub', async () => {
-      const assertion = createClientAssertion({ iss: 'client-a', sub: 'client-b' })
-      await expect(validateClientAssertion(assertion, undefined)).rejects.toBeInstanceOf(ClientAssertionError)
-    })
-
-    it('throws ClientAssertionError when client_id body param does not match iss', async () => {
-      const assertion = createClientAssertion()
-      const err = await assertionRejection(validateClientAssertion(assertion, 'wrong-client'))
-      expect(err).toBeInstanceOf(ClientAssertionError)
-      expect(err.description).toContain('client_id')
-    })
-
-    it('does NOT throw when optional client_id matches iss', async () => {
-      const result = await validateClientAssertion(createClientAssertion(), TEST_CLIENT_ID)
-      expect(result.clientId).toBe(TEST_CLIENT_ID)
-    })
-
     it('does not spend a jti on an assertion whose signature fails', async () => {
       const jti = 'forged-first-jti'
       const forged = createClientAssertion({ jti }).replace(/\.[^.]+$/, '.AAAA')
       await expect(validateClientAssertion(forged)).rejects.toBeInstanceOf(ClientAssertionError)
 
       await expect(validateClientAssertion(createClientAssertion({ jti }))).resolves.toMatchObject({ clientId: TEST_CLIENT_ID })
-    })
-
-    it('prevents jti replay', async () => {
-      const fixedJti = 'validate-replay-jti'
-      await validateClientAssertion(createClientAssertion({ jti: fixedJti }))
-      const err = await assertionRejection(validateClientAssertion(createClientAssertion({ jti: fixedJti })))
-      expect(err).toBeInstanceOf(ClientAssertionError)
-      expect(err.description).toContain('jti')
     })
 
     it('refuses a replay of an assertion past exp but inside the clock-skew allowance', async () => {

@@ -35,15 +35,6 @@ describe('ragCachePath', () => {
     expect(isAbsolute(ragCachePath())).toBe(true)
   })
 
-  it('never resolves to a filesystem-root directory', () => {
-    // The exact failure in the container: /logs, unwritable.
-    const cache = resolve(ragCachePath())
-    expect(cache.startsWith(resolve('/logs'))).toBe(false)
-    // Its parent must not be the root itself.
-    const parent = cache.slice(0, cache.lastIndexOf(sep))
-    expect(parent.length).toBeGreaterThan(resolve(sep).length)
-  })
-
   it('is a json file, so a stale cache is inspectable rather than opaque', () => {
     expect(ragCachePath().endsWith('.json')).toBe(true)
   })

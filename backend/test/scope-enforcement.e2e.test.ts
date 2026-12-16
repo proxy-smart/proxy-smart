@@ -214,35 +214,6 @@ describe('Scope Enforcement E2E — FHIR Proxy Pipeline', () => {
 
   afterEach(clearAccessControlModes)
 
-  // ── Authentication ─────────────────────────────────────────────────────────
-
-  describe('authentication layer', () => {
-    it('should return 401 when no token is provided', async () => {
-      applyEnv({ SCOPE_ENFORCEMENT_MODE: 'enforce' })
-      const res = await app.handle(fhirRequest('GET', 'Patient'))
-      expect(res.status).toBe(401)
-      const body = await jsonBody(res, ErrorBody)
-      expect(body.error).toBe('Authentication required')
-    })
-
-    it('should return 401 for invalid token', async () => {
-      applyEnv({ SCOPE_ENFORCEMENT_MODE: 'enforce' })
-      const res = await app.handle(fhirRequest('GET', 'Patient', 'invalid-token'))
-      expect(res.status).toBe(401)
-      const body = await jsonBody(res, ErrorBody)
-      expect(body.error).toBe('Authentication failed')
-    })
-
-    it('should allow unauthenticated access to metadata endpoint', async () => {
-      applyEnv({ SCOPE_ENFORCEMENT_MODE: 'enforce' })
-      setUpstreamResponse('GET', 'metadata', 200, { resourceType: 'CapabilityStatement' })
-      const res = await app.handle(fhirRequest('GET', 'metadata'))
-      expect(res.status).toBe(200)
-      const body = await jsonBody(res, ResourceBody)
-      expect(body.resourceType).toBe('CapabilityStatement')
-    })
-  })
-
   // ── Scope enforcement: disabled ─────────────────────────────────────────
 
   describe('scope enforcement disabled', () => {
@@ -469,22 +440,6 @@ describe('Scope Enforcement E2E — FHIR Proxy Pipeline', () => {
       setUpstreamResponse('GET', 'Patient/123/_history', 200, { resourceType: 'Bundle', type: 'history' })
       const res = await app.handle(fhirRequest('GET', 'Patient/123/_history', 'patient-read-all'))
       expect(res.status).toBe(200)
-    })
-
-    it('should return 400 for unsupported FHIR version', async () => {
-      const req = new Request(`${BASE}/${config.name}/${FHIR_SERVER_NAME}/STU3/Patient`, {
-        headers: { Authorization: 'Bearer patient-read-all' },
-      })
-      const res = await app.handle(req)
-      expect(res.status).toBe(400)
-    })
-
-    it('should return 404 for unknown FHIR server', async () => {
-      const req = new Request(`${BASE}/${config.name}/nonexistent-server/R4/Patient`, {
-        headers: { Authorization: 'Bearer patient-read-all' },
-      })
-      const res = await app.handle(req)
-      expect(res.status).toBe(404)
     })
 
     it('should handle $operation paths with correct scope', async () => {

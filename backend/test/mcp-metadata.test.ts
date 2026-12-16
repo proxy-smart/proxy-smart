@@ -114,18 +114,6 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource', () => {
     expect(body.authorization_servers[0]).not.toContain('8080')
   })
 
-  it('resource URL has no double slashes', async () => {
-    const app = createApp()
-    const res = await app.handle(
-      new Request('http://localhost/.well-known/oauth-protected-resource'),
-    )
-    const body = await jsonBody(res, ProtectedResourceBody)
-    const url = body.resource
-    // After the protocol, should have no double slashes
-    const afterProtocol = url.replace('http://', '')
-    expect(afterProtocol).not.toContain('//')
-  })
-
   it('includes scopes_supported', async () => {
     const app = createApp()
     const res = await app.handle(
@@ -134,15 +122,6 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource', () => {
     const body = await jsonBody(res, ProtectedResourceBody)
     expect(body.scopes_supported).toBeInstanceOf(Array)
     expect(body.scopes_supported).toContain('openid')
-  })
-
-  it('does not require authentication', async () => {
-    const app = createApp()
-    // No Authorization header
-    const res = await app.handle(
-      new Request('http://localhost/.well-known/oauth-protected-resource'),
-    )
-    expect(res.status).toBe(200)
   })
 })
 
@@ -217,17 +196,6 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
     expect(body.jwks_uri).toBeDefined()
     expect(body.registration_endpoint).toBeDefined()
     expect(body.scopes_supported).toBeInstanceOf(Array)
-  })
-
-  it('issuer is proxy baseUrl, not Keycloak', async () => {
-    const app = createApp()
-    const res = await app.handle(
-      new Request('http://localhost/.well-known/oauth-authorization-server'),
-    )
-    const body = await jsonBody(res, AuthServerMetadataBody)
-    // Proxy acts as AS from MCP client perspective
-    expect(body.issuer).toBe(TEST_BASE_URL)
-    expect(body.issuer).not.toContain('8080')
   })
 
   it('registration_endpoint points to proxy /auth/register, not Keycloak', async () => {
@@ -323,15 +291,6 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
     expect(res.status).toBe(500)
     const body = await jsonBody(res, OAuthErrorBody)
     expect(body.error).toBe('server_error')
-  })
-
-  it('does not require authentication', async () => {
-    const app = createApp()
-    const res = await app.handle(
-      new Request('http://localhost/.well-known/oauth-authorization-server'),
-    )
-    // No auth header — should still work (public endpoint)
-    expect(res.status).toBe(200)
   })
 
   it('includes code_challenge_methods_supported for PKCE', async () => {

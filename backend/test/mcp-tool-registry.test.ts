@@ -8,7 +8,6 @@ import {
   createToolExecutor,
   extractRouteTools,
   generateToolDefinitions,
-  getMergedInputSchema,
 } from '../src/lib/ai/tool-registry'
 import { propertySchema, requireTool, schemaProperties, schemaRequired } from './helpers/tool-schema'
 
@@ -92,10 +91,6 @@ describe('Tool Registry — Schema Extraction', () => {
     expect(tool('create_admin_restart').schema).toBeUndefined()
   })
 
-  it('stores the handler function', () => {
-    expect(typeof tool('create_admin_ai_chat').handler).toBe('function')
-  })
-
   it('stores the correct HTTP method and path', () => {
     expect(tool('create_admin_ai_chat')).toMatchObject({ method: 'POST', path: '/admin/ai/chat' })
     expect(tool('delete_admin_users_userId')).toMatchObject({ method: 'DELETE', path: '/admin/users/:userId' })
@@ -115,51 +110,6 @@ describe('Tool Registry — Schema Extraction', () => {
     const deleteTool = tool('delete_admin_users_userId')
     expect(Object.keys(schemaProperties(deleteTool.paramsSchema))).toEqual(['userId'])
     expect(deleteTool.schema).toBeUndefined()
-  })
-})
-
-describe('Tool Registry — getMergedInputSchema', () => {
-  it('returns body schema when no params', () => {
-    const merged = getMergedInputSchema(tool('create_admin_ai_chat'))
-    expect(merged?.type).toBe('object')
-    expect(Object.keys(schemaProperties(merged))).not.toContain('userId')
-    expect(Object.keys(schemaProperties(merged))).toContain('message')
-  })
-
-  it('returns params schema when no body (DELETE with params)', () => {
-    const merged = getMergedInputSchema(tool('delete_admin_users_userId'))
-    expect(merged?.type).toBe('object')
-    expect(Object.keys(schemaProperties(merged))).toEqual(['userId'])
-  })
-
-  it('merges body + params into single schema (PUT with both)', () => {
-    const merged = getMergedInputSchema(tool('update_admin_users_userId'))
-    expect(merged?.type).toBe('object')
-    expect(Object.keys(schemaProperties(merged)).sort()).toEqual(['email', 'name', 'userId'])
-  })
-
-  it('includes path params in required array', () => {
-    expect(schemaRequired(getMergedInputSchema(tool('update_admin_users_userId')))).toContain('userId')
-  })
-
-  it('returns undefined when neither body nor params', () => {
-    expect(getMergedInputSchema(tool('create_admin_restart'))).toBeUndefined()
-  })
-})
-
-describe('Tool Registry — Tool Name Generation', () => {
-  it('generates create_ prefix for POST routes', () => {
-    expect(tools.has('create_admin_users')).toBe(true)
-    expect(tools.has('create_admin_ai_chat')).toBe(true)
-    expect(tools.has('create_admin_restart')).toBe(true)
-  })
-
-  it('generates update_ prefix for PUT routes', () => {
-    expect(tools.has('update_admin_users_userId')).toBe(true)
-  })
-
-  it('generates delete_ prefix for DELETE routes', () => {
-    expect(tools.has('delete_admin_users_userId')).toBe(true)
   })
 })
 

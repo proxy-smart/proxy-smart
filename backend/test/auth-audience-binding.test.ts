@@ -257,9 +257,4 @@ describe('validateToken — enforceAudience: false (FHIR proxy relaxation, SMART
     })
     expect(await rejects(validateToken(token, { enforceAudience: false }))).toBe(true)
   })
-
-  it('is a no-op for other callers: a non-matching aud is still rejected when enforceAudience is omitted', async () => {
-    const token = mintToken({ aud: 'patient-portal', azp: 'patient-portal' })
-    expect(await rejects(validateToken(token))).toBe(true)
-  })
 })

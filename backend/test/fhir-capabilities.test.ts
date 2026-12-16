@@ -9,8 +9,6 @@ import {
   isPatchFormatSupported,
   parseCapabilityStatement,
   serializeCapabilities,
-  clearCapabilitiesCache,
-  getCapabilitiesCacheStats,
   type ServerCapabilities,
   type ResourceCapability,
 } from '../src/lib/fhir-capabilities'
@@ -847,26 +845,5 @@ describe('serializeCapabilities', () => {
     expect(patient.readHistory).toBe(true)
     expect(patient.conditionalRead).toBe('full-support')
     expect((patient.referencePolicy as string[])).toContain('literal')
-  })
-})
-
-// ── clearCapabilitiesCache & getCapabilitiesCacheStats ─────────────────────
-
-describe('clearCapabilitiesCache', () => {
-  it('does not throw when clearing empty cache', () => {
-    expect(() => clearCapabilitiesCache()).not.toThrow()
-  })
-
-  it('does not throw when clearing specific key from empty cache', () => {
-    expect(() => clearCapabilitiesCache('nonexistent')).not.toThrow()
-  })
-})
-
-describe('getCapabilitiesCacheStats', () => {
-  it('returns size and entries array', () => {
-    clearCapabilitiesCache()
-    const stats = getCapabilitiesCacheStats()
-    expect(typeof stats.size).toBe('number')
-    expect(Array.isArray(stats.entries)).toBe(true)
   })
 })

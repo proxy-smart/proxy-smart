@@ -58,8 +58,8 @@ const send = (method: string, path: string, body?: unknown) => fhirServersAdminR
   ...(body !== undefined && { body: JSON.stringify(body) }),
 }))
 
-describe.serial('FHIR server registry changes reconcile the resource clients', () => {
-  it('registering a server creates its resource client right away', async () => {
+describe('FHIR server registry changes reconcile the resource clients', () => {
+  it.serial('registering a server creates its resource client right away', async () => {
     const res = await send('POST', '/fhir-servers', { url: 'https://upstream.example.com/healthlake' })
 
     expect(res.status).toBe(200)
@@ -67,7 +67,7 @@ describe.serial('FHIR server registry changes reconcile the resource clients', (
     expect(fhirClients.map((c) => [c.clientId, optionalString(c.attributes?.resource_url)])).toEqual([[SECOND_CLIENT, baseOf('healthlake')]])
   })
 
-  it('deleting a server deletes its resource client', async () => {
+  it.serial('deleting a server deletes its resource client', async () => {
     fake.admin.clients.find = async (query) => {
       const clients = [
         { id: 'kc-fhir', clientId: 'fhir-resource-server', enabled: true, attributes: { resource_url: baseOf('hapi-fhir-server') } },

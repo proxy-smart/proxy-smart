@@ -1,24 +1,10 @@
-/**
- * Unit tests for kc-session-resolver.ts
- *
- * Tests the autoResolvePatient flow by mocking KcAdminClient via DI.
- * Reproduces the beta bug where the patient picker still shows despite
- * the user having fhirUser=Patient/jonas-berger on their KC profile.
- *
- * NOTE: We do NOT use mock.module for any @/ path-aliased modules because
- * Bun's mock.module does not reliably intercept them on Linux CI.
- * Instead we use dependency injection (adminClientFactory parameter).
- */
 import { describe, it, expect, mock, beforeEach } from 'bun:test'
 import type { CallbackParams } from '@proxy-smart/auth'
 import { makeLaunchSession } from '@proxy-smart/auth/testing'
+import { fakeFetch } from './helpers/fake-fetch'
 import { useTestEnv } from './helpers/test-env'
 
-// ── Mock admin client via dependency injection ──────────────────────────
-// NOTE: Bun's mock.module does not reliably intercept modules on Linux CI
-// (both npm packages and path-aliased local modules fail). Instead of
-// mock.module, we use dependency injection: autoResolvePatient accepts an
-// optional adminClientFactory parameter that we pass directly in tests.
+// The admin client is injected: mock.module does not reliably intercept it on Linux CI.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockClientsFind = mock((): Promise<any[]> => Promise.resolve([]))
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,7 +27,6 @@ const mockAdminClient = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockAdminFactory = () => Promise.resolve(mockAdminClient as any)
 
-// Import directly — no mock.module needed for kc-admin-factory
 const { autoResolvePatient } = await import('@/lib/kc-session-resolver')
 
 // ── Test fixtures (matching beta state) ─────────────────────────────────
@@ -78,6 +63,7 @@ describe('kc-session-resolver: autoResolvePatient', () => {
     mockClientsFind.mockClear()
     mockClientsListSessions.mockClear()
     mockUsersFindOne.mockClear()
+    globalThis.fetch = fakeFetch(() => new Response('Not Found', { status: 404 }))
 
     // Default: client exists
     mockClientsFind.mockResolvedValue([{ id: KC_CLIENT_UUID, clientId: 'patient-portal' }])
@@ -87,26 +73,26 @@ describe('kc-session-resolver: autoResolvePatient', () => {
     mockUsersFindOne.mockResolvedValue(null)
   })
 
-  it('returns null when session_state is missing from params', async () => {
+  it.serial('returns null when session_state is missing from params', async () => {
     const result = await autoResolvePatient(makeLaunchSession(SESSION), makeCallbackParams({ session_state: undefined }), mockAdminFactory)
     expect(result).toBeNull()
     // Admin client should not be called when there's no session_state
     expect(mockClientsFind).not.toHaveBeenCalled()
   })
 
-  it('returns null when OIDC client is not found in Keycloak', async () => {
+  it.serial('returns null when OIDC client is not found in Keycloak', async () => {
     mockClientsFind.mockResolvedValue([])
     const result = await autoResolvePatient(makeLaunchSession(SESSION), makeCallbackParams(), mockAdminFactory)
     expect(result).toBeNull()
   })
 
-  it('returns null when no sessions exist for the client', async () => {
+  it.serial('returns null when no sessions exist for the client', async () => {
     mockClientsListSessions.mockResolvedValue([])
     const result = await autoResolvePatient(makeLaunchSession(SESSION), makeCallbackParams(), mockAdminFactory)
     expect(result).toBeNull()
   })
 
-  it('returns null when session_state does not match any session id', async () => {
+  it.serial('returns null when session_state does not match any session id', async () => {
     mockClientsListSessions.mockResolvedValue([
       { id: 'different-session-id', userId: 'some-user', username: 'other' },
     ])
@@ -114,7 +100,7 @@ describe('kc-session-resolver: autoResolvePatient', () => {
     expect(result).toBeNull()
   })
 
-  it('returns null when user has fhirUser=Practitioner/* (not a patient)', async () => {
+  it.serial('returns null when user has fhirUser=Practitioner/* (not a patient)', async () => {
     mockClientsListSessions.mockResolvedValue([
       { id: SESSION_STATE, userId: USER_ID, username: 'doctor' },
     ])
@@ -128,13 +114,27 @@ describe('kc-session-resolver: autoResolvePatient', () => {
     expect(result).toBeNull()
   })
 
-  it('returns null when user has no fhirUser attribute at all', async () => {
+  it.serial('resolves the patient of the signed-in user and keeps who it was on the session', async () => {
     mockClientsListSessions.mockResolvedValue([
-      { id: SESSION_STATE, userId: USER_ID, username: 'maxivities@gmail.com' },
+      { id: 'different-session-id', userId: 'some-user' },
+      { id: SESSION_STATE, userId: USER_ID },
+    ])
+    mockUsersFindOne.mockResolvedValue({ id: USER_ID, attributes: { fhirUser: ['Patient/example-patient'] } })
+
+    const session = makeLaunchSession(SESSION)
+    expect(await autoResolvePatient(session, makeCallbackParams(), mockAdminFactory)).toBe('example-patient')
+    expect(mockUsersFindOne).toHaveBeenCalledWith({ id: USER_ID })
+    expect(session).toMatchObject({ userSub: USER_ID, fhirUser: 'Patient/example-patient' })
+    expect(session.identityUnresolved).toBeFalsy()
+  })
+
+  it.serial('returns null when user has no fhirUser attribute at all', async () => {
+    mockClientsListSessions.mockResolvedValue([
+      { id: SESSION_STATE, userId: USER_ID, username: 'patient@example.com' },
     ])
     mockUsersFindOne.mockResolvedValue({
       id: USER_ID,
-      username: 'maxivities@gmail.com',
+      username: 'patient@example.com',
       attributes: {},
     })
 
@@ -142,13 +142,13 @@ describe('kc-session-resolver: autoResolvePatient', () => {
     expect(result).toBeNull()
   })
 
-  it('catches exceptions and returns null gracefully', async () => {
+  it.serial('catches exceptions and returns null gracefully', async () => {
     mockClientsFind.mockRejectedValue(new Error('Connection refused'))
     const result = await autoResolvePatient(makeLaunchSession(SESSION), makeCallbackParams(), mockAdminFactory)
     expect(result).toBeNull()
   })
 
-  it('BUG: what if admin-service lacks realm-management roles (403 on listSessions)?', async () => {
+  it.serial('BUG: what if admin-service lacks realm-management roles (403 on listSessions)?', async () => {
     mockClientsListSessions.mockRejectedValue(
       Object.assign(new Error('Request failed with status code 403'), { response: { status: 403 } })
     )
@@ -156,15 +156,9 @@ describe('kc-session-resolver: autoResolvePatient', () => {
     expect(result).toBeNull()
   })
 
-  it('BUG ROOT CAUSE: 403 on users.findOne when admin-service lacks view-users role', async () => {
-    // This is the EXACT scenario on beta:
-    // 1. admin.clients.find() works (view-clients role ✓)
-    // 2. admin.clients.listSessions() works (view-clients role ✓)
-    // 3. admin.users.findOne() FAILS with 403 (view-users role ✗)
-    // The exception is caught, logged at debug, and null is returned.
-    // Patient picker shows because autoResolvePatient returned null.
+  it.serial('BUG ROOT CAUSE: 403 on users.findOne when admin-service lacks view-users role', async () => {
     mockClientsListSessions.mockResolvedValue([
-      { id: SESSION_STATE, userId: USER_ID, username: 'quotentiroler' },
+      { id: SESSION_STATE, userId: USER_ID, username: 'patient-user' },
     ])
     mockUsersFindOne.mockRejectedValue(
       Object.assign(new Error('Request failed with status code 403'), {
