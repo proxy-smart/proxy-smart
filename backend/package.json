@@ -1,7 +1,7 @@
 {
   "name": "proxy-smart-backend",
   "displayName": "Proxy Smart Backend",
-  "version": "0.9.12-RELEASE.202612152156.730299874",
+  "version": "0.9.13-beta.202612152355.bd231b1f0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -34,8 +34,8 @@
     "@modelcontextprotocol/server": "^2.4.0",
     "@proxy-smart/app-store": "workspace:*",
     "@proxy-smart/auth": "workspace:*",
-    "@proxy-smart/extension-api": "workspace:*",
     "@proxy-smart/consent-fhir": "^0.7.0",
+    "@proxy-smart/extension-api": "workspace:*",
     "@proxy-smart/guards": "workspace:*",
     "@proxy-smart/site-kit": "workspace:*",
     "@sinclair/typebox": "^0.34.52",
@@ -48,6 +48,7 @@
     "jsonwebtoken": "^9.0.3",
     "kill-the-clipboard": "^1.1.0",
     "node-forge": "^1.4.0",
+    "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
     "resend": "^6.32.1",
     "zod": "^4.6.7"

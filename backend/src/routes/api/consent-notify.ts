@@ -131,7 +131,7 @@ export const consentNotifyRoutes = new Elysia({ prefix: '/consent', tags: ['cons
 
       if (!isEmailConfigured()) {
         set.status = 503
-        return { error: 'Email not configured', details: 'RESEND_API_KEY is not set' }
+        return { error: 'Email not configured', details: 'Set RESEND_API_KEY or SMTP_HOST' }
       }
 
       const { patientReference, patientName, practitionerName, reason, resourceTypes } = body
