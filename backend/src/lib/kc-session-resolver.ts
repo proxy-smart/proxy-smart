@@ -5,6 +5,7 @@ import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import { extractPatientFromFhirUser, type CallbackParams, type LaunchSession } from '@proxy-smart/auth'
 import { logger } from '@/lib/logger'
 import { isRecord } from '@/lib/type-guards'
+import { getAttr } from '@/lib/keycloak-component-config'
 import { config } from '@/config'
 import { getAdminClient as defaultGetAdminClient } from '@/lib/kc-admin-factory'
 
@@ -139,7 +140,7 @@ export async function autoResolvePatient(
     session.userSub = userId
 
     const user = await admin.users.findOne({ id: userId })
-    const fhirUser = user?.attributes?.fhirUser?.[0]
+    const fhirUser = getAttr(user?.attributes, 'fhirUser')
     if (!fhirUser) {
       logger.auth.info('autoResolvePatient: user has no fhirUser attribute', { userId })
       return null

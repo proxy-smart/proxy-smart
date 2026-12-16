@@ -38,6 +38,9 @@ process.env.KEYCLOAK_REALM = TEST_REALM
 // ── Import routes after mocks ────────────────────────────────────────────────
 
 import { Elysia } from 'elysia'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
+import { AuthServerMetadataBody, OAuthErrorBody } from './helpers/oauth-bodies'
 const { mcpMetadataRoutes } = await import('../src/routes/auth/mcp-metadata')
 
 function createApp() {
@@ -73,6 +76,13 @@ const MOCK_KEYCLOAK_OIDC = {
   code_challenge_methods_supported: ['S256'],
 }
 
+const ProtectedResourceBody = z.object({
+  resource: z.string(),
+  authorization_servers: z.array(z.string()),
+  bearer_methods_supported: z.array(z.string()).optional(),
+  scopes_supported: z.array(z.string()).optional(),
+})
+
 const ORIGINAL_FETCH = globalThis.fetch
 
 // ── Tests ────────────────────────────────────────────────────────────────────
@@ -84,7 +94,7 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource', () => {
       new Request('http://localhost/.well-known/oauth-protected-resource'),
     )
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await jsonBody(res, ProtectedResourceBody)
 
     // RFC 9728 required fields
     expect(body.resource).toBe(`${TEST_BASE_URL}${TEST_MCP_PATH}`)
@@ -98,7 +108,7 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource', () => {
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-protected-resource'),
     )
-    const body = await res.json()
+    const body = await jsonBody(res, ProtectedResourceBody)
     // Critical: MCP clients use this to discover the AS — must be our proxy
     expect(body.authorization_servers[0]).toBe(TEST_BASE_URL)
     expect(body.authorization_servers[0]).not.toContain('8080')
@@ -109,8 +119,8 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource', () => {
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-protected-resource'),
     )
-    const body = await res.json()
-    const url = body.resource as string
+    const body = await jsonBody(res, ProtectedResourceBody)
+    const url = body.resource
     // After the protocol, should have no double slashes
     const afterProtocol = url.replace('http://', '')
     expect(afterProtocol).not.toContain('//')
@@ -121,7 +131,7 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource', () => {
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-protected-resource'),
     )
-    const body = await res.json()
+    const body = await jsonBody(res, ProtectedResourceBody)
     expect(body.scopes_supported).toBeInstanceOf(Array)
     expect(body.scopes_supported).toContain('openid')
   })
@@ -143,7 +153,7 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource/* (path-scoped)
       new Request('http://localhost/.well-known/oauth-protected-resource/mcp'),
     )
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await jsonBody(res, ProtectedResourceBody)
     expect(body.resource).toBe(`${TEST_BASE_URL}${TEST_MCP_PATH}`)
     expect(body.authorization_servers).toBeInstanceOf(Array)
   })
@@ -153,8 +163,8 @@ describe('MCP Metadata — /.well-known/oauth-protected-resource/* (path-scoped)
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-protected-resource//mcp'),
     )
-    const body = await res.json()
-    expect((body.resource as string).replace(/^https?:\/\//, '')).not.toContain('//')
+    const body = await jsonBody(res, ProtectedResourceBody)
+    expect(body.resource.replace(/^https?:\/\//, '')).not.toContain('//')
   })
 
   // Metadata is a claim that the resource IS one; any other path is refused before sign-in.
@@ -200,7 +210,7 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
       new Request('http://localhost/.well-known/oauth-authorization-server'),
     )
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await jsonBody(res, AuthServerMetadataBody)
 
     expect(body.authorization_endpoint).toBeDefined()
     expect(body.token_endpoint).toBeDefined()
@@ -214,7 +224,7 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-authorization-server'),
     )
-    const body = await res.json()
+    const body = await jsonBody(res, AuthServerMetadataBody)
     // Proxy acts as AS from MCP client perspective
     expect(body.issuer).toBe(TEST_BASE_URL)
     expect(body.issuer).not.toContain('8080')
@@ -225,7 +235,7 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-authorization-server'),
     )
-    const body = await res.json()
+    const body = await jsonBody(res, AuthServerMetadataBody)
     expect(body.registration_endpoint).toBe(`${TEST_BASE_URL}/auth/register`)
     // Must NOT point to Keycloak's native DCR endpoint
     expect(body.registration_endpoint).not.toContain('clients-registrations')
@@ -236,7 +246,7 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-authorization-server'),
     )
-    const body = await res.json()
+    const body = await jsonBody(res, AuthServerMetadataBody)
     expect(body.token_endpoint_auth_methods_supported).toContain('none')
     // Should also preserve existing methods from Keycloak
     expect(body.token_endpoint_auth_methods_supported).toContain('client_secret_basic')
@@ -262,10 +272,8 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-authorization-server'),
     )
-    const body = await res.json()
-    const noneCount = body.token_endpoint_auth_methods_supported.filter(
-      (m: string) => m === 'none',
-    ).length
+    const body = await jsonBody(res, AuthServerMetadataBody)
+    const noneCount = (body.token_endpoint_auth_methods_supported ?? []).filter((m) => m === 'none').length
     expect(noneCount).toBe(1)
   })
 
@@ -274,7 +282,7 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-authorization-server'),
     )
-    const body = await res.json()
+    const body = await jsonBody(res, AuthServerMetadataBody)
     // MCP clients must go through our proxy (SMART context enrichment, backend services, aud enforcement)
     expect(body.authorization_endpoint).toBe(`${TEST_BASE_URL}/auth/authorize`)
     expect(body.token_endpoint).toBe(`${TEST_BASE_URL}/auth/token`)
@@ -295,7 +303,7 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
       new Request('http://localhost/.well-known/oauth-authorization-server'),
     )
     expect(res.status).toBe(502)
-    const body = await res.json()
+    const body = await jsonBody(res, OAuthErrorBody)
     expect(body.error).toBe('bad_gateway')
   })
 
@@ -313,7 +321,7 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
       new Request('http://localhost/.well-known/oauth-authorization-server'),
     )
     expect(res.status).toBe(500)
-    const body = await res.json()
+    const body = await jsonBody(res, OAuthErrorBody)
     expect(body.error).toBe('server_error')
   })
 
@@ -331,7 +339,7 @@ describe('MCP Metadata — /.well-known/oauth-authorization-server', () => {
     const res = await app.handle(
       new Request('http://localhost/.well-known/oauth-authorization-server'),
     )
-    const body = await res.json()
+    const body = await jsonBody(res, AuthServerMetadataBody)
     expect(body.code_challenge_methods_supported).toBeInstanceOf(Array)
     expect(body.code_challenge_methods_supported).toContain('S256')
   })
@@ -378,7 +386,7 @@ describe('Discovery docs do not leak Keycloak-direct endpoints', () => {
       const app = createApp()
       const res = await app.handle(new Request(`http://localhost${path}`))
       expect(res.status).toBe(200)
-      const body = await res.json()
+      const body = await jsonBody(res, AuthServerMetadataBody)
       expect(body.issuer).toBe(TEST_BASE_URL)
       expect(body.issuer).not.toContain(TEST_REALM)
     })
@@ -394,14 +402,14 @@ describe('Discovery docs do not leak Keycloak-direct endpoints', () => {
     it(`${path} has no mtls_endpoint_aliases key`, async () => {
       const app = createApp()
       const res = await app.handle(new Request(`http://localhost${path}`))
-      const body = await res.json()
+      const body = await jsonBody(res, AuthServerMetadataBody)
       expect(body).not.toHaveProperty('mtls_endpoint_aliases')
     })
 
     it(`${path} advertises the proxy revocation endpoint and no unsupported ones (PAR/CIBA)`, async () => {
       const app = createApp()
       const res = await app.handle(new Request(`http://localhost${path}`))
-      const body = await res.json()
+      const body = await jsonBody(res, AuthServerMetadataBody)
       expect(body.revocation_endpoint).toBe(`${TEST_BASE_URL}/auth/revoke`)
       expect(body).not.toHaveProperty('pushed_authorization_request_endpoint')
       expect(body).not.toHaveProperty('backchannel_authentication_endpoint')
@@ -414,7 +422,7 @@ describe('Discovery docs do not leak Keycloak-direct endpoints', () => {
     it(`${path} still advertises proxy token + device endpoints`, async () => {
       const app = createApp()
       const res = await app.handle(new Request(`http://localhost${path}`))
-      const body = await res.json()
+      const body = await jsonBody(res, AuthServerMetadataBody)
       expect(body.token_endpoint).toBe(`${TEST_BASE_URL}/auth/token`)
       expect(body.device_authorization_endpoint).toBe(`${TEST_BASE_URL}/auth/device`)
       // end_session is rewritten to the proxy /auth/logout route, not dropped.

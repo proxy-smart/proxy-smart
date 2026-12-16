@@ -10,7 +10,7 @@ import { resolveEmbeddingSettings, type EmbeddingSettings } from './lib/ai/embed
 import { basicAuthHeader } from './lib/http-auth'
 import { ENFORCEMENT_DEFAULTS, parseAssuranceLevel, parseEnforcementMode, parseSecurityFlag, type EnforcementMode } from './lib/enforcement-mode'
 import type { IdentityAssuranceLevel } from './lib/consent/types'
-import { sameOrigin, trimTrailingSlashes } from '@proxy-smart/guards'
+import { optionalString, requireRecord, sameOrigin, trimTrailingSlashes } from '@proxy-smart/guards'
 import { parseDeploymentStage, type DeploymentStage } from '@proxy-smart/site-kit/stage'
 
 export interface UploadAdmissionConfig {
@@ -24,16 +24,23 @@ export interface UploadAdmissionConfig {
 // Seeded by keycloak/realm-export.json and public in this repo; index.ts refuses it in production.
 export const DEV_FIXTURE_ADMIN_CLIENT_SECRET = 'admin-service-secret'
 
-let packageJson: { name: string; displayName?: string; version: string }
+interface PackageJson { name: string; displayName?: string; version: string }
+
+function readPackageJson(path: string): PackageJson {
+  const pkg = requireRecord(JSON.parse(readFileSync(path, 'utf-8')), path)
+  const { name, version } = pkg
+  if (typeof name !== 'string' || typeof version !== 'string') throw new Error(`${path} lacks a name or version`)
+  return { name, displayName: optionalString(pkg.displayName), version }
+}
+
+let packageJson: PackageJson
 try {
   const __filename = fileURLToPath(import.meta.url)
   const __dirname = dirname(__filename)
-  const packageJsonPath = join(__dirname, '..', 'package.json')
-  packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'))
+  packageJson = readPackageJson(join(__dirname, '..', 'package.json'))
 } catch {
   try {
-    const packageJsonPath = resolve(process.cwd(), 'package.json')
-    packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'))
+    packageJson = readPackageJson(resolve(process.cwd(), 'package.json'))
   } catch {
     packageJson = {
       name: 'proxy-smart-backend',

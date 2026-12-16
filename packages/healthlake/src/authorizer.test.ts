@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose'
 import { createHealthLakeAuthorizer, resourceScopes } from './authorizer'
 import { healthLakeIdentityProvider } from './identity-provider'
+import { requireRecord } from '@proxy-smart/guards'
 
 const BASE = 'https://api.example.com/proxy-smart-backend/hapi-fhir-server/R4'
 const ISSUER = 'https://api.example.com/auth/realms/main'
@@ -142,7 +143,7 @@ describe('identity provider configuration', () => {
   test('points the data store at Proxy Smart, from its published SMART configuration', async () => {
     const config = await healthLakeIdentityProvider(BASE, 'arn:aws:lambda:us-east-1:123456789012:function:validate', { fetchFn: proxySmart() })
     expect(config).toMatchObject({ AuthorizationStrategy: 'SMART_ON_FHIR', FineGrainedAuthorizationEnabled: true })
-    const metadata = JSON.parse(config.Metadata)
+    const metadata = requireRecord(JSON.parse(config.Metadata), 'Metadata')
     expect(metadata).toMatchObject({
       issuer: ISSUER, jwks_uri: JWKS_URI, token_endpoint: `${ISSUER}/protocol/openid-connect/token`,
       code_challenge_methods_supported: ['S256'], response_types_supported: ['code'], registration_endpoint: `${ISSUER}/register`,
@@ -158,10 +159,10 @@ describe('identity provider configuration', () => {
         ...(associated === undefined ? {} : { associated_endpoints: associated }),
       })
     }) as typeof fetch
-    const listed = JSON.parse((await healthLakeIdentityProvider(BASE, 'arn:x', { fetchFn: withState([{ url: 'https://api.example.com/app-state', capabilities: ['smart-app-state'] }]) })).Metadata)
+    const listed = requireRecord(JSON.parse((await healthLakeIdentityProvider(BASE, 'arn:x', { fetchFn: withState([{ url: 'https://api.example.com/app-state', capabilities: ['smart-app-state'] }]) })).Metadata), 'Metadata')
     expect(listed.smart_app_state_endpoint).toBe('https://api.example.com/app-state')
     expect(listed.capabilities).toContain('smart-app-state')
-    const unlisted = JSON.parse((await healthLakeIdentityProvider(BASE, 'arn:x', { fetchFn: withState(undefined) })).Metadata)
+    const unlisted = requireRecord(JSON.parse((await healthLakeIdentityProvider(BASE, 'arn:x', { fetchFn: withState(undefined) })).Metadata), 'Metadata')
     expect(unlisted.smart_app_state_endpoint).toBeUndefined()
     expect(unlisted.capabilities).not.toContain('smart-app-state')
   })
@@ -169,6 +170,6 @@ describe('identity provider configuration', () => {
   test('v1 only, when asked', async () => {
     const config = await healthLakeIdentityProvider(BASE, 'arn:aws:lambda:us-east-1:123456789012:function:validate', { v2: false, fetchFn: proxySmart() })
     expect(config.AuthorizationStrategy).toBe('SMART_ON_FHIR_V1')
-    expect(JSON.parse(config.Metadata).capabilities).not.toContain('permission-v2')
+    expect(requireRecord(JSON.parse(config.Metadata), 'Metadata').capabilities).not.toContain('permission-v2')
   })
 })

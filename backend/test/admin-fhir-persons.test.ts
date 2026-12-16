@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it, mock } from 'bun:test'
+import { z } from 'zod'
+import { requireRecord } from '@proxy-smart/guards'
 import { fhirAudienceBinding } from '../src/lib/fhir-audience-binding'
+import { jsonBody } from './helpers/http'
 
 const HAPI = {
   identifier: 'hapi',
@@ -11,6 +14,8 @@ const HAPI = {
   metadata: { fhirVersion: 'R4', serverName: 'HAPI FHIR', serverVersion: '8.6.5', supported: true },
   lastUpdated: 0,
 }
+
+const WithId = z.object({ id: z.string() })
 
 interface UpstreamCall { url: string; method: string; authorization: string | null; ifMatch: string | null; body: unknown }
 const calls: UpstreamCall[] = []
@@ -29,7 +34,7 @@ mock.module('@/lib/service-account', () => ({
 mock.module('@/lib/upstream-fetch', () => ({
   upstreamFetch: async (url: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers)
-    const call = {
+    const call: UpstreamCall = {
       url,
       method: init.method ?? 'GET',
       authorization: headers.get('authorization'),
@@ -87,7 +92,7 @@ describe('/admin/fhir-persons', () => {
 
     const res = await send('GET', '/fhir-persons/hapi?name=Doe&email=jane@example.org')
     expect(res.status).toBe(200)
-    expect((await res.json()).map((p: { id: string }) => p.id)).toEqual(['p1', 'p2'])
+    expect((await jsonBody(res, z.array(WithId))).map((p) => p.id)).toEqual(['p1', 'p2'])
 
     const search = calls.find((call) => call.url.startsWith(`${HAPI.url}/Person?`))
     expect(search?.authorization).toBe('Bearer service-read-scope')
@@ -107,12 +112,12 @@ describe('/admin/fhir-persons', () => {
 
   it('creates a Person with the write scope', async () => {
     answers.push((call) => call.method === 'POST' && call.url === `${HAPI.url}/Person`
-      ? json({ ...(call.body as object), id: 'new-1' }, 201)
+      ? json({ ...requireRecord(call.body, 'Person body'), id: 'new-1' }, 201)
       : undefined)
 
     const res = await send('POST', '/fhir-persons/hapi', { firstName: 'Jane', lastName: 'Doe', email: 'jane@example.org' })
     expect(res.status).toBe(201)
-    expect((await res.json()).id).toBe('new-1')
+    expect((await jsonBody(res, WithId)).id).toBe('new-1')
 
     const created = calls.find((call) => call.method === 'POST')
     expect(created?.authorization).toBe('Bearer service-write-scope')

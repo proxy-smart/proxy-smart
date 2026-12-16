@@ -6,6 +6,7 @@
 import { getAdminClient } from './kc-admin-factory'
 import { TenantTtlCache } from './cache/tenant-ttl-cache'
 import { parseFhirPersons } from './fhir-person-associations'
+import { getAttr } from './keycloak-component-config'
 import { getClientServerAccess } from './smart-client-config-cache'
 import type { ServerAccess } from './smart-client-enrichment'
 import type { AccessControlResult } from './smart-access-control'
@@ -26,7 +27,7 @@ async function readUserPersonServerIds(userId: string): Promise<string[]> {
     const admin = await getAdminClient()
     if (!admin) throw new Error('Keycloak admin credentials are not configured')
     const user = await admin.users.findOne({ id: userId })
-    return parseFhirPersons(user?.attributes?.fhir_persons?.[0]).map((person) => person.serverId)
+    return parseFhirPersons(getAttr(user?.attributes, 'fhir_persons')).map((person) => person.serverId)
   })
 }
 

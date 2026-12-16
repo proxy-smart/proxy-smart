@@ -19,15 +19,21 @@ function countingSource() {
 
 const decoder = new TextDecoder()
 
+async function readFrame(reader: ReadableStreamDefaultReader<unknown>): Promise<string> {
+  const { value } = await reader.read()
+  if (!(value instanceof Uint8Array)) throw new Error('the stream ended without a frame')
+  return decoder.decode(value)
+}
+
 describe('createSseStream', () => {
   it('sends the initial frame and then what the source publishes', async () => {
     const { source, state } = countingSource()
     const reader = createSseStream(source).getReader()
     state.emit('hello')
-    const first = await reader.read()
-    const second = await reader.read()
-    expect(decoder.decode(first.value)).toBe('data: {"type":"snapshot"}\n\n')
-    expect(decoder.decode(second.value)).toBe('data: "hello"\n\n')
+    const first = await readFrame(reader)
+    const second = await readFrame(reader)
+    expect(first).toBe('data: {"type":"snapshot"}\n\n')
+    expect(second).toBe('data: "hello"\n\n')
     await reader.cancel()
   })
 
@@ -51,8 +57,7 @@ describe('createSseStream', () => {
     const { source, state } = countingSource()
     const reader = createSseStream({ ...source, initial: () => Promise.resolve({ type: 'named' }) }).getReader()
     expect(state.subscribed).toBe(0)
-    const first = await reader.read()
-    expect(decoder.decode(first.value)).toBe('data: {"type":"named"}\n\n')
+    expect(await readFrame(reader)).toBe('data: {"type":"named"}\n\n')
     expect(state.subscribed).toBe(1)
     await reader.cancel()
   })

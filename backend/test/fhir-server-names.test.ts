@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it, mock } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { z } from 'zod'
 import { applyEnv, overrideEnv } from './helpers/test-env'
 
 const ENV_SERVER = 'http://hapi.test/fhir'
@@ -36,8 +37,10 @@ afterAll(() => {
   rmSync(dataDir, { recursive: true, force: true })
 })
 
+const PersistedServers = z.object({ servers: z.record(z.string(), z.record(z.string(), z.unknown())) })
+
 function persisted(id: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(dataDir, 'fhir-servers.json'), 'utf-8')).servers[id]
+  return PersistedServers.parse(JSON.parse(readFileSync(join(dataDir, 'fhir-servers.json'), 'utf-8'))).servers[id]
 }
 
 describe('FHIR server names', () => {

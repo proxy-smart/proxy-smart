@@ -220,8 +220,8 @@ async function fetchClientConfig(clientId: string): Promise<ClientLookup> {
     const redirectUris = Array.isArray(clients[0].redirectUris) ? clients[0].redirectUris : []
     const baseUrl = clients[0].baseUrl
     const homeUrl = usableHomeUrl(baseUrl)
-    const launchUrl = clients[0].attributes?.['launch_url']
-    const preferredIdentityProvider = clients[0].attributes?.[PREFERRED_IDP_ATTRIBUTE]
+    const launchUrl: unknown = clients[0].attributes?.['launch_url']
+    const preferredIdentityProvider: unknown = clients[0].attributes?.[PREFERRED_IDP_ATTRIBUTE]
     const onboarded = selfOnboardedKind(clients[0])
     const selfRegistered = onboarded === 'dynamic-registration' || onboarded === 'metadata-document'
 

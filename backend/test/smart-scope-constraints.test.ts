@@ -9,6 +9,7 @@ import { resourceMatchesToken } from '../src/lib/fhir-token-match'
 import { parseCapabilityStatement } from '../src/lib/fhir-capabilities'
 import { isSMARTScope } from '../src/lib/smart-client-enrichment'
 import { makeAccessContext } from './helpers/access-context'
+import { requireRecord } from '@proxy-smart/guards'
 
 const LAB_SYSTEM = 'http://terminology.hl7.org/CodeSystem/observation-category'
 const LAB = `${LAB_SYSTEM}|laboratory`
@@ -142,7 +143,7 @@ describe('constrainSearchQuery', () => {
 
 describe('resource body evaluation', () => {
   it('matches token values in CodeableConcept, Coding and code elements', () => {
-    const obs = JSON.parse(labObservation())
+    const obs = requireRecord(JSON.parse(labObservation()), 'observation')
     expect(resourceMatchesToken(obs, 'category', LAB)).toBe(true)
     expect(resourceMatchesToken(obs, 'category', 'laboratory')).toBe(true)
     expect(resourceMatchesToken(obs, 'category', `${LAB_SYSTEM}|`)).toBe(true)
@@ -154,7 +155,7 @@ describe('resource body evaluation', () => {
   })
 
   it('cannot evaluate modifiers, chains or unknown parameters', () => {
-    const obs = JSON.parse(labObservation())
+    const obs = requireRecord(JSON.parse(labObservation()), 'observation')
     expect(resourceMatchesToken(obs, 'code:in', 'http://vs')).toBeUndefined()
     expect(resourceMatchesToken(obs, 'patient.birthdate', '2000')).toBeUndefined()
     expect(resourceSatisfiesConstraints(obs, constraintsFor('patient/Observation.cs?code:in=http://vs', 'POST'))).toBe(false)

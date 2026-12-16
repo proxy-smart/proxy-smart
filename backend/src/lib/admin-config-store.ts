@@ -93,7 +93,7 @@ class PostgresAdminConfigBackend implements AdminConfigBackend {
 
   async load(key: string): Promise<AdminConfigValue | null> {
     await this.initialize()
-    const result = await getSharedPool().query(
+    const result = await getSharedPool().query<{ value: unknown }>(
       'SELECT value FROM admin_config WHERE config_key = $1',
       [key],
     )
@@ -118,7 +118,7 @@ class PostgresAdminConfigBackend implements AdminConfigBackend {
 
   async loadVersioned(key: string): Promise<VersionedAdminConfigValue> {
     await this.initialize()
-    const result = await getSharedPool().query(
+    const result = await getSharedPool().query<{ value: unknown; version: unknown }>(
       'SELECT value, version FROM admin_config WHERE config_key = $1',
       [key],
     )

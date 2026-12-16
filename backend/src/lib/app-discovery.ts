@@ -7,7 +7,7 @@ import { getHiddenAppIds, getPublishedApps, type PublishedApp } from './app-stor
 import { resolveAppIcon } from './app-store-icons'
 import { PUBLIC_APPS_DIR } from './paths'
 import { config } from '@/config'
-import { isHttpUrl } from './type-guards'
+import { isHttpUrl, optionalString, parseJsonRecord, stringArray } from './type-guards'
 
 export interface DiscoveredApp {
     id: string
@@ -28,29 +28,38 @@ export interface DiscoveredApp {
 const IMAGE_FILE = /\.(svg|png|jpe?g|webp|gif|ico)$/i
 
 /** A manifest may name its logo by a file in the app's own directory; that becomes the URL the app serves it at. */
-function manifestLogo(dirName: string, logo: unknown): unknown {
-    if (typeof logo !== 'string' || isHttpUrl(logo) || !IMAGE_FILE.test(logo)) return logo
+function manifestLogo(dirName: string, logo: unknown): string | undefined {
+    if (typeof logo !== 'string') return undefined
+    if (isHttpUrl(logo) || !IMAGE_FILE.test(logo)) return logo
     return new URL(logo, `${config.baseUrl}/apps/${dirName}/`).href
 }
 
-function readManifestApp(dirName: string, hiddenIds: ReadonlySet<string>): DiscoveredApp | null {
+/** The app's smart-manifest.json as an object; null when it is absent or not a JSON object. */
+export function readSmartManifest(dirName: string): Record<string, unknown> | null {
     const manifestPath = join(PUBLIC_APPS_DIR, dirName, 'smart-manifest.json')
     if (!existsSync(manifestPath)) return null
+    return parseJsonRecord(readFileSync(manifestPath, 'utf-8'))
+}
+
+function readManifestApp(dirName: string, hiddenIds: ReadonlySet<string>): DiscoveredApp | null {
     try {
-        const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
-        const { icon, logoUri } = resolveAppIcon(manifestLogo(dirName, manifest.logoUri) ?? manifest.icon, manifest.category)
+        const manifest = readSmartManifest(dirName)
+        if (!manifest) return null
+        const category = optionalString(manifest.category)
+        const logo = manifestLogo(dirName, manifest.logoUri) ?? optionalString(manifest.icon)
+        const { icon, logoUri } = resolveAppIcon(logo, category)
         return {
             id: dirName,
             launch_url: `/apps/${dirName}/`,
-            client_id: manifest.client_id ?? dirName,
-            client_name: manifest.client_name ?? dirName,
-            description: manifest.description ?? '',
-            scope: manifest.scope ?? '',
-            category: manifest.category ?? 'other',
+            client_id: optionalString(manifest.client_id) ?? dirName,
+            client_name: optionalString(manifest.client_name) ?? dirName,
+            description: optionalString(manifest.description) ?? '',
+            scope: optionalString(manifest.scope) ?? '',
+            category: category ?? 'other',
             icon,
             logoUri,
-            grant_types: manifest.grant_types ?? ['authorization_code'],
-            token_endpoint_auth_method: manifest.token_endpoint_auth_method ?? 'none',
+            grant_types: stringArray(manifest.grant_types) ?? ['authorization_code'],
+            token_endpoint_auth_method: optionalString(manifest.token_endpoint_auth_method) ?? 'none',
             hidden: hiddenIds.has(dirName),
             source: 'filesystem',
         }

@@ -23,7 +23,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
   const flags: Record<string, string | boolean> = {}
 
   for (let i = 0; i < argv.length; i++) {
-    const token = argv[i]!
+    const token = argv[i]
 
     if (token === '--') {
       positionals.push(...argv.slice(i + 1))

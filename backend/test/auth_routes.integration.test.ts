@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { generateKeyPairSync } from 'crypto'
 import jwt from 'jsonwebtoken'
 import { authRoutes } from '../src/routes/auth'
+import { AuthConfigBody } from './helpers/auth-config-body'
+import { jsonBody } from './helpers/http'
+import { AuthServerMetadataBody, OAuthErrorBody } from './helpers/oauth-bodies'
 
 const ORIGINAL_FETCH = globalThis.fetch
 
@@ -28,7 +31,7 @@ describe('Auth route integration tests', () => {
     const ct = res.headers.get('content-type') || ''
     expect(ct.toLowerCase()).toContain('application/json')
 
-    const data = await res.json()
+    const data = await jsonBody(res, AuthConfigBody)
     expect(data).toHaveProperty('keycloak')
     expect(data.keycloak).toHaveProperty('isConfigured')
     expect(typeof data.keycloak.isConfigured).toBe('boolean')
@@ -52,7 +55,7 @@ describe('Auth route integration tests', () => {
     const ct = res.headers.get('content-type') || ''
     expect(ct.toLowerCase()).toContain('application/json')
 
-    const data = await res.json()
+    const data = await jsonBody(res, AuthConfigBody)
     expect(data).toHaveProperty('keycloak')
     expect(data.keycloak).toHaveProperty('isConfigured')
     expect(typeof data.keycloak.isConfigured).toBe('boolean')
@@ -103,7 +106,7 @@ describe('Token endpoint form body parsing', () => {
       body: formBody.toString(),
     }))
 
-    const data = await res.json()
+    const data = await jsonBody(res, OAuthErrorBody)
     // The key assertion: we should NOT get "client_assertion_type is missing"
     // If the form parser bug recurs, client_assertion_type won't be parsed
     // and the backend-services handler will fail with a different error
@@ -149,7 +152,7 @@ describe('Auth discovery doc does not leak Keycloak-direct endpoints', () => {
         return ORIGINAL_FETCH(input)
       },
       { preconnect: () => {} },
-    ) as typeof fetch
+    )
   })
 
   afterEach(() => {
@@ -161,7 +164,7 @@ describe('Auth discovery doc does not leak Keycloak-direct endpoints', () => {
       new Request('http://localhost/auth/.well-known/openid-configuration'),
     )
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await jsonBody(res, AuthServerMetadataBody)
 
     expect(JSON.stringify(body)).not.toContain('/protocol/openid-connect/')
     expect(body).not.toHaveProperty('mtls_endpoint_aliases')

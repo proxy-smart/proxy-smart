@@ -371,8 +371,9 @@ function custodyContext(target: FhirTarget, caller: FhirCaller): CustodyContext 
 
 export function bundlePageCursors(body: unknown): string[] {
   if (typeof body !== 'object' || body === null || !('link' in body) || !Array.isArray(body.link)) return []
+  const links: unknown[] = body.link
   const cursors: string[] = []
-  for (const link of body.link) {
+  for (const link of links) {
     if (typeof link !== 'object' || link === null || !('url' in link) || typeof link.url !== 'string' || !URL.canParse(link.url)) continue
     const cursor = new URL(link.url).searchParams.get('_getpages')
     if (cursor) cursors.push(cursor)

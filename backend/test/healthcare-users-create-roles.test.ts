@@ -87,7 +87,7 @@ describe('POST /healthcare-users — realmRoles', () => {
 
     expect(res.status).toBe(200)
     expect(realmRoleMappings).toHaveLength(1)
-    expect(realmRoleMappings[0]!.roles.map(r => r.name).sort()).toEqual(['admin', 'user'])
+    expect(realmRoleMappings[0].roles.map(r => r.name).sort()).toEqual(['admin', 'user'])
   })
 
   it('reports the assigned roles in the response, so silence is not mistaken for success', async () => {
@@ -103,7 +103,7 @@ describe('POST /healthcare-users — realmRoles', () => {
 
     expect(res.status).toBe(200)
     expect(realmRoleMappings).toHaveLength(1)
-    expect(realmRoleMappings[0]!.id).toBe(createdUser.id)
+    expect(realmRoleMappings[0].id).toBe(createdUser.id)
   })
 
   it('does not claim roles it could not find', async () => {
@@ -111,7 +111,7 @@ describe('POST /healthcare-users — realmRoles', () => {
     const body = await res.json() as { realmRoles?: string[] }
 
     expect(body.realmRoles).toEqual(['admin'])
-    expect(realmRoleMappings[0]!.roles.map(r => r.name)).toEqual(['admin'])
+    expect(realmRoleMappings[0].roles.map(r => r.name)).toEqual(['admin'])
   })
 
   it('does not answer 200 when the created user cannot be read back', async () => {

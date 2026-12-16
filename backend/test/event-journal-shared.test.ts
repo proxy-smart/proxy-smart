@@ -6,6 +6,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import { existsSync, readFileSync } from 'fs'
 import { Pool } from 'pg'
+import { z } from 'zod'
 import type { SqlClient } from '../src/lib/cache/pg-expiring-table'
 import { randomSuffix, withDisposableDir, writeJsonl } from './helpers/jsonl-log'
 import { TestJournal, type JournalOverrides } from './helpers/test-journal'
@@ -42,7 +43,9 @@ async function withNodes(count: number, overrides: JournalOverrides, body: (node
   }
 }
 
-const lines = (jsonl: string): Array<{ kind: string }> => jsonl.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+const JournalLine = z.looseObject({ kind: z.string() })
+
+const lines = (jsonl: string): Array<{ kind: string }> => jsonl.trim().split('\n').filter(Boolean).map((line) => JournalLine.parse(JSON.parse(line)))
 
 describe.skipIf(!url)('an event journal on the shared Postgres', () => {
   it('shows every node the events another node wrote', async () => {

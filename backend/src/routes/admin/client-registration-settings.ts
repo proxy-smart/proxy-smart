@@ -8,6 +8,7 @@ import { handleAdminError } from '@/lib/admin-error-handler'
 import { ErrorResponse, SuccessResponse } from '@/schemas'
 import { ClientRegistrationSettings, type ClientRegistrationSettingsType } from '@/schemas/auth/client-registration'
 import { logger } from '@/lib/logger'
+import { stringEntries } from '@/lib/type-guards'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import { configuredRealm, writeAttributeGroup } from '@/lib/runtime-config'
 
@@ -56,7 +57,7 @@ const DEFAULT_SETTINGS: ClientRegistrationSettingsType = {
 /** Settings from the realm attributes, defaults for unset keys; a failed realm read throws, so registration fails closed. */
 async function getClientRegistrationSettings(admin: KcAdminClient): Promise<ClientRegistrationSettingsType> {
   const realm = await admin.realms.findOne({ realm: configuredRealm() })
-  const attributes = realm?.attributes || {}
+  const attributes = stringEntries(realm?.attributes)
 
   return {
     enabled: attributes['client_registration.enabled'] !== undefined 

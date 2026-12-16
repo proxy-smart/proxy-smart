@@ -26,6 +26,9 @@ import type { TSchema } from '@sinclair/typebox'
 import { IdentityProviderConfig, CreateIdentityProviderRequest, UpdateIdentityProviderRequest } from '../src/schemas/admin/identity-providers'
 import { missingConfigKeys, requiredConfigFor } from '../src/lib/idp-required-config'
 import { handleAdminError } from '../src/lib/admin-error-handler'
+import { z } from 'zod'
+
+const EchoedBody = z.object({ config: z.record(z.string(), z.unknown()) })
 
 /**
  * Echo whatever survived body validation, which is exactly what a route handler sees.
@@ -41,7 +44,11 @@ async function probe(schema: TSchema, body: unknown) {
       body: JSON.stringify(body),
     }),
   )
-  return { status: res.status, body: await res.json().catch(() => null) }
+  const json: unknown = await res.json().catch(() => null)
+  return {
+    status: res.status,
+    get body() { return EchoedBody.parse(json) },
+  }
 }
 
 const OIDC_CONFIG = {

@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Elysia } from 'elysia'
+import { z } from 'zod'
 import { EXTENSION_API_VERSION, isProxySmartExtension } from '@proxy-smart/extension-api'
 import { loadExtensions, platformRoutes, startExtensions } from '../src/lib/extensions'
 
@@ -20,6 +21,8 @@ beforeAll(() => { dir = mkdtempSync(join(tmpdir(), 'extensions-')) })
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const app = () => new Elysia().use(platformRoutes)
+
+const StartedExtension = z.object({ state: z.object({ started: z.boolean() }) })
 
 describe('extension loading', () => {
   it('answers 404 on /platform without an extension', async () => {
@@ -52,7 +55,7 @@ describe('extension loading', () => {
 
     const res = await app().handle(new Request('https://api.example.org/platform/tenants'))
     expect(await res.json()).toEqual({ path: '/platform/tenants', api: EXTENSION_API_VERSION })
-    const module: { state: { started: boolean } } = await import(path)
+    const module = StartedExtension.parse(await import(path))
     expect(module.state.started).toBe(true)
   })
 

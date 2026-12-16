@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.13-beta.202612152355.bd231b1f0] - 2026-12-16
+
+### 🔧 Maintenance
+
+- **deps**: drop the unused glob dev dependency
+- **deps**: bump @max-health-inc/shared-ui to 0.90.2 and brandc to 0.10.0
+- **deps**: bump hono to 5.0.3
+- typecheck with TypeScript 7's native compiler
+- **deps**: bump @max-health-inc/config to 5.6.0
+- parse response bodies with zod before asserting on them
+- narrow untyped JSON, rows and attributes before use
+- **deps**: bump @keycloak/keycloak-admin-client to 26.8.3
+- **deps**: update dependencies within their declared ranges
+
+
 ## [0.9.12-beta.202612152156.730299874] - 2026-12-15
 
 ### ✨ Features

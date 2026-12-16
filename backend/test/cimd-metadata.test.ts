@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { authRoutes } from '../src/routes/auth'
 import { buildAuthorizationServerMetadata, buildOpenIdConfiguration } from '../src/lib/oidc-discovery'
+import { jsonBody } from './helpers/http'
+import { AuthServerMetadataBody } from './helpers/oauth-bodies'
 
 const ORIGINAL_FETCH = globalThis.fetch
 
@@ -42,7 +44,7 @@ describe('Metadata CIMD tests', () => {
     const res = await authRoutes.handle(new Request('http://localhost/auth/.well-known/openid-configuration'))
 
     expect(res.status).toBe(200)
-    const data = await res.json()
+    const data = await jsonBody(res, AuthServerMetadataBody)
     
     expect(data.client_id_metadata_document_supported).toBeUndefined()
     // Verify endpoints are proxied
@@ -72,7 +74,7 @@ describe('Metadata CIMD tests', () => {
     const res = await authRoutes.handle(new Request('http://localhost/auth/.well-known/oauth-authorization-server'))
 
     expect(res.status).toBe(200)
-    const data = await res.json()
+    const data = await jsonBody(res, AuthServerMetadataBody)
     
     expect(data.client_id_metadata_document_supported).toBeUndefined()
     expect(data.authorization_endpoint).toContain('/auth/authorize')

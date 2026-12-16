@@ -128,7 +128,10 @@ export async function proxyFHIR({ params, request, set }: FhirProxyContext) {
       set.status = entry.status
       set.headers['content-type'] = entry.contentType
       if (entry.contentType.includes('json')) {
-        try { return JSON.parse(entry.body) } catch { /* fall through to string */ }
+        try {
+          const parsed: unknown = JSON.parse(entry.body)
+          return parsed
+        } catch { /* fall through to string */ }
       }
       return entry.body
     }

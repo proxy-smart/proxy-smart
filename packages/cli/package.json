@@ -1,6 +1,6 @@
 {
   "name": "@proxy-smart/cli",
-  "version": "0.9.13-beta.202612152355.bd231b1f0",
+  "version": "0.9.14-alpha.202612161617.c54f3abb8",
   "private": false,
   "type": "module",
   "description": "Admin CLI for the proxy-smart SMART on FHIR authorization proxy. Authenticates via Keycloak OAuth (device flow or client_credentials) and drives the admin REST API.",
@@ -27,7 +27,7 @@
   ],
   "scripts": {
     "generate": "openapi-ts-fetch ../../backend/dist/openapi.json ./src/api-client --tags smart-apps,healthcare-users,scope-sets,mcp-management,admin,identity-providers,user-federation,roles",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsgo --noEmit",
     "test": "bun test",
     "test:watch": "bun test --watch",
     "lint": "eslint .",

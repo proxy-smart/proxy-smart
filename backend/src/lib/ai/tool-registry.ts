@@ -171,6 +171,12 @@ export interface ToolExecutorContext {
   app?: DispatchApp
 }
 
+type CustomToolHandler = (args: unknown, extra: { user: ToolExecutorContext }) => unknown
+
+function isCustomToolHandler(value: unknown): value is CustomToolHandler {
+  return typeof value === 'function'
+}
+
 /** Route tools run through the HTTP pipeline, authenticated, guarded and audited like a direct call. */
 export function createToolExecutor(
   tools: Map<string, ToolMetadata>,
@@ -189,7 +195,7 @@ export function createToolExecutor(
       }
 
       const handler = tool.handler
-      if (typeof handler !== 'function') {
+      if (!isCustomToolHandler(handler)) {
         throw new Error(`Invalid handler for tool ${toolName}`)
       }
 

@@ -33,6 +33,9 @@ import { usePublicDns } from './helpers/public-dns'
 import { mockKcAdminFactory } from './helpers/keycloak-admin'
 import { TEST_BASE_URL, TEST_REALM, omitTestEnv, useTestEnv } from './helpers/test-env'
 import { Elysia } from 'elysia'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
+import { OAuthErrorBody } from './helpers/oauth-bodies'
 
 // ─── Test Constants ─────────────────────────────────────────────────────────
 
@@ -56,6 +59,8 @@ mockLoggerModule()
 // DEFAULT_SETTINGS (registration enabled, confidential clients allowed).
 
 let createCalls: unknown[] = []
+
+const Registered = z.object({ client_id: z.string(), jwks_uri: z.string().optional() })
 
 class MockKcAdminClient {
   realms = {
@@ -130,7 +135,7 @@ describe('VULN 2 — DCR jwks_uri SSRF (registration layer, fail-closed)', () =>
     })
 
     expect(res.status).toBe(400)
-    const data = await res.json()
+    const data = await jsonBody(res, OAuthErrorBody)
     expect(data.error).toBe('invalid_client_metadata')
     // The malicious URL must never have been persisted.
     expect(createCalls.length).toBe(0)
@@ -144,7 +149,7 @@ describe('VULN 2 — DCR jwks_uri SSRF (registration layer, fail-closed)', () =>
     })
 
     expect(res.status).toBe(400)
-    const data = await res.json()
+    const data = await jsonBody(res, OAuthErrorBody)
     expect(data.error).toBe('invalid_client_metadata')
     expect(createCalls.length).toBe(0)
   })
@@ -157,13 +162,12 @@ describe('VULN 2 — DCR jwks_uri SSRF (registration layer, fail-closed)', () =>
     })
 
     expect(res.status).toBe(201)
-    const data = await res.json()
+    const data = await jsonBody(res, Registered)
     expect(data.client_id).toBeDefined()
     expect(data.jwks_uri).toBe(PUBLIC_JWKS)
     // The client WAS persisted with the public jwks.url.
     expect(createCalls.length).toBe(1)
-    const created = createCalls[0] as { attributes?: Record<string, string> }
-    expect(created.attributes?.['jwks.url']).toBe(PUBLIC_JWKS)
+    expect(createCalls[0]).toMatchObject({ attributes: { 'jwks.url': PUBLIC_JWKS } })
   })
 })
 
@@ -187,6 +191,6 @@ describe('DCR success status', () => {
     })
 
     expect(res.status).toBe(201)
-    expect((await res.json()).client_id).toBeDefined()
+    expect((await jsonBody(res, Registered)).client_id).toBeDefined()
   })
 })

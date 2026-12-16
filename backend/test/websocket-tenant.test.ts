@@ -8,6 +8,9 @@ import { currentTenant, runInTenant } from '../src/lib/tenant-context'
 import { tenantScoped } from '../src/lib/tenant-scoped'
 import { createMonitoringWebSocket } from '../src/routes/websocket-factory'
 import type { MonitoringLogger } from '../src/lib/events/journal'
+import { z } from 'zod'
+
+const SocketMessage = z.object({ type: z.string(), data: z.record(z.string(), z.unknown()) })
 
 type Event = { type: string; timestamp: string; realm: string }
 
@@ -62,7 +65,7 @@ async function connect() {
   const messages: { type: string; data: Record<string, unknown> }[] = []
   const waiters: { type: string; resolve: (data: Record<string, unknown>) => void }[] = []
   ws.addEventListener('message', (event) => {
-    const message = JSON.parse(String(event.data))
+    const message = SocketMessage.parse(JSON.parse(String(event.data)))
     messages.push(message)
     for (const waiter of waiters.filter((w) => w.type === message.type)) waiter.resolve(message.data)
   })

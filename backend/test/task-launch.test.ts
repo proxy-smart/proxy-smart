@@ -267,7 +267,7 @@ describe('launching an app from a Task', () => {
       const outcome = await launchFromTask({ taskReference, server: 'hapi', authHeader: 'Bearer caller' }, d)
       expect(outcome.ok && outcome.result.task).toBe('Task/t-1')
     }
-    expect(calls.read).toEqual(Array(3).fill({ server: 'hapi', id: 't-1', authHeader: 'Bearer caller' }))
+    expect(calls.read).toEqual(Array.from({ length: 3 }, () => ({ server: 'hapi', id: 't-1', authHeader: 'Bearer caller' })))
   })
 
   it('refuses a Task reference that names another resource or server', async () => {

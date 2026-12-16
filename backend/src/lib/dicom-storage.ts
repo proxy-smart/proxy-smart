@@ -112,7 +112,7 @@ function studyBytes(fetcher: UpstreamFetch, server: DicomServerConfigType, root:
 }
 
 async function mapConcurrently<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length)
+  const results = new Array<R>(items.length)
   let next = 0
   const worker = async () => {
     while (next < items.length) {

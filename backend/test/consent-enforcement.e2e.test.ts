@@ -93,7 +93,7 @@ function makeResourceRestrictedConsent(
         },
       ],
     },
-  } as FhirConsent
+  }
 }
 
 /** Consent with a time-bound provision (expired) */
@@ -117,7 +117,7 @@ function makeExpiredConsent(): FhirConsent {
         },
       ],
     },
-  } as FhirConsent
+  }
 }
 
 /** Inactive / draft consent that should be skipped */
@@ -131,7 +131,7 @@ function makeInactiveConsent(): FhirConsent {
     provision: {
       type: 'permit' as const,
     },
-  } as FhirConsent
+  }
 }
 
 /** Create a SMART token payload */
@@ -904,7 +904,7 @@ describe('Consent Enforcement E2E', () => {
             },
           ],
         },
-      } as FhirConsent
+      }
 
       mockFhirConsentResponse([consentForOtherClient])
 
@@ -937,7 +937,7 @@ describe('Consent Enforcement E2E', () => {
         provision: {
           type: 'permit' as const,
         },
-      } as FhirConsent
+      }
 
       mockFhirConsentResponse([consentNoActor])
 
@@ -974,7 +974,7 @@ describe('Consent Enforcement E2E', () => {
             reference: { reference: 'Practitioner/dr-smith' },
           }],
         },
-      } as FhirConsent
+      }
 
       mockFhirConsentResponse([consentForPractitioner])
 
@@ -1007,7 +1007,7 @@ describe('Consent Enforcement E2E', () => {
             reference: { reference: 'Practitioner/dr-smith' },
           }],
         },
-      } as FhirConsent
+      }
 
       mockFhirConsentResponse([consentForPractitioner])
 
@@ -1040,7 +1040,7 @@ describe('Consent Enforcement E2E', () => {
             reference: { display: 'Dr Anywhere' },
           }],
         },
-      } as FhirConsent
+      }
 
       mockFhirConsentResponse([shlMirror])
 

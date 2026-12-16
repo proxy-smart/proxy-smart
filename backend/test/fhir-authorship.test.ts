@@ -6,7 +6,7 @@ import { validateAddedByProvenance } from '@proxy-smart/consent-fhir'
 import {
   ADDED_BY_POLICY, actorOf, addedByProvenance, createdRecords, recordAuthorship, signedAdder,
 } from '../src/lib/fhir-authorship'
-import { isRecord } from '../src/lib/type-guards'
+import { isRecord, requireRecord } from '../src/lib/type-guards'
 
 const BASE = 'http://fhir.test/fhir'
 const unlinked = async () => undefined
@@ -79,7 +79,7 @@ describe('added-by Provenance', () => {
 
   it('proves nothing once its signature is tampered with', async () => {
     const provenance = await addedByProvenance({ type: 'Condition', id: 'c1', version: '1' }, 'Patient/p1')
-    const signature = Array.isArray(provenance.signature) ? provenance.signature[0] : undefined
+    const signature: unknown = Array.isArray(provenance.signature) ? provenance.signature[0] : undefined
     if (!isRecord(signature)) throw new Error('the Provenance carries no signature')
     const jws = Buffer.from(String(signature.data), 'base64').toString('utf8').split('.')
     const claims = Buffer.from(JSON.stringify({ tgt: 'Condition/c1/_history/1', sub: 'Patient/p2' })).toString('base64url')
@@ -92,7 +92,7 @@ describe('recordAuthorship', () => {
   function capture() {
     const posts: Array<{ url: string; body: Record<string, unknown> }> = []
     const upstreamFetch = async (url: string, init?: RequestInit) => {
-      posts.push({ url, body: JSON.parse(String(init?.body)) })
+      posts.push({ url, body: requireRecord(JSON.parse(String(init?.body)), 'posted Provenance') })
       return new Response(null, { status: 201 })
     }
     return { posts, upstreamFetch }

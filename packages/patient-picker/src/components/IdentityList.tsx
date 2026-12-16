@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Button, Loader } from "@max-health-inc/shared-ui"
+import { Button, PageLoader } from "@max-health-inc/shared-ui"
 import { Stethoscope, HeartPulse, Users, type LucideIcon } from "lucide-react"
 import { fetchIdentityOptions, type Identity } from "@/lib/api-client"
 
@@ -36,7 +36,7 @@ export function IdentityList({ onSelect, selected }: {
     return () => { active = false }
   }, [])
 
-  if (identities === null) return <Loader />
+  if (identities === null) return <PageLoader />
 
   if (identities.length === 0) {
     return (
