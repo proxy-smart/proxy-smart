@@ -1,6 +1,6 @@
 {
   "name": "@proxy-smart/api-client",
-  "version": "0.9.13-beta.202612152355.bd231b1f0",
+  "version": "0.9.14-beta.202612161617.c54f3abb8",
   "private": false,
   "type": "module",
   "description": "Typed fetch client for the Proxy Smart admin and FHIR API, generated from its OpenAPI spec.",
@@ -38,7 +38,7 @@
   "scripts": {
     "generate": "openapi-ts-fetch ../../backend/dist/openapi.json ./src/generated",
     "build": "bun run generate && bun run build:bundle && bun run build:types",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsgo --noEmit",
     "build:bundle": "bun build src/index.ts src/generated/models/index.ts src/generated/apis/index.ts src/generated/runtime.ts --outdir dist --target browser --format esm --splitting",
     "build:types": "tsc --emitDeclarationOnly"
   },

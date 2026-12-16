@@ -7,6 +7,8 @@ import { randomUUID } from 'crypto'
 import { Elysia } from 'elysia'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { mockKcAdminFactory } from './helpers/keycloak-admin'
+import { jsonBody } from './helpers/http'
+import { OAuthErrorBody } from './helpers/oauth-bodies'
 
 const TEST_BASE_URL = 'http://localhost:8445'
 const TEST_KC_BASE_URL = 'http://localhost:8080'
@@ -131,7 +133,7 @@ describe('/auth credential endpoints', () => {
     expect(res.status).toBe(429)
     expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
     expect(res.headers.get('x-ratelimit-limit')).toBe('2')
-    expect((await res.json()).error).toBe('too_many_requests')
+    expect((await jsonBody(res, OAuthErrorBody)).error).toBe('too_many_requests')
   })
 
   it('keys on the CloudFront viewer address, so one viewer reaching the backend through several edges shares a budget', async () => {

@@ -20,6 +20,7 @@ import {
 import { requireAdminClient } from '@/lib/admin-utils'
 import { logger } from '@/lib/logger'
 import { fromKeycloakConfig } from '@/lib/keycloak-component-config'
+import { isRecord } from '@/lib/type-guards'
 import { handleMapperError, keycloakMapperRoutes, MapperRequestError } from '@/lib/keycloak-mapper-routes'
 import {
   SMART_IDP_ATTRIBUTE_MAPPERS,
@@ -80,7 +81,7 @@ export const identityProviderMapperRoutes = keycloakMapperRoutes({
         identityProviderAlias: alias,
         name: body.name ?? existing.name,
         identityProviderMapper: body.identityProviderMapper ?? existing.identityProviderMapper,
-        config: body.config ? { ...fromKeycloakConfig(existing.config), ...body.config } : existing.config
+        config: body.config ? { ...fromKeycloakConfig(existing.config), ...body.config } : isRecord(existing.config) ? existing.config : undefined
       })
     },
     async remove(admin, alias, mapperId) {

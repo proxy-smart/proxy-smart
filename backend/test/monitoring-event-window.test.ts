@@ -3,6 +3,8 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test'
 import { Elysia } from 'elysia'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
 import { applyEnv, overrideEnv } from './helpers/test-env'
 import { signTestToken } from './helpers/jwt-test-keys'
 
@@ -39,8 +41,8 @@ async function consentEvents(query: string): Promise<number> {
     { headers: { authorization: `Bearer ${adminToken()}` } },
   ))
   expect(res.status).toBe(200)
-  const body: { total: number } = await res.json()
-  return body.total
+  const { total } = await jsonBody(res, z.object({ total: z.number() }))
+  return total
 }
 
 beforeAll(async () => {

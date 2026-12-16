@@ -3,8 +3,11 @@
 
 import { describe, it, expect, mock } from 'bun:test'
 import { Elysia } from 'elysia'
+import { z } from 'zod'
 
 const SECRET = 'stored-client-secret'
+
+const ClientSecretBody = z.object({ secret: z.string() })
 
 const confidentialClient = {
   id: 'internal-id',
@@ -53,7 +56,7 @@ describe('SMART app reads when enrichment fails', () => {
     expect(res.status).toBe(200)
     const raw = await res.text()
     expect(raw).not.toContain(SECRET)
-    expect(JSON.parse(raw)[0].secret).toBe(MASKED_SECRET)
+    expect(z.array(ClientSecretBody).parse(JSON.parse(raw))[0].secret).toBe(MASKED_SECRET)
   })
 
   it('returns one app without the stored client secret', async () => {
@@ -61,6 +64,6 @@ describe('SMART app reads when enrichment fails', () => {
     expect(res.status).toBe(200)
     const raw = await res.text()
     expect(raw).not.toContain(SECRET)
-    expect(JSON.parse(raw).secret).toBe(MASKED_SECRET)
+    expect(ClientSecretBody.parse(JSON.parse(raw)).secret).toBe(MASKED_SECRET)
   })
 })

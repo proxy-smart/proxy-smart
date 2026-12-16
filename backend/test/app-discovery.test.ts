@@ -10,6 +10,10 @@ import { config } from '../src/config'
 import { getRuntimeConsentConfig } from '../src/lib/runtime-config'
 import { appStoreAdminRoutes } from '../src/routes/admin/app-store'
 import { getHiddenAppIds, getPublishedApps, hideApp, publishApp, showApp, unpublishApp } from '../src/lib/app-store-config'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
+
+const AdminAppListSchema = z.object({ apps: z.array(z.object({ id: z.string(), hidden: z.boolean() })) })
 
 const originalCwd = process.cwd()
 let root = ''
@@ -86,7 +90,7 @@ describe.serial('discoverApps', () => {
     await hideApp('consent')
     const response = await appStoreAdminRoutes.handle(new Request('http://localhost/app-store/'))
     expect(response.status).toBe(200)
-    const body: { apps: DiscoveredApp[] } = await response.json()
+    const body = await jsonBody(response, AdminAppListSchema)
     expect(body.apps.find(app => app.id === 'consent')?.hidden).toBe(true)
     expect(body.apps.find(app => app.id === 'patient-portal')?.hidden).toBe(false)
   })

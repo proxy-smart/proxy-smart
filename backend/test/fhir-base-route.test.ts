@@ -3,6 +3,8 @@
 
 import { fakeFetch } from './helpers/fake-fetch'
 import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
 
 const UPSTREAM = 'http://upstream.test/fhir'
 const upstreamCalls: string[] = []
@@ -43,6 +45,11 @@ const BASE = `http://localhost/${config.name}/hapi/R4`
 function get(query: string, token?: string): Promise<Response> {
   return fhirRoutes.handle(new Request(`${BASE}${query}`, token ? { headers: { authorization: `Bearer ${token}` } } : {}))
 }
+
+const BatchResponseBody = z.object({
+  type: z.string(),
+  entry: z.array(z.object({ response: z.object({ status: z.string() }) })),
+})
 
 describe('GET at the FHIR server base', () => {
   beforeEach(() => { upstreamCalls.length = 0 })
@@ -91,9 +98,9 @@ describe('POST at the FHIR server base', () => {
       body: JSON.stringify(batch),
     }))
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await jsonBody(res, BatchResponseBody)
     expect(body.type).toBe('batch-response')
-    expect(body.entry.map((e: { response: { status: string } }) => e.response.status)).toEqual(['200 OK', '403 Forbidden'])
+    expect(body.entry.map((e) => e.response.status)).toEqual(['200 OK', '403 Forbidden'])
     expect(upstreamCalls.some((u) => u.startsWith(`${UPSTREAM}/Observation?code=x`))).toBe(true)
     expect(upstreamCalls.some((u) => u.includes('/Condition'))).toBe(false)
     expect(upstreamCalls.some((u) => u === UPSTREAM || u === `${UPSTREAM}/`)).toBe(false)

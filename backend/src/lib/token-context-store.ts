@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { Value } from '@sinclair/typebox/value'
 import { logger } from './logger'
 import { actorChain, sanitizeActor, type TokenActor } from './token-actor'
-import { isRecord, optionalString } from './type-guards'
+import { isRecord, matchesSchema, optionalString } from './type-guards'
 import { hasDatabaseUrl } from './pg-pool'
 import { TtlCache } from './cache/ttl-cache'
 import { OutageNotice } from './cache/pg-expiring-table'
@@ -118,13 +117,16 @@ function isValidFhirReference(ref: string | undefined): boolean {
 
 const MAX_FHIR_CONTEXT_ITEMS = 32
 const MAX_FHIR_CONTEXT_BYTES = 8192
+const isFhirContextItem = matchesSchema(FhirContextItem)
 
 /** A well-formed, bounded fhirContext, or undefined. */
 export function sanitizeFhirContext(value: unknown): FhirContextItemType[] | undefined {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_FHIR_CONTEXT_ITEMS) return undefined
-  if (!value.every((item) => Value.Check(FhirContextItem, item))) return undefined
+  if (!value.every(isFhirContextItem)) return undefined
   const json = JSON.stringify(value)
-  return json.length <= MAX_FHIR_CONTEXT_BYTES ? JSON.parse(json) : undefined
+  if (json.length > MAX_FHIR_CONTEXT_BYTES) return undefined
+  const copy: unknown = JSON.parse(json)
+  return Array.isArray(copy) ? copy.filter(isFhirContextItem) : undefined
 }
 
 const MAX_RESOURCES = 8

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
+import { z } from 'zod'
 import { handleFhirBundle, narrowingAlreadyPresent, resolveEntryUrl, type BundleContext } from '../src/lib/fhir-bundle-access'
 import {
   authorizeFhirRequest, executeFhirRequest,
@@ -41,10 +42,12 @@ function fakeContext(overrides: Partial<BundleContext> = {}): BundleContext & { 
   }
 }
 
-function responseBundle(res: FhirProxyResult): Array<{ response: Record<string, unknown>; resource?: Record<string, unknown> }> {
-  const body = res.body
-  if (typeof body !== 'object' || body === null || !('entry' in body) || !Array.isArray(body.entry)) throw new Error('not a bundle')
-  return body.entry
+const ResponseBundleSchema = z.object({
+  entry: z.array(z.object({ response: z.record(z.string(), z.unknown()), resource: z.record(z.string(), z.unknown()).optional() })),
+})
+
+function responseBundle(res: FhirProxyResult): z.infer<typeof ResponseBundleSchema>['entry'] {
+  return ResponseBundleSchema.parse(res.body).entry
 }
 
 describe('Bundle validation', () => {

@@ -3,6 +3,7 @@
 
 import { describe, it, expect, spyOn } from 'bun:test'
 import { Elysia } from 'elysia'
+import { z } from 'zod'
 import type { DicomServerConfigType } from '../src/schemas'
 import { mergeUpstreamCredentials, redactUpstreamCredentials } from '../src/lib/http-auth'
 import * as dicomServerConfig from '../src/lib/dicom-server-config'
@@ -78,15 +79,20 @@ const { dicomServersAdminRoutes } = await import('../src/routes/dicom-servers')
 const app = new Elysia().use(dicomServersAdminRoutes)
 const get = (path: string) => app.handle(new Request(`http://localhost${path}`))
 
+const DicomServerList = z.object({
+  totalServers: z.number(),
+  servers: z.array(z.object({ hasPassword: z.boolean(), hasAuthHeader: z.boolean() })),
+})
+
 describe('admin DICOM server reads', () => {
   it('lists servers without any stored secret', async () => {
     const res = await get('/dicom-servers')
     expect(res.status).toBe(200)
     const raw = await res.text()
     for (const secret of SECRETS) expect(raw).not.toContain(secret)
-    const body = JSON.parse(raw)
+    const body = DicomServerList.parse(JSON.parse(raw))
     expect(body.totalServers).toBe(2)
-    expect(body.servers.map((s: { hasPassword: boolean; hasAuthHeader: boolean }) => [s.hasPassword, s.hasAuthHeader]))
+    expect(body.servers.map((s) => [s.hasPassword, s.hasAuthHeader]))
       .toEqual([[true, false], [false, true]])
   })
 
@@ -130,6 +136,6 @@ describe('admin DICOM server writes', () => {
     stored.servers = []
     const res = await send('POST', '/dicom-servers', { name: 'First PACS', baseUrl: 'http://pacs.internal/dicom-web' })
     expect(res.status).toBe(201)
-    expect(stored.servers).toEqual([expect.objectContaining({ id: 'first-pacs', authType: 'none', timeoutMs: 30000, isDefault: true })])
+    expect(stored.servers).toMatchObject([{ id: 'first-pacs', authType: 'none', timeoutMs: 30000, isDefault: true }])
   })
 })

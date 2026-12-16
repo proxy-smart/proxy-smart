@@ -18,7 +18,10 @@ import { addedByProvenance } from '../src/lib/fhir-authorship'
 import { logger } from '../src/lib/logger'
 import type { DicomServerConfigType, DicomStorageUsageType } from '../src/schemas'
 import type { UpstreamFetch } from '../src/lib/upstream-fetch'
+import { z } from 'zod'
 import { useTestEnv } from './helpers/test-env'
+
+const BatchRequestBody = z.object({ entry: z.array(z.object({ request: z.object({ url: z.string() }) })) })
 
 const SERVER: DicomServerConfigType = { id: 'orthanc', name: 'Orthanc', baseUrl: 'http://orthanc:8042/dicom-web', authType: 'none' }
 const CLINICIAN = { sub: 'dr', azp: 'viewer', fhirUser: 'Practitioner/dr', scope: 'openid user/*.cruds' }
@@ -209,7 +212,7 @@ describe('uploadedStudyUids', () => {
     const read: string[] = []
     const fetcher: UpstreamFetch = async (url, init) => {
       if (init?.method === 'POST') {
-        const urls: string[] = JSON.parse(String(init.body)).entry.map((e: { request: { url: string } }) => e.request.url)
+        const urls = BatchRequestBody.parse(JSON.parse(String(init.body))).entry.map((e) => e.request.url)
         read.push(...urls)
         return Response.json({ resourceType: 'Bundle', type: 'batch-response', entry: urls.map((u) => ({ resource: RECORDS[u], response: { status: '200 OK' } })) })
       }

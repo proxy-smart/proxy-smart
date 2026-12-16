@@ -32,7 +32,7 @@ export function inlineJwks(options: KeyMaterial): { jwks: string; alg: string } 
   if (options.jwksString) {
     const parsed = parseJson(options.jwksString)
     if (!isRecord(parsed) || !Array.isArray(parsed.keys)) throw new KeyMaterialError('jwksString must be a JWKS: a JSON object with a keys array')
-    const firstKey = parsed.keys[0]
+    const firstKey: unknown = parsed.keys[0]
     const detected = isRecord(firstKey) ? optionalString(firstKey.alg) : undefined
     return { jwks: options.jwksString, alg: options.signingAlg || detected || 'RS384' }
   }

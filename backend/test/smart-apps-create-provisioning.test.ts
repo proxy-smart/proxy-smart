@@ -4,6 +4,8 @@
 import { describe, it, expect, mock, beforeEach } from 'bun:test'
 import { Elysia } from 'elysia'
 import { fakeKcAdmin, type FakeKcAdmin } from './helpers/keycloak-admin'
+import { jsonBody } from './helpers/http'
+import { ErrorBody } from './helpers/error-body'
 
 mock.module('../src/lib/auth', () => ({
   validateToken: mock(async () => ({ sub: 'u', realm_access: { roles: ['admin'] } })),
@@ -54,7 +56,7 @@ describe('creating a SMART app', () => {
   it('attaches the requested scopes, offline access included, and answers with the client', async () => {
     const res = await create({ defaultClientScopes: ['openid', 'launch'], optionalClientScopes: ['profile'], allowOfflineAccess: true })
     expect(res.status).toBe(200)
-    expect(kc.defaultScopeNames()).toEqual(expect.arrayContaining(['openid', 'launch', 'resource-indicators']))
+    expect<unknown>(kc.defaultScopeNames()).toEqual(expect.arrayContaining(['openid', 'launch', 'resource-indicators']))
     expect(kc.optionalScopeNames()).toEqual(['profile', 'offline_access'])
   })
 
@@ -62,7 +64,7 @@ describe('creating a SMART app', () => {
     kc.admin.clients.addOptionalClientScope = refused
     const res = await create({ defaultClientScopes: ['openid'], optionalClientScopes: ['launch'] })
     expect(res.status).toBe(500)
-    expect((await res.json()).error).toContain('scope launch')
+    expect((await jsonBody(res, ErrorBody)).error).toContain('scope launch')
   })
 
   it('does not report success when an audience mapper or a role is not created', async () => {
@@ -70,7 +72,7 @@ describe('creating a SMART app', () => {
     kc.admin.clients.createRole = refused
     const res = await create({ audienceClients: ['fhir-api'], requiredRoles: ['clinician'] })
     expect(res.status).toBe(500)
-    const { error } = await res.json()
+    const { error } = await jsonBody(res, ErrorBody)
     expect(error).toContain('audience fhir-api')
     expect(error).toContain('role clinician')
   })
@@ -83,7 +85,7 @@ describe('updating a SMART app', () => {
     kc.admin.clients.listProtocolMappers = refused
     const res = await send('PUT', '/existing-app', { audienceClients: ['fhir-api'] })
     expect(res.status).toBe(500)
-    expect((await res.json()).error).toContain('audience mappers')
+    expect((await jsonBody(res, ErrorBody)).error).toContain('audience mappers')
   })
 
   it('creates the roles it was asked for and answers success', async () => {

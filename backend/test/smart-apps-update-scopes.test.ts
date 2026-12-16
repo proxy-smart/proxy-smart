@@ -3,6 +3,8 @@
 
 import { describe, it, expect, mock, beforeEach } from 'bun:test'
 import { Elysia } from 'elysia'
+import { jsonBody } from './helpers/http'
+import { ErrorBody } from './helpers/error-body'
 
 const client = { id: 'internal-id', clientId: 'demo-app', protocol: 'openid-connect', enabled: true, publicClient: true }
 
@@ -58,7 +60,7 @@ describe('updating a SMART app\'s scopes', () => {
   it('refuses a scope listed as both default and optional before changing anything, as create does', async () => {
     const res = await put({ defaultClientScopes: ['launch', 'openid'], optionalClientScopes: ['launch'] })
     expect(res.status).toBe(400)
-    expect((await res.json()).error).toContain('launch')
+    expect((await jsonBody(res, ErrorBody)).error).toContain('launch')
     expect(updates).toBe(0)
   })
 

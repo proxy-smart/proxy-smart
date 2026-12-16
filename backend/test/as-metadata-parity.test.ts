@@ -64,7 +64,7 @@ describe('Authorization Server Metadata parity across discovery paths', () => {
         headers: { 'content-type': 'application/json' },
       }),
       { preconnect: () => {} },
-    ) as typeof fetch
+    )
   })
 
   afterEach(() => {

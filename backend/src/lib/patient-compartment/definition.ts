@@ -94,7 +94,7 @@ export type CompartmentVerdict = { member: true } | { member: false; reason: str
 function valuesAt(resource: Record<string, unknown>, path: string): unknown[] {
   let current: unknown[] = [resource]
   for (const step of path.split('.')) {
-    current = current.flatMap((value) => {
+    current = current.flatMap((value): unknown[] => {
       if (!isRecord(value)) return []
       const next = value[step]
       if (Array.isArray(next)) return next

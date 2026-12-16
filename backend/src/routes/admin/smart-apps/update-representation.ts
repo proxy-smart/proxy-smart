@@ -15,6 +15,7 @@ import { MASKED_SECRET } from '@/lib/secret-mask'
 import { keyMaterialAttributes } from './key-material'
 import { overlappingScopesRejection } from './create-representation'
 import { webOriginsRejection } from '@/lib/web-origins'
+import { getAttr } from '@/lib/keycloak-component-config'
 
 export function validateUpdateRequest(body: UpdateSmartAppRequestType): string | null {
   return overlappingScopesRejection(body) ?? webOriginsRejection(body.webOrigins)
@@ -39,7 +40,7 @@ export function buildUpdateRepresentation(
   )
 
   const grants = effectiveClientType === undefined ? undefined : grantsFor(effectiveClientType, {
-    appType: body.appType ?? existing.attributes?.['client_type'],
+    appType: body.appType ?? getAttr(existing.attributes, 'client_type'),
     serviceAccount: body.serviceAccountsEnabled,
   })
   // A client turned into a backend service gets the short Backend Services lifetime unless one is set.
@@ -66,7 +67,7 @@ export function buildUpdateRepresentation(
     ),
     // An explicit homeUrl wins; otherwise a usable stored one is kept and a missing one derived.
     baseUrl: homeUrlToStore(body.homeUrl, existing.baseUrl, {
-      launchUrl: body.launchUrl ?? existing.attributes?.['launch_url'],
+      launchUrl: body.launchUrl ?? getAttr(existing.attributes, 'launch_url'),
       redirectUris: body.redirectUris ?? existing.redirectUris,
     }),
     webOrigins: body.webOrigins ?? existing.webOrigins,
@@ -74,7 +75,7 @@ export function buildUpdateRepresentation(
       ...existing.attributes,
       ...(body.appType && { 'client_type': body.appType }),
       // Keycloak 25+ requires an explicit post-logout redirect URI config.
-      'post.logout.redirect.uris': existing.attributes?.['post.logout.redirect.uris'] || '+',
+      'post.logout.redirect.uris': getAttr(existing.attributes, 'post.logout.redirect.uris') || '+',
       ...descriptiveAttributes(body, { keepEmpty: true }),
       ...(body.tokenExchangeEnabled !== undefined && { [STANDARD_TOKEN_EXCHANGE_ATTR]: String(body.tokenExchangeEnabled) }),
       ...(body.resourceServer !== undefined && existing.clientId && resourceServerAttribute(existing.clientId, body.resourceServer)),

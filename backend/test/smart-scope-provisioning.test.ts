@@ -36,7 +36,7 @@ describe('ensureAdvertisedScopes', () => {
     await ensureAdvertisedScopes(admin)
     const names = created.map((scope) => scope.name)
 
-    expect(names).toEqual(expect.arrayContaining(['patient/*.rs', 'patient/*.cruds', 'user/*.rs', 'system/*.rs', 'fhirUser']))
+    for (const scope of ['patient/*.rs', 'patient/*.cruds', 'user/*.rs', 'system/*.rs', 'fhirUser']) expect(names).toContain(scope)
     expect(names).not.toContain('openid')
     expect(names).not.toContain('patient/*.read')
   })

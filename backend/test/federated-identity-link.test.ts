@@ -18,7 +18,7 @@ import { LinkFederatedIdentityRequest } from '../src/schemas/admin/users'
 
 /** The property names a client sees, which is where the collision happened. */
 function fields(schema: { properties?: unknown }): string[] {
-  return Object.keys((schema.properties ?? {}) as Record<string, unknown>)
+  return Object.keys(schema.properties ?? {})
 }
 
 describe('LinkFederatedIdentityRequest', () => {

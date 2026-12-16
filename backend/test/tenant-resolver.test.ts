@@ -6,6 +6,10 @@ import { Elysia } from 'elysia'
 import { config } from '../src/config'
 import type { TenantResolver } from '@proxy-smart/extension-api'
 import { forEachTenant, registerTenantResolver, tenantContextPlugin, tlsAskRoutes } from '../src/lib/tenant-resolver'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
+
+const WhoAmIBody = z.object({ realm: z.string().nullable() })
 
 const ACME = { realm: 'acme', origin: 'https://acme.example.org' }
 const GLOBEX = { realm: 'globex', origin: 'https://globex.example.org' }
@@ -34,7 +38,7 @@ afterEach(() => {
 describe('tenant resolver', () => {
   it('serves the deployment realm when no resolver is registered', async () => {
     const res = await app().handle(new Request('https://acme.example.org/whoami'))
-    expect((await res.json()).realm).toBe(config.keycloak.defaultRealm)
+    expect((await jsonBody(res, WhoAmIBody)).realm).toBe(config.keycloak.defaultRealm)
   })
 
   it('runs the request inside the tenant its host names', async () => {
@@ -46,7 +50,7 @@ describe('tenant resolver', () => {
   it('keeps the default host on the deployment realm', async () => {
     unregister = registerTenantResolver(byHost)
     const res = await app().handle(new Request('https://api.example.org/whoami'))
-    expect((await res.json()).realm).toBe(config.keycloak.defaultRealm)
+    expect((await jsonBody(res, WhoAmIBody)).realm).toBe(config.keycloak.defaultRealm)
   })
 
   it('answers 404 for a host no tenant is registered on', async () => {

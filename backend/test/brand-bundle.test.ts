@@ -4,7 +4,8 @@
 import { describe, it, expect, beforeEach } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { MemoryAdminConfigBackend } from './helpers/memory-admin-config'
-import type { Extension } from 'fhir/r4'
+import { isRecord } from '@proxy-smart/guards'
+import { z } from 'zod'
 
 mockLoggerModule()
 
@@ -84,10 +85,17 @@ function resourceById(bundle: BrandBundle, id: string): BrandResource {
   return entry.resource
 }
 
-function extensions(resource: object, url: string): Extension[] {
+const ExtensionPartSchema = z.object({
+  url: z.string(),
+  valueString: z.string().optional(),
+  valueReference: z.object({ reference: z.string().optional() }).optional(),
+})
+const ExtensionListSchema = z.array(z.object({ url: z.string(), extension: z.array(ExtensionPartSchema).optional() }))
+
+function extensions(resource: object, url: string): z.infer<typeof ExtensionListSchema> {
   const all: unknown = Reflect.get(resource, 'extension')
   if (!Array.isArray(all)) return []
-  return all.filter((ext: Extension) => ext.url === url)
+  return ExtensionListSchema.parse(all.filter((ext: unknown) => isRecord(ext) && ext.url === url))
 }
 
 describe('brand bundle change tracking', () => {

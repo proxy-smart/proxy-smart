@@ -6,7 +6,8 @@ import { consentChangeOf, forgetConsentWrite } from '../src/lib/consent/consent-
 import { consentCache } from '../src/lib/consent/consent-cache'
 import { SharedFeed, type FeedRow, type SharedFeedBackend } from '../src/lib/cache/shared-feed'
 
-const consent = (patient: string) => JSON.stringify({ resourceType: 'Consent', status: 'active', patient: { reference: patient } })
+const consentResource = (patient: string) => ({ resourceType: 'Consent', status: 'active', patient: { reference: patient } })
+const consent = (patient: string) => JSON.stringify(consentResource(patient))
 const key = (patientId: string) => ({ serverName: 'hapi', patientId, clientId: 'app' })
 
 describe('consent writes through the proxy', () => {
@@ -32,8 +33,8 @@ describe('consent writes through the proxy', () => {
   it('reads the Consent entries of a transaction', () => {
     const bundle = (entry: unknown[]) => JSON.stringify({ resourceType: 'Bundle', type: 'transaction', entry })
     expect(consentChangeOf({ method: 'POST', resourcePath: '', body: bundle([
-      { resource: JSON.parse(consent('Patient/p1')), request: { method: 'POST', url: 'Consent' } },
-      { resource: JSON.parse(consent('Patient/p2')), request: { method: 'POST', url: 'Consent' } },
+      { resource: consentResource('Patient/p1'), request: { method: 'POST', url: 'Consent' } },
+      { resource: consentResource('Patient/p2'), request: { method: 'POST', url: 'Consent' } },
       { request: { method: 'GET', url: 'Consent/c9' } },
     ]) })).toEqual({ kind: 'patients', patientIds: ['p1', 'p2'] })
     expect(consentChangeOf({ method: 'POST', resourcePath: '', body: bundle([{ request: { method: 'DELETE', url: 'Consent/c1' } }]) })).toEqual({ kind: 'every' })

@@ -4,6 +4,7 @@
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import type ProtocolMapperRepresentation from '@keycloak/keycloak-admin-client/lib/defs/protocolMapperRepresentation'
 import { logger } from './logger'
+import { getAttr } from './keycloak-component-config'
 
 /** A Keycloak user attribute emitted as a token claim. */
 export interface SmartMapperDefinition {
@@ -185,8 +186,8 @@ export async function getSmartMapperStatus(
         .map((m) => ({
           id: m.id,
           name: m.name ?? '',
-          claimName: m.config?.['claim.name'] ?? '',
-          userAttribute: m.config?.['user.attribute'] ?? '',
+          claimName: getAttr(m.config, 'claim.name') ?? '',
+          userAttribute: getAttr(m.config, 'user.attribute') ?? '',
           accessTokenClaim: m.config?.['access.token.claim'] === 'true',
           idTokenClaim: m.config?.['id.token.claim'] === 'true',
           userinfoTokenClaim: m.config?.['userinfo.token.claim'] === 'true',

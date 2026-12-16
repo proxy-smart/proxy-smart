@@ -34,9 +34,9 @@ const api: ProxySmartExtensionApi = {
     if (currentTenant()) throw new AuthorizationError('Platform administration is not available inside a tenant')
     await validateAdminToken(token)
   },
-  query: async (sql, params) => {
+  query: async <Row extends Record<string, unknown>>(sql: string, params?: unknown[]) => {
     if (!hasDatabaseUrl()) throw new Error('This deployment has no database')
-    return (await getSharedPool().query(sql, params)).rows
+    return (await getSharedPool().query<Row>(sql, params)).rows
   },
   logger: {
     info: (message, meta) => logger.server.info(message, meta),

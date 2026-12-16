@@ -4,6 +4,7 @@
 import type KeycloakAdminClient from '@keycloak/keycloak-admin-client'
 import type UserRepresentation from '@keycloak/keycloak-admin-client/lib/defs/userRepresentation.js'
 import { parseFhirPersons } from './fhir-person-associations'
+import { getAttr } from './keycloak-component-config'
 import type { AdminAccess } from './admin-roles'
 
 type KeycloakUser = UserRepresentation
@@ -73,7 +74,8 @@ export async function requireAdminClient(
 }
 
 export function mapHealthcareUser(user: KeycloakUser) {
-  const fhirPersons = parseFhirPersons(user.attributes?.fhir_persons?.[0])
+  const fhirPersons = parseFhirPersons(getAttr(user.attributes, 'fhir_persons'))
+  const lastLogin = getAttr(user.attributes, 'lastLogin')
 
   return {
     id: user.id ?? '',
@@ -84,11 +86,11 @@ export function mapHealthcareUser(user: KeycloakUser) {
     enabled: user.enabled ?? false,
     attributes: user.attributes ?? {},
     createdTimestamp: user.createdTimestamp ?? 0,
-    lastLogin: user.attributes?.lastLogin?.[0] ? Number(user.attributes.lastLogin[0]) : null,
-    organization: user.attributes?.organization?.[0],
+    lastLogin: lastLogin ? Number(lastLogin) : null,
+    organization: getAttr(user.attributes, 'organization'),
     fhirPersons,
     emailVerified: user.emailVerified,
-    fhirUser: user.attributes?.fhirUser?.[0]
+    fhirUser: getAttr(user.attributes, 'fhirUser')
   }
 }
 
@@ -142,9 +144,9 @@ export async function setUserAttribute(
 }
 
 export function getUserAttribute(user: KeycloakUser, attributeName: string): string {
-  return user.attributes?.[attributeName]?.[0] ?? ''
+  return getAttr(user.attributes, attributeName) ?? ''
 }
 
 export function getUserAttributeBoolean(user: KeycloakUser, attributeName: string): boolean {
-  return user.attributes?.[attributeName]?.[0] === 'true'
+  return getAttr(user.attributes, attributeName) === 'true'
 }

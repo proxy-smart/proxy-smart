@@ -177,7 +177,7 @@ export class OAuthMetricsLogger extends EventJournal<OAuthFlowEvent, OAuthAnalyt
       ? 'unhealthy'
       : sampled && errorRate >= ERROR_RATE_DEGRADED_PERCENT ? 'degraded' : 'healthy'
     const slow = sampled && responseTime > RESPONSE_TIME_ALERT_MS
-    const oldest = this.events[this.events.length - 1]
+    const oldest = this.events.at(-1)
     const truncated = this.events.length >= this.ringBufferSize
       && oldest !== undefined && Date.parse(oldest.timestamp) > Date.now() - this.analyticsWindowMs
 

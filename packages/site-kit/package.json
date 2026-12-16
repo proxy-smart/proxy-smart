@@ -23,16 +23,16 @@
   },
   "files": ["src", "css"],
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsgo --noEmit",
     "test": "bun test",
     "lint": "eslint ."
   },
   "peerDependencies": {
-    "hono": "^4.13.5"
+    "hono": "^4.13.5 || ^5.0.0"
   },
   "devDependencies": {
     "@types/bun": "~1.4.5",
-    "hono": "^4.13.18",
+    "hono": "^5.0.3",
     "typescript": "^6.0.3"
   }
 }

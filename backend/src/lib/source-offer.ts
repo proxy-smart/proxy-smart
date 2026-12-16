@@ -31,7 +31,7 @@ export function commitFromVersion(version: string): string | null {
   // At least three segments: a lone all-digit build number is valid hex but no commit.
   const prerelease = version.split('-').slice(1).join('-')
   const parts = prerelease.split('.')
-  const last = parts[parts.length - 1] ?? ''
+  const last = parts.at(-1) ?? ''
   return parts.length >= 3 && isSha(last) ? last : null
 }
 
