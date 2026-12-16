@@ -405,7 +405,7 @@ describe('Consent Enforcement E2E', () => {
   // ---------------------------------------------------------------------------
 
   describe('audit-only mode', () => {
-    it.serial('should always PERMIT in audit-only mode (even without consent)', async () => {
+    it.serial('should report deny in audit-only mode without consent (the route decides whether to block)', async () => {
       setConsentConfig({ mode: 'audit-only' })
       // Empty — no consents
       mockFhirConsentResponse([])
@@ -419,11 +419,6 @@ describe('Consent Enforcement E2E', () => {
         'Bearer tok',
       )
 
-      // In audit-only, the decision still reports "deny" internally,
-      // but the proxy route won't enforce it.
-      // The consent service itself returns the real decision.
-      // It is the ROUTE that checks getConsentConfig().mode === 'enforce' before blocking.
-      // So at the service level, this should still be 'deny'.
       expect(result.decision).toBe('deny')
       expect(result.reason).toContain('No valid consent')
     })

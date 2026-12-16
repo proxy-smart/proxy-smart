@@ -26,8 +26,7 @@ describe('Route modules integration (mounted into test Elysia app)', () => {
 
   it('public status says whether the deployment is up and which version, and nothing about its upstreams', async () => {
     const res = await buildAppWithRoutes().handle(new Request('http://localhost/status'))
-    expect([200, 422]).toContain(res.status)
-    if (res.status === 422) return
+    expect(res.status).toBe(200)
 
     const data = await jsonBody(res, z.record(z.string(), z.unknown()))
     expect(Object.keys(data).sort()).toEqual(['overall', 'timestamp', 'version'])
