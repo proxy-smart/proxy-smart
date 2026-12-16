@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.14-beta.202612161617.c54f3abb8] - 2026-12-16
+
+### 🔧 Maintenance
+
+- **keycloak**: bump the server to 26.8.3
+
+
 ## [0.9.13-beta.202612152355.bd231b1f0] - 2026-12-16
 
 ### 🔧 Maintenance
