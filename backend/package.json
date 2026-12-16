@@ -43,7 +43,7 @@
     "brandc": "^0.9.0",
     "date-fns": "^4.4.0",
     "elysia": "^1.4.32",
-    "hono": "^4.13.27",
+    "hono": "^5.0.3",
     "jose": "^6.3.1",
     "jsonwebtoken": "^9.0.3",
     "kill-the-clipboard": "^1.1.0",

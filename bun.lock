@@ -56,7 +56,7 @@
         "brandc": "^0.9.0",
         "date-fns": "^4.4.0",
         "elysia": "^1.4.32",
-        "hono": "^4.13.27",
+        "hono": "^5.0.3",
         "jose": "^6.3.1",
         "jsonwebtoken": "^9.0.3",
         "kill-the-clipboard": "^1.1.0",
@@ -191,11 +191,11 @@
       "version": "0.3.0",
       "devDependencies": {
         "@types/bun": "~1.4.5",
-        "hono": "^4.13.27",
+        "hono": "^5.0.3",
         "typescript": "^6.0.3",
       },
       "peerDependencies": {
-        "hono": "^4.13.5",
+        "hono": "^4.13.5 || ^5.0.0",
       },
     },
   },
@@ -1331,7 +1331,7 @@
 
     "hermes-parser": ["hermes-parser@0.25.1", "", { "dependencies": { "hermes-estree": "0.25.1" } }, "sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA=="],
 
-    "hono": ["hono@4.13.27", "", {}, "sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ=="],
+    "hono": ["hono@5.0.3", "", {}, "sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw=="],
 
     "hookable": ["hookable@5.5.3", "", {}, "sha512-Yc+BQe8SvoXH1643Qez1zqLRmbA5rCL+sSmk6TVos0LWVfNIB7PGncdlId77WzLGSIB5KaWgTaNTs2lNVEI6VQ=="],
 

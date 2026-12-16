@@ -28,11 +28,11 @@
     "lint": "eslint ."
   },
   "peerDependencies": {
-    "hono": "^4.13.5"
+    "hono": "^4.13.5 || ^5.0.0"
   },
   "devDependencies": {
     "@types/bun": "~1.4.5",
-    "hono": "^4.13.27",
+    "hono": "^5.0.3",
     "typescript": "^6.0.3"
   }
 }
