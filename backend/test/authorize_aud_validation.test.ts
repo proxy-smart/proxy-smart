@@ -56,7 +56,7 @@ const ORIGINAL_FETCH = globalThis.fetch
  * The client's redirect_uri is registered, so a refusal goes back to it as an error
  * redirect (RFC 6749 §4.1.2.1) and an accepted request is redirected without one.
  */
-describe.serial('Authorize endpoint aud/resource validation', () => {
+describe('Authorize endpoint aud/resource validation', () => {
   useTestEnv({
     KEYCLOAK_BASE_URL: TEST_KC_BASE_URL,
     KEYCLOAK_REALM: 'test-realm',
@@ -121,34 +121,34 @@ describe.serial('Authorize endpoint aud/resource validation', () => {
   // VALID aud/resource values
   // ────────────────────────────────────────────────────────────────────────────
 
-  it('accepts aud naming the base of a configured FHIR server', async () => {
+  it.serial('accepts aud naming the base of a configured FHIR server', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({ aud: await configuredBase() })))
     expectAccepted(res)
   })
 
-  it('accepts resource parameter (RFC 8707 synonym for aud)', async () => {
+  it.serial('accepts resource parameter (RFC 8707 synonym for aud)', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({ resource: await configuredBase() })))
     expectAccepted(res)
   })
 
-  it('refuses an aud under the proxy name that names no configured server', async () => {
+  it.serial('refuses an aud under the proxy name that names no configured server', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       aud: 'http://localhost:8445/proxy-smart-backend/some-server/R4'
     })))
     expectRefused(res, 'invalid_target')
   })
 
-  it('refuses a path below a FHIR base, which is a resource rather than the server', async () => {
+  it.serial('refuses a path below a FHIR base, which is a resource rather than the server', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({ aud: `${await configuredBase()}/Patient` })))
     expectRefused(res, 'invalid_target')
   })
 
-  it('a SMART request has to name its FHIR server', async () => {
+  it.serial('a SMART request has to name its FHIR server', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({ scope: 'openid launch/patient patient/*.rs' })))
     expect(expectRefused(res).get('error_description')).toContain('aud')
   })
 
-  it('accepts MCP endpoint URL as aud (MCP spec Section 2.5.1)', async () => {
+  it.serial('accepts MCP endpoint URL as aud (MCP spec Section 2.5.1)', async () => {
     // MCP clients send resource=baseUrl+mcpPath per RFC 8707
     // config.mcp.path defaults to '/mcp'
     const res = await authRoutes.handle(new Request(authorizeUrl({
@@ -157,21 +157,21 @@ describe.serial('Authorize endpoint aud/resource validation', () => {
     expectAccepted(res)
   })
 
-  it('accepts MCP endpoint URL as resource parameter', async () => {
+  it.serial('accepts MCP endpoint URL as resource parameter', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       resource: 'http://localhost:8445/mcp'
     })))
     expectAccepted(res)
   })
 
-  it('accepts MCP endpoint sub-path (e.g., /mcp/sse)', async () => {
+  it.serial('accepts MCP endpoint sub-path (e.g., /mcp/sse)', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       resource: 'http://localhost:8445/mcp/sse'
     })))
     expectAccepted(res)
   })
 
-  it('passes through without aud when the request is not for a FHIR server', async () => {
+  it.serial('passes through without aud when the request is not for a FHIR server', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({})))
     expectAccepted(res)
   })
@@ -180,21 +180,21 @@ describe.serial('Authorize endpoint aud/resource validation', () => {
   // INVALID aud/resource values
   // ────────────────────────────────────────────────────────────────────────────
 
-  it('rejects aud pointing to an unknown server', async () => {
+  it.serial('rejects aud pointing to an unknown server', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       aud: 'https://evil.example.com/fhir'
     })))
     expect(expectRefused(res, 'invalid_target').get('error_description')).toContain('aud')
   })
 
-  it('rejects resource pointing to an unrelated URL', async () => {
+  it.serial('rejects resource pointing to an unrelated URL', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       resource: 'https://attacker.com/api'
     })))
     expectRefused(res, 'invalid_target')
   })
 
-  it('rejects aud that is a prefix attack (similar but not matching)', async () => {
+  it.serial('rejects aud that is a prefix attack (similar but not matching)', async () => {
     // e.g., http://localhost:8445/proxy-smart-backend-evil/ should NOT match
     // because fhirBasePrefix is http://localhost:8445/proxy-smart-backend/
     const res = await authRoutes.handle(new Request(authorizeUrl({
@@ -203,14 +203,14 @@ describe.serial('Authorize endpoint aud/resource validation', () => {
     expectRefused(res, 'invalid_target')
   })
 
-  it('rejects aud matching MCP path prefix but different base URL', async () => {
+  it.serial('rejects aud matching MCP path prefix but different base URL', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       aud: 'https://evil.com/mcp'
     })))
     expectRefused(res, 'invalid_target')
   })
 
-  it('rejects aud that is a partial MCP endpoint match (e.g., /mcpevil)', async () => {
+  it.serial('rejects aud that is a partial MCP endpoint match (e.g., /mcpevil)', async () => {
     // Must be exactly /mcp or /mcp/... not /mcpevil
     const res = await authRoutes.handle(new Request(authorizeUrl({
       aud: 'http://localhost:8445/mcpevil'
@@ -222,7 +222,7 @@ describe.serial('Authorize endpoint aud/resource validation', () => {
   // Edge cases
   // ────────────────────────────────────────────────────────────────────────────
 
-  it('refuses a resource named beside aud that the app was not granted (RFC 8707 invalid_target)', async () => {
+  it.serial('refuses a resource named beside aud that the app was not granted (RFC 8707 invalid_target)', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       aud: 'http://localhost:8445/mcp',
       resource: 'https://evil.example.com/fhir'
@@ -230,7 +230,7 @@ describe.serial('Authorize endpoint aud/resource validation', () => {
     expectRefused(res, 'invalid_target')
   })
 
-  it('accepts a resource beside aud that only repeats it', async () => {
+  it.serial('accepts a resource beside aud that only repeats it', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       aud: 'http://localhost:8445/mcp',
       resource: 'http://localhost:8445/mcp/'
@@ -238,7 +238,7 @@ describe.serial('Authorize endpoint aud/resource validation', () => {
     expectAccepted(res)
   })
 
-  it('uses resource when aud is absent', async () => {
+  it.serial('uses resource when aud is absent', async () => {
     const res = await authRoutes.handle(new Request(authorizeUrl({
       resource: 'https://evil.example.com/fhir'
     })))

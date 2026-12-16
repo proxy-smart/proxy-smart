@@ -48,32 +48,32 @@ const forwarded = () => keycloak.last().params
 const resolver = createResourceAudienceResolver(adminResourceClientSource(async () => provisioning.admin))
 provisioning.admin.clients.find = async () => realmClients
 
-describe.serial('a second FHIR server gets its own resource indicator', () => {
+describe('a second FHIR server gets its own resource indicator', () => {
   useTestEnv()
 
   beforeEach(() => {
     keycloak.reset()
   })
 
-  it('provisions exactly one new resource client, for the second server', () => {
+  it.serial('provisions exactly one new resource client, for the second server', () => {
     expect(provisioning.created).toHaveLength(1)
     expect(provisioning.created[0]?.attributes?.resource_url).toBe(SECOND)
   })
 
-  it('client_credentials with resource=<second base> is forwarded instead of answered invalid_target', async () => {
+  it.serial('client_credentials with resource=<second base> is forwarded instead of answered invalid_target', async () => {
     const response = await requestToken({ grant_type: 'client_credentials', client_id: 'svc', client_secret: 's', resource: SECOND })
 
     expect(response.status).toBe(200)
     expect(forwarded().get('resource')).toBe(SECOND)
   })
 
-  it('client_credentials without resource still binds to the first server', async () => {
+  it.serial('client_credentials without resource still binds to the first server', async () => {
     await requestToken({ grant_type: 'client_credentials', client_id: 'svc', client_secret: 's' })
 
     expect(forwarded().get('resource')).toBe(FIRST)
   })
 
-  it('token exchange with resource=<second base> names the second server resource client as audience', async () => {
+  it.serial('token exchange with resource=<second base> names the second server resource client as audience', async () => {
     await requestToken({
       grant_type: TOKEN_EXCHANGE,
       subject_token: 'access-token-xyz',
@@ -86,7 +86,7 @@ describe.serial('a second FHIR server gets its own resource indicator', () => {
     expect(forwarded().get('audience')).toBe(secondClient)
   })
 
-  it('audience binding accepts a token narrowed to the second server only on that server', async () => {
+  it.serial('audience binding accepts a token narrowed to the second server only on that server', async () => {
     expect((await fhirAudienceBinding([SECOND], [SECOND], resolver)).bound).toBe(true)
     expect((await fhirAudienceBinding([SECOND], [FIRST], resolver)).bound).toBe(false)
     expect((await fhirAudienceBinding([secondClient], [SECOND], resolver)).bound).toBe(true)
@@ -94,12 +94,12 @@ describe.serial('a second FHIR server gets its own resource indicator', () => {
     expect((await fhirAudienceBinding(['fhir-resource-server'], [SECOND], resolver)).bound).toBe(false)
   })
 
-  it('audience binding refuses a token naming both servers resource clients, since it was not narrowed', async () => {
+  it.serial('audience binding refuses a token naming both servers resource clients, since it was not narrowed', async () => {
     const binding = await fhirAudienceBinding(['fhir-resource-server', secondClient], [FIRST], resolver)
     expect(binding.bound).toBe(false)
   })
 
-  it('an unregistered resource is still invalid_target', async () => {
+  it.serial('an unregistered resource is still invalid_target', async () => {
     const response = await requestToken({ grant_type: 'client_credentials', client_id: 'svc', client_secret: 's', resource: 'https://unknown.example.com/fhir' })
 
     expect(response.status).toBe(400)

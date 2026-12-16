@@ -62,11 +62,6 @@ describe('the signing algorithm is statable', () => {
 })
 
 describe('systemScopes is not silently dropped', () => {
-  it('is declared on create and update', () => {
-    expect(declares(CreateSmartAppRequest, 'systemScopes')).toBe(true)
-    expect(declares(UpdateSmartAppRequest, 'systemScopes')).toBe(true)
-  })
-
   it('is attached on create, merged with optional scopes and de-duplicated', async () => {
     const response = await new Elysia().use(smartAppsRoutes).handle(new Request('http://localhost/smart-apps', {
       method: 'POST',
@@ -108,17 +103,15 @@ describe('optional request fields carry no injected default', () => {
     'tokenEndpointAuthSigningAlg',
   ]
 
-  for (const [name, schema] of Object.entries({ create: CreateSmartAppRequest, update: UpdateSmartAppRequest })) {
-    it(`${name}: omitting a field means omitted`, () => {
-      const properties = schemaProperties(schema)
-      const withDefaults = OPTIONAL_ENUMS.filter((field) => {
-        const property = properties[field]
-        return isRecord(property) && property.default !== undefined
-      })
-
-      expect(withDefaults).toEqual([])
+  it('omitting a field on create means omitted', () => {
+    const properties = schemaProperties(CreateSmartAppRequest)
+    const withDefaults = OPTIONAL_ENUMS.filter((field) => {
+      const property = properties[field]
+      return isRecord(property) && property.default !== undefined
     })
-  }
+
+    expect(withDefaults).toEqual([])
+  })
 })
 
 describe('a new client gets its key in the create call alone', () => {

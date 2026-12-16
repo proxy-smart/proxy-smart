@@ -29,8 +29,8 @@ afterEach(async () => {
   if (existsSync(FILE)) unlinkSync(FILE)
 })
 
-describe.serial('App Store Config — file fallback', () => {
-  it('hides and shows apps, persisting the hidden list', async () => {
+describe('App Store Config — file fallback', () => {
+  it.serial('hides and shows apps, persisting the hidden list', async () => {
     await hideApp('app-a')
     await hideApp('app-b')
     expect(getHiddenAppIds().sort()).toEqual(['app-a', 'app-b'])
@@ -39,13 +39,13 @@ describe.serial('App Store Config — file fallback', () => {
     expect(getHiddenAppIds()).toEqual(['app-b'])
   })
 
-  it('hideApp is idempotent', async () => {
+  it.serial('hideApp is idempotent', async () => {
     await hideApp('dup')
     await hideApp('dup')
     expect(getHiddenAppIds()).toEqual(['dup'])
   })
 
-  it('publishes and unpublishes registered apps (upsert by clientId)', async () => {
+  it.serial('publishes and unpublishes registered apps (upsert by clientId)', async () => {
     await publishApp({
       clientId: 'c1',
       name: 'One',
@@ -68,7 +68,7 @@ describe.serial('App Store Config — file fallback', () => {
     expect(getPublishedApps()).toHaveLength(0)
   })
 
-  it('persists the config to the seeded DATA_DIR/app-store-config.json', async () => {
+  it.serial('persists the config to the seeded DATA_DIR/app-store-config.json', async () => {
     await hideApp('persist-me')
     // Allow the background durable write kicked off by save() to flush.
     await adminConfigStore.set('app-store', getAppStoreConfig())
@@ -77,7 +77,7 @@ describe.serial('App Store Config — file fallback', () => {
     expect(onDisk.hiddenAppIds).toContain('persist-me')
   })
 
-  it('survives a simulated restart by reloading from disk', async () => {
+  it.serial('survives a simulated restart by reloading from disk', async () => {
     await hideApp('survivor')
     await adminConfigStore.set('app-store', getAppStoreConfig())
 
@@ -86,7 +86,7 @@ describe.serial('App Store Config — file fallback', () => {
     expect(getHiddenAppIds()).toContain('survivor')
   })
 
-  it('reads the published apps from the file the image seeds', () => {
+  it.serial('reads the published apps from the file the image seeds', () => {
     writeFileSync(FILE, JSON.stringify({
       hiddenAppIds: [],
       publishedApps: [{ clientId: 'seeded-app', name: 'Seeded', description: 'd', launchUrl: 'https://example.test/', category: 'clinical' }],
@@ -96,7 +96,7 @@ describe.serial('App Store Config — file fallback', () => {
     expect(getPublishedApps().map((app) => app.clientId)).toEqual(['seeded-app'])
   })
 
-  it('keeps reading a file already written under the store key', () => {
+  it.serial('keeps reading a file already written under the store key', () => {
     const written = join(DATA_DIR, 'app-store.json')
     writeFileSync(FILE, JSON.stringify({ hiddenAppIds: [], publishedApps: [] }))
     writeFileSync(written, JSON.stringify({
@@ -113,7 +113,7 @@ describe.serial('App Store Config — file fallback', () => {
     }
   })
 
-  it('stamps updatedAt on every change', async () => {
+  it.serial('stamps updatedAt on every change', async () => {
     writeFileSync(FILE, JSON.stringify({ hiddenAppIds: [], publishedApps: [], updatedAt: '2000-01-01T00:00:00.000Z' }))
     adminConfigStore.invalidate('app-store')
 

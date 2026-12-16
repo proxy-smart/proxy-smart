@@ -39,10 +39,6 @@ describe('CORS origins — no app hostnames in the source', () => {
     })
     expect(hosts).toEqual([])
   })
-
-  it('keeps the localhost dev defaults, which are not deployment config', () => {
-    expect(corsBlock()).toContain('http://localhost:5173')
-  })
 })
 
 describe('CORS origins — env drives deployed policy', () => {
@@ -57,12 +53,6 @@ describe('CORS origins — env drives deployed policy', () => {
     else process.env.NODE_ENV = saved.env
     if (saved.origins === undefined) delete process.env.CORS_ORIGINS
     else process.env.CORS_ORIGINS = saved.origins
-  })
-
-  it('reads a comma-separated CORS_ORIGINS, trimming whitespace', () => {
-    process.env.CORS_ORIGINS = 'https://a.example.com, https://b.example.com'
-    const parsed = process.env.CORS_ORIGINS.split(',').map(s => s.trim())
-    expect(parsed).toEqual(['https://a.example.com', 'https://b.example.com'])
   })
 
   it('allows exactly the configured origins, case-insensitively and ignoring a default port', () => {

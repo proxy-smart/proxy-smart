@@ -343,8 +343,7 @@ describe('SMART Scope Enforcement', () => {
       expect(result.allowed).toBe(true)
     })
 
-    it('should allow POST _search with write scope (v1 write includes search capability)', () => {
-      // v1 write scope does NOT grant search — write is only for mutations
+    it('should deny POST _search with write scope (v1 write does not include search)', () => {
       const ctx = practitionerContext({ tokenPayload: { scope: 'patient/Patient.write' }, resourcePath: 'Patient/_search', method: 'POST' })
       const result = enforceScopeAccess(ctx)
       expect(result.allowed).toBe(false)

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.14-alpha.202612162102.97acab198] - 2026-12-16
+
+### 🔧 Maintenance
+
+- **backend**: run tests that share state one at a time
+- **backend**: drop tests that repeat others or never reach the code
+- **backend**: keep checks next to the tests that stay
+- **backend**: cover route and analytics behaviour that had no direct test
+
+
 ## [0.9.14-beta.202612161715.af85ef665] - 2026-12-16
 
 ### 🐛 Bug Fixes

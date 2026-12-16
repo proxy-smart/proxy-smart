@@ -8,7 +8,7 @@
  * Token requests are the thing counted: one per lifetime, not one per call.
  */
 
-import { describe, it, expect } from 'bun:test'
+import { afterEach, describe, it, expect, setSystemTime } from 'bun:test'
 import { createAdminClientFactory, type AdminConnection } from '../src/lib/kc-admin-factory'
 import { AdminApiHealth } from '../src/lib/keycloak-admin-health'
 
@@ -82,6 +82,8 @@ async function withKeycloak(
 }
 
 describe('createAdminClientFactory', () => {
+  afterEach(() => { setSystemTime() })
+
   it('authenticates once for many callers', async () => {
     await withKeycloak({}, async (fake) => {
       const factory = createAdminClientFactory(() => fake.connection)
@@ -119,7 +121,7 @@ describe('createAdminClientFactory', () => {
     })
   })
 
-  it('re-authenticates once the token is near expiry', async () => {
+  it.serial('re-authenticates once the token is near expiry', async () => {
     // Below the safety margin, so TokenCache floors the lifetime at one second.
     await withKeycloak({ expiresIn: 1 }, async (fake) => {
       const factory = createAdminClientFactory(() => fake.connection)
@@ -127,7 +129,7 @@ describe('createAdminClientFactory', () => {
       await factory.getClient()
       expect(fake.tokenRequests).toBe(1)
 
-      await Bun.sleep(1100)
+      setSystemTime(new Date(Date.now() + 1100))
       await factory.getClient()
 
       expect(fake.tokenRequests).toBe(2)

@@ -32,47 +32,47 @@ afterAll(() => {
   rmSync(dataDir, { recursive: true, force: true })
 })
 
-describe.serial('FHIR_SERVER_BASE', () => {
-  describe.serial('unset', () => {
+describe('FHIR_SERVER_BASE', () => {
+  describe('unset', () => {
     useTestEnv({ FHIR_SERVER_BASE: undefined })
-    it('configures no FHIR server', () => {
+    it.serial('configures no FHIR server', () => {
       expect(config.fhir.serverBases).toEqual([])
     })
   })
 
-  describe.serial('empty', () => {
+  describe('empty', () => {
     useTestEnv({ FHIR_SERVER_BASE: ' , ' })
-    it('configures no FHIR server', () => {
+    it.serial('configures no FHIR server', () => {
       expect(config.fhir.serverBases).toEqual([])
     })
   })
 
-  describe.serial('set', () => {
+  describe('set', () => {
     useTestEnv({ FHIR_SERVER_BASE: 'http://a.test/fhir, http://b.test/fhir' })
-    it('lists every base', () => {
+    it.serial('lists every base', () => {
       expect(config.fhir.serverBases).toEqual(['http://a.test/fhir', 'http://b.test/fhir'])
     })
   })
 })
 
-describe.serial('a deployment that starts with no FHIR server', () => {
-  it('starts, discovers no server and probes nothing', async () => {
+describe('a deployment that starts with no FHIR server', () => {
+  it.serial('starts, discovers no server and probes nothing', async () => {
     await initializeFhirServers()
     expect(await store.getAllServers()).toEqual([])
     expect(probed).toEqual([])
   })
 
-  it('reports FHIR as not configured, and the system as healthy', async () => {
+  it.serial('reports FHIR as not configured, and the system as healthy', async () => {
     const status = await collectSystemStatus(true)
     expect(status.fhir).toEqual({ status: 'not_configured', totalServers: 0, healthyServers: 0, servers: [] })
     expect(status.overall).toBe('healthy')
   })
 
-  it('has no default server to mint SMART Health Links against', async () => {
+  it.serial('has no default server to mint SMART Health Links against', async () => {
     expect(await getDefaultFhirServer()).toBeNull()
   })
 
-  it('reports a server registered through the admin API', async () => {
+  it.serial('reports a server registered through the admin API', async () => {
     const added = await store.addServer('http://registered.test/fhir')
     const status = await collectSystemStatus(true)
     expect(status.fhir.totalServers).toBe(1)
@@ -80,7 +80,7 @@ describe.serial('a deployment that starts with no FHIR server', () => {
     expect(await getDefaultFhirServer()).toEqual({ url: 'http://registered.test/fhir', identifier: added.identifier })
   })
 
-  it('keeps a tenant host from reading the deployment\'s cached status, and says its operator controls are elsewhere', async () => {
+  it.serial('keeps a tenant host from reading the deployment\'s cached status, and says its operator controls are elsewhere', async () => {
     const deployment = await collectSystemStatus(true)
     expect(deployment).toMatchObject({ operatorControls: true, fhir: { totalServers: 1 } })
     const tenant = await runInTenant({ realm: 'acme', origin: 'https://acme.example.org' }, () => collectSystemStatus())

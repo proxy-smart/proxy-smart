@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: Max Health Inc.
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+import { afterEach, beforeAll, describe, expect, it, setSystemTime } from 'bun:test'
+import { Elysia } from 'elysia'
+import { decryptSHLFile } from 'kill-the-clipboard'
+import { z } from 'zod'
+import { signTestToken } from './helpers/jwt-test-keys'
+import { config } from '../src/config'
+import { mockFhirServerStore } from './helpers/fhir-server-store'
+import { fakeFetch, jsonResponse } from './helpers/fake-fetch'
+import { BASE_TEST_ENV, TEST_BASE_URL, testRequest, useSuiteEnv } from './helpers/test-env'
+import { ErrorBody } from './helpers/error-body'
+import { jsonBody } from './helpers/http'
+
+const FHIR = 'http://fhir.test/fhir'
+const PASSCODE = 'correct-horse'
+const SIGNATURE = 'data:image/png;base64,AAAA'
+const MINUTE = 60_000
+
+let defaultServer: { url: string; identifier: string } | null = { url: FHIR, identifier: 'hapi' }
+mockFhirServerStore({ getDefaultFhirServer: async () => defaultServer })
+
+const { shlRoutes } = await import('../src/routes/api/shl')
+const api = new Elysia({ prefix: '/api' }).use(shlRoutes)
+
+const revokedShares = new Set<string>()
+const auditEvents: string[] = []
+const shortened: string[] = []
+
+function upstream(url: string, init?: RequestInit): Response {
+  const { pathname, searchParams } = new URL(url)
+  if (pathname.endsWith('/protocol/openid-connect/token')) return jsonResponse({ access_token: 'service-token', expires_in: 300 })
+  if (pathname === '/api/shorten') {
+    shortened.push(String(init?.body))
+    return jsonResponse({ short_url: 'http://short.test/x' })
+  }
+  if (pathname === '/fhir/AuditEvent') {
+    auditEvents.push(String(init?.body))
+    return jsonResponse({ resourceType: 'AuditEvent', id: 'a1' }, 201)
+  }
+  if (pathname !== '/fhir/Consent') return new Response('Not Found', { status: 404 })
+  if (init?.method === 'POST') return jsonResponse({ resourceType: 'Consent', id: 'c1' }, 201)
+  const shlId = searchParams.get('identifier')?.split('|').pop() ?? ''
+  const entry = revokedShares.has(shlId) ? [{ resource: { resourceType: 'Consent', status: 'inactive' } }] : []
+  return jsonResponse({ resourceType: 'Bundle', type: 'searchset', entry })
+}
+
+const CreatedShare = z.object({ shlinkPayload: z.string(), viewerUrl: z.string(), shortUrl: z.string().optional(), expiresAt: z.iso.datetime() })
+const ShortenRequest = z.object({ url: z.string(), expires_at: z.iso.datetime() })
+const LinkPayload = z.object({ url: z.url(), key: z.string(), exp: z.number(), flag: z.string().optional(), label: z.string().optional() })
+const Manifest = z.object({ files: z.tuple([z.object({ contentType: z.literal('application/smart-api-access'), embedded: z.string() })]) })
+const AccessDocument = z.object({
+  access_token: z.string(),
+  patient: z.string(),
+  aud: z.string(),
+  expires_in: z.number(),
+})
+const RemainingAttempts = z.object({ remainingAttempts: z.number() })
+const Attested = z.object({ name: z.string(), nameSource: z.string(), signedAt: z.iso.datetime() })
+
+type Link = z.infer<typeof LinkPayload>
+
+function post(path: string, body: Record<string, unknown>, token?: string): Promise<Response> {
+  const headers = new Headers({ 'content-type': 'application/json' })
+  if (token) headers.set('authorization', `Bearer ${token}`)
+  return api.handle(testRequest(path, { method: 'POST', headers, body: JSON.stringify(body) }))
+}
+
+const patientToken = () => signTestToken({
+  aud: `${config.baseUrl}/${config.name}/`,
+  extra: { patient: 'p1' },
+})
+
+const create = (body: Record<string, unknown> = {}) => post('/api/shl', body, patientToken())
+
+async function minted(body: Record<string, unknown> = {}): Promise<{ link: Link; expiresAt: number }> {
+  const res = await create(body)
+  expect(res.status).toBe(200)
+  const created = await jsonBody(res, CreatedShare)
+  const link = LinkPayload.parse(JSON.parse(Buffer.from(created.shlinkPayload, 'base64url').toString('utf8')))
+  return { link, expiresAt: Date.parse(created.expiresAt) }
+}
+
+const open = (link: Link, body: Record<string, unknown> = {}) => post(new URL(link.url).pathname, { recipient: 'Clinic', ...body })
+
+const idOf = (link: Link) => new URL(link.url).pathname.split('/').pop() ?? ''
+
+async function accessDocument(link: Link, body: Record<string, unknown> = {}): Promise<z.infer<typeof AccessDocument>> {
+  const res = await open(link, body)
+  expect(res.status).toBe(200)
+  const { files: [file] } = await jsonBody(res, Manifest)
+  const { content } = await decryptSHLFile({ jwe: file.embedded, key: link.key })
+  return AccessDocument.parse(JSON.parse(content))
+}
+
+async function sessionToken(link: Link): Promise<string> {
+  return (await accessDocument(link)).access_token
+}
+
+describe('SMART Health Link routes', () => {
+  useSuiteEnv({ ...BASE_TEST_ENV, SHL_EXCHANGE_CLIENT_SECRET: 'shl-secret', URL_SHORTENER_BASE: 'http://short.test', URL_SHORTENER_ENABLED: undefined })
+
+  beforeAll(() => {
+    globalThis.fetch = fakeFetch(upstream)
+  })
+
+  afterEach(() => {
+    setSystemTime()
+    defaultServer = { url: FHIR, identifier: 'hapi' }
+  })
+
+  describe('creating a link', () => {
+    async function lifetimeMinutes(body: Record<string, unknown>): Promise<number> {
+      const now = Date.now()
+      setSystemTime(new Date(now))
+      const res = await create(body)
+      expect(res.status).toBe(200)
+      return (Date.parse((await jsonBody(res, CreatedShare)).expiresAt) - now) / MINUTE
+    }
+
+    it.serial('needs a valid token that names a patient', async () => {
+      expect((await post('/api/shl', {})).status).toBe(401)
+      expect((await post('/api/shl', {}, 'not-a-jwt')).status).toBe(401)
+    })
+
+    it.serial('lasts an hour unless asked otherwise', async () => {
+      expect(await lifetimeMinutes({})).toBe(60)
+      expect(await lifetimeMinutes({ expiresInMinutes: 240 })).toBe(240)
+    })
+
+    it.serial('never lasts longer than 72 hours', async () => {
+      expect(await lifetimeMinutes({ expiresInMinutes: 4320 })).toBe(4320)
+      expect(await lifetimeMinutes({ expiresInMinutes: 99_999 })).toBe(4320)
+    })
+
+    it.serial('refuses a lifetime below one minute', async () => {
+      expect(await lifetimeMinutes({ expiresInMinutes: 1 })).toBe(1)
+      for (const expiresInMinutes of [0, -100]) {
+        expect((await create({ expiresInMinutes })).status).toBe(422)
+      }
+    })
+
+    it.serial('puts the same expiry, the label and the passcode flag into the link', async () => {
+      const { link, expiresAt } = await minted({ label: 'Cardiology', passcode: PASSCODE })
+      expect(link.exp).toBe(Math.floor(expiresAt / 1000))
+      expect(link.label).toBe('Cardiology')
+      expect(link.flag).toBe('P')
+    })
+
+    it.serial('shortens the viewer address on request, with the expiry of the link', async () => {
+      const created = await jsonBody(await create({ shortenUrl: true }), CreatedShare)
+      expect(created.shortUrl).toBe('http://short.test/x')
+      expect(shortened.map((body) => ShortenRequest.parse(JSON.parse(body)))).toEqual([{ url: created.viewerUrl, expires_at: created.expiresAt }])
+    })
+
+    it.serial('answers 503 while no FHIR server is configured', async () => {
+      defaultServer = null
+      expect((await create()).status).toBe(503)
+    })
+  })
+
+  describe('opening a link', () => {
+    it.serial('hands out an encrypted access document for the patient and records the open', async () => {
+      const { link, expiresAt } = await minted()
+      const access = await accessDocument(link)
+      expect(access.patient).toBe('p1')
+      expect(access.aud).toBe(`${TEST_BASE_URL}/api/shl/fhir`)
+      expect(Math.abs(Date.now() + access.expires_in * 1000 - expiresAt)).toBeLessThan(MINUTE)
+      expect(auditEvents.filter((event) => event.includes(idOf(link)))).toHaveLength(1)
+    })
+
+    it.serial('answers 404 for a link it never issued', async () => {
+      const res = await post('/api/shl/some-key/unknown-id', {})
+      expect(res.status).toBe(404)
+      expect((await jsonBody(res, ErrorBody)).error).not.toBe('')
+    })
+
+    it.serial('answers 404 once the link has expired', async () => {
+      const { link, expiresAt } = await minted({ expiresInMinutes: 5 })
+      setSystemTime(new Date(expiresAt - 1000))
+      expect((await open(link)).status).toBe(200)
+      setSystemTime(new Date(expiresAt + 1000))
+      expect((await open(link)).status).toBe(404)
+    })
+
+    it.serial('answers 404 once the patient has withdrawn the share', async () => {
+      const { link } = await minted()
+      revokedShares.add(idOf(link))
+      expect((await open(link)).status).toBe(404)
+    })
+
+    it.serial('counts down on a wrong passcode and opens with the right one', async () => {
+      const { link } = await minted({ passcode: PASSCODE })
+      const missing = await open(link)
+      expect(missing.status).toBe(401)
+      const { remainingAttempts } = await jsonBody(missing, RemainingAttempts)
+
+      const wrong = await open(link, { passcode: 'battery-staple' })
+      expect(wrong.status).toBe(401)
+      expect((await jsonBody(wrong, RemainingAttempts)).remainingAttempts).toBe(remainingAttempts - 1)
+
+      expect((await accessDocument(link, { passcode: PASSCODE })).patient).toBe('p1')
+    })
+  })
+
+  describe('signing before an upload', () => {
+    const attest = (token: string | undefined, body: Record<string, unknown> = {}) =>
+      post('/api/shl/attest', { signature: SIGNATURE, ...body }, token)
+    const uploadLink = (body: Record<string, unknown> = {}) => minted({ writeScope: { dicom: true }, ...body })
+
+    it.serial('needs the token of an open link', async () => {
+      expect((await attest(undefined, { name: 'Dr. Example' })).status).toBe(401)
+      expect((await attest('unknown-token', { name: 'Dr. Example' })).status).toBe(401)
+    })
+
+    it.serial('is refused on a read-only link', async () => {
+      const { link } = await minted()
+      expect((await attest(await sessionToken(link), { name: 'Dr. Example' })).status).toBe(403)
+    })
+
+    it.serial('needs a drawn signature and a name', async () => {
+      const token = await sessionToken((await uploadLink()).link)
+      expect((await attest(token, { name: 'Dr. Example', signature: 'Dr. Example' })).status).toBe(400)
+      expect((await attest(token, { name: '  ' })).status).toBe(400)
+    })
+
+    it.serial('takes the signer once', async () => {
+      const token = await sessionToken((await uploadLink()).link)
+      const res = await attest(token, { name: 'Dr. Example' })
+      expect(res.status).toBe(200)
+      expect(await jsonBody(res, Attested)).toMatchObject({ name: 'Dr. Example', nameSource: 'recipient' })
+      expect((await attest(token, { name: 'Dr. Other' })).status).toBe(409)
+    })
+
+    it.serial('keeps the name the patient chose', async () => {
+      const token = await sessionToken((await uploadLink({ recipientName: 'Dr. Chosen' })).link)
+      const res = await attest(token, { name: 'Dr. Other' })
+      expect(res.status).toBe(200)
+      expect(await jsonBody(res, Attested)).toMatchObject({ name: 'Dr. Chosen', nameSource: 'patient' })
+    })
+
+    it.serial('answers 410 once the link has expired or was withdrawn', async () => {
+      const expired = await uploadLink({ expiresInMinutes: 5 })
+      const expiredToken = await sessionToken(expired.link)
+      setSystemTime(new Date(expired.expiresAt + 1000))
+      expect((await attest(expiredToken, { name: 'Dr. Example' })).status).toBe(410)
+      setSystemTime()
+
+      const { link } = await uploadLink()
+      const token = await sessionToken(link)
+      revokedShares.add(idOf(link))
+      setSystemTime(new Date(Date.now() + MINUTE))
+      expect((await attest(token, { name: 'Dr. Example' })).status).toBe(410)
+    })
+  })
+})

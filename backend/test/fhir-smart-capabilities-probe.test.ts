@@ -22,8 +22,8 @@ function origin(status = 404): { probes: () => number; restore: () => void } {
 
 afterEach(() => clearFHIRMetadataCache())
 
-describe.serial("an origin server's SMART configuration", () => {
-  it('is asked for once an hour, not on every five-minute metadata refresh, when the origin serves none', async () => {
+describe("an origin server's SMART configuration", () => {
+  it.serial('is asked for once an hour, not on every five-minute metadata refresh, when the origin serves none', async () => {
     const server = origin()
     const start = Date.now()
     const clock = spyOn(Date, 'now')
@@ -39,7 +39,7 @@ describe.serial("an origin server's SMART configuration", () => {
     server.restore()
   })
 
-  it('is asked for again on the next refresh when the origin failed to answer', async () => {
+  it.serial('is asked for again on the next refresh when the origin failed to answer', async () => {
     const server = origin(503)
     const start = Date.now()
     const clock = spyOn(Date, 'now')
@@ -52,7 +52,7 @@ describe.serial("an origin server's SMART configuration", () => {
     server.restore()
   })
 
-  it('is asked for again when an admin refreshes the server', async () => {
+  it.serial('is asked for again when an admin refreshes the server', async () => {
     const server = origin()
     await getFHIRServerInfo(BASE)
     clearMetadataCache(BASE)

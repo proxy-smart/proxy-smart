@@ -118,6 +118,22 @@ describe('EventJournal', () => {
       })
     })
 
+    it('stops publishing analytics to a subscriber that left', async () => {
+      await withJournal({}, async journal => {
+        const left: number[] = []
+        const stayed: number[] = []
+        const unsubscribe = journal.subscribeAnalytics(analytics => left.push(analytics.total))
+        journal.subscribeAnalytics(analytics => stayed.push(analytics.total))
+
+        await journal.write({ kind: 'login', ok: true })
+        unsubscribe()
+        await journal.write({ kind: 'logout', ok: true })
+
+        expect(left).toEqual([1])
+        expect(stayed).toEqual([1, 2])
+      })
+    })
+
     it('excludes events older than the analytics window', async () => {
       await withDir(async dir => {
         writeJsonl(dir, [
