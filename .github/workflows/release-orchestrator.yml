@@ -30,6 +30,9 @@ on:
       version:
         description: "The version that was released"
         value: ${{ jobs.version.outputs.new_version }}
+      commit:
+        description: "The commit the version was released from"
+        value: ${{ jobs.version.outputs.release_commit }}
       changelog:
         description: "The generated changelog"
         value: ${{ jobs.changelog.outputs.changelog }}
@@ -243,6 +246,7 @@ jobs:
       version: ${{ needs.version.outputs.new_version }}
       changelog: ${{ needs.changelog.outputs.changelog }}
       source_branch: ${{ inputs.source_branch }}
+      commit: ${{ needs.version.outputs.release_commit }}
       is_prerelease: ${{ inputs.is_prerelease }}
       build_number: ${{ needs.version.outputs.build_number }}
       short_sha: ${{ needs.version.outputs.short_sha }}

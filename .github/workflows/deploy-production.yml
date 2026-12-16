@@ -10,8 +10,8 @@ on:
         description: 'Version of the application to deploy'
         required: true
         type: string
-      source_branch:
-        description: 'Source branch for deployment'
+      source_ref:
+        description: 'Commit, tag or branch the version is built from'
         required: true
         type: string
       infra_ref:
@@ -38,15 +38,17 @@ on:
       images_published:
         description: "'true' once both images for app_version are in the registry"
         value: ${{ jobs.deploy.outputs.images_published }}
+      release_commit:
+        description: "Commit the images are built from, empty when the version was refused"
+        value: ${{ jobs.deploy.outputs.release_commit }}
 
   workflow_dispatch:
     inputs:
       app_version:
-        description: 'Version to deploy (defaults to latest)'
-        required: false
-        default: 'latest'
-      source_branch:
-        description: 'Branch to deploy from'
+        description: 'Version to deploy'
+        required: true
+      source_ref:
+        description: 'Commit, tag or branch to build from'
         required: false
         default: 'main'
       infra_ref:
@@ -84,13 +86,22 @@ jobs:
       deployment_status: ${{ steps.outputs.outputs.deployment_status }}
       deployment_target: ${{ steps.outputs.outputs.deployment_target }}
       images_published: ${{ steps.published.outputs.images_published }}
+      release_commit: ${{ steps.release.outputs.commit }}
       backend_image: ${{ steps.published.outputs.backend_image }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_branch }}
+          ref: ${{ inputs.source_ref }}
+
+      - name: Check the version belongs to this commit
+        id: release
+        env:
+          VERSION: ${{ inputs.app_version }}
+        run: |
+          bash .github/scripts/check-release-version.sh "$VERSION"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Configure AWS credentials
         # The OIDC token exchange intermittently hangs; without a cap it eats the
@@ -135,7 +146,7 @@ jobs:
           tags: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ inputs.app_version }}
           build-args: |
             DEPLOY_ENV=prod
-            BUILD_SHA=${{ github.sha }}
+            BUILD_SHA=${{ steps.release.outputs.commit }}
           secrets: |
             gh_packages_token=${{ secrets.GH_PACKAGES_TOKEN }}
             maxhealth_npm_token=${{ secrets.MAXHEALTH_NPM_TOKEN }}
@@ -153,7 +164,7 @@ jobs:
           tags: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ inputs.app_version }}
           build-args: |
             DEPLOY_ENV=prod
-            BUILD_SHA=${{ github.sha }}
+            BUILD_SHA=${{ steps.release.outputs.commit }}
           # No GITHUB_TOKEN fallback: @max-health-inc is another org and refuses it, so
           # falling back only trades a clear error for an 18-minute stall.
           secrets: |

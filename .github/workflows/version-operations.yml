@@ -40,6 +40,9 @@ on:
       release_sha:
         description: "Release SHA for revert capability"
         value: ${{ jobs.version-ops.outputs.release_sha }}
+      release_commit:
+        description: "Commit the version belongs to; tag, images and packages are all made from it"
+        value: ${{ jobs.version-ops.outputs.release_commit }}
       is_consistent:
         description: "Whether versions are consistent across packages"
         value: ${{ jobs.version-ops.outputs.is_consistent }}
@@ -59,6 +62,7 @@ jobs:
       build_number: ${{ steps.update.outputs.build_number }}
       short_sha: ${{ steps.update.outputs.short_sha }}
       release_sha: ${{ steps.update.outputs.release_sha }}
+      release_commit: ${{ steps.update.outputs.release_commit }}
       is_consistent: ${{ steps.check.outputs.is_consistent }}
     
     steps:
@@ -273,6 +277,14 @@ jobs:
           echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
           echo "Final version: $NEW_VERSION"
 
+          RELEASED=$(bash .github/scripts/check-release-version.sh "$NEW_VERSION")
+          if [ -n "$RELEASED" ]; then
+            echo "Resuming the release of $NEW_VERSION from $RELEASED"
+            git checkout --force --detach "$RELEASED"
+            echo "release_commit=$RELEASED" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
           # Stamping is deterministic, so a lost push race is retried by stamping again on the new tip.
           stamp() {
             bun run version:set "$NEW_VERSION"
@@ -323,11 +335,17 @@ jobs:
                 echo "Push failed (attempt $i/3), stamping again on the new tip..."
                 git fetch origin "${{ github.ref_name }}"
                 git reset --hard "origin/${{ github.ref_name }}"
+                TIP_VERSION=$(node -p "require('./package.json').version")
+                if [ "${{ inputs.release_type }}" != "alpha" ] && [[ "$TIP_VERSION" != *".$BUILD_NUMBER.$RELEASE_SHA" ]]; then
+                  echo "::error::${{ github.ref_name }} has moved on to $TIP_VERSION; its own run releases that code."
+                  exit 1
+                fi
                 stamp
                 commit_stamp || break
               done
             fi
           fi
+          echo "release_commit=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
 
       - name: Cleanup old releases
         if: inputs.operation == 'update'

@@ -63,19 +63,6 @@ jobs:
             echo "should_release=true" >> $GITHUB_OUTPUT
           fi
 
-      # A release inherits its version from package.json, so a push that did not set a new one
-      # would publish its images under a tag production already pins. Re-runs are allowed.
-      - name: Refuse to release a version that is already released
-        if: ${{ steps.check.outputs.should_release == 'true' && github.event_name == 'push' && github.run_attempt == 1 && !contains(github.event.head_commit.message || '', '🔄 Update version') && !contains(github.event.head_commit.message || '', '🤖 Update client APIs') && !contains(github.event.head_commit.message || '', 'Production release') && !contains(github.event.head_commit.message || '', '🎉') }}
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          TAG="v$(sed -E 's/-(alpha|beta|RELEASE)\./-RELEASE./' <<<"$VERSION")"
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            echo "::error::$TAG is already released. A change that reaches main outside a promotion from test sets its own version first with bun run version:set (docs/tutorials/version-management.md)."
-            exit 1
-          fi
-          echo "Releasing $TAG"
-
   # Production releases run full security and compliance testing
   production-release:
     name: Production Release
@@ -97,6 +84,7 @@ jobs:
     uses: ./.github/workflows/publish-packages.yml
     with:
       version: ${{ needs.production-release.outputs.version }}
+      commit: ${{ needs.production-release.outputs.commit }}
     secrets: inherit
 
   # Builds and pushes the production images, then opens the version pull request in
@@ -108,7 +96,7 @@ jobs:
     with:
       deployment_stage: 'production'
       app_version: ${{ needs.production-release.outputs.version }}
-      source_branch: 'main'
+      source_ref: ${{ needs.production-release.outputs.commit }}
     secrets: inherit
 
   # Runs the enforcement probe against live production, which is still the PREVIOUS
@@ -125,20 +113,13 @@ jobs:
       app_version: ${{ needs.production-release.outputs.version }}
     secrets: inherit
 
-  # Revert main only when the images were never built or pushed, so main claims a version
-  # nothing can deploy. Once they are published, a later failure (the version pull request
-  # in proxy-smart-infra, a red test) leaves production untouched and is fixed by a re-run,
-  # which the handoff script makes safe. Reverting there would also spread: the absorb step
-  # carries a revert on main back into test and develop and silently undoes their work.
-  #
-  # The previous gate read needs.deploy-production.outputs.production_mutated, which
-  # deployment-strategy.yml never re-exported, so it was always empty and this job
-  # could never run. Job results are what a reusable workflow actually reports.
+  # Reverts main only when the images were never published, so main claims a version nothing can deploy.
+  # A refused version (no release_commit) and a failure after publishing revert nothing: a re-run finishes those.
   revert-on-failure:
     name: Revert Changes on Failure
     runs-on: ubuntu-latest
     needs: [production-release, deploy-production]
-    if: ${{ failure() && needs.deploy-production.result == 'failure' && needs.deploy-production.outputs.images_published != 'true' }}
+    if: ${{ failure() && needs.deploy-production.result == 'failure' && needs.deploy-production.outputs.release_commit != '' && needs.deploy-production.outputs.images_published != 'true' }}
 
     steps:
       - name: Generate token
