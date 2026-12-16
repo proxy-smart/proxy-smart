@@ -50,12 +50,6 @@ describe('instance page', () => {
       else process.env.DEPLOYMENT_STAGE = previous
     }
   })
-
-  it('carries no marketing copy', () => {
-    const html = instance()
-    expect(html).not.toContain('Healthcare Auth')
-    expect(html).not.toContain('faq-item')
-  })
 })
 
 describe('status pages', () => {

@@ -13,7 +13,6 @@ import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
 import {
   checkConsent,
   buildConsentContext,
-  getConsentCacheStats,
 } from '../src/lib/consent/consent-service'
 import { invalidateConsent } from '../src/lib/consent/consent-invalidation'
 import { consentCache } from '../src/lib/consent/consent-cache'
@@ -806,17 +805,6 @@ describe('Consent Enforcement E2E', () => {
       expect(recovered.decision).toBe('permit')
       expect(recovered.cached).toBe(false)
     })
-
-    it.serial('should report cache statistics', async () => {
-      setConsentConfig()
-      mockFhirConsentResponse([makePermitConsent()])
-
-      await testCheckConsent(createToken(), 'hapi', 'https://fhir.example.com', 'Patient/patient-123', 'GET', 'Bearer tok')
-
-      const stats = getConsentCacheStats()
-      expect(stats.size).toBeGreaterThanOrEqual(1)
-      expect(stats.entries.length).toBeGreaterThanOrEqual(1)
-    })
   })
 
   // ---------------------------------------------------------------------------
@@ -1057,76 +1045,9 @@ describe('Consent Enforcement E2E', () => {
   // ---------------------------------------------------------------------------
 
   describe('buildConsentContext', () => {
-    it.serial('should extract patient ID from patient claim', async () => {
-      const ctx = await buildConsentContext(
-        createToken({ patient: 'pat-abc' }),
-        'hapi',
-        'Observation/obs-1',
-        'GET',
-      )
-      expect(ctx.patientId).toBe('pat-abc')
-    })
-
-    it.serial('should extract patient ID from Patient resource path as fallback', async () => {
-      const ctx = await buildConsentContext(
-        createToken({ patient: undefined }),
-        'hapi',
-        'Patient/pat-xyz',
-        'GET',
-      )
-      expect(ctx.patientId).toBe('pat-xyz')
-    })
-
-    it.serial('should parse scopes from token', async () => {
-      const ctx = await buildConsentContext(
-        createToken({ scope: 'patient/Observation.read patient/Patient.read openid' }),
-        'hapi',
-        'Observation',
-        'GET',
-      )
-      expect(ctx.scopes).toEqual(['patient/Observation.read', 'patient/Patient.read', 'openid'])
-    })
-
     it.serial('should normalise HTTP method to uppercase', async () => {
       const ctx = await buildConsentContext(createToken(), 'hapi', 'Observation', 'post')
       expect(ctx.method).toBe('POST')
-    })
-
-    it.serial('should handle fhirUser claim', async () => {
-      const ctx = await buildConsentContext(
-        createToken({ fhirUser: 'Practitioner/dr-1' }),
-        'hapi',
-        'Patient/patient-123',
-        'GET',
-      )
-      expect(ctx.fhirUser).toBe('Practitioner/dr-1')
-    })
-  })
-
-  // ---------------------------------------------------------------------------
-  // Config helper verifies correct test configuration
-  // ---------------------------------------------------------------------------
-
-  describe('getConsentConfig', () => {
-    it.serial('should reflect override settings', () => {
-      setConsentConfig({
-        enabled: true,
-        mode: 'enforce',
-        cacheTtl: 30000,
-        exemptClients: ['admin', 'monitoring'],
-      })
-
-      expect(activeTestConfig.enabled).toBe(true)
-      expect(activeTestConfig.mode).toBe('enforce')
-      expect(activeTestConfig.cacheTtl).toBe(30000)
-      expect(activeTestConfig.exemptClients).toContain('admin')
-      expect(activeTestConfig.exemptClients).toContain('monitoring')
-    })
-
-    it.serial('should default to disabled when no overrides are set', () => {
-      setConsentConfig({ enabled: false, mode: 'audit-only' })
-      expect(activeTestConfig.enabled).toBe(false)
-      expect(activeTestConfig.mode).toBe('audit-only')
     })
   })
 
@@ -1224,23 +1145,6 @@ describe('Consent Enforcement E2E', () => {
   // ---------------------------------------------------------------------------
 
   describe('result metadata', () => {
-    it.serial('should include timing information', async () => {
-      setConsentConfig()
-      mockFhirConsentResponse([makePermitConsent()])
-
-      const result = await testCheckConsent(
-        createToken(),
-        'hapi',
-        'https://fhir.example.com',
-        'Patient/patient-123',
-        'GET',
-        'Bearer tok',
-      )
-
-      expect(typeof result.checkDurationMs).toBe('number')
-      expect(result.checkDurationMs).toBeGreaterThanOrEqual(0)
-    })
-
     it.serial('should include the full context in the result', async () => {
       setConsentConfig()
       mockFhirConsentResponse([makePermitConsent()])

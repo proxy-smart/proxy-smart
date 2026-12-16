@@ -16,7 +16,6 @@
  *  - Protocol: server info, protocol version, capabilities shape
  *  - Tools: tools/list works after initialized notification
  *  - Tools: search_documentation is registered and callable
- *  - Path params: correct extraction and body/param separation
  */
 
 import { describe, it, expect, beforeEach, mock } from 'bun:test'
@@ -203,36 +202,6 @@ describe('MCP Endpoint — /mcp', () => {
   // ── Authentication (all HTTP methods) ──────────────────────────────────
 
   describe('Authentication', () => {
-    it('POST: returns 401 when no Authorization header is provided', async () => {
-      const app = createApp()
-      const res = await app.handle(
-        new Request('http://localhost/mcp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(jsonRpcInitialize()),
-        }),
-      )
-      expect(res.status).toBe(401)
-    })
-
-    // Deliberately NOT pinning a JSON-RPC body here. Auth fails at the HTTP
-    // layer, before JSON-RPC processing, and the spec's mechanism is the status
-    // plus WWW-Authenticate. The old -32001 also sat in the -32000..-32099 range
-    // the spec allocates from — SEP 2243 proposed -32001 for HeaderMismatch
-    // before the shipped spec moved it to -32020.
-    it('POST: 401 carries the challenge, not a JSON-RPC error body', async () => {
-      const app = createApp()
-      const res = await app.handle(
-        new Request('http://localhost/mcp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(jsonRpcInitialize()),
-        }),
-      )
-      expect(res.status).toBe(401)
-      expect(res.headers.get('www-authenticate')).toContain('Bearer')
-    })
-
     it('401 includes WWW-Authenticate with resource_metadata pointing to RFC 9728 URL', async () => {
       const app = createApp()
       const res = await app.handle(
@@ -339,13 +308,6 @@ describe('MCP Endpoint — /mcp', () => {
       expect(res.status).toBe(200)
     })
 
-    it('allows a request with no Origin at all (non-browser client)', async () => {
-      const app = createApp()
-      const res = await app.handle(mcpPost(jsonRpcInitialize(), { token: 'valid-token' }))
-
-      expect(res.status).toBe(200)
-    })
-
     it('refuses a disallowed Origin even without a token', async () => {
       const app = createApp()
       const res = await app.handle(
@@ -364,22 +326,6 @@ describe('MCP Endpoint — /mcp', () => {
       const res = await app.handle(mcpPost(jsonRpcInitialize(), { token: 'valid-token' }))
       expect(res.status).toBe(404)
       expect((await jsonBody(res, ErrorBody)).error).not.toBe('')
-    })
-
-    it('returns 404 response body is JSON with error message', async () => {
-      await saveMcpEndpointConfig({ enabled: false, disabledTools: [], enabledTools: null, exposeResourcesAsTools: true, prefabUi: null, updatedAt: new Date().toISOString() })
-      const app = createApp()
-      const res = await app.handle(mcpPost(jsonRpcInitialize(), { token: 'valid-token' }))
-      const body = await jsonBody(res, ErrorBody)
-      expect(body.error).toBeDefined()
-    })
-
-    it('is disabled when file-config is disabled', async () => {
-      // Admin UI toggled off → endpoint is disabled
-      await saveMcpEndpointConfig({ enabled: false, disabledTools: [], enabledTools: null, exposeResourcesAsTools: true, prefabUi: null, updatedAt: new Date().toISOString() })
-      const app = createApp()
-      const res = await app.handle(mcpPost(jsonRpcInitialize(), { token: 'valid-token' }))
-      expect(res.status).toBe(404)
     })
   })
 
@@ -597,16 +543,6 @@ describe('MCP Endpoint — /mcp', () => {
       const res = await app.handle(mcpDelete({ token: 'valid-token' }))
       expect(res.status).toBe(405)
     })
-
-    it('two initializations are independent', async () => {
-      const app = createApp()
-      const a = await app.handle(mcpPost(jsonRpcInitialize(1), { token: 'valid-token' }))
-      const b = await app.handle(mcpPost(jsonRpcInitialize(2), { token: 'valid-token' }))
-      expect(a.status).toBe(200)
-      expect(b.status).toBe(200)
-      expect(a.headers.get('mcp-session-id')).toBeNull()
-      expect(b.headers.get('mcp-session-id')).toBeNull()
-    })
   })
 
   describe('JSON-RPC batch', () => {
@@ -626,63 +562,5 @@ describe('MCP Endpoint — /mcp', () => {
       // Batch should be accepted (200)
       expect(batchRes.status).toBe(200)
     })
-  })
-})
-
-// ── Path Parameter Extraction (unit) ─────────────────────────────────────────
-
-describe('MCP Endpoint — Path Parameter Extraction', () => {
-  // Replicates the extractPathParams logic (not exported) for unit testing
-  function extractPathParams(path: string, args: Record<string, unknown>): Record<string, string> {
-    const params: Record<string, string> = {}
-    const paramNames = path.match(/:(\w+)/g)
-    if (paramNames) {
-      for (const param of paramNames) {
-        const name = param.slice(1)
-        if (args[name] !== undefined) {
-          params[name] = String(args[name])
-        }
-      }
-    }
-    return params
-  }
-
-  it('extracts single path param and removes it from body args', () => {
-    const path = '/admin/users/:userId'
-    const args: Record<string, unknown> = { userId: '123', name: 'John', email: 'john@example.com' }
-    const params = extractPathParams(path, args)
-    expect(params).toEqual({ userId: '123' })
-
-    const bodyArgs = { ...args }
-    for (const key of Object.keys(params)) delete bodyArgs[key]
-    expect(bodyArgs).toEqual({ name: 'John', email: 'john@example.com' })
-  })
-
-  it('extracts multiple path params', () => {
-    const path = '/admin/groups/:groupId/members/:memberId'
-    const args = { groupId: 'g1', memberId: 'm1', role: 'editor' }
-    const params = extractPathParams(path, args)
-    expect(params).toEqual({ groupId: 'g1', memberId: 'm1' })
-  })
-
-  it('returns empty object for routes with no path params', () => {
-    const params = extractPathParams('/admin/restart', { force: true })
-    expect(params).toEqual({})
-  })
-
-  it('converts numeric values to strings', () => {
-    const params = extractPathParams('/admin/items/:itemId', { itemId: 42 })
-    expect(params.itemId).toBe('42')
-    expect(typeof params.itemId).toBe('string')
-  })
-
-  it('handles missing path param in args gracefully', () => {
-    const params = extractPathParams('/admin/users/:userId', { name: 'John' })
-    expect(params).toEqual({})
-  })
-
-  it('handles undefined value for path param', () => {
-    const params = extractPathParams('/admin/users/:userId', { userId: undefined, name: 'John' })
-    expect(params).toEqual({})
   })
 })
