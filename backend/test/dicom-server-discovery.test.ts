@@ -6,6 +6,11 @@ import { Elysia } from 'elysia'
 import { config } from '../src/config'
 import type { DicomServerConfigType } from '../src/schemas'
 import * as dicomServerConfig from '../src/lib/dicom-server-config'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
+
+const PublicServerListSchema = z.looseObject({ servers: z.array(z.record(z.string(), z.unknown())) })
+const ServerStatusSchema = z.looseObject({ id: z.string(), reachable: z.boolean(), message: z.string() })
 
 const SERVERS: DicomServerConfigType[] = [
   {
@@ -72,7 +77,7 @@ describe('GET /dicom-servers', () => {
   it('exposes only the public fields, never upstream URLs or credentials', async () => {
     const res = await get('/dicom-servers')
     const raw = await res.text()
-    const body = JSON.parse(raw)
+    const body = PublicServerListSchema.parse(JSON.parse(raw))
     expect(Object.keys(body).sort()).toEqual(['servers', 'totalServers'])
     for (const server of body.servers) {
       expect(Object.keys(server).sort()).toEqual(['dicomweb', 'id', 'isDefault', 'name'])
@@ -92,7 +97,7 @@ describe('GET /dicom-servers/:server_id/status', () => {
   it('reports a reachable server, probing upstream with its stored credentials', async () => {
     const res = await get('/dicom-servers/orthanc-main/status')
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await jsonBody(res, ServerStatusSchema)
     expect(body).toEqual({ id: 'orthanc-main', reachable: true, message: 'PACS is available' })
     expect(Object.keys(body).sort()).toEqual(['id', 'message', 'reachable'])
 
@@ -104,7 +109,7 @@ describe('GET /dicom-servers/:server_id/status', () => {
   it('reports an unreachable server without leaking its address', async () => {
     const res = await get('/dicom-servers/archive/status')
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await jsonBody(res, ServerStatusSchema)
     expect(body.id).toBe('archive')
     expect(body.reachable).toBe(false)
     expect(body.message).toContain('Connection refused')

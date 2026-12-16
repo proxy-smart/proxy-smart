@@ -8,7 +8,10 @@ import { join } from 'path'
 import { readFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { freshStamp, randomSuffix, withDisposableDir, writeJsonl, writeLog } from './helpers/jsonl-log'
-import { TestJournal, type JournalOverrides, type TestAnalytics, type TestEvent } from './helpers/test-journal'
+import { TestJournal, type JournalOverrides, type TestEvent } from './helpers/test-journal'
+import { z } from 'zod'
+
+const AnalyticsSnapshot = z.object({ total: z.number() })
 
 /** Run a body against a throwaway log directory, removed afterwards. */
 function withDir(body: (dir: string) => Promise<void>): Promise<void> {
@@ -133,7 +136,7 @@ describe('EventJournal', () => {
       await withJournal({ analyticsFilename: 'analytics.json' }, async (journal, dir) => {
         await journal.write({ kind: 'login', ok: true })
 
-        const snapshot: TestAnalytics = JSON.parse(readFileSync(join(dir, 'analytics.json'), 'utf8'))
+        const snapshot = AnalyticsSnapshot.parse(JSON.parse(readFileSync(join(dir, 'analytics.json'), 'utf8')))
         expect(snapshot.total).toBe(1)
       })
     })

@@ -148,7 +148,7 @@ async function provenanceAddedBy(ctx: AuthoredLookupContext, agent: string): Pro
 }
 
 function creationOfProvenance(provenance: FhirResource): string | undefined {
-  const targets = Array.isArray(provenance.target) ? provenance.target : []
+  const targets: unknown[] = Array.isArray(provenance.target) ? provenance.target : []
   const creation = targets.find((t) => isRecord(t) && typeof t.reference === 'string' && t.reference.includes('/_history/'))
   return isRecord(creation) && typeof creation.reference === 'string' ? creation.reference : undefined
 }
@@ -161,7 +161,7 @@ async function readCreations(ctx: AuthoredLookupContext, creations: string[]): P
   const res = await ctx.upstreamFetch(ctx.serverUrl, { method: 'POST', headers, body: JSON.stringify(batch) })
   if (!res.ok) throw new Error(`Reading the records failed upstream (HTTP ${res.status})`)
   const answer: unknown = await res.json()
-  const entries = isRecord(answer) && Array.isArray(answer.entry) ? answer.entry : []
+  const entries: unknown[] = isRecord(answer) && Array.isArray(answer.entry) ? answer.entry : []
   return creations.map((_, i) => {
     const entry = entries[i]
     const ok = isRecord(entry) && isRecord(entry.response) && String(entry.response.status).startsWith('200')

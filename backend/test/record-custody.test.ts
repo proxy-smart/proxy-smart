@@ -65,7 +65,8 @@ function ctx(u: Upstream, method: string, resourcePath: string, tokenPayload: Re
 const member = { fhirUser: 'Patient/closed', patient: 'closed' }
 const clinicianInChart = { fhirUser: 'Practitioner/dr', patient: 'closed' }
 const clinician = { fhirUser: 'Practitioner/dr', scope: 'user/*.cruds' }
-const observation = (patient: string) => JSON.stringify({ resourceType: 'Observation', subject: { reference: `Patient/${patient}` } })
+const observationResource = (patient: string): Res => ({ resourceType: 'Observation', subject: { reference: `Patient/${patient}` } })
+const observation = (patient: string) => JSON.stringify(observationResource(patient))
 
 beforeEach(() => invalidateRecordCustody())
 
@@ -103,7 +104,7 @@ describe('enforceRecordCustody', () => {
   })
 
   it('screens reads by a caller with no patient in context, and refuses their writes into a closed record', async () => {
-    const u = upstream({ stored: { 'Observation/o1': JSON.parse(observation('closed')) } })
+    const u = upstream({ stored: { 'Observation/o1': observationResource('closed') } })
     expect(await enforceRecordCustody(ctx(u, 'GET', 'Observation', clinician))).toEqual({ allowed: true, screenReads: true })
     expect((await enforceRecordCustody(ctx(u, 'POST', 'Observation', clinician), observation('closed'))).allowed).toBe(false)
     expect((await enforceRecordCustody(ctx(u, 'POST', 'Observation', clinician), observation('open'))).allowed).toBe(true)
@@ -146,12 +147,12 @@ describe('screenClosedRecords', () => {
     const u = upstream()
     const search = {
       resourceType: 'Bundle', type: 'searchset',
-      entry: [{ resource: JSON.parse(observation('closed')) }, { resource: JSON.parse(observation('open')) }, { resource: { resourceType: 'Patient', id: 'closed' } }],
+      entry: [{ resource: observationResource('closed') }, { resource: observationResource('open') }, { resource: { resourceType: 'Patient', id: 'closed' } }],
     }
     const screened = await screenClosedRecords(custody(u), { status: 200, body: search })
     expect(screened.body).toMatchObject({ entry: [{ resource: { subject: { reference: 'Patient/open' } } }] })
     expect((await screenClosedRecords(custody(u), { status: 200, body: { resourceType: 'Patient', id: 'closed' } })).status).toBe(403)
-    expect((await screenClosedRecords(custody(u), { status: 200, body: JSON.parse(observation('open')) })).status).toBe(200)
+    expect((await screenClosedRecords(custody(u), { status: 200, body: observationResource('open') })).status).toBe(200)
   })
 })
 

@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { authRoutes } from '../src/routes/auth'
+import { jsonBody } from './helpers/http'
+import { AuthConfigBody } from './helpers/auth-config-body'
 
 const ENV_KEYS = [
   'KEYCLOAK_BASE_URL',
@@ -45,7 +47,7 @@ describe('Auth Config Route Edge Cases', () => {
     const contentType = res.headers.get('content-type')?.toLowerCase() || ''
     expect(contentType).toContain('application/json')
 
-    const data = await res.json()
+    const data = await jsonBody(res, AuthConfigBody)
     expect(data).toHaveProperty('keycloak')
     expect(typeof data.keycloak).toBe('object')
     expect(data.keycloak).toHaveProperty('isConfigured')
@@ -63,7 +65,7 @@ describe('Auth Config Route Edge Cases', () => {
     const contentType = res.headers.get('content-type')?.toLowerCase() || ''
     expect(contentType).toContain('application/json')
 
-    const data = await res.json()
+    const data = await jsonBody(res, AuthConfigBody)
     expect(data).toHaveProperty('keycloak')
     expect(data.keycloak).toHaveProperty('isConfigured')
     expect(data.keycloak.isConfigured).toBe(true)

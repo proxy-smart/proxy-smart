@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect } from 'bun:test'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
 import { signTestToken } from './helpers/jwt-test-keys'
 import { config } from '../src/config'
 import { createAppStateRoutes } from '../src/routes/app-state'
@@ -58,6 +60,36 @@ function basic(overrides: Record<string, unknown> = {}): Record<string, unknown>
 
 type App = ReturnType<typeof makeApp>
 
+const BasicResource = z.object({
+  id: z.string(),
+  meta: z.object({ versionId: z.string() }),
+  subject: z.object({ reference: z.string() }).optional(),
+  code: z.object({ coding: z.array(z.object({ system: z.string(), code: z.string() })) }),
+  extension: z.array(z.object({ url: z.string(), valueString: z.string() })),
+})
+
+const Searchset = z.object({
+  resourceType: z.string(),
+  type: z.string(),
+  total: z.number(),
+  entry: z.array(z.object({ fullUrl: z.string(), resource: BasicResource })),
+})
+
+const SearchTotal = z.object({ total: z.number() })
+
+const Outcome = z.object({
+  resourceType: z.string(),
+  issue: z.array(z.object({ diagnostics: z.string().optional() })),
+})
+
+const Capability = z.object({
+  resourceType: z.string(),
+  instantiates: z.array(z.string()),
+  rest: z.array(z.object({
+    resource: z.array(z.object({ type: z.string(), interaction: z.array(z.object({ code: z.string() })) })),
+  })),
+})
+
 const search = (code: string, subject = PATIENT) => `/Basic?code=${encodeURIComponent(code)}&subject=${encodeURIComponent(subject)}`
 
 function send(app: App, method: string, path: string, opts: { body?: unknown; raw?: string; auth?: string | null; ifMatch?: string } = {}) {
@@ -70,20 +102,30 @@ function send(app: App, method: string, path: string, opts: { body?: unknown; ra
 
 async function create(app: App, resource = basic(), auth?: string) {
   const res = await send(app, 'POST', '/Basic', { body: resource, auth })
-  return { res, json: await res.json() }
+  const json: unknown = await res.json()
+  return { res, json }
+}
+
+async function createResource(app: App) {
+  return BasicResource.parse((await create(app)).json)
+}
+
+async function total(res: Response) {
+  return (await jsonBody(res, SearchTotal)).total
 }
 
 describe('POST /Basic', () => {
   it('persists the resource with a server id, versionId, ETag and Location', async () => {
     const app = makeApp()
-    const { res, json } = await create(app)
+    const { res, json: body } = await create(app)
     expect(res.status).toBe(201)
     expect(res.headers.get('content-type')).toContain('application/fhir+json')
+    const json = BasicResource.parse(body)
     expect(typeof json.id).toBe('string')
     expect(json.meta.versionId).toBe('1')
     expect(res.headers.get('etag')).toBe('W/"1"')
     expect(res.headers.get('location')).toBe(`${ENDPOINT}/Basic/${json.id}/_history/1`)
-    expect(json.subject.reference).toBe(PATIENT)
+    expect(json.subject?.reference).toBe(PATIENT)
     expect(json.code.coding[0].code).toBe('prefs')
     expect(json.extension[0].valueString).toBe('{"view":"labs"}')
   })
@@ -138,7 +180,7 @@ describe('POST /Basic', () => {
     const other = basic({ code: { coding: [{ system: SYSTEM, code: 'unregistered' }] } })
     const { res, json } = await create(app, other)
     expect(res.status).toBe(403)
-    expect(json.resourceType).toBe('OperationOutcome')
+    expect(Outcome.parse(json).resourceType).toBe('OperationOutcome')
   })
 
   it('refuses state about a patient outside the token context', async () => {
@@ -177,7 +219,7 @@ describe('POST /Basic', () => {
     const app = makeApp({ fhirServers: async () => TWO_SERVERS })
     const { res, json } = await create(app)
     expect(res.status).toBe(403)
-    expect(json.issue[0].diagnostics).toContain('FHIR server')
+    expect(Outcome.parse(json).issue[0].diagnostics).toContain('FHIR server')
   })
 
   it('accepts subjects only on a FHIR server this proxy serves', async () => {
@@ -196,10 +238,10 @@ describe('POST /Basic', () => {
 describe('GET /Basic', () => {
   it('finds state by code and subject', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     const res = await send(app, 'GET', search(CODE))
     expect(res.status).toBe(200)
-    const bundle = await res.json()
+    const bundle = await jsonBody(res, Searchset)
     expect(bundle.resourceType).toBe('Bundle')
     expect(bundle.type).toBe('searchset')
     expect(bundle.total).toBe(1)
@@ -212,7 +254,7 @@ describe('GET /Basic', () => {
     await create(app, basic({ subject: undefined }), token('user/Basic.cuds', {}, 'admin-app'))
     await create(app)
     const res = await send(app, 'GET', `/Basic?code=${encodeURIComponent(CODE)}&subject:missing=true`, { auth: token('user/Basic.s') })
-    const bundle = await res.json()
+    const bundle = await jsonBody(res, Searchset)
     expect(res.status).toBe(200)
     expect(bundle.total).toBe(1)
     expect(bundle.entry[0].resource.subject).toBeUndefined()
@@ -220,7 +262,7 @@ describe('GET /Basic', () => {
 
   it('omits entry from an empty searchset', async () => {
     const app = makeApp()
-    const bundle = await (await send(app, 'GET', search(CODE))).json()
+    const bundle = await jsonBody(await send(app, 'GET', search(CODE)), z.record(z.string(), z.unknown()))
     expect(bundle.total).toBe(0)
     expect('entry' in bundle).toBe(false)
   })
@@ -229,11 +271,11 @@ describe('GET /Basic', () => {
     const app = makeApp()
     await create(app, basic({ code: { coding: [{ system: SYSTEM, code: 'a+b' }] } }))
     await create(app, basic({ code: { coding: [{ system: SYSTEM, code: 'a b' }] } }))
-    const literal = await (await send(app, 'GET', `/Basic?code=${SYSTEM}|a+b&subject=${encodeURIComponent(PATIENT)}`)).json()
+    const literal = await jsonBody(await send(app, 'GET', `/Basic?code=${SYSTEM}|a+b&subject=${encodeURIComponent(PATIENT)}`), Searchset)
     expect(literal.total).toBe(1)
     expect(literal.entry[0].resource.code.coding[0].code).toBe('a+b')
-    expect((await (await send(app, 'GET', search(PLUS_CODE))).json()).total).toBe(1)
-    const space = await (await send(app, 'GET', search(SPACE_CODE))).json()
+    expect(await total(await send(app, 'GET', search(PLUS_CODE)))).toBe(1)
+    const space = await jsonBody(await send(app, 'GET', search(SPACE_CODE)), Searchset)
     expect(space.entry[0].resource.code.coding[0].code).toBe('a b')
   })
 
@@ -241,7 +283,7 @@ describe('GET /Basic', () => {
     const app = makeApp()
     await create(app, basic({ subject: undefined }), token('user/Basic.cuds', {}, 'admin-app'))
     const res = await send(app, 'GET', `/Basic?code=${encodeURIComponent(CODE)}&subject%3Amissing=true`, { auth: token('user/Basic.s') })
-    expect((await res.json()).total).toBe(1)
+    expect(await total(res)).toBe(1)
   })
 
   it('refuses several codes in one search, and a malformed escape', async () => {
@@ -252,9 +294,9 @@ describe('GET /Basic', () => {
 
   it('lets a companion app registered to query a code read it but not modify it', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     const companion = token('launch/patient patient/*.cruds user/*.*', {}, 'companion-app')
-    expect((await (await send(app, 'GET', search(CODE), { auth: companion })).json()).total).toBe(1)
+    expect(await total(await send(app, 'GET', search(CODE), { auth: companion }))).toBe(1)
     expect((await create(app, basic(), companion)).res.status).toBe(403)
     expect((await send(app, 'PUT', `/Basic/${created.id}`, { body: basic({ id: created.id }), ifMatch: 'W/"1"', auth: companion })).status).toBe(403)
     expect((await send(app, 'DELETE', `/Basic/${created.id}`, { ifMatch: 'W/"1"', auth: companion })).status).toBe(403)
@@ -277,26 +319,26 @@ describe('GET /Basic', () => {
     const app = makeApp()
     await create(app, basic({ subject: { reference: PRACTITIONER } }), token('user/Basic.cuds'))
     const res = await send(app, 'GET', search(CODE, PRACTITIONER), { auth: token('user/Basic.s') })
-    expect((await res.json()).total).toBe(1)
+    expect(await total(res)).toBe(1)
   })
 })
 
 describe('PUT /Basic/:id', () => {
   it('updates at the current version and returns the next ETag', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     const update = basic({ id: created.id, extension: [{ url: `${SYSTEM}/prefs-v1`, valueString: '{"view":"meds"}' }] })
     const res = await send(app, 'PUT', `/Basic/${created.id}`, { body: update, ifMatch: 'W/"1"' })
     expect(res.status).toBe(200)
     expect(res.headers.get('etag')).toBe('W/"2"')
-    const json = await res.json()
+    const json = await jsonBody(res, BasicResource)
     expect(json.meta.versionId).toBe('2')
     expect(json.extension[0].valueString).toBe('{"view":"meds"}')
   })
 
   it('answers 400 without If-Match and 412 with a stale one', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     const update = basic({ id: created.id })
     expect((await send(app, 'PUT', `/Basic/${created.id}`, { body: update })).status).toBe(400)
     expect((await send(app, 'PUT', `/Basic/${created.id}`, { body: update, ifMatch: 'W/"7"' })).status).toBe(412)
@@ -305,7 +347,7 @@ describe('PUT /Basic/:id', () => {
 
   it('answers 412 when subject or code changes', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     const newCode = basic({ id: created.id, code: { coding: [{ system: SYSTEM, code: 'other' }] } })
     const newSubject = basic({ id: created.id, subject: { reference: PRACTITIONER } })
     const dropped = basic({ id: created.id, subject: undefined })
@@ -316,14 +358,14 @@ describe('PUT /Basic/:id', () => {
 
   it('requires Basic.id to match the URL', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     expect((await send(app, 'PUT', `/Basic/${created.id}`, { body: basic(), ifMatch: 'W/"1"' })).status).toBe(400)
     expect((await send(app, 'PUT', `/Basic/${created.id}`, { body: basic({ id: 'other' }), ifMatch: 'W/"1"' })).status).toBe(400)
   })
 
   it('refuses an update from a token that may not modify that state', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     const res = await send(app, 'PUT', `/Basic/${created.id}`, { body: basic({ id: created.id }), ifMatch: 'W/"1"', auth: token('patient/Basic.s') })
     expect(res.status).toBe(403)
   })
@@ -332,7 +374,7 @@ describe('PUT /Basic/:id', () => {
 describe('DELETE /Basic/:id', () => {
   it('deletes at the current version, then treats the id as a failed precondition', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     expect((await send(app, 'DELETE', `/Basic/${created.id}`)).status).toBe(400)
     expect((await send(app, 'DELETE', `/Basic/${created.id}`, { ifMatch: 'W/"9"' })).status).toBe(412)
     expect((await send(app, 'DELETE', `/Basic/${created.id}`, { ifMatch: 'W/"1"' })).status).toBe(204)
@@ -343,7 +385,7 @@ describe('DELETE /Basic/:id', () => {
 
   it('answers any later PUT about a deleted id as a failed precondition, whatever its body', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     expect((await send(app, 'DELETE', `/Basic/${created.id}`, { ifMatch: 'W/"1"' })).status).toBe(204)
     const put = (opts: { body?: unknown; raw?: string; ifMatch?: string }) => send(app, 'PUT', `/Basic/${created.id}`, opts)
     expect((await put({ raw: '{nope', ifMatch: 'W/"1"' })).status).toBe(412)
@@ -353,7 +395,7 @@ describe('DELETE /Basic/:id', () => {
 
   it('refuses a delete without the d permission', async () => {
     const app = makeApp()
-    const { json: created } = await create(app)
+    const created = await createResource(app)
     const res = await send(app, 'DELETE', `/Basic/${created.id}`, { ifMatch: 'W/"1"', auth: token('patient/Basic.cus') })
     expect(res.status).toBe(403)
   })
@@ -364,10 +406,10 @@ describe('GET /metadata', () => {
     const app = makeApp()
     const res = await app.handle(new Request(`${ENDPOINT}/metadata`))
     expect(res.status).toBe(200)
-    const cs = await res.json()
+    const cs = await jsonBody(res, Capability)
     expect(cs.resourceType).toBe('CapabilityStatement')
     expect(cs.instantiates).toContain('http://hl7.org/fhir/smart-app-launch/CapabilityStatement/smart-app-state-server')
-    const basicResource = cs.rest[0].resource.find((r: { type: string }) => r.type === 'Basic')
-    expect(basicResource.interaction.map((i: { code: string }) => i.code).sort()).toEqual(['create', 'delete', 'search-type', 'update'])
+    const basicResource = cs.rest[0].resource.find((r) => r.type === 'Basic')
+    expect(basicResource?.interaction.map((i) => i.code).sort()).toEqual(['create', 'delete', 'search-type', 'update'])
   })
 })

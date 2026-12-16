@@ -13,7 +13,7 @@
  */
 
 import { fakeFetch } from './helpers/fake-fetch'
-import { describe, it, expect, beforeEach, mock } from 'bun:test'
+import { describe, it, expect, beforeEach, mock, type Mock } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { usePublicDns } from './helpers/public-dns'
 import { TEST_BASE_URL, TEST_KC_BASE_URL, TEST_REALM, omitTestEnv, useTestEnv } from './helpers/test-env'
@@ -49,12 +49,14 @@ const clientJwks = {
 
 // ─── Mock fetch to intercept all Keycloak admin API calls ───────────────────
 
-let fetchMock: ReturnType<typeof mock>
+type KeycloakFetch = (url: string, init?: RequestInit) => Promise<Response>
 
-function createFetchMock() {
-  return mock((url: string | URL | Request, init?: RequestInit) => {
-    const urlStr = typeof url === 'string' ? url : url instanceof URL ? url.toString() : url.url
+let fetchMock: Mock<KeycloakFetch>
 
+const wasFetched = (target: string): boolean => fetchMock.mock.calls.some(([url]) => url === target)
+
+function createFetchMock(): Mock<KeycloakFetch> {
+  return mock<KeycloakFetch>((urlStr, init) => {
     // Admin token endpoint (for getAdminToken → getClientMetadata)
     if (urlStr.includes('/protocol/openid-connect/token') && init?.body?.toString().includes('client_credentials')) {
       return Promise.resolve(new Response(JSON.stringify({
@@ -82,7 +84,7 @@ function createFetchMock() {
 
 // ─── Module mocking ─────────────────────────────────────────────────────────
 
-globalThis.fetch = fakeFetch((...args: unknown[]) => fetchMock(...args))
+globalThis.fetch = fakeFetch((url, init) => fetchMock(url, init))
 
 mockLoggerModule()
 
@@ -91,6 +93,12 @@ mockLoggerModule()
 const { hasClientAssertion, translateClientAssertion, validateClientAssertion, ClientAssertionError, clearJtiCache } = await import(
   '../src/routes/auth/backend-services'
 )
+
+async function assertionRejection(pending: Promise<unknown>): Promise<InstanceType<typeof ClientAssertionError>> {
+  const err = await pending.then(() => undefined, (e: unknown) => e)
+  if (!(err instanceof ClientAssertionError)) throw new Error(`expected a ClientAssertionError, got ${String(err)}`)
+  return err
+}
 
 // ─── Helper: create a valid JWT assertion ───────────────────────────────────
 
@@ -126,11 +134,9 @@ function createClientAssertion(overrides?: {
 }
 
 /** A fetch mock whose client lookup returns a client registered with a jwks.url. */
-function fetchMockWithJwksUrl(jwksUrl: string): ReturnType<typeof mock> {
-  return mock((url: string | URL | Request, _init?: RequestInit) => {
-    const urlStr = typeof url === 'string' ? url : url instanceof URL ? url.toString() : url.url
-
-    if (urlStr.includes('/protocol/openid-connect/token') && _init?.body?.toString().includes('client_credentials')) {
+function fetchMockWithJwksUrl(jwksUrl: string): Mock<KeycloakFetch> {
+  return mock<KeycloakFetch>((urlStr, init) => {
+    if (urlStr.includes('/protocol/openid-connect/token') && init?.body?.toString().includes('client_credentials')) {
       return Promise.resolve(new Response(JSON.stringify({
         access_token: 'admin-token-123', token_type: 'Bearer', expires_in: 300,
       }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
@@ -239,7 +245,7 @@ describe('Backend Services', () => {
 
     it('rejects JWT with wrong audience', async () => {
       const assertion = createClientAssertion({ aud: 'https://wrong.example.com/token' })
-      const err = await translateClientAssertion(assertion).catch(e => e)
+      const err = await assertionRejection(translateClientAssertion(assertion))
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.description).toContain('audience')
     })
@@ -269,7 +275,7 @@ describe('Backend Services', () => {
 
     it('rejects when client_id body param does not match JWT iss', async () => {
       const assertion = createClientAssertion()
-      const err = await translateClientAssertion(assertion, 'wrong-client-id').catch(e => e)
+      const err = await assertionRejection(translateClientAssertion(assertion, 'wrong-client-id'))
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.description).toContain('client_id')
     })
@@ -299,9 +305,7 @@ describe('Backend Services', () => {
 
     it('handles client with no JWKS registered', async () => {
       const originalFetch = fetchMock
-      fetchMock = mock((url: string | URL | Request, init?: RequestInit) => {
-        const urlStr = typeof url === 'string' ? url : url instanceof URL ? url.toString() : url.url
-
+      fetchMock = mock<KeycloakFetch>((urlStr, init) => {
         if (urlStr.includes('/admin/realms/') && urlStr.includes('clients?clientId=')) {
           return Promise.resolve(new Response(JSON.stringify([{
             id: TEST_INTERNAL_CLIENT_UUID,
@@ -310,18 +314,18 @@ describe('Backend Services', () => {
           }]), { status: 200, headers: { 'Content-Type': 'application/json' } }))
         }
 
-        return originalFetch(url, init)
+        return originalFetch(urlStr, init)
       })
 
       const assertion = createClientAssertion()
-      const err = await translateClientAssertion(assertion).catch(e => e)
+      const err = await assertionRejection(translateClientAssertion(assertion))
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.description).toContain('JWKS')
     })
 
     it('rejects JWT with exp more than 5 minutes in the future', async () => {
       const assertion = createClientAssertion({ exp: Math.floor(Date.now() / 1000) + 600 })
-      const err = await translateClientAssertion(assertion).catch(e => e)
+      const err = await assertionRejection(translateClientAssertion(assertion))
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.description).toContain('5 minutes')
     })
@@ -340,7 +344,7 @@ describe('Backend Services', () => {
 
     it('throws ClientAssertionError for wrong aud', async () => {
       const assertion = createClientAssertion({ aud: 'https://wrong.example.com/token' })
-      const err = await validateClientAssertion(assertion, undefined).catch(e => e)
+      const err = await assertionRejection(validateClientAssertion(assertion, undefined))
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.oauthError).toBe('invalid_client')
       expect(err.description).toContain('audience')
@@ -353,7 +357,7 @@ describe('Backend Services', () => {
 
     it('throws ClientAssertionError when client_id body param does not match iss', async () => {
       const assertion = createClientAssertion()
-      const err = await validateClientAssertion(assertion, 'wrong-client').catch(e => e)
+      const err = await assertionRejection(validateClientAssertion(assertion, 'wrong-client'))
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.description).toContain('client_id')
     })
@@ -374,7 +378,7 @@ describe('Backend Services', () => {
     it('prevents jti replay', async () => {
       const fixedJti = 'validate-replay-jti'
       await validateClientAssertion(createClientAssertion({ jti: fixedJti }))
-      const err = await validateClientAssertion(createClientAssertion({ jti: fixedJti })).catch(e => e)
+      const err = await assertionRejection(validateClientAssertion(createClientAssertion({ jti: fixedJti })))
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.description).toContain('jti')
     })
@@ -403,44 +407,32 @@ describe('Backend Services', () => {
       const internalJwks = 'http://169.254.169.254/latest/meta-data/'
       fetchMock = fetchMockWithJwksUrl(internalJwks)
 
-      const err = await validateClientAssertion(createClientAssertion(), TEST_CLIENT_ID).catch(e => e)
+      const err = await assertionRejection(validateClientAssertion(createClientAssertion(), TEST_CLIENT_ID))
 
       // Must reject the flow.
       expect(err).toBeInstanceOf(ClientAssertionError)
       // And must NEVER have issued a request to the internal URL.
-      const fetchedInternal = fetchMock.mock.calls.some(([u]) => {
-        const s = typeof u === 'string' ? u : u instanceof URL ? u.toString() : (u as Request).url
-        return s === internalJwks
-      })
-      expect(fetchedInternal).toBe(false)
+      expect(wasFetched(internalJwks)).toBe(false)
     })
 
     it('does NOT fetch a jwks.url on an RFC1918 private host', async () => {
       const internalJwks = 'http://10.0.0.5/jwks'
       fetchMock = fetchMockWithJwksUrl(internalJwks)
 
-      const err = await validateClientAssertion(createClientAssertion(), TEST_CLIENT_ID).catch(e => e)
+      const err = await assertionRejection(validateClientAssertion(createClientAssertion(), TEST_CLIENT_ID))
 
       expect(err).toBeInstanceOf(ClientAssertionError)
-      const fetchedInternal = fetchMock.mock.calls.some(([u]) => {
-        const s = typeof u === 'string' ? u : u instanceof URL ? u.toString() : (u as Request).url
-        return s === internalJwks
-      })
-      expect(fetchedInternal).toBe(false)
+      expect(wasFetched(internalJwks)).toBe(false)
     })
 
     it('does NOT fetch a non-http(s) jwks.url (e.g. file://)', async () => {
       const internalJwks = 'file:///etc/passwd'
       fetchMock = fetchMockWithJwksUrl(internalJwks)
 
-      const err = await validateClientAssertion(createClientAssertion(), TEST_CLIENT_ID).catch(e => e)
+      const err = await assertionRejection(validateClientAssertion(createClientAssertion(), TEST_CLIENT_ID))
 
       expect(err).toBeInstanceOf(ClientAssertionError)
-      const fetchedInternal = fetchMock.mock.calls.some(([u]) => {
-        const s = typeof u === 'string' ? u : u instanceof URL ? u.toString() : (u as Request).url
-        return s === internalJwks
-      })
-      expect(fetchedInternal).toBe(false)
+      expect(wasFetched(internalJwks)).toBe(false)
     })
 
     it('STILL fetches a legitimate public https jwks.url (no regression)', async () => {
@@ -450,21 +442,12 @@ describe('Backend Services', () => {
       const result = await validateClientAssertion(createClientAssertion(), TEST_CLIENT_ID)
       expect(result.clientId).toBe(TEST_CLIENT_ID)
 
-      const fetchedPublic = fetchMock.mock.calls.some(([u]) => {
-        const s = typeof u === 'string' ? u : u instanceof URL ? u.toString() : (u as Request).url
-        return s === publicJwksUrl
-      })
-      expect(fetchedPublic).toBe(true)
+      expect(wasFetched(publicJwksUrl)).toBe(true)
     })
   })
 
   describe('jku header (SMART Backend Services)', () => {
     const registeredJwksUrl = 'https://client.example.com/.well-known/jwks.json'
-
-    const fetched = (target: string) => fetchMock.mock.calls.some(([u]) => {
-      const s = typeof u === 'string' ? u : u instanceof URL ? u.toString() : (u as Request).url
-      return s === target
-    })
 
     it('accepts a jku that matches the registered JWKS URL', async () => {
       fetchMock = fetchMockWithJwksUrl(registeredJwksUrl)
@@ -478,17 +461,17 @@ describe('Backend Services', () => {
       const foreignJku = 'https://attacker.example/jwks.json'
       fetchMock = fetchMockWithJwksUrl(registeredJwksUrl)
 
-      const err = await validateClientAssertion(createClientAssertion({ jku: foreignJku }), TEST_CLIENT_ID).catch(e => e)
+      const err = await assertionRejection(validateClientAssertion(createClientAssertion({ jku: foreignJku }), TEST_CLIENT_ID))
 
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.oauthError).toBe('invalid_client')
-      expect(fetched(foreignJku)).toBe(false)
+      expect(wasFetched(foreignJku)).toBe(false)
     })
 
     it('rejects a jku when the client registered an inline JWKS', async () => {
-      const err = await validateClientAssertion(
+      const err = await assertionRejection(validateClientAssertion(
         createClientAssertion({ jku: registeredJwksUrl }), TEST_CLIENT_ID,
-      ).catch(e => e)
+      ))
 
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.oauthError).toBe('invalid_client')

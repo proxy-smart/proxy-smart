@@ -27,7 +27,7 @@
   ],
   "scripts": {
     "generate": "openapi-ts-fetch ../../backend/dist/openapi.json ./src/api-client --tags smart-apps,healthcare-users,scope-sets,mcp-management,admin,identity-providers,user-federation,roles",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsgo --noEmit",
     "test": "bun test",
     "test:watch": "bun test --watch",
     "lint": "eslint .",

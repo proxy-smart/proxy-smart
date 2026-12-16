@@ -20,7 +20,7 @@
     "./testing": "./src/test-fixtures.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsgo --noEmit",
     "test": "bun test",
     "test:watch": "bun test --watch",
     "lint": "eslint .",

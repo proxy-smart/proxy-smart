@@ -69,7 +69,7 @@ describe('standing in for a CIMD client', () => {
     expect(created?.attributes?.client_id_metadata_document).toBe('true')
     expect(created?.attributes?.dynamic_registration).toBeUndefined()
     expect(created?.attributes?.expires_at).toBeUndefined()
-    expect(kc.defaultScopeNames()).toEqual(expect.arrayContaining([...STANDARD_OIDC_DEFAULT_SCOPES]))
+    expect<unknown>(kc.defaultScopeNames()).toEqual(expect.arrayContaining([...STANDARD_OIDC_DEFAULT_SCOPES]))
   })
 
   it('offers a client that names no scope every scope registration allows, as optional', async () => {
@@ -78,7 +78,7 @@ describe('standing in for a CIMD client', () => {
 
     expect(await standIn(kc).ready(CLIENT_ID)).toBeNull()
 
-    expect(kc.optionalScopeNames()).toEqual(expect.arrayContaining(['fhirUser', 'user/*.rs', 'patient/*.rs']))
+    expect<unknown>(kc.optionalScopeNames()).toEqual(expect.arrayContaining(['fhirUser', 'user/*.rs', 'patient/*.rs']))
   })
 
   it('offers a client that names its scopes only those', async () => {

@@ -67,7 +67,7 @@ export function displayName(clientId: string, clientName: string | undefined): s
 
 function refreshedStandIn(existing: ClientRepresentation, next: ClientRepresentation): ClientRepresentation {
   const kept = Object.fromEntries(OPERATOR_ATTRIBUTES.flatMap((key) => {
-    const value = existing.attributes?.[key]
+    const value: unknown = existing.attributes?.[key]
     return value === undefined ? [] : [[key, value]]
   }))
   return { ...existing, ...next, enabled: existing.enabled, attributes: { ...existing.attributes, ...next.attributes, ...kept } }

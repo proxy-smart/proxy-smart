@@ -1,4 +1,4 @@
-import { reportAuthError } from "@max-health-inc/shared-ui"
+import { safeFetch } from "@max-health-inc/shared-ui"
 import { getPickerParams } from "./picker-params"
 import type { Bundle, Encounter, FhirResource, Patient } from "fhir/r4"
 
@@ -6,34 +6,21 @@ export type { Patient, Encounter }
 
 export type ResourceBundle = Bundle<FhirResource>
 
-// ── Fetch Wrapper ───────────────────────────────────────────────────────────
+// ── Response parsing ────────────────────────────────────────────────────────
 
-/** Session and other auth errors go to shared-ui's auth-error bus, so the app shows one screen for them. */
-async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  let res: Response
-  try {
-    res = await fetch(url, init)
-  } catch {
-    reportAuthError("Unable to reach the server. Check your connection and try again.")
-    throw new Error("Network error")
-  }
+const UNEXPECTED_RESPONSE = "Unexpected response from the server"
 
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }))
-    const message = body.error_description || body.error || `Unexpected error (HTTP ${res.status})`
+function isResourceBundle(body: unknown): body is ResourceBundle {
+  return typeof body === "object" && body !== null && "resourceType" in body && body.resourceType === "Bundle"
+}
 
-    const isAuthError = res.status === 401
-      || body.error === "session_expired"
-      || body.error_description?.toLowerCase().includes("expired")
+function parseBundle(body: unknown): ResourceBundle {
+  if (!isResourceBundle(body)) throw new Error(UNEXPECTED_RESPONSE)
+  return body
+}
 
-    if (isAuthError) {
-      reportAuthError(message)
-    }
-
-    throw new Error(message)
-  }
-
-  return res.json()
+function nullableString(value: unknown): string | null {
+  return typeof value === "string" ? value : null
 }
 
 /** A backend picker endpoint, keyed by the launch session this page was opened with. */
@@ -66,19 +53,19 @@ function isResourceOfType<T extends FhirResource["resourceType"]>(
 // ── Patient Search API ──────────────────────────────────────────────────────
 
 export async function searchPatients(query: string, count = 20): Promise<Patient[]> {
-  const bundle = await apiFetch<ResourceBundle>(sessionUrl("/auth/patient-search", { name: query, _count: count }))
+  const bundle = await safeFetch(sessionUrl("/auth/patient-search", { name: query, _count: count }), parseBundle)
   return resourcesOfType(bundle, "Patient")
 }
 
 export async function listPatients(offset: number, count = 10): Promise<ResourceBundle> {
-  return apiFetch<ResourceBundle>(sessionUrl("/auth/patient-search", { _count: count, _offset: offset, _sort: "family" }))
+  return safeFetch(sessionUrl("/auth/patient-search", { _count: count, _offset: offset, _sort: "family" }), parseBundle)
 }
 
 // ── Encounter Search API ────────────────────────────────────────────────────
 
 /** The selected patient's encounters, newest first. The backend decides whose; nothing here names a patient. */
 export async function listEncounters(): Promise<Encounter[]> {
-  const bundle = await apiFetch<ResourceBundle>(sessionUrl("/auth/encounter-search"))
+  const bundle = await safeFetch(sessionUrl("/auth/encounter-search"), parseBundle)
   return resourcesOfType(bundle, "Encounter")
 }
 
@@ -95,7 +82,12 @@ export async function fetchBrandContext(): Promise<BrandContext | null> {
   try {
     const res = await fetch(sessionUrl("/auth/brand-context"))
     if (!res.ok) return null
-    return await res.json()
+    const body: unknown = await res.json()
+    if (typeof body !== "object" || body === null) return null
+    return {
+      primaryColor: "primaryColor" in body ? nullableString(body.primaryColor) : null,
+      accentColor: "accentColor" in body ? nullableString(body.accentColor) : null,
+    }
   } catch {
     return null
   }
@@ -103,17 +95,19 @@ export async function fetchBrandContext(): Promise<BrandContext | null> {
 
 // ── Selection submissions ───────────────────────────────────────────────────
 
-interface SelectionResult {
-  redirect_url: string
+function parseRedirectUrl(body: unknown): string {
+  if (typeof body !== "object" || body === null || !("redirect_url" in body) || typeof body.redirect_url !== "string") {
+    throw new Error(UNEXPECTED_RESPONSE)
+  }
+  return body.redirect_url
 }
 
-async function submitSelection(path: string, fields: Record<string, string>): Promise<string> {
-  const data = await apiFetch<SelectionResult>(path, {
+function submitSelection(path: string, fields: Record<string, string>): Promise<string> {
+  return safeFetch(path, parseRedirectUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(fields),
   })
-  return data.redirect_url
 }
 
 export function submitPatientSelection(session: string, code: string, patientId: string): Promise<string> {
@@ -133,10 +127,23 @@ export interface Identity {
   resourceType: string
 }
 
+function isIdentity(value: unknown): value is Identity {
+  return typeof value === "object" && value !== null
+    && "reference" in value && typeof value.reference === "string"
+    && "resourceType" in value && typeof value.resourceType === "string"
+}
+
+function parseIdentities(body: unknown): Identity[] {
+  if (typeof body !== "object" || body === null || !("identities" in body) || !Array.isArray(body.identities)) {
+    throw new Error(UNEXPECTED_RESPONSE)
+  }
+  const identities: unknown[] = body.identities
+  return identities.filter(isIdentity)
+}
+
 /** The identities this launch offered. Not searchable: the session already holds them. */
-export async function fetchIdentityOptions(): Promise<Identity[]> {
-  const data = await apiFetch<{ identities: Identity[] }>(sessionUrl("/auth/identity-options"))
-  return data.identities
+export function fetchIdentityOptions(): Promise<Identity[]> {
+  return safeFetch(sessionUrl("/auth/identity-options"), parseIdentities)
 }
 
 export function submitIdentitySelection(session: string, code: string, reference: string): Promise<string> {

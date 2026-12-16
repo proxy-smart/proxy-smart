@@ -6,6 +6,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { applyEnv, overrideEnv } from './helpers/test-env'
+import { z } from 'zod'
+
+const PersistedServers = z.object({ servers: z.object({ hapi: z.unknown() }) })
 
 const ENV_SERVER = 'http://hapi.test/fhir'
 const MOVED_SERVER = 'http://hapi-moved.test/fhir'
@@ -33,7 +36,7 @@ afterAll(() => {
 })
 
 function persisted(): unknown {
-  return JSON.parse(readFileSync(join(dataDir, 'fhir-servers.json'), 'utf-8')).servers.hapi
+  return PersistedServers.parse(JSON.parse(readFileSync(join(dataDir, 'fhir-servers.json'), 'utf-8'))).servers.hapi
 }
 
 describe('settings an admin saved on an env-configured FHIR server', () => {

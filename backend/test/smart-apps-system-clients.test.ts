@@ -3,6 +3,8 @@
 
 import { describe, it, expect, mock, beforeEach } from 'bun:test'
 import { Elysia } from 'elysia'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
 import { useTestEnv } from './helpers/test-env'
 
 const CLIENTS = [
@@ -75,7 +77,7 @@ describe('/smart-apps/:clientId addresses only realm apps', () => {
         send('PUT', `/smart-apps/${clientId}/mappers/mapper-1`, MAPPER),
         send('DELETE', `/smart-apps/${clientId}/mappers/mapper-1`),
       ])
-      expect(responses.map(response => response.status)).toEqual(Array(responses.length).fill(404))
+      expect(responses.map(response => response.status)).toEqual(responses.map(() => 404))
       expect(calls).toEqual([])
     })
   }
@@ -89,7 +91,7 @@ describe('/smart-apps/:clientId addresses only realm apps', () => {
   }
 
   it('lists the same clients it serves', async () => {
-    const listed: { clientId: string }[] = await (await send('GET', '/smart-apps/')).json()
+    const listed = await jsonBody(await send('GET', '/smart-apps/'), z.array(z.object({ clientId: z.string() })))
     expect(listed.map(app => app.clientId).sort()).toEqual(['fhir-resource-server', 'patient-portal', 'smart_app_0b6f'])
   })
 })

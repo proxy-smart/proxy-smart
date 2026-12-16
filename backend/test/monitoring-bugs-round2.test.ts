@@ -117,7 +117,7 @@ describe('Bug 8: Admin audit hourlyStats must use UTC bucketing', () => {
     // Correct UTC-based bucketing (sparse)
     const hourBuckets = new Map<string, { success: number; failure: number }>()
     for (const e of events) {
-      const hourKey = (e.timestamp as string).slice(0, 13) + ':00:00.000Z'
+      const hourKey = e.timestamp.slice(0, 13) + ':00:00.000Z'
       let bucket = hourBuckets.get(hourKey)
       if (!bucket) { bucket = { success: 0, failure: 0 }; hourBuckets.set(hourKey, bucket) }
       if (e.success) bucket.success++
@@ -151,7 +151,7 @@ describe('Bug 8: Admin audit hourlyStats must use UTC bucketing', () => {
 
     const hourBuckets = new Map<string, number>()
     for (const e of events) {
-      const key = (e.timestamp as string).slice(0, 13) + ':00:00.000Z'
+      const key = e.timestamp.slice(0, 13) + ':00:00.000Z'
       hourBuckets.set(key, (hourBuckets.get(key) || 0) + 1)
     }
 

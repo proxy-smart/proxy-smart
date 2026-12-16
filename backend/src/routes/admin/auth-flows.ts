@@ -7,6 +7,7 @@ import { handleAdminError } from '@/lib/admin-error-handler'
 import { keycloakPlugin } from '@/lib/keycloak-plugin'
 import { toTokenEndpointAuthMethod } from '@/lib/auth-method-mapping'
 import { isRealmAppClient } from '@/lib/realm-clients'
+import { getAttr } from '@/lib/keycloak-component-config'
 import {
   AuthFlow,
   AuthFlowExecution,
@@ -250,7 +251,7 @@ export const authFlowsRoutes = new Elysia({ prefix: '/auth-flows' })
           backendClients.push(mapped)
         } else if (client.standardFlowEnabled) {
           // EHR Launch: apps with launch scope capability (has 'launch' in scopes or has launch_url)
-          const hasLaunchAttr = client.attributes?.['launch_url'] || client.attributes?.['client_type'] === 'ehr-launch'
+          const hasLaunchAttr = getAttr(client.attributes, 'launch_url') || getAttr(client.attributes, 'client_type') === 'ehr-launch'
           if (hasLaunchAttr) {
             ehrClients.push(mapped)
           }

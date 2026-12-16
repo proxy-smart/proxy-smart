@@ -3,24 +3,32 @@
 
 import { promises as fs } from 'fs';
 import path from 'path';
+import { Type, type Static } from '@sinclair/typebox';
 import { logger } from './logger';
+import { matchesSchema } from './type-guards';
 
-interface KeycloakConnectionEvent {
-  timestamp: string;
-  status: 'connected' | 'failed';
-  realm: string;
-  baseUrl: string;
-  responseTime?: number;
-  error?: string;
-}
+const ConnectionStatus = Type.Union([Type.Literal('connected'), Type.Literal('failed')]);
 
-interface KeycloakConnectionState {
-  lastConnected: string | null;
-  lastAttempt: string;
-  status: 'connected' | 'failed';
-  realm: string;
-  baseUrl: string;
-}
+const KeycloakConnectionEvent = Type.Object({
+  timestamp: Type.String(),
+  status: ConnectionStatus,
+  realm: Type.String(),
+  baseUrl: Type.String(),
+  responseTime: Type.Optional(Type.Number()),
+  error: Type.Optional(Type.String()),
+});
+type KeycloakConnectionEvent = Static<typeof KeycloakConnectionEvent>;
+const isConnectionEvent = matchesSchema(KeycloakConnectionEvent);
+
+const KeycloakConnectionState = Type.Object({
+  lastConnected: Type.Union([Type.String(), Type.Null()]),
+  lastAttempt: Type.String(),
+  status: ConnectionStatus,
+  realm: Type.String(),
+  baseUrl: Type.String(),
+});
+type KeycloakConnectionState = Static<typeof KeycloakConnectionState>;
+const isConnectionState = matchesSchema(KeycloakConnectionState);
 
 class KeycloakConnectionLogger {
   private logFile: string;
@@ -108,7 +116,8 @@ class KeycloakConnectionLogger {
 
     try {
       const stateContent = await fs.readFile(this.stateFile, 'utf8');
-      this.cachedState = JSON.parse(stateContent);
+      const state: unknown = JSON.parse(stateContent);
+      this.cachedState = isConnectionState(state) ? state : null;
       return this.cachedState;
     } catch {
       // State file doesn't exist or is invalid
@@ -132,7 +141,8 @@ class KeycloakConnectionLogger {
       
       for (const line of recentLines) {
         try {
-          events.push(JSON.parse(line));
+          const event: unknown = JSON.parse(line);
+          if (isConnectionEvent(event)) events.push(event);
         } catch {
           // Skip invalid JSON lines
         }

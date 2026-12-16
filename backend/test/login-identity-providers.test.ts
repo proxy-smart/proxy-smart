@@ -6,6 +6,9 @@ import KcAdminClient from '@keycloak/keycloak-admin-client'
 import type IdentityProviderRepresentation from '@keycloak/keycloak-admin-client/lib/defs/identityProviderRepresentation.js'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { mockKcAdminFactory } from './helpers/keycloak-admin'
+import { z } from 'zod'
+
+const ProviderList = z.array(z.record(z.string(), z.unknown()))
 
 mockLoggerModule()
 
@@ -101,7 +104,7 @@ describe('GET /auth/identity-providers', () => {
     for (const leaked of ['google-client-id', 'google-client-secret', 'oauth2.googleapis.com', 'MIIC-secret-cert', 'idp.corp.example', 'internal-google', 'first broker login']) {
       expect(serialized).not.toContain(leaked)
     }
-    for (const provider of Array.isArray(body) ? body : []) {
+    for (const provider of ProviderList.parse(body)) {
       expect(Object.keys(provider).sort()).toEqual(['alias', 'displayName', 'enabled', 'providerId'])
     }
   })

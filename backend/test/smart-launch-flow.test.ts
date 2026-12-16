@@ -31,6 +31,10 @@ import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { TEST_BASE_URL, TEST_KC_BASE_URL, TEST_REALM, BASE_TEST_ENV, testRequest, useTestEnv } from './helpers/test-env'
 import { captureRequest, fakeFetch, jsonResponse, keycloakFetch } from './helpers/fake-fetch'
+import { jsonBody } from './helpers/http'
+import { OAuthErrorBody } from './helpers/oauth-bodies'
+import { parseJsonRecord } from '@proxy-smart/guards'
+import { z } from 'zod'
 import jwt from 'jsonwebtoken'
 
 // ─── Test Constants ─────────────────────────────────────────────────────────
@@ -72,9 +76,8 @@ mock.module('@/lib/auth', () => ({
     // Decode without verification for test purposes
     const parts = token.split('.')
     if (parts.length === 3) {
-      try {
-        return JSON.parse(Buffer.from(parts[1], 'base64url').toString())
-      } catch { /* fall through */ }
+      const payload = parseJsonRecord(Buffer.from(parts[1], 'base64url').toString())
+      if (payload) return payload
     }
     return { sub: 'test-user' }
   },
@@ -109,6 +112,21 @@ import { currentFhirServerStore } from '../src/lib/fhir-server-store'
 
 const signLaunchCode = (payload: LaunchCodePayload) =>
   signLaunchCodeWith(payload, toLaunchCodeOptions(smartProxyConfig, smartLogger))
+
+const TokenBody = OAuthErrorBody.extend({
+  access_token: z.string().optional(),
+  patient: z.string().optional(),
+  encounter: z.string().optional(),
+  appContext: z.string().optional(),
+  intent: z.string().optional(),
+  tenant: z.string().optional(),
+  smart_style_url: z.string().optional(),
+  need_patient_banner: z.boolean().optional(),
+  fhirContext: z.array(z.unknown()).optional(),
+})
+const LaunchBody = z.object({ launch: z.string() })
+const RedirectBody = z.object({ redirect_url: z.string() })
+const SearchBundleBody = z.object({ entry: z.array(z.unknown()) })
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -678,7 +696,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       expect(data.patient).toBe(TEST_PATIENT_LOGICAL_ID)
       expect(data.access_token).toBeTruthy()
     })
@@ -714,7 +732,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       expect(data.patient).toBe(TEST_PATIENT_LOGICAL_ID)
       expect(data.encounter).toBe(TEST_ENCOUNTER_LOGICAL_ID)
     })
@@ -749,7 +767,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       // Patient should NOT be in response — scope gating prevents it
       expect(data.patient).toBeUndefined()
     })
@@ -783,7 +801,7 @@ describe('SMART Launch Flow Integration', () => {
         body: formBody.toString(),
       }))
       expect(res1.status).toBe(200)
-      const data1 = await res1.json()
+      const data1 = await jsonBody(res1, TokenBody)
       expect(data1.patient).toBe(TEST_PATIENT_LOGICAL_ID)
 
       // Session should be consumed (deleted)
@@ -796,7 +814,7 @@ describe('SMART Launch Flow Integration', () => {
         body: formBody.toString(),
       }))
       expect(res2.status).toBe(200)
-      const data2 = await res2.json()
+      const data2 = await jsonBody(res2, TokenBody)
       expect(data2.patient).toBeUndefined()
     })
 
@@ -936,7 +954,7 @@ describe('SMART Launch Flow Integration', () => {
           client_id: TEST_CLIENT_ID,
         }).toString(),
       }))
-      const dataA = await resA.json()
+      const dataA = await jsonBody(resA, TokenBody)
       expect(dataA.patient).toBe('alice')
 
       // Token request for redirect B
@@ -950,7 +968,7 @@ describe('SMART Launch Flow Integration', () => {
           client_id: TEST_CLIENT_ID,
         }).toString(),
       }))
-      const dataB = await resB.json()
+      const dataB = await jsonBody(resB, TokenBody)
       expect(dataB.patient).toBe('bob')
     })
 
@@ -986,7 +1004,7 @@ describe('SMART Launch Flow Integration', () => {
           client_id: 'client-x',
         }).toString(),
       }))
-      const dataX = await resX.json()
+      const dataX = await jsonBody(resX, TokenBody)
       expect(dataX.patient).toBe('x-patient')
 
       const resY = await authRoutes.handle(testRequest('/auth/token', {
@@ -999,7 +1017,7 @@ describe('SMART Launch Flow Integration', () => {
           client_id: 'client-y',
         }).toString(),
       }))
-      const dataY = await resY.json()
+      const dataY = await jsonBody(resY, TokenBody)
       expect(dataY.patient).toBe('y-patient')
     })
   })
@@ -1069,7 +1087,7 @@ describe('SMART Launch Flow Integration', () => {
         }).toString(),
       }))
       expect(tokenRes.status).toBe(200)
-      const tokenData = await tokenRes.json()
+      const tokenData = await jsonBody(tokenRes, TokenBody)
       expect(tokenData.patient).toBe(TEST_PATIENT_LOGICAL_ID)
       expect(tokenData.access_token).toBeTruthy()
 
@@ -1130,7 +1148,7 @@ describe('SMART Launch Flow Integration', () => {
         }).toString(),
       }))
       expect(tokenRes.status).toBe(200)
-      const tokenData = await tokenRes.json()
+      const tokenData = await jsonBody(tokenRes, TokenBody)
       expect(tokenData.patient).toBe(TEST_PATIENT_LOGICAL_ID)
       expect(tokenData.encounter).toBe(TEST_ENCOUNTER_LOGICAL_ID)
     })
@@ -1165,7 +1183,7 @@ describe('SMART Launch Flow Integration', () => {
         }).toString(),
       }))
       expect(tokenRes.status).toBe(200)
-      expect((await tokenRes.json()).appContext).toBe(appContext)
+      expect((await jsonBody(tokenRes, TokenBody)).appContext).toBe(appContext)
     })
   })
 
@@ -1179,14 +1197,14 @@ describe('SMART Launch Flow Integration', () => {
     it.serial('POST /auth/launch binds an appContext-only launch code to the caller and the client', async () => {
       const res = await post('/auth/launch', { appContext: '{"a":1}', clientId: TEST_CLIENT_ID }, createMockAccessToken())
       expect(res.status).toBe(200)
-      const decoded = jwt.decode((await res.json()).launch)
+      const decoded = jwt.decode((await jsonBody(res, LaunchBody)).launch)
       expect(decoded).toMatchObject({ appContext: '{"a":1}', sub: 'user-123', clientId: TEST_CLIENT_ID })
     })
 
     it.serial('POST /auth/launch needs the client the code is for', async () => {
       const res = await post('/auth/launch', { patient: TEST_PATIENT_ID }, createMockAccessToken())
       expect(res.status).toBe(400)
-      const body = await res.json()
+      const body = await jsonBody(res, OAuthErrorBody)
       expect(body.error).toBe('invalid_request')
       expect(body.error_description).toContain('clientId')
     })
@@ -1195,7 +1213,7 @@ describe('SMART Launch Flow Integration', () => {
       for (const fhirContext of [[{ reference: 'Patient/1' }], [{ type: 'Observation' }], [{ reference: 'Observation/1', role: '' }]]) {
         const res = await post('/auth/launch', { clientId: TEST_CLIENT_ID, fhirContext }, createMockAccessToken())
         expect(res.status).toBe(400)
-        expect((await res.json()).error_description).toContain('fhirContext')
+        expect((await jsonBody(res, OAuthErrorBody)).error_description).toContain('fhirContext')
       }
     })
 
@@ -1205,7 +1223,7 @@ describe('SMART Launch Flow Integration', () => {
 
       const res = await post('/auth/launch', { clientId: TEST_CLIENT_ID, appContext: 'x', iss: TEST_FHIR_BASE }, createMockAccessToken())
       expect(res.status).toBe(200)
-      expect(jwt.decode((await res.json()).launch)).toMatchObject({ fhirBase: TEST_FHIR_BASE })
+      expect(jwt.decode((await jsonBody(res, LaunchBody)).launch)).toMatchObject({ fhirBase: TEST_FHIR_BASE })
     })
 
     it.serial('POST /auth/launch/task needs a Bearer token', async () => {
@@ -1216,7 +1234,7 @@ describe('SMART Launch Flow Integration', () => {
     it.serial('POST /auth/launch/task takes either a Task or a reference, not both', async () => {
       const res = await post('/auth/launch/task', { task: { resourceType: 'Task' }, taskReference: 'Task/1' }, createMockAccessToken())
       expect(res.status).toBe(400)
-      expect((await res.json()).error).toBe('invalid_request')
+      expect((await jsonBody(res, OAuthErrorBody)).error).toBe('invalid_request')
     })
   })
 
@@ -1265,7 +1283,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(400)
-      const body = await res.json()
+      const body = await jsonBody(res, TokenBody)
       expect(body.error).toBe('invalid_grant')
       expect(body.access_token).toBeUndefined()
     })
@@ -1335,7 +1353,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(400)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       expect(data.error).toBe('invalid_grant')
       expect(data.patient).toBeUndefined()
     })
@@ -1365,7 +1383,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(400)
-      expect((await res.json()).error).toBe('invalid_grant')
+      expect((await jsonBody(res, OAuthErrorBody)).error).toBe('invalid_grant')
     })
 
     it.serial('scope with launch (EHR) emits patient from session', async () => {
@@ -1398,7 +1416,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       // "launch" scope should also allow patient emission
       expect(data.patient).toBe(TEST_PATIENT_LOGICAL_ID)
     })
@@ -1433,7 +1451,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       expect(data.encounter).toBe(TEST_ENCOUNTER_LOGICAL_ID)
     })
 
@@ -1469,7 +1487,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       expect(data.intent).toBe('order-review')
       expect(data.tenant).toBe('hospital-a')
       expect(data.smart_style_url).toBe('https://ehr.example/style.json')
@@ -1509,7 +1527,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       // Patient should be derived from fhirUser Patient/ reference
       expect(data.patient).toBe('portal-user-456')
     })
@@ -1546,7 +1564,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       // Should NOT derive patient from Practitioner reference
       expect(data.patient).toBeUndefined()
     })
@@ -1572,7 +1590,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(400)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       expect(data.error).toBe('invalid_grant')
       expect(data.error_description).toBe('Code not valid')
     })
@@ -1600,7 +1618,7 @@ describe('SMART Launch Flow Integration', () => {
             client_id: TEST_CLIENT_ID,
           }).toString(),
         }))
-        return res.json()
+        return jsonBody(res, TokenBody)
       }
 
       expect((await exchange('code-unknown')).patient).toBeUndefined()
@@ -1638,7 +1656,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       // `false` must be explicitly included, not omitted
       expect(data.need_patient_banner).toBe(false)
     })
@@ -1674,7 +1692,7 @@ describe('SMART Launch Flow Integration', () => {
       }))
 
       expect(res.status).toBe(200)
-      const data = await res.json()
+      const data = await jsonBody(res, TokenBody)
       expect(data.fhirContext).toEqual([{ reference: 'ImagingStudy/img-001' }])
     })
 
@@ -1707,7 +1725,7 @@ describe('SMART Launch Flow Integration', () => {
         }).toString(),
       }))
 
-      expect((await res.json()).fhirContext).toEqual(entries)
+      expect((await jsonBody(res, TokenBody)).fhirContext).toEqual(entries)
     })
   })
 
@@ -1774,7 +1792,7 @@ describe('SMART Launch Flow Integration', () => {
       const res = await authRoutes.handle(testRequest(`/auth/encounter-search?session=${sessionKey}&patient=someone-else`))
 
       expect(res.status).toBe(200)
-      expect((await res.json()).entry).toHaveLength(2)
+      expect((await jsonBody(res, SearchBundleBody)).entry).toHaveLength(2)
       expect(upstreamRequests).toHaveLength(1)
       const upstream = new URL(upstreamRequests[0])
       expect(upstream.origin + upstream.pathname).toBe(`${UPSTREAM_FHIR}/Encounter`)
@@ -1806,7 +1824,7 @@ describe('SMART Launch Flow Integration', () => {
 
       const res = await postJson('/auth/encounter-select', { session: sessionKey, code: 'c', encounter: 'enc-of-another-patient' })
 
-      const { redirect_url } = await res.json()
+      const { redirect_url } = await jsonBody(res, RedirectBody)
       expect(new URL(redirect_url).searchParams.get('error')).toBe('access_denied')
       expect(new URL(redirect_url).searchParams.has('code')).toBe(false)
       expect(launchContextStore.get(sessionKey)).toBeNull()
@@ -1837,7 +1855,7 @@ describe('SMART Launch Flow Integration', () => {
 
       const patientRes = await postJson('/auth/patient-select', { session: sessionKey, code: 'enc-code', patient: TEST_PATIENT_ID })
       expect(patientRes.status).toBe(200)
-      const encounterPicker = new URL((await patientRes.json()).redirect_url)
+      const encounterPicker = new URL((await jsonBody(patientRes, RedirectBody)).redirect_url)
       expect(encounterPicker.pathname).toBe('/patient-picker/')
       expect(encounterPicker.searchParams.get('choose')).toBe('encounter')
       expect(encounterPicker.searchParams.get('session')).toBe(sessionKey)
@@ -1848,7 +1866,7 @@ describe('SMART Launch Flow Integration', () => {
 
       const encounterRes = await postJson('/auth/encounter-select', { session: sessionKey, code: 'enc-code', encounter: 'enc-old' })
       expect(encounterRes.status).toBe(200)
-      const clientRedirect = new URL((await encounterRes.json()).redirect_url)
+      const clientRedirect = new URL((await jsonBody(encounterRes, RedirectBody)).redirect_url)
       expect(clientRedirect.origin + clientRedirect.pathname).toBe(TEST_CLIENT_REDIRECT)
       expect(clientRedirect.searchParams.get('state')).toBe('enc-state')
       expect(clientRedirect.searchParams.get('iss')).toBe(TEST_BASE_URL)
@@ -1870,7 +1888,7 @@ describe('SMART Launch Flow Integration', () => {
         }).toString(),
       }))
       expect(tokenRes.status).toBe(200)
-      const tokenData = await tokenRes.json()
+      const tokenData = await jsonBody(tokenRes, TokenBody)
       expect(tokenData.patient).toBe(TEST_PATIENT_LOGICAL_ID)
       expect(tokenData.encounter).toBe('enc-old')
     })

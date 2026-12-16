@@ -13,20 +13,15 @@
  */
 
 import { describe, it, expect, mock, beforeEach } from 'bun:test'
+import { Elysia } from 'elysia'
 
 // Mock the Keycloak plugin so the real route file gets our mock getAdmin.
 let currentMockAdmin: ReturnType<typeof createMockAdmin>
 
-mock.module('@/lib/keycloak-plugin', () => {
-  // Lazily resolve Elysia here: a top-level import binding is still in the TDZ
-  // when mock.module evaluates this factory.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { Elysia } = require('elysia')
-  return {
-    createAdminClient: async () => currentMockAdmin,
-    keycloakPlugin: new Elysia().decorate('getAdmin', async () => currentMockAdmin),
-  }
-})
+mock.module('@/lib/keycloak-plugin', () => ({
+  createAdminClient: async () => currentMockAdmin,
+  keycloakPlugin: new Elysia().decorate('getAdmin', async () => currentMockAdmin),
+}))
 
 // Avoid noisy logs during tests. The logger is accessed both as logger.debug(...)
 // (admin-utils) and logger.admin.debug(...) (routes), so every property access must
@@ -72,7 +67,6 @@ function createMockAdmin(overrides?: { userExists?: boolean }) {
 
 // Import AFTER mocks are registered.
 const { healthcareUsersRoutes } = await import('../src/routes/admin/healthcare-users')
-const { Elysia } = await import('elysia')
 
 function buildApp() {
   return new Elysia().group('/admin', (app) => app.use(healthcareUsersRoutes))

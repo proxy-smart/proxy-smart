@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it, mock } from 'bun:test'
+import { optionalString } from '@proxy-smart/guards'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { fakeKcAdmin, mockKcAdminFactory } from './helpers/keycloak-admin'
 import { mockFhirServerStore } from './helpers/fhir-server-store'
@@ -63,7 +64,7 @@ describe.serial('FHIR server registry changes reconcile the resource clients', (
 
     expect(res.status).toBe(200)
     const fhirClients = fake.created.filter((c) => c.clientId?.startsWith('fhir-resource-server'))
-    expect(fhirClients.map((c) => [c.clientId, c.attributes?.resource_url])).toEqual([[SECOND_CLIENT, baseOf('healthlake')]])
+    expect(fhirClients.map((c) => [c.clientId, optionalString(c.attributes?.resource_url)])).toEqual([[SECOND_CLIENT, baseOf('healthlake')]])
   })
 
   it('deleting a server deletes its resource client', async () => {

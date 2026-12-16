@@ -191,7 +191,7 @@ for (const [name, harness, skip] of backends) {
         await store.set(expired, mk(expired, { expiresAt: Date.now() - 1000 }))
 
         let pending = (await store.listUnmirroredActive(500)).map((p) => p.id)
-        expect(pending).toEqual(expect.arrayContaining([a, b]))
+        expect(pending).toContainValues([a, b])
         expect(pending).not.toContain(expired)
 
         await store.markConsentMirrored(a)
