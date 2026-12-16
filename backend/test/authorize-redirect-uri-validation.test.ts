@@ -22,6 +22,8 @@ import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { TEST_BASE_URL, BASE_TEST_ENV, testRequest, useTestEnv } from './helpers/test-env'
 import { fakeFetch, keycloakFetch } from './helpers/fake-fetch'
+import { jsonBody } from './helpers/http'
+import { OAuthErrorBody } from './helpers/oauth-bodies'
 
 // ─── Test Constants ─────────────────────────────────────────────────────────
 
@@ -104,7 +106,7 @@ describe('VULN 1 — redirect_uri allowlist (backend wiring)', () => {
     ))
 
     expect(res.status).toBe(400)
-    const data = await res.json()
+    const data = await jsonBody(res, OAuthErrorBody)
     expect(data.error).toBe('invalid_request')
     // No session should have been created for the attacker URI.
     expect(launchContextStore.size()).toBe(0)

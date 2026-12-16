@@ -14,4 +14,10 @@ export default [
   }),
   { files: ['scripts/**/*.ts', 'src/export-openapi.ts', 'src/lib/logger.ts'], rules: { 'no-console': 'off' } },
   { files: ['src/**/*.{ts,tsx}'], rules: { '@typescript-eslint/no-non-null-assertion': 'error' } },
+  {
+    files: ['test/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-properties': ['error', { object: 'describe', property: 'serial', message: 'Its tests still overlap under `concurrent`; use it.serial on each test.' }],
+    },
+  },
 ]

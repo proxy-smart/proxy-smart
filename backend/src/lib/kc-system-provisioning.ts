@@ -15,6 +15,7 @@ import { resourceClientRepresentation, syncFhirResourceClients, type FhirServerR
 import { resourceAudienceResolver } from './resource-audience'
 import { SHL_EXCHANGE_CLIENT_SCOPES } from './service-account'
 import { derivedHomeUrl, usableHomeUrl } from './client-home-url'
+import { getAttr } from './keycloak-component-config'
 import { RESOURCE_URL_ATTR, clientResourceUrl, isExchangeResourceServer } from './resource-server-exchange'
 import { FHIR_RESOURCE_CLIENT_ID, RESOURCE_AUDIENCE_CLIENT_IDS, isFhirServerResourceClient, isResourceAudienceClient } from './token-audience'
 import { KEYCLOAK_BUILTIN_CLIENTS, isSmartAppClient } from './realm-clients'
@@ -315,8 +316,8 @@ export async function reconcileClientHomeUrls(
     if (usableHomeUrl(client.baseUrl)) continue
 
     const baseUrl = derivedHomeUrl({
-      clientUri: client.attributes?.['smart.client_uri'],
-      launchUrl: client.attributes?.['launch_url'],
+      clientUri: getAttr(client.attributes, 'smart.client_uri'),
+      launchUrl: getAttr(client.attributes, 'launch_url'),
       redirectUris: client.redirectUris,
     })
     if (!baseUrl) continue

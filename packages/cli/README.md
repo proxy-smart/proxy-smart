@@ -442,7 +442,7 @@ substantially, swapping in a commander-style library is a contained change.
 
 ```bash
 cd packages/cli
-bun run typecheck   # tsc --noEmit
+bun run typecheck   # tsgo --noEmit
 bun run lint        # eslint . (the generated client is ignored)
 bun test            # pure unit tests for config, token cache, and auth logic
 ```

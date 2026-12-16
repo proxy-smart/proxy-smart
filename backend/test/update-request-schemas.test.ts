@@ -12,7 +12,7 @@ const updateRequests = Object.entries(schemas).flatMap(([name, value]) =>
 
 describe('update request bodies', () => {
   it('are found', () => {
-    expect(updateRequests.map(({ name }) => name)).toEqual(expect.arrayContaining(['UpdateDicomServerRequest', 'UpdateFhirServerRequest']))
+    expect(updateRequests.map(({ name }) => name)).toContainValues(['UpdateDicomServerRequest', 'UpdateFhirServerRequest'])
   })
 
   it.each(updateRequests)('$name fills in nothing the client did not send', ({ schema }) => {

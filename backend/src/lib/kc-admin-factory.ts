@@ -94,7 +94,10 @@ function routeResourceCalls(client: KcAdminClient, run: <T>(call: () => Promise<
   return new Proxy(client, {
     get(target, prop) {
       const value: unknown = Reflect.get(target, prop, target)
-      if (typeof value === 'function') return value.bind(target)
+      if (typeof value === 'function') {
+        const bound: unknown = value.bind(target)
+        return bound
+      }
       return value !== null && typeof value === 'object' ? routed(value) : value
     },
   })

@@ -3,6 +3,8 @@
 
 import { describe, it, expect, mock } from 'bun:test'
 import { Elysia } from 'elysia'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
 
 const CLIENTS = [
   { id: 'internal-svc', clientId: 'admin-service', protocol: 'openid-connect', serviceAccountsEnabled: true },
@@ -35,12 +37,12 @@ const get = (path: string) =>
 
 describe('GET /smart-apps/:clientId service account', () => {
   it('names the service-account user of a client that has one', async () => {
-    const body = await (await get('/smart-apps/admin-service')).json()
+    const body = await jsonBody(await get('/smart-apps/admin-service'), z.object({ serviceAccountUserId: z.string() }))
     expect(body.serviceAccountUserId).toBe('user-of-internal-svc')
   })
 
   it('omits it for a client without a service account', async () => {
-    const body = await (await get('/smart-apps/web-app')).json()
+    const body: unknown = await (await get('/smart-apps/web-app')).json()
     expect(body).not.toHaveProperty('serviceAccountUserId')
   })
 })

@@ -48,8 +48,8 @@ const realm = (...extra: ClientRepresentation[]): ClientRepresentation[] => [
   ...extra,
 ]
 
-describe.serial('a resource client for every registered FHIR server', () => {
-  it('creates one for a second server, holding its proxy FHIR base as resource_url', async () => {
+describe('a resource client for every registered FHIR server', () => {
+  it.serial('creates one for a second server, holding its proxy FHIR base as resource_url', async () => {
     registered = [server('hapi-fhir-server'), server('healthlake')]
     const fake = fakeKcAdmin({ clients: realm() })
 
@@ -66,7 +66,7 @@ describe.serial('a resource client for every registered FHIR server', () => {
     })
   })
 
-  it('leaves fhir-resource-server and its resource_url untouched', async () => {
+  it.serial('leaves fhir-resource-server and its resource_url untouched', async () => {
     registered = [server('hapi-fhir-server'), server('healthlake')]
     const fake = fakeKcAdmin({ clients: realm() })
 
@@ -74,10 +74,10 @@ describe.serial('a resource client for every registered FHIR server', () => {
 
     expect(fake.updated.map((u) => u.id)).not.toContain('kc-fhir')
     expect(fake.deleted).not.toContain('kc-fhir')
-    expect(fake.created.map((c) => c.attributes?.resource_url)).not.toContain(FIRST)
+    expect(fake.created.map((c): unknown => c.attributes?.resource_url)).not.toContain(FIRST)
   })
 
-  it('corrects the resource_url of a server whose FHIR version changed', async () => {
+  it.serial('corrects the resource_url of a server whose FHIR version changed', async () => {
     registered = [server('hapi-fhir-server'), server('healthlake', 'R5')]
     const fake = fakeKcAdmin({
       clients: realm({ id: 'kc-second', clientId: SECOND_CLIENT, enabled: true, attributes: { resource_url: SECOND } }),
@@ -90,7 +90,7 @@ describe.serial('a resource client for every registered FHIR server', () => {
     expect(fake.updated[0]).toMatchObject({ id: 'kc-second', payload: { attributes: { resource_url: baseOf('healthlake', 'R5') } } })
   })
 
-  it('removes the client and its audience mapper once its server is deleted', async () => {
+  it.serial('removes the client and its audience mapper once its server is deleted', async () => {
     registered = [server('hapi-fhir-server')]
     const retired = fhirServerResourceClientId('retired')
     const fake = fakeKcAdmin({
@@ -108,7 +108,7 @@ describe.serial('a resource client for every registered FHIR server', () => {
     expect(fake.removedMappers).toEqual([{ scopeId: 'scope-ri', mapperId: 'm-retired' }])
   })
 
-  it('keeps the client of a server whose metadata is unknown for now', async () => {
+  it.serial('keeps the client of a server whose metadata is unknown for now', async () => {
     registered = [server('hapi-fhir-server'), server('healthlake', 'Unknown')]
     const fake = fakeKcAdmin({
       clients: realm({ id: 'kc-second', clientId: SECOND_CLIENT, enabled: true, attributes: { resource_url: SECOND } }),
@@ -121,7 +121,7 @@ describe.serial('a resource client for every registered FHIR server', () => {
     expect(fake.deleted).toHaveLength(0)
   })
 
-  it('deletes nothing when the FHIR server registry cannot be read', async () => {
+  it.serial('deletes nothing when the FHIR server registry cannot be read', async () => {
     registryDown = true
     const fake = fakeKcAdmin({
       clients: realm({ id: 'kc-second', clientId: SECOND_CLIENT, enabled: true, attributes: { resource_url: SECOND } }),
@@ -136,7 +136,7 @@ describe.serial('a resource client for every registered FHIR server', () => {
     expect(fake.deleted).toHaveLength(0)
   })
 
-  it('creates none for a server whose base another client already holds', async () => {
+  it.serial('creates none for a server whose base another client already holds', async () => {
     registered = [server('hapi-fhir-server')]
     const fake = fakeKcAdmin({ clients: realm() })
 
@@ -145,7 +145,7 @@ describe.serial('a resource client for every registered FHIR server', () => {
     expect(fake.created).toHaveLength(0)
   })
 
-  it('maps each such client as an audience of the resource-indicators scope', async () => {
+  it.serial('maps each such client as an audience of the resource-indicators scope', async () => {
     const fake = fakeKcAdmin({
       clients: realm({ id: 'kc-second', clientId: SECOND_CLIENT, enabled: true, attributes: { resource_url: SECOND } }),
       realmScopes: [{
@@ -164,7 +164,7 @@ describe.serial('a resource client for every registered FHIR server', () => {
     expect(fake.addedMappers.map((m) => m.name)).toContain(`${SECOND_CLIENT}-audience`)
   })
 
-  it('treats such a client as a resource audience, never as a requester', () => {
+  it.serial('treats such a client as a resource audience, never as a requester', () => {
     const client = { id: 'kc-second', clientId: SECOND_CLIENT, attributes: { resource_url: SECOND, client_type: 'backend-service' } }
     expect(isResourceAudienceClient(SECOND_CLIENT)).toBe(true)
     expect(needsResourceIndicators(client)).toBe(false)

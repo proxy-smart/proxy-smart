@@ -118,7 +118,7 @@ class PostgresMtlsStorage implements MtlsStorageBackend {
     
     if (result.rows.length === 0) return null
     
-    const row = result.rows[0]
+    const row: unknown = result.rows[0]
     return this.rowToConfig(row)
   }
 

@@ -1,5 +1,5 @@
-body.status-page { display: flex; align-items: center; justify-content: center; font-weight: 400; }
-.status { text-align: center; max-width: 480px; padding: 2rem; }
+body.status-page { display: flex; flex-direction: column; font-weight: 400; }
+.status { margin: auto; text-align: center; max-width: 480px; padding: 2rem; }
 .status-code { font-size: 6rem; font-weight: 200; line-height: 1; margin-bottom: .5rem; color: var(--muted-foreground); }
 .status-title { font-size: 1.25rem; font-weight: 500; margin-bottom: 1rem; }
 .status-message { color: var(--muted-foreground); font-size: .875rem; margin-bottom: 2rem; overflow-wrap: anywhere; }

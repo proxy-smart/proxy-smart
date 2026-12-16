@@ -30,7 +30,8 @@ describe('testIdentityProviderConnection', () => {
     const d = deps({ [`${ISSUER}/.well-known/openid-configuration`]: json({ issuer: ISSUER, authorization_endpoint: `${ISSUER}/auth` }) })
     const result = await testIdentityProviderConnection({ alias: 'hospital', providerId: 'keycloak-oidc', config: { issuer: ISSUER, authorizationUrl: 'https://elsewhere.test/auth' } }, d)
     expect(result.status).toBe('reachable')
-    expect(result.checks).toEqual([expect.objectContaining({ name: 'discovery', url: `${ISSUER}/.well-known/openid-configuration`, reachable: true, httpStatus: 200 })])
+    expect(result.checks).toHaveLength(1)
+    expect(result.checks[0]).toMatchObject({ name: 'discovery', url: `${ISSUER}/.well-known/openid-configuration`, reachable: true, httpStatus: 200 })
     expect(d.fetched).toEqual([`${ISSUER}/.well-known/openid-configuration`])
   })
 

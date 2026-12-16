@@ -169,18 +169,22 @@ export const introspectionRoutes = new Elysia({ tags: ['authentication'] })
 
     try {
       const payload = await validateToken(token)
-      const displayName = payload.name ||
-        (payload.given_name && payload.family_name ? `${payload.given_name} ${payload.family_name}` : '') ||
-        payload.given_name || payload.preferred_username || payload.email || 'User'
+      const givenName = optionalString(payload.given_name)
+      const familyName = optionalString(payload.family_name)
+      const username = optionalString(payload.preferred_username)
+      const email = optionalString(payload.email)
+      const displayName = optionalString(payload.name) ||
+        (givenName && familyName ? `${givenName} ${familyName}` : '') ||
+        givenName || username || email || 'User'
 
       return {
         id: payload.sub || '',
-        fhirUser: payload.fhirUser || '',
+        fhirUser: optionalString(payload.fhirUser) || '',
         name: [{ text: displayName }],
-        username: payload.preferred_username || '',
-        email: payload.email,
-        firstName: payload.given_name,
-        lastName: payload.family_name,
+        username: username || '',
+        email,
+        firstName: givenName,
+        lastName: familyName,
         roles: realmRoles(readKeycloakClaims(payload))
       }
     } catch {

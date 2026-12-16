@@ -22,12 +22,16 @@ import {
   type AdminConfigValue,
 } from '../src/lib/admin-config-store'
 import { DATA_DIR } from '../src/lib/paths'
+import { isStringArray } from '@proxy-smart/guards'
+import { z } from 'zod'
 
 interface SampleConfig {
   enabled: boolean
   items: string[]
   updatedAt: string
 }
+
+const PersistedSampleSchema = z.object({ enabled: z.boolean(), items: z.array(z.string()) })
 
 const KEY = 'test-admin-config'
 const FILE = join(DATA_DIR, `${KEY}.json`)
@@ -38,7 +42,7 @@ function merge(defaults: SampleConfig, raw: Record<string, unknown> | null): Sam
   if (!raw) return { ...defaults }
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : defaults.enabled,
-    items: Array.isArray(raw.items) ? (raw.items as string[]) : [],
+    items: isStringArray(raw.items) ? raw.items : [],
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : defaults.updatedAt,
   }
 }
@@ -70,7 +74,7 @@ describe('AdminConfigStore — file fallback', () => {
   it('persists to DATA_DIR/<key>.json when awaited', async () => {
     await adminConfigStore.set(KEY, { enabled: false, items: ['x', 'y'], updatedAt: 'now' })
     expect(existsSync(FILE)).toBe(true)
-    const onDisk = JSON.parse(readFileSync(FILE, 'utf-8'))
+    const onDisk = PersistedSampleSchema.parse(JSON.parse(readFileSync(FILE, 'utf-8')))
     expect(onDisk.enabled).toBe(false)
     expect(onDisk.items).toEqual(['x', 'y'])
   })
@@ -136,7 +140,7 @@ describe('AdminConfigStore — resilient fallback (Postgres down → file backen
     expect(primary.storeCalls).toBe(1)
     // Value persisted to the file fallback, not lost.
     expect(existsSync(RFILE)).toBe(true)
-    const onDisk = JSON.parse(readFileSync(RFILE, 'utf-8'))
+    const onDisk = PersistedSampleSchema.parse(JSON.parse(readFileSync(RFILE, 'utf-8')))
     expect(onDisk.enabled).toBe(false)
     expect(onDisk.items).toEqual(['fallback'])
   })

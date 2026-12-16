@@ -175,7 +175,7 @@ export const fhirServersMtlsRoutes = new Elysia({ tags: ['fhir-servers'] })
       // Upload certificate using mtlsStore
       const updatedConfig = await mtlsStore.uploadCertificate(
         params.server_id,
-        body.type as 'client' | 'key' | 'ca',
+        body.type,
         body.content,
         certDetails
       )

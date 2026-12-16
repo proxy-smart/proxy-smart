@@ -26,6 +26,7 @@ import {
   ControlMessage,
   WebSocketClientFilters,
   WebSocketInfoResponse,
+  WebSocketMessage,
   type WebSocketClient,
   type WebSocketMessageType,
   type ControlMessageType,
@@ -345,13 +346,20 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
       },
 
       message(ws, message) {
-        let parsedMessage: WebSocketMessageType
+        let parsedMessage: unknown
         try {
           parsedMessage = typeof message === 'string' ? JSON.parse(message) : message
         } catch {
           ws.send(JSON.stringify({ type: 'error', data: { message: 'Invalid message format' } }))
           return
         }
+        if (!Value.Check(WebSocketMessage, parsedMessage)) {
+          const type = isRecord(parsedMessage) ? optionalString(parsedMessage.type) : undefined
+          const unknownType = type !== undefined && !Value.Check(WebSocketMessage.properties.type, type)
+          ws.send(JSON.stringify({ type: 'error', data: { message: unknownType ? `Unknown message type: ${type}` : 'Invalid message format' } }))
+          return
+        }
+        const validMessage = parsedMessage
 
         const client = clients.get(ws.id)
         if (!client) {
@@ -359,7 +367,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
           return
         }
 
-        const handle = () => handleMessage(client, parsedMessage)
+        const handle = () => handleMessage(client, validMessage)
         void (client.tenant ? runInTenant(client.tenant, handle) : handle())
       },
 

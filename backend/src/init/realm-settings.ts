@@ -8,6 +8,7 @@ import { logger } from '../lib/logger'
 import { getAdminClient } from '../lib/kc-admin-factory'
 import { emailSender, keycloakSmtpServer, mailService, RESEND_SMTP_HOST, type EmailSender, type MailService } from '../lib/email'
 import { ENABLED_EVENT_TYPES } from '../lib/keycloak-event-types'
+import { stringEntries } from '../lib/type-guards'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 
 type Realm = NonNullable<Awaited<ReturnType<KcAdminClient['realms']['findOne']>>>
@@ -55,8 +56,8 @@ const RESEND_SMTP_HOSTS = new Set([RESEND_SMTP_HOST, 'smtp.resend.dev'])
 
 /** Resend leaves an operator's own SMTP server alone; an SMTP_HOST is authoritative, down to port and user. */
 function smtpSatisfied(realm: Realm, service: MailService, sender: EmailSender): boolean {
-  const smtp = realm.smtpServer
-  if (!realm.resetPasswordAllowed || !smtp?.host) return false
+  const smtp = stringEntries(realm.smtpServer)
+  if (!realm.resetPasswordAllowed || !smtp.host) return false
   if (service.kind === 'resend' && !RESEND_SMTP_HOSTS.has(smtp.host)) return true
   const desired = keycloakSmtpServer(service)
   const sameServer = service.kind === 'resend' || (smtp.port === String(desired.port) && (smtp.user ?? null) === desired.user)

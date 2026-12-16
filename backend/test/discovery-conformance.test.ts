@@ -4,6 +4,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { TEST_BASE_URL, TEST_REALM, useTestEnv } from './helpers/test-env'
+import { jsonBody } from './helpers/http'
+import { OAuthErrorBody } from './helpers/oauth-bodies'
 
 const TEST_KC_BASE_URL = 'http://keycloak:8080'
 
@@ -176,7 +178,7 @@ describe('discovery advertises only what works through the proxy', () => {
       const res = await get('nowhere', 'R4')
       expect(res.status).toBe(404)
       expect(res.headers.get('content-type')).toContain('application/json')
-      expect((await res.json()).error).toBeTruthy()
+      expect((await jsonBody(res, OAuthErrorBody)).error).toBeTruthy()
     })
 
     it('answers 404 in JSON for a FHIR version the proxy does not serve', async () => {
@@ -190,7 +192,7 @@ describe('discovery advertises only what works through the proxy', () => {
       const res = await get('alpha', 'R4')
       expect(res.status).toBe(503)
       expect(res.headers.get('content-type')).toContain('application/json')
-      expect((await res.json()).error).toBe('temporarily_unavailable')
+      expect((await jsonBody(res, OAuthErrorBody)).error).toBe('temporarily_unavailable')
     })
   })
 })

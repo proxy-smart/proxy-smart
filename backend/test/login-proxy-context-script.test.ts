@@ -46,7 +46,7 @@ function run(options: { search: string; scriptSrc?: string; storage?: Map<string
       setItem: (key: string, value: string) => { storage.set(key, value) },
     },
   }
-  new Function('window', 'document', 'URL', 'URLSearchParams', source)(window, document, URL, URLSearchParams)
+  Reflect.apply(new Function('window', 'document', 'URL', 'URLSearchParams', source), undefined, [window, document, URL, URLSearchParams])
   return { appended, storage }
 }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect } from 'bun:test'
+import { requireRecord } from '@proxy-smart/guards'
 import { withPublicIdentity } from '../src/lib/capability-identity'
 
 const IDENTITY = { software: 'Proxy Smart', description: 'Clinical records' }
@@ -20,7 +21,7 @@ const upstream = JSON.stringify({
 
 describe('withPublicIdentity', () => {
   it('presents the deployment instead of the upstream software and its version', () => {
-    const statement = JSON.parse(withPublicIdentity(upstream, IDENTITY))
+    const statement = requireRecord(JSON.parse(withPublicIdentity(upstream, IDENTITY)), 'statement')
     expect(statement.software).toEqual({ name: 'Proxy Smart' })
     expect(statement.implementation).toEqual({ description: 'Clinical records', url: PROXY_BASE })
     expect(statement.name).toBeUndefined()
@@ -29,7 +30,7 @@ describe('withPublicIdentity', () => {
   })
 
   it('keeps everything a client negotiates with', () => {
-    const statement = JSON.parse(withPublicIdentity(upstream, IDENTITY))
+    const statement = requireRecord(JSON.parse(withPublicIdentity(upstream, IDENTITY)), 'statement')
     expect(statement).toMatchObject({ status: 'active', fhirVersion: '4.0.1', rest: [{ mode: 'server' }] })
   })
 

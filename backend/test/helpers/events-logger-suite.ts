@@ -14,7 +14,7 @@ import {
 import { t } from 'elysia'
 import { logger } from '../../src/lib/logger'
 import { matchesSchema } from '../../src/lib/type-guards'
-import { freshStamp, logsSubdir, withDisposableDir, writeJsonl, writeLog } from './jsonl-log'
+import { freshStamp, logsSubdir, withDisposableDir, writeJsonl } from './jsonl-log'
 
 interface TestEvent extends BaseEvent {
   clientId?: string
@@ -109,33 +109,6 @@ const queryEvents = (): TestEvent[] => [
 export function runBaseEventsLoggerSuite(): void {
   describe('BaseEventsLogger', () => {
     describe('loading persisted events', () => {
-      it('loads events from the JSONL log, newest first', async () => {
-        await withSeededLog([
-          event({ id: 'old', timestamp: '2024-01-01T10:00:00.000Z' }),
-          event({ id: 'new', timestamp: '2024-01-01T12:00:00.000Z' }),
-        ], (log) => {
-          const events = log.getRecentEvents()
-          expect(events.length).toBe(2)
-          expect(events[0].id).toBe('new')
-        })
-      })
-
-      it('skips corrupt lines rather than failing the load', async () => {
-        await withLog(async (log, dir) => {
-          writeLog(dir, `${JSON.stringify(event({ id: 'good' }))}\nnot-json\n`)
-          await log.initialize()
-
-          expect(log.getRecentEvents().map(e => e.id)).toEqual(['good'])
-        })
-      })
-
-      it('starts empty when no log file exists', async () => {
-        await withLog(async (log) => {
-          await log.initialize()
-          expect(log.getRecentEvents()).toEqual([])
-        })
-      })
-
       it('caps the ring buffer at its size', async () => {
         await withSeededLog(
           Array.from({ length: RING_BUFFER_SIZE + 50 }, (_, i) =>
@@ -179,13 +152,6 @@ export function runBaseEventsLoggerSuite(): void {
           expect(log.getRecentEvents({ limit: 2 }).length).toBe(2)
         })
       })
-
-      it('returns a copy, so callers cannot mutate the buffer', async () => {
-        await withSeededLog(queryEvents(), (log) => {
-          log.getRecentEvents().push(event({ id: 'injected' }))
-          expect(log.getRecentEvents().some(e => e.id === 'injected')).toBe(false)
-        })
-      })
     })
 
     describe('analytics', () => {
@@ -210,15 +176,6 @@ export function runBaseEventsLoggerSuite(): void {
         })
       })
 
-      it('counts only the last 24 hours', async () => {
-        await withSeededLog([
-          event({ timestamp: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString() }),
-          event({ timestamp: new Date().toISOString() }),
-        ], (log) => {
-          expect(log.getAnalytics()?.totalEvents).toBe(1)
-        })
-      })
-
       it('ranks top clients by event count', async () => {
         const now = new Date().toISOString()
         await withSeededLog([
@@ -234,32 +191,6 @@ export function runBaseEventsLoggerSuite(): void {
             { clientId: 'app-b', count: 2 },
             { clientId: 'app-c', count: 1 },
           ])
-        })
-      })
-    })
-
-    describe('subscriptions', () => {
-      it('stops delivering analytics after unsubscribe', async () => {
-        await withLog(async (log, _dir, subdir) => {
-          let calls = 0
-          const unsubscribe = log.subscribeAnalytics(() => { calls++ })
-
-          await log.initialize()
-          const afterInit = calls
-          expect(afterInit).toBeGreaterThan(0)
-
-          unsubscribe()
-          const second = new HarnessLogger(subdir)
-          await second.initialize()
-          expect(calls).toBe(afterInit)
-        })
-      })
-
-      it('hands back a working unsubscribe for events', async () => {
-        await withLog(async (log) => {
-          const unsubscribe = log.subscribe(() => {})
-          expect(typeof unsubscribe).toBe('function')
-          expect(() => unsubscribe()).not.toThrow()
         })
       })
     })

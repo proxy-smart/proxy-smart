@@ -26,8 +26,30 @@ import {
 } from '../src/lib/mcp-endpoint-config'
 import { DATA_DIR } from '../src/lib/paths'
 import { config } from '../src/config'
+import { requireRecord } from '@proxy-smart/guards'
+import { z } from 'zod'
 
 const CONFIG_PATH = join(DATA_DIR, 'mcp-endpoint.json')
+
+const McpEndpointConfigFile = z.object({
+  enabled: z.boolean(),
+  disabledTools: z.array(z.string()),
+  enabledTools: z.array(z.string()).nullable(),
+  exposeResourcesAsTools: z.boolean(),
+  prefabUi: z.boolean().nullable(),
+  updatedAt: z.string(),
+})
+
+const defaultConfig = () => ({
+  enabled: true,
+  disabledTools: [],
+  enabledTools: null,
+  exposeResourcesAsTools: true,
+  prefabUi: null,
+  updatedAt: new Date().toISOString(),
+})
+
+const readConfigFile = () => McpEndpointConfigFile.parse(JSON.parse(readFileSync(CONFIG_PATH, 'utf-8')))
 
 // ── Backup / restore ─────────────────────────────────────────────────────────
 
@@ -46,27 +68,15 @@ async function restoreConfig() {
     writeFileSync(CONFIG_PATH, originalContent, 'utf-8')
     // Also update the store cache + durable backend
     try {
-      await saveMcpEndpointConfig(JSON.parse(originalContent))
+      await saveMcpEndpointConfig(McpEndpointConfigFile.parse({ ...defaultConfig(), ...requireRecord(JSON.parse(originalContent), CONFIG_PATH) }))
     } catch {
       // If original was invalid JSON, reset to defaults
-      await saveMcpEndpointConfig({
-        enabled: true,
-        disabledTools: [],
-        enabledTools: null,
-        exposeResourcesAsTools: true, prefabUi: null,
-        updatedAt: new Date().toISOString(),
-      })
+      await saveMcpEndpointConfig(defaultConfig())
     }
   } else if (existsSync(CONFIG_PATH)) {
     unlinkSync(CONFIG_PATH)
     // Reset the store cache to defaults
-    await saveMcpEndpointConfig({
-      enabled: true,
-      disabledTools: [],
-      enabledTools: null,
-      exposeResourcesAsTools: true, prefabUi: null,
-      updatedAt: new Date().toISOString(),
-    })
+    await saveMcpEndpointConfig(defaultConfig())
   }
 }
 
@@ -183,7 +193,7 @@ describe('MCP Endpoint Config — saveMcpEndpointConfig', () => {
     })
 
     expect(existsSync(CONFIG_PATH)).toBe(true)
-    const raw = JSON.parse(readFileSync(CONFIG_PATH, 'utf-8'))
+    const raw = readConfigFile()
     expect(raw.enabled).toBe(false)
     expect(raw.disabledTools).toEqual(['test_tool'])
     expect(raw.updatedAt).not.toBe('')
@@ -199,7 +209,7 @@ describe('MCP Endpoint Config — saveMcpEndpointConfig', () => {
       updatedAt: '2020-01-01T00:00:00Z',
     })
 
-    const raw = JSON.parse(readFileSync(CONFIG_PATH, 'utf-8'))
+    const raw = readConfigFile()
     expect(new Date(raw.updatedAt).getTime()).toBeGreaterThanOrEqual(new Date(before).getTime())
   })
 

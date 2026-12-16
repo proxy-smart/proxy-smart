@@ -41,7 +41,7 @@ describe('web origins an admin may register', () => {
       'null',
       '',
     ]) {
-      expect({ origin, rejection: webOriginsRejection([origin]) }).toEqual({ origin, rejection: expect.stringContaining(origin) })
+      expect({ origin, namesIt: webOriginsRejection([origin])?.includes(origin) }).toEqual({ origin, namesIt: true })
     }
   })
 

@@ -13,6 +13,7 @@ import {
   ensureUpstreamAcrValuesAdvertised,
   upstreamAcrIdpMapper,
 } from '../src/lib/upstream-acr'
+import { requireRecord } from '../src/lib/type-guards'
 
 interface Fake {
   admin: KcAdminClient
@@ -53,8 +54,9 @@ describe('upstream acr session notes', () => {
     })
     expect(await ensureUpstreamAcrSessionNotes(fake.admin)).toEqual(['maxhealth', 'partner-kc'])
     expect(fake.createdIdpMappers[0]).toEqual(upstreamAcrIdpMapper('maxhealth'))
-    expect(fake.createdIdpMappers[0].config).toMatchObject({ syncMode: 'FORCE', 'are.claim.values.regex': 'true' })
-    expect(JSON.parse(String(fake.createdIdpMappers[0].config?.claims))).toEqual([{ key: 'acr', value: '.+' }])
+    const config = requireRecord(fake.createdIdpMappers[0].config, 'acr mapper config')
+    expect(config).toMatchObject({ syncMode: 'FORCE', 'are.claim.values.regex': 'true' })
+    expect(JSON.parse(String(config.claims))).toEqual([{ key: 'acr', value: '.+' }])
   })
 
   it('leaves a provider alone that already copies its acr, whatever the mapper is called', async () => {

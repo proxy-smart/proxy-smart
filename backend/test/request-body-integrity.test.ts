@@ -13,6 +13,11 @@
 import { describe, it, expect } from 'bun:test'
 import { Elysia, t } from 'elysia'
 import { ELYSIA_OPTIONS } from '@/app-factory'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
+
+const EchoBody = z.object({ value: z.string() })
+const JwksBody = z.object({ keys: z.array(z.object({ kid: z.string() })) })
 
 /** Every character an HTML escaper would rewrite, plus realistic payloads. */
 const PAYLOADS = {
@@ -43,7 +48,7 @@ async function roundTrip(value: string): Promise<string> {
       body: JSON.stringify({ value }),
     }),
   )
-  const body = (await res.json()) as { value: string }
+  const body = await jsonBody(res, EchoBody)
   return body.value
 }
 
@@ -58,8 +63,8 @@ describe('request body integrity', () => {
     // The concrete failure: a JWKS that survives transport but not JSON.parse is
     // indistinguishable, to the caller, from a client that never registered one.
     const received = await roundTrip(PAYLOADS.inlineJwks)
-    expect(() => JSON.parse(received)).not.toThrow()
-    expect(JSON.parse(received).keys[0].kid).toBe('k<1>')
+    expect(() => { JSON.parse(received) }).not.toThrow()
+    expect(JwksBody.parse(JSON.parse(received)).keys[0].kid).toBe('k<1>')
   })
 
   it('does not HTML-escape, even once', async () => {

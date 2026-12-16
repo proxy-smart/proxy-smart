@@ -14,7 +14,7 @@ import { logger } from '@/lib/logger'
 import { signProxyAssertion } from '@/lib/proxy-signing'
 import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
 import { invalidateAdminToken, serviceAccountAdminFetch } from '@/lib/kc-admin-factory'
-import { errorResponseStatus } from '@/lib/type-guards'
+import { errorResponseStatus, isRecord, stringEntries } from '@/lib/type-guards'
 import { jtiReplayCache } from '@/lib/cache/jti-replay-cache'
 import {
   acceptedAssertionAlgorithm,
@@ -185,13 +185,13 @@ async function readRegistration(clientId: string): Promise<ClientRegistration> {
     throw new Error(`Failed to look up client '${clientId}': Keycloak admin access is not configured`)
   }
 
-  const clients = await resp.json()
-  if (!Array.isArray(clients) || clients.length === 0) {
+  const clients: unknown = await resp.json()
+  const client: unknown = Array.isArray(clients) ? clients[0] : undefined
+  if (!isRecord(client) || typeof client.id !== 'string') {
     throw new Error(`Client '${clientId}' not found in Keycloak`)
   }
 
-  const client = clients[0]
-  const attrs = client.attributes ?? {}
+  const attrs = stringEntries(client.attributes)
   const jwksUrl = attrs['jwks.url']
   const jwksInline = attrs['jwks.string']
   const loadedAt = Date.now()

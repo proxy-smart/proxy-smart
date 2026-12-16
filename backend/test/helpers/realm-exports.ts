@@ -45,8 +45,17 @@ export function usersWithSeededSecrets(realm: Pick<RealmExport, 'users'>): strin
     .map((user) => String(user.username ?? '<unnamed>'))
 }
 
+const REALM_LISTS = ['users', 'clients', 'clientScopes', 'identityProviders', 'groups'] as const
+
+function isRealmExport(value: unknown): value is RealmExport {
+  return isRecord(value)
+    && typeof value.realm === 'string'
+    && REALM_LISTS.every((key) => value[key] === undefined || Array.isArray(value[key]))
+}
+
 export function readRealmExport(path: string): RealmExport {
-  const realm: RealmExport = JSON.parse(readFileSync(path, 'utf8'))
+  const realm: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  if (!isRealmExport(realm)) throw new Error(`${path} is not a Keycloak realm export`)
   return realm
 }
 

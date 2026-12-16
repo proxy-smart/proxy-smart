@@ -12,8 +12,6 @@
 
 import { config } from '@/config'
 import { logger } from '@/lib/logger'
-import { join } from 'path'
-import { existsSync, readFileSync } from 'fs'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import { IDENTITY_ASSURANCE_LEVELS, type ConsentConfig, type IalConfig } from '@/lib/consent/types'
 import {
@@ -24,13 +22,12 @@ import {
   type SmartAccessControlConfigType,
 } from '@/schemas'
 import { isEnforcementMode } from '@/lib/enforcement-mode'
-import { isOneOf, stringEntries } from '@/lib/type-guards'
+import { isOneOf, optionalString, stringEntries } from '@/lib/type-guards'
 import { adoptLegacyDicomServers, LEGACY_DICOM_SERVERS_ATTRIBUTE, loadDicomServers } from './dicom-server-config'
 import { loadAllOrgBrands } from './org-branding'
 import { brandToAttributes, hasBrandAttributes, parseBrandAttributes, parseBrandPortals } from './brand-attributes'
 import { resolveAppOrUrl } from './client-launch-url'
-import { servedAppOfCategory } from './app-discovery'
-import { PUBLIC_APPS_DIR } from './paths'
+import { readSmartManifest, servedAppOfCategory } from './app-discovery'
 import { TenantMap } from './cache/tenant-map'
 
 /** One realm's attribute-backed settings; every tenant reads and writes only its own. */
@@ -406,18 +403,17 @@ function parseBrandFromAttributes(attrs: Record<string, string>): Partial<BrandC
  * Reads public/apps/patient-portal/smart-manifest.json if present and derives
  * portalName, portalUrl, and portalDescription for brand configuration.
  */
-let patientPortalCache: { portalName: string; portalUrl: string; portalDescription: string } | null | undefined
+let patientPortalCache: { portalName: string; portalUrl: string; portalDescription: string | null } | null | undefined
 
 function detectPatientPortal() {
   if (patientPortalCache !== undefined) return patientPortalCache
   try {
-    const manifestPath = join(PUBLIC_APPS_DIR, 'patient-portal', 'smart-manifest.json')
-    if (!existsSync(manifestPath)) { patientPortalCache = null; return null }
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
+    const manifest = readSmartManifest('patient-portal')
+    if (!manifest) { patientPortalCache = null; return null }
     patientPortalCache = {
-      portalName: manifest.client_name || 'Patient Portal',
+      portalName: optionalString(manifest.client_name) || 'Patient Portal',
       portalUrl: `${config.baseUrl}/apps/patient-portal/`,
-      portalDescription: manifest.description || null,
+      portalDescription: optionalString(manifest.description) || null,
     }
     return patientPortalCache
   } catch {

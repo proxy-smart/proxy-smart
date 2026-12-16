@@ -4,6 +4,7 @@
 /** keycloak#53261: an offline refresh comes back with every resource audience; the token endpoint rebinds it, never widens it. */
 
 import { afterAll, describe, expect, it } from 'bun:test'
+import { z } from 'zod'
 import { fakeKcAdmin, mockKcAdminFactory } from './helpers/keycloak-admin'
 import { useSuiteEnv } from './helpers/test-env'
 
@@ -15,6 +16,8 @@ const WIDENED = ['mcp-resource-server', 'fhir-resource-server', 'realm-managemen
 const jwt = (claims: Record<string, unknown>) =>
   ['{"alg":"none"}', JSON.stringify(claims)].map((part) => Buffer.from(part).toString('base64url')).join('.') + '.sig'
 
+const SubjectClaims = z.object({ answerAud: z.unknown().optional() })
+
 const forms: URLSearchParams[] = []
 const formsFor = (subject: string) => forms.filter((form) => form.get('subject_token') === subject)
 /** The fake token endpoint answers with the aud the subject token asks for in `answerAud`, so concurrent tests stay apart. */
@@ -23,7 +26,7 @@ const keycloak = Bun.serve({
   async fetch(req) {
     const form = new URLSearchParams(await req.text())
     forms.push(form)
-    const payload = JSON.parse(Buffer.from((form.get('subject_token') ?? '').split('.')[1] ?? '', 'base64url').toString() || '{}')
+    const payload = SubjectClaims.parse(JSON.parse(Buffer.from((form.get('subject_token') ?? '').split('.')[1] ?? '', 'base64url').toString() || '{}'))
     return Response.json({ access_token: jwt({ aud: payload.answerAud ?? MCP, azp: 'mcp-resource-server' }), expires_in: 300 })
   },
 })
