@@ -28,7 +28,7 @@
     "@elysia/static": "^1.4.12",
     "@keycloak/keycloak-admin-client": "26.8.3",
     "@max-health-inc/fhir-smart": "^2.2.28",
-    "@maxhealth.tech/elysia-mcp": "^2.1.0",
+    "@maxhealth.tech/elysia-mcp": "^2.1.1",
     "@maxhealth.tech/mcp-http": "^0.7.8",
     "@maxhealth.tech/prefab": "^0.3.26",
     "@modelcontextprotocol/server": "^2.5.0",
