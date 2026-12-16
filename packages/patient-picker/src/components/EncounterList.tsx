@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { useCallback, useEffect, useState } from "react"
-import { Badge, Button, EmptyState, Loader, formatDateTime } from "@max-health-inc/shared-ui"
+import { Badge, Button, EmptyState, PageLoader, formatDateTime } from "@max-health-inc/shared-ui"
 import { CalendarClock, CalendarX, Building2, Hash, RotateCw, Stethoscope } from "lucide-react"
 import { listEncounters, type Encounter } from "@/lib/api-client"
 import { SelectableRow, SelectableRowList, Fact } from "@/components/SelectableRow"
@@ -36,7 +36,7 @@ export function EncounterList({ selected, onSelect, onLoad }: {
     void fetchEncounters()
   }, [fetchEncounters])
 
-  if (load.state === "loading") return <Loader />
+  if (load.state === "loading") return <PageLoader />
 
   if (load.state === "failed") {
     return (
