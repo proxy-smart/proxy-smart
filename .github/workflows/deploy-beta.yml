@@ -10,8 +10,8 @@ on:
         description: 'Version of the application to deploy'
         required: true
         type: string
-      source_branch:
-        description: 'Source branch for deployment'
+      source_ref:
+        description: 'Commit, tag or branch the version is built from'
         required: true
         type: string
     outputs:
@@ -70,8 +70,8 @@ on:
         description: 'Version to deploy (leave empty to re-deploy beta-latest)'
         required: false
         default: ''
-      source_branch:
-        description: 'Branch to checkout deploy files from'
+      source_ref:
+        description: 'Commit, tag or branch to build from and to take the deploy files from'
         required: false
         default: 'test'
 
@@ -105,7 +105,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_branch }}
+          ref: ${{ inputs.source_ref }}
 
       - name: Setup Bun
         uses: ./.github/actions/setup-bun-version
@@ -172,7 +172,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_branch }}
+          ref: ${{ inputs.source_ref }}
+
+      - name: Check the version belongs to this commit
+        id: release
+        env:
+          VERSION: ${{ inputs.app_version }}
+        run: |
+          bash .github/scripts/check-release-version.sh "$VERSION"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -214,7 +222,7 @@ jobs:
             ${{ env.IMAGE_PREFIX }}/backend:beta-latest
           build-args: |
             DEPLOY_ENV=beta
-            BUILD_SHA=${{ github.sha }}
+            BUILD_SHA=${{ steps.release.outputs.commit }}
           # No GITHUB_TOKEN fallback: @max-health-inc is another org and refuses it, so
           # falling back only trades a clear error for an 18-minute stall.
           secrets: |
@@ -303,7 +311,7 @@ jobs:
       - name: Checkout deploy scripts
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_branch }}
+          ref: ${{ inputs.source_ref }}
           sparse-checkout: .github/scripts
 
       - name: Resolve backend image
@@ -351,7 +359,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_branch }}
+          ref: ${{ inputs.source_ref }}
+
+      - name: Check the version belongs to this commit
+        if: inputs.app_version != ''
+        env:
+          VERSION: ${{ inputs.app_version }}
+        run: bash .github/scripts/check-release-version.sh "$VERSION"
 
       - name: Download realm identity providers
         uses: actions/download-artifact@v8

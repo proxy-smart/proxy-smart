@@ -220,6 +220,15 @@ Production releases are created when code merges from `test` into `main`:
 3. **Version Logic**: Base version with RELEASE suffix
 4. **Format**: `X.Y.Z-RELEASE`
 
+### One Version, One Commit
+
+A version belongs to exactly one commit: the one `version-operations.yml` stamps it on. The tag, the GitHub Release, the images and the packages are all made from that commit. `.github/scripts/check-release-version.sh` runs before each of them is written and refuses:
+
+- **A version that other code already released.** New code needs its own version.
+- **A version that a newer release of the same stage has overtaken.** Re-running an old run cannot publish after, or deploy over, the newer one. Re-run the newest release instead.
+
+Re-running the newest release is safe: it resumes from the same commit and finishes the steps that are missing.
+
 ## Automated PR Promotion
 
 ### Auto-PR Creation (`create-pr.yml`)
@@ -276,7 +285,7 @@ Let the pre-push hook do the synchronizing, and use `bun run version:check` to c
 
 `bun run version:set` exists for hotfixes and for pinning a specific version. Because it bypasses the normal bump, run `version:check` afterwards and say in the commit message why the version was set by hand.
 
-Versions flow through the branches automatically. Feature branches merge into `develop`, which produces alpha versions; an auto-PR promotes `develop` to `test`, which auto-merges and produces beta versions deployed to the VPS; a reviewed PR promotes `test` to `main` for production versions. Hotfixes go straight to `main` and are the one case where the version bump is manual. A push to `main` whose release version is already tagged fails the Production Release run instead of publishing its images under that tag again, so set the hotfix's version on its branch before it merges.
+Versions flow through the branches automatically. Feature branches merge into `develop`, which produces alpha versions; an auto-PR promotes `develop` to `test`, which auto-merges and produces beta versions deployed to the VPS; a reviewed PR promotes `test` to `main` for production versions. Hotfixes go straight to `main` and are the one case where the version bump is manual. Set the hotfix's version on its branch before it merges, because the Production Release refuses a version that is already released.
 
 ## Troubleshooting
 

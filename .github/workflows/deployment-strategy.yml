@@ -14,8 +14,8 @@ on:
         description: "Version of the application to deploy"
         required: true
         type: string
-      source_branch:
-        description: "Source branch for deployment"
+      source_ref:
+        description: "Commit, tag or branch the version is built from"
         required: true
         type: string
     outputs:
@@ -37,6 +37,9 @@ on:
       images_published:
         description: "'true' once the production images are in the registry"
         value: ${{ jobs.deploy-production.outputs.images_published }}
+      release_commit:
+        description: "Commit the production images are built from, empty when the version was refused"
+        value: ${{ jobs.deploy-production.outputs.release_commit }}
     # No `secrets:` block: both callers pass `secrets: inherit`, and the subset this
     # used to declare drifted — GH_PACKAGES_TOKEN was missing, so the production
     # image build never received it.
@@ -53,7 +56,7 @@ jobs:
     uses: ./.github/workflows/deploy-beta.yml
     with:
       app_version: ${{ inputs.app_version }}
-      source_branch: ${{ inputs.source_branch }}
+      source_ref: ${{ inputs.source_ref }}
     secrets: inherit
 
   deploy-production:
@@ -62,7 +65,7 @@ jobs:
     uses: ./.github/workflows/deploy-production.yml
     with:
       app_version: ${{ inputs.app_version }}
-      source_branch: ${{ inputs.source_branch }}
+      source_ref: ${{ inputs.source_ref }}
     secrets: inherit
 
   output-deployment-urls:

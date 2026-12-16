@@ -51,7 +51,7 @@ jobs:
     with:
       deployment_stage: 'beta'
       app_version: ${{ needs.beta-release.outputs.version }}
-      source_branch: 'test'
+      source_ref: ${{ needs.beta-release.outputs.commit }}
     secrets: inherit
 
   # Test the deployed beta application
