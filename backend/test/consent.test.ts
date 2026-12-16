@@ -128,7 +128,7 @@ describe('ConsentCache', () => {
       const key1 = { patientId: 'p1', clientId: 'c1', serverName: 's1' }
       const key2 = { patientId: 'p2', clientId: 'c2', serverName: 's1' }
       
-      cache.set(key1, [{ resourceType: 'Consent', status: 'active', scope: {}, category: [] } as FhirConsent])
+      cache.set(key1, [{ resourceType: 'Consent', status: 'active', scope: {}, category: [] }])
       cache.set(key2, [])
       
       const stats = cache.getStats()

@@ -74,7 +74,7 @@ describe.serial('a resource client for every registered FHIR server', () => {
 
     expect(fake.updated.map((u) => u.id)).not.toContain('kc-fhir')
     expect(fake.deleted).not.toContain('kc-fhir')
-    expect(fake.created.map((c) => c.attributes?.resource_url)).not.toContain(FIRST)
+    expect(fake.created.map((c): unknown => c.attributes?.resource_url)).not.toContain(FIRST)
   })
 
   it('corrects the resource_url of a server whose FHIR version changed', async () => {

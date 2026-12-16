@@ -79,28 +79,28 @@ describe('authorization steps in OAuth monitoring', () => {
 
   it('records a hand-off to the identity provider as a successful authorization', async () => {
     await authRoutes.handle(testRequest(`/auth/authorize?${new URLSearchParams(AUTHORIZE_PARAMS)}`))
-    expect(recorded).toEqual([expect.objectContaining({
+    expect(recorded).toMatchObject([{
       type: 'authorization',
       status: 'success',
       clientId: CLIENT_ID,
-      requestDetails: expect.objectContaining({ path: '/auth/authorize', method: 'GET' }),
-    })])
+      requestDetails: { path: '/auth/authorize', method: 'GET' },
+    }])
   })
 
   it('records a refused authorization with its error', async () => {
     await authRoutes.handle(testRequest(`/auth/authorize?${new URLSearchParams({ ...AUTHORIZE_PARAMS, redirect_uri: 'https://elsewhere.example/cb' })}`))
-    expect(recorded).toEqual([expect.objectContaining({ type: 'authorization', status: 'error', clientId: CLIENT_ID, errorCode: 'invalid_request' })])
+    expect(recorded).toMatchObject([{ type: 'authorization', status: 'error', clientId: CLIENT_ID, errorCode: 'invalid_request' }])
   })
 
   it('records a callback whose sign-in session is gone', async () => {
     await authRoutes.handle(testRequest('/auth/smart-callback?state=unknown-state&code=c'))
-    expect(recorded).toEqual([expect.objectContaining({
+    expect(recorded).toMatchObject([{
       type: 'authorization',
       status: 'error',
       clientId: 'unknown',
       errorCode: 'invalid_request',
-      requestDetails: expect.objectContaining({ path: '/auth/smart-callback' }),
-    })])
+      requestDetails: { path: '/auth/smart-callback' },
+    }])
   })
 
   async function callbackAnswering(error: string): Promise<void> {
@@ -113,12 +113,12 @@ describe('authorization steps in OAuth monitoring', () => {
   it('does not count a silent sign-in the provider declined as a failure', async () => {
     for (const answer of ['login_required', 'interaction_required', 'consent_required', 'account_selection_required']) {
       await callbackAnswering(answer)
-      expect(recorded).toEqual([expect.objectContaining({ type: 'authorization', status: 'success', clientId: CLIENT_ID, errorCode: answer })])
+      expect(recorded).toMatchObject([{ type: 'authorization', status: 'success', clientId: CLIENT_ID, errorCode: answer }])
     }
   })
 
   it('still counts a sign-in the user was denied as a failure', async () => {
     await callbackAnswering('access_denied')
-    expect(recorded).toEqual([expect.objectContaining({ type: 'authorization', status: 'error', clientId: CLIENT_ID, errorCode: 'access_denied' })])
+    expect(recorded).toMatchObject([{ type: 'authorization', status: 'error', clientId: CLIENT_ID, errorCode: 'access_denied' }])
   })
 })

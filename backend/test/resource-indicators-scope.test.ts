@@ -6,6 +6,7 @@
  * token `aud` and token exchange fails with `invalid_target`.
  */
 import { describe, it, expect } from 'bun:test'
+import { z } from 'zod'
 import { readRealmExport, realmExportPaths, realmExportLabel } from './helpers/realm-exports'
 import { fakeKcAdmin } from './helpers/keycloak-admin'
 import {
@@ -104,7 +105,7 @@ describe.each(realmExportPaths().map(realmExportLabel))('%s', (label) => {
   it('maps exactly the audiences the reconciler creates', () => {
     const audiences = (scope?.protocolMappers ?? [])
       .filter((m) => m.protocolMapper === 'oidc-audience-mapper')
-      .map((m) => m.config?.['included.client.audience'])
+      .map((m) => z.string().optional().parse(m.config?.['included.client.audience']))
       .filter(Boolean)
       .sort()
 

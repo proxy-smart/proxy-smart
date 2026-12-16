@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect, spyOn, afterEach, mock } from 'bun:test'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
 import { createApp } from '../src/app-factory'
 import { brandBundleService, type BrandBundle } from '../src/lib/brand-bundle'
 
@@ -38,6 +40,6 @@ describe('GET /branding.json', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('etag')).toBe('W/"abc"')
     expect(res.headers.get('last-modified')).toBe(headers['last-modified'])
-    expect((await res.json()).resourceType).toBe('Bundle')
+    expect((await jsonBody(res, z.object({ resourceType: z.string() }))).resourceType).toBe('Bundle')
   })
 })

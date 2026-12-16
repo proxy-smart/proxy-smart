@@ -5,6 +5,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test'
 import { applyEnv, overrideEnv } from './helpers/test-env'
 import { Elysia } from 'elysia'
 import { signTestToken } from './helpers/jwt-test-keys'
+import { jsonBody } from './helpers/http'
+import { z } from 'zod'
 
 const KC_BASE = 'http://localhost:8080'
 const ISSUER = `${KC_BASE}/realms/proxy-smart`
@@ -21,6 +23,8 @@ const { config } = await import('../src/config')
 const { consentAccessLogRoutes } = await import('../src/routes/api/consent-access-log')
 const { consentMetricsLogger } = await import('../src/lib/consent-metrics-logger')
 const { accessLogFilters } = await import('../src/lib/consent/access-log')
+
+const AccessLogBody = z.object({ events: z.array(z.looseObject({ resourceType: z.string() })) })
 
 const PATIENT = `access-log-${Date.now()}-a`
 const OTHER = `access-log-${Date.now()}-b`
@@ -74,19 +78,19 @@ describe('GET /consent/monitoring/access-log', () => {
   it('returns the token patient\'s events and ignores a patient named in the query', async () => {
     const res = await accessLog(tokenWith({ fhirUser: `Patient/${PATIENT}` }), `?patientId=${OTHER}`)
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await jsonBody(res, AccessLogBody)
     expect(body.events).toHaveLength(2)
-    expect(body.events.every((e: { resourceType: string }) => ['Observation', 'Condition'].includes(e.resourceType))).toBe(true)
+    expect(body.events.every((e) => ['Observation', 'Condition'].includes(e.resourceType))).toBe(true)
   })
 
   it('carries only who, what, when and the decision', async () => {
-    const body = await (await accessLog(tokenWith({ fhirUser: `Patient/${PATIENT}` }))).json()
+    const body = await jsonBody(await accessLog(tokenWith({ fhirUser: `Patient/${PATIENT}` })), AccessLogBody)
     expect(Object.keys(body.events[0]).sort()).toEqual(['clientId', 'decision', 'id', 'method', 'reason', 'resourceType', 'timestamp', 'username'])
   })
 
   it('filters by decision', async () => {
-    const body = await (await accessLog(tokenWith({ fhirUser: `Patient/${PATIENT}` }), '?decision=deny')).json()
-    expect(body.events.map((e: { resourceType: string }) => e.resourceType)).toEqual(['Condition'])
+    const body = await jsonBody(await accessLog(tokenWith({ fhirUser: `Patient/${PATIENT}` }), '?decision=deny'), AccessLogBody)
+    expect(body.events.map((e) => e.resourceType)).toEqual(['Condition'])
   })
 })
 

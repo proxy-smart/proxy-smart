@@ -7,6 +7,7 @@
  * irreversible and the blast radius is somebody's working integration.
  */
 import { describe, it, expect } from 'bun:test'
+import { stringEntries } from '@proxy-smart/guards'
 import {
   DEFAULT_GRACE_DAYS,
   isReapable,
@@ -66,26 +67,17 @@ describe('phase one: disable at expiry', () => {
   })
 
   it('records expired_at and flips enabled, leaving other attributes intact', async () => {
-    const updates: { id: string; payload: Record<string, unknown> }[] = []
-    const admin = {
-      clients: {
-        find: async () => [dcrClient({}, { smart_app: 'true' })],
-        update: async (where: { id: string }, payload: Record<string, unknown>) => {
-          updates.push({ id: where.id, payload })
-        },
-        del: async () => {
-          throw new Error('must not delete in phase one')
-        },
-      },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any
+    const fake = fakeKcAdmin({ clients: [dcrClient({}, { smart_app: 'true' })] })
+    fake.admin.clients.del = async () => {
+      throw new Error('must not delete in phase one')
+    }
 
-    const result = await reapExpiredClients(admin, { now: NOW })
+    const result = await reapExpiredClients(fake.admin, { now: NOW })
 
     expect(result.disabled).toEqual(['smart_app_test'])
     expect(result.deleted).toEqual([])
-    const attrs = updates[0].payload.attributes as Record<string, string>
-    expect(updates[0].payload.enabled).toBe(false)
+    const attrs = stringEntries(fake.updated[0].payload.attributes)
+    expect(fake.updated[0].payload.enabled).toBe(false)
     expect(attrs.expired_at).toBe(String(NOW))
     expect(attrs.smart_app).toBe('true')
   })
@@ -125,56 +117,44 @@ describe('phase two: delete after the grace period', () => {
 describe('sweep resilience', () => {
   it('keeps going when Keycloak refuses one client', async () => {
     const deleted: string[] = []
-    const admin = {
-      clients: {
-        find: async () => [
-          dcrClient({ id: 'a', clientId: 'bad', enabled: false }, { expired_at: String(NOW - GRACE) }),
-          dcrClient({ id: 'b', clientId: 'good', enabled: false }, { expired_at: String(NOW - GRACE) }),
-        ],
-        update: async () => {},
-        del: async ({ id }: { id: string }) => {
-          if (id === 'a') throw new Error('keycloak said no')
-          deleted.push(id)
-        },
-      },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any
+    const fake = fakeKcAdmin({
+      clients: [
+        dcrClient({ id: 'a', clientId: 'bad', enabled: false }, { expired_at: String(NOW - GRACE) }),
+        dcrClient({ id: 'b', clientId: 'good', enabled: false }, { expired_at: String(NOW - GRACE) }),
+      ],
+    })
+    fake.admin.clients.del = async (query) => {
+      const id = query?.id ?? ''
+      if (id === 'a') throw new Error('keycloak said no')
+      deleted.push(id)
+    }
 
-    const result = await reapExpiredClients(admin, { now: NOW })
+    const result = await reapExpiredClients(fake.admin, { now: NOW })
 
     expect(deleted).toEqual(['b'])
     expect(result.deleted).toEqual(['good'])
   })
 
   it('returns empty rather than throwing when the client list cannot be read', async () => {
-    const admin = {
-      clients: {
-        find: async () => {
-          throw new Error('keycloak unreachable')
-        },
-      },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any
+    const fake = fakeKcAdmin()
+    fake.admin.clients.find = async () => {
+      throw new Error('keycloak unreachable')
+    }
 
-    expect(await reapExpiredClients(admin, { now: NOW })).toEqual({ disabled: [], deleted: [] })
+    expect(await reapExpiredClients(fake.admin, { now: NOW })).toEqual({ disabled: [], deleted: [] })
   })
 
   it('touches nothing when every client is in date', async () => {
     let called = false
-    const admin = {
-      clients: {
-        find: async () => [dcrClient({}, { expires_at: String(NOW + DAY) })],
-        update: async () => {
-          called = true
-        },
-        del: async () => {
-          called = true
-        },
-      },
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any
+    const fake = fakeKcAdmin({ clients: [dcrClient({}, { expires_at: String(NOW + DAY) })] })
+    fake.admin.clients.update = async () => {
+      called = true
+    }
+    fake.admin.clients.del = async () => {
+      called = true
+    }
 
-    await reapExpiredClients(admin, { now: NOW })
+    await reapExpiredClients(fake.admin, { now: NOW })
     expect(called).toBe(false)
   })
 })

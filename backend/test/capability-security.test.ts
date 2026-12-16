@@ -14,6 +14,7 @@
  * turning an unexpected upstream body into an error instead of passing it through.
  */
 import { describe, it, expect } from 'bun:test'
+import { z } from 'zod'
 import { withSmartSecurity } from '../src/lib/capability-security'
 
 const OAUTH_URIS = 'http://fhir-registry.smarthealthit.org/StructureDefinition/oauth-uris'
@@ -24,13 +25,30 @@ const ENDPOINTS = {
   registration_endpoint: 'https://api.example.com/auth/register',
 }
 
+const restSecurity = <S extends z.ZodType>(security: S) =>
+  z.object({ rest: z.array(z.object({ security })) })
+
+const OAuthUrisCapability = restSecurity(
+  z.object({
+    extension: z.array(
+      z.object({ url: z.string(), extension: z.array(z.object({ url: z.string(), valueUri: z.string() })).optional() }),
+    ),
+  }),
+)
+
+const SecurityServiceCapability = restSecurity(
+  z.object({ service: z.array(z.object({ coding: z.array(z.object({ code: z.string().optional() })).optional() })) }),
+)
+
+const IntactCapability = z.object({ fhirVersion: z.string(), rest: z.array(z.object({ resource: z.unknown() })) })
+
 const capability = (rest: unknown[]) =>
   JSON.stringify({ resourceType: 'CapabilityStatement', status: 'active', rest })
 
 /** The oauth-uris sub-extensions of the first rest entry, as a plain name -> uri map. */
 function advertised(body: string): Record<string, string> {
-  const parsed = JSON.parse(body)
-  const oauth = parsed.rest[0].security.extension.find((e: { url: string }) => e.url === OAUTH_URIS)
+  const parsed = OAuthUrisCapability.parse(JSON.parse(body))
+  const oauth = parsed.rest[0].security.extension.find((e) => e.url === OAUTH_URIS)
   const map: Record<string, string> = {}
   for (const entry of oauth?.extension ?? []) map[entry.url] = entry.valueUri
   return map
@@ -50,8 +68,8 @@ describe('withSmartSecurity', () => {
   it('declares SMART-on-FHIR as the security service', () => {
     const result = withSmartSecurity(capability([{ mode: 'server' }]), ENDPOINTS)
 
-    const codes = JSON.parse(result).rest[0].security.service.flatMap(
-      (s: { coding?: { code?: string }[] }) => s.coding?.map((c) => c.code) ?? [],
+    const codes = SecurityServiceCapability.parse(JSON.parse(result)).rest[0].security.service.flatMap(
+      (s) => s.coding?.map((c) => c.code) ?? [],
     )
     expect(codes).toContain('SMART-on-FHIR')
   })
@@ -106,7 +124,7 @@ describe('withSmartSecurity', () => {
       rest: [{ mode: 'server', resource: [{ type: 'Patient' }] }],
     })
 
-    const parsed = JSON.parse(withSmartSecurity(body, ENDPOINTS))
+    const parsed = IntactCapability.parse(JSON.parse(withSmartSecurity(body, ENDPOINTS)))
     expect(parsed.fhirVersion).toBe('4.0.1')
     expect(parsed.rest[0].resource).toEqual([{ type: 'Patient' }])
   })

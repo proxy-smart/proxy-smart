@@ -3,6 +3,7 @@
 
 // Keycloak matches the token request's `resource` against resource_url exactly; a mismatch is invalid_target.
 import { describe, it, expect } from 'bun:test'
+import { optionalString } from '@proxy-smart/guards'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from './helpers/realm-exports'
 import { RESOURCE_SERVER_CLIENT_IDS, resourceServerUrlFor } from '@/lib/kc-system-provisioning'
 import { fhirResourceUrlFor } from '@/lib/fhir-server-store'
@@ -11,9 +12,10 @@ const devRealm = readRealmExport(DEV_REALM_EXPORT_PATH)
 
 /** resource_url values the dev realm export declares, keyed by client id. */
 const exported = new Map(
-  (devRealm.clients ?? [])
-    .filter((c) => c.attributes?.resource_url)
-    .map((c) => [c.clientId!, c.attributes!.resource_url!]),
+  (devRealm.clients ?? []).flatMap<[string, string]>((c) => {
+    const resourceUrl = optionalString(c.attributes?.resource_url)
+    return c.clientId && resourceUrl ? [[c.clientId, resourceUrl]] : []
+  }),
 )
 
 describe('resource-server client reconciliation', () => {
@@ -36,7 +38,7 @@ describe('resource-server client reconciliation', () => {
 
   it('fhirResourceUrlFor rebuilds exactly the FHIR resource the export declares', () => {
     // Used by the create-only reconcile where the import is IGNORE_EXISTING (production).
-    const exportedFhir = exported.get('fhir-resource-server')!
+    const exportedFhir = exported.get('fhir-resource-server') ?? ''
     const [identifier, fhirVersion] = exportedFhir.split('/').slice(-2)
     expect(fhirResourceUrlFor({ identifier, metadata: { fhirVersion } })).toBe(exportedFhir)
   })

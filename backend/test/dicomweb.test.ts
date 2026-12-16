@@ -5,6 +5,8 @@ import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
 import { dicomwebRoutes } from '../src/routes/dicomweb'
 import { fakeFetch, jsonResponse, stubGlobalFetch } from './helpers/fake-fetch'
 import { clearDicomStorageCache } from '../src/lib/dicom-storage'
+import { jsonBody } from './helpers/http'
+import { ErrorBody } from './helpers/error-body'
 
 /**
  * DICOMweb proxy route tests.
@@ -89,7 +91,7 @@ describe('DICOMweb proxy routes', () => {
       new Request('http://localhost/dicomweb/studies'),
     )
     expect(res.status).toBe(401)
-    const json = await res.json()
+    const json: unknown = await res.json()
     expect(json).toHaveProperty('error', 'Authentication required')
   })
 
@@ -101,7 +103,7 @@ describe('DICOMweb proxy routes', () => {
       }),
     )
     expect(res.status).toBe(501)
-    const json = await res.json()
+    const json = await jsonBody(res, ErrorBody)
     expect(json.error).toContain('not configured')
   })
 
@@ -118,7 +120,7 @@ describe('DICOMweb proxy routes', () => {
     )
 
     expect(res.status).toBe(200)
-    const json = await res.json()
+    const json: unknown = await res.json()
     expect(json).toEqual(studies)
 
     expect(mockValidateToken).toHaveBeenCalledTimes(1)
@@ -150,7 +152,7 @@ describe('DICOMweb proxy routes', () => {
     )
 
     expect(res.status).toBe(200)
-    const json = await res.json()
+    const json: unknown = await res.json()
     expect(json).toEqual(series)
   })
 
@@ -165,7 +167,7 @@ describe('DICOMweb proxy routes', () => {
     )
 
     expect(res.status).toBe(200)
-    const json = await res.json()
+    const json: unknown = await res.json()
     expect(json).toEqual(instances)
   })
 
@@ -182,7 +184,7 @@ describe('DICOMweb proxy routes', () => {
     )
 
     expect(res.status).toBe(200)
-    const json = await res.json()
+    const json: unknown = await res.json()
     expect(json).toEqual(metadata)
   })
 
@@ -197,7 +199,7 @@ describe('DICOMweb proxy routes', () => {
     )
 
     expect(res.status).toBe(200)
-    const json = await res.json()
+    const json: unknown = await res.json()
     expect(json).toEqual(metadata)
   })
 
@@ -337,7 +339,7 @@ describe('DICOMweb proxy routes', () => {
     )
 
     expect(res.status).toBe(502)
-    const json = await res.json()
+    const json = await jsonBody(res, ErrorBody)
     expect(json.error).toContain('PACS server is not reachable')
     expect(json.message).toContain('not responding')
   })

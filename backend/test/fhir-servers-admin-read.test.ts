@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it, mock } from 'bun:test'
+import { z } from 'zod'
 import { mockFhirServerStore } from './helpers/fhir-server-store'
+import { jsonBody } from './helpers/http'
 
 const HAPI = {
   identifier: 'hapi',
@@ -37,7 +39,7 @@ describe('GET /admin/fhir-servers', () => {
   it('gives an admin the upstream address, software and public name of every server', async () => {
     const res = await get('/fhir-servers')
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = await jsonBody(res, z.object({ totalServers: z.number(), servers: z.array(z.record(z.string(), z.unknown())) }))
     expect(body.totalServers).toBe(1)
     expect(body.servers[0]).toMatchObject({
       id: 'hapi', url: HAPI.url, serverName: 'HAPI FHIR', serverVersion: '8.6.5', publicName: 'FHIR Server',

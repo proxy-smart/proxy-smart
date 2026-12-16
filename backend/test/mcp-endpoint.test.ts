@@ -21,6 +21,9 @@
 
 import { describe, it, expect, beforeEach, mock } from 'bun:test'
 import { mockCorsOriginsModule } from './helpers/cors-origins'
+import { parseJson, requireRecord } from '@proxy-smart/guards'
+import { jsonBody } from './helpers/http'
+import { ErrorBody } from './helpers/error-body'
 
 // ── Mock auth module before importing route code ─────────────────────────────
 
@@ -149,18 +152,15 @@ async function parseResponse(res: Response): Promise<Record<string, unknown>> {
     const messages: Record<string, unknown>[] = []
     for (const line of text.split('\n')) {
       if (line.startsWith('data: ')) {
-        try {
-          messages.push(JSON.parse(line.slice(6)))
-        } catch {
-          /* skip */
-        }
+        const message = parseJson(line.slice(6))
+        if (message !== undefined) messages.push(requireRecord(message, 'SSE message'))
       }
     }
     // Prefer the last JSON-RPC response (has `id`)
     const response = [...messages].reverse().find((m) => m.id !== undefined)
     return response ?? messages[0] ?? (() => { throw new Error(`No data in SSE: ${text}`) })()
   }
-  return res.json()
+  return requireRecord(await res.json(), 'MCP response')
 }
 
 /**
@@ -168,13 +168,12 @@ async function parseResponse(res: Response): Promise<Record<string, unknown>> {
  * so there is no handshake to carry forward and no session id to thread through.
  * Kept as a helper so the tests still read as "given an initialized client".
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function initializeSession(app: any, token = 'valid-token') {
+async function initializeSession(app: ReturnType<typeof createApp>, token = 'valid-token') {
   const initRes = await app.handle(mcpPost(jsonRpcInitialize(), { token }))
   expect(initRes.status).toBe(200)
   // The defining assertion of the stateless posture.
   expect(initRes.headers.get('mcp-session-id')).toBeNull()
-  return { sessionId: undefined as string | undefined, initRes }
+  return { sessionId: undefined, initRes }
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
@@ -369,7 +368,7 @@ describe('MCP Endpoint — /mcp', () => {
       await saveMcpEndpointConfig({ enabled: false, disabledTools: [], enabledTools: null, exposeResourcesAsTools: true, prefabUi: null, updatedAt: new Date().toISOString() })
       const app = createApp()
       const res = await app.handle(mcpPost(jsonRpcInitialize(), { token: 'valid-token' }))
-      const body = await res.json()
+      const body = await jsonBody(res, ErrorBody)
       expect(body.error).toBeDefined()
     })
 

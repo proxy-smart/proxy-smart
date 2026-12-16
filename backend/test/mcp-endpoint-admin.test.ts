@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, mock, beforeEach, afterEach } from 'bun:test'
+import { readJson } from './helpers/fake-fetch'
 
 mock.module('../src/lib/auth', () => ({
   validateToken: mock(async () => ({ sub: 'u', realm_access: { roles: ['admin'] } })),
@@ -21,7 +22,7 @@ const AUTH = { Authorization: 'Bearer token' }
 async function status(init: RequestInit = {}): Promise<Record<string, unknown>> {
   const res = await mcpEndpointAdminRoutes.handle(new Request('http://localhost/mcp-endpoint/', { ...init, headers: { ...AUTH, ...init.headers } }))
   expect(res.status).toBe(200)
-  return res.json()
+  return readJson(res)
 }
 
 const patch = (body: Record<string, unknown>) =>

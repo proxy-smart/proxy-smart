@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach } from 'bun:test'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { z } from 'zod'
 import {
   getAppStoreConfig,
   getHiddenAppIds,
@@ -72,7 +73,7 @@ describe.serial('App Store Config — file fallback', () => {
     // Allow the background durable write kicked off by save() to flush.
     await adminConfigStore.set('app-store', getAppStoreConfig())
     expect(existsSync(FILE)).toBe(true)
-    const onDisk = JSON.parse(readFileSync(FILE, 'utf-8'))
+    const onDisk = z.object({ hiddenAppIds: z.array(z.string()) }).parse(JSON.parse(readFileSync(FILE, 'utf-8')))
     expect(onDisk.hiddenAppIds).toContain('persist-me')
   })
 

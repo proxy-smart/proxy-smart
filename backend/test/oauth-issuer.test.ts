@@ -4,6 +4,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { useTestEnv } from './helpers/test-env'
+import { jsonBody } from './helpers/http'
+import { AuthServerMetadataBody } from './helpers/oauth-bodies'
+import { z } from 'zod'
 
 mockLoggerModule()
 
@@ -12,6 +15,8 @@ import { config } from '../src/config'
 import { smartProxyConfig } from '../src/routes/auth/smart-proxy-setup'
 const { mcpMetadataRoutes } = await import('../src/routes/auth/mcp-metadata')
 const { authRoutes } = await import('../src/routes/auth')
+
+const ProtectedResourceBody = z.object({ authorization_servers: z.array(z.string()) })
 
 const REALM = 'proxy-smart'
 const SAME_HOST_KEYCLOAK = `${config.baseUrl}/auth`
@@ -51,7 +56,7 @@ describe('the advertised issuer is the one tokens carry', () => {
   it('serves RFC 8414 metadata at the issuer path, naming that issuer and the proxy endpoints', async () => {
     const res = await get(`/.well-known/oauth-authorization-server/auth/realms/${REALM}`)
     expect(res.status).toBe(200)
-    const doc = await res.json()
+    const doc = await jsonBody(res, AuthServerMetadataBody)
     expect(doc.issuer).toBe(REALM_ISSUER)
     expect(doc.authorization_endpoint).toBe(`${config.baseUrl}/auth/authorize`)
     expect(doc.token_endpoint).toBe(`${config.baseUrl}/auth/token`)
@@ -62,7 +67,7 @@ describe('the advertised issuer is the one tokens carry', () => {
     for (const path of [`/auth/realms/${REALM}/.well-known/openid-configuration`, `/.well-known/openid-configuration/auth/realms/${REALM}`]) {
       const res = await get(path)
       expect(res.status).toBe(200)
-      expect((await res.json()).issuer).toBe(REALM_ISSUER)
+      expect((await jsonBody(res, AuthServerMetadataBody)).issuer).toBe(REALM_ISSUER)
     }
   })
 
@@ -72,7 +77,7 @@ describe('the advertised issuer is the one tokens carry', () => {
   })
 
   it('names that issuer as the MCP authorization server and on every authorization response', async () => {
-    const prm = await (await get('/.well-known/oauth-protected-resource')).json()
+    const prm = await jsonBody(await get('/.well-known/oauth-protected-resource'), ProtectedResourceBody)
     expect(prm.authorization_servers).toEqual([REALM_ISSUER])
     expect(smartProxyConfig.issuer).toBe(REALM_ISSUER)
   })

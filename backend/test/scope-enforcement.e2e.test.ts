@@ -16,6 +16,11 @@ import { config } from '../src/config'
 import { enforceScopeAccess, type AccessControlContext } from '../src/lib/smart-access-control'
 import { clearAccessControlModes } from './helpers/access-context'
 import { applyEnv } from './helpers/test-env'
+import { jsonBody } from './helpers/http'
+import { ErrorBody } from './helpers/error-body'
+import { z } from 'zod'
+
+const ResourceBody = z.object({ resourceType: z.string() })
 
 // ── Mock token validator ─────────────────────────────────────────────────────
 
@@ -216,7 +221,7 @@ describe('Scope Enforcement E2E — FHIR Proxy Pipeline', () => {
       applyEnv({ SCOPE_ENFORCEMENT_MODE: 'enforce' })
       const res = await app.handle(fhirRequest('GET', 'Patient'))
       expect(res.status).toBe(401)
-      const body = await res.json()
+      const body = await jsonBody(res, ErrorBody)
       expect(body.error).toBe('Authentication required')
     })
 
@@ -224,7 +229,7 @@ describe('Scope Enforcement E2E — FHIR Proxy Pipeline', () => {
       applyEnv({ SCOPE_ENFORCEMENT_MODE: 'enforce' })
       const res = await app.handle(fhirRequest('GET', 'Patient', 'invalid-token'))
       expect(res.status).toBe(401)
-      const body = await res.json()
+      const body = await jsonBody(res, ErrorBody)
       expect(body.error).toBe('Authentication failed')
     })
 
@@ -233,7 +238,7 @@ describe('Scope Enforcement E2E — FHIR Proxy Pipeline', () => {
       setUpstreamResponse('GET', 'metadata', 200, { resourceType: 'CapabilityStatement' })
       const res = await app.handle(fhirRequest('GET', 'metadata'))
       expect(res.status).toBe(200)
-      const body = await res.json()
+      const body = await jsonBody(res, ResourceBody)
       expect(body.resourceType).toBe('CapabilityStatement')
     })
   })
@@ -275,7 +280,7 @@ describe('Scope Enforcement E2E — FHIR Proxy Pipeline', () => {
       setUpstreamResponse('GET', 'Patient/123', 200, { resourceType: 'Patient', id: '123' })
       const res = await app.handle(fhirRequest('GET', 'Patient/123', 'patient-read-all'))
       expect(res.status).toBe(200)
-      const body = await res.json()
+      const body = await jsonBody(res, ResourceBody)
       expect(body.resourceType).toBe('Patient')
     })
 
@@ -304,7 +309,7 @@ describe('Scope Enforcement E2E — FHIR Proxy Pipeline', () => {
     it('should deny GET Patient with patient/Observation.read scope (wrong resource)', async () => {
       const res = await app.handle(fhirRequest('GET', 'Patient', 'patient-obs-read'))
       expect(res.status).toBe(403)
-      const body = await res.json()
+      const body = await jsonBody(res, ErrorBody)
       expect(body.error).toBe('insufficient_scope')
       expect(body.message).toContain('Patient')
     })
@@ -312,21 +317,21 @@ describe('Scope Enforcement E2E — FHIR Proxy Pipeline', () => {
     it('should deny POST Observation with patient/Observation.read scope (read-only)', async () => {
       const res = await app.handle(fhirRequest('POST', 'Observation', 'patient-obs-read'))
       expect(res.status).toBe(403)
-      const body = await res.json()
+      const body = await jsonBody(res, ErrorBody)
       expect(body.error).toBe('insufficient_scope')
     })
 
     it('should deny GET when token has no SMART scopes (only openid/profile/email)', async () => {
       const res = await app.handle(fhirRequest('GET', 'Observation', 'no-smart-scopes'))
       expect(res.status).toBe(403)
-      const body = await res.json()
+      const body = await jsonBody(res, ErrorBody)
       expect(body.error).toBe('insufficient_scope')
     })
 
     it('should deny DELETE with system/*.read scope (read does not grant delete)', async () => {
       const res = await app.handle(fhirRequest('DELETE', 'Patient/123', 'system-read'))
       expect(res.status).toBe(403)
-      const body = await res.json()
+      const body = await jsonBody(res, ErrorBody)
       expect(body.error).toBe('insufficient_scope')
     })
 

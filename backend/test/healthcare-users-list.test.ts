@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect, mock } from 'bun:test'
+import { Elysia } from 'elysia'
+import { z } from 'zod'
+import { jsonBody } from './helpers/http'
 
 let memberOrganizations: (q: { userId: string }) => Promise<{ id?: string; name?: string; alias?: string }[]>
 
@@ -22,25 +25,22 @@ const admin = {
   organizations: { memberOrganizations: (q: { userId: string }) => memberOrganizations(q) },
 }
 
-mock.module('@/lib/keycloak-plugin', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { Elysia } = require('elysia')
-  return {
-    createAdminClient: async () => admin,
-    keycloakPlugin: new Elysia().decorate('getAdmin', async () => admin),
-  }
-})
+mock.module('@/lib/keycloak-plugin', () => ({
+  createAdminClient: async () => admin,
+  keycloakPlugin: new Elysia().decorate('getAdmin', async () => admin),
+}))
 
 const noopLogger: unknown = new Proxy(function () {}, { get: () => noopLogger, apply: () => undefined })
 mock.module('@/lib/logger', () => ({ logger: noopLogger }))
 
 const { healthcareUsersRoutes } = await import('../src/routes/admin/healthcare-users')
-const { Elysia } = await import('elysia')
 
-async function listUsers(): Promise<{ status: number; body: { id: string; organization?: string; organizations?: unknown[] }[] }> {
+const ListedUsers = z.array(z.object({ id: z.string(), organization: z.string().optional(), organizations: z.array(z.unknown()).optional() }))
+
+async function listUsers() {
   const app = new Elysia().group('/admin', (a) => a.use(healthcareUsersRoutes))
   const res = await app.handle(new Request('http://localhost/admin/healthcare-users/', { headers: { authorization: 'Bearer t' } }))
-  return { status: res.status, body: await res.json() }
+  return { status: res.status, body: await jsonBody(res, ListedUsers) }
 }
 
 describe('GET /admin/healthcare-users organizations', () => {

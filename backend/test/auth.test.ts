@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'bun:test'
 import { authRoutes } from '../src/routes/auth'
+import { jsonBody } from './helpers/http'
+import { AuthConfigBody } from './helpers/auth-config-body'
 
 describe('Auth Routes', () => {
   it('should return auth config with keycloak info', async () => {
@@ -8,7 +10,7 @@ describe('Auth Routes', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type') || '').toContain('application/json')
 
-    const data = await res.json()
+    const data = await jsonBody(res, AuthConfigBody)
     expect(data).toHaveProperty('keycloak')
     expect(data.keycloak).toHaveProperty('isConfigured')
     expect(typeof data.keycloak.isConfigured).toBe('boolean')

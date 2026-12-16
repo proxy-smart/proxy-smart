@@ -4,7 +4,7 @@
 import { randomUUID } from 'crypto'
 import { connect } from 'net'
 import { SignJWT, importJWK } from 'jose'
-import { isRecord, optionalString, parseJson } from '@proxy-smart/guards'
+import { isRecord, optionalString, parseJson, stringArray } from '@proxy-smart/guards'
 import { bundleResources, nextPageUrl } from '../../src/lib/fhir-bundle'
 import { BACKEND_CLIENT, FHIR_SERVER, PUBLIC_CLIENT, backendClientKey, type Credentials, type StackEnv } from './fixtures'
 
@@ -242,7 +242,7 @@ function distinctiveStrings(resource: Record<string, unknown>): string[] {
   }
   walk(resource, (node) => {
     if (node.resourceType === 'Patient' && Array.isArray(node.name)) {
-      for (const name of node.name) if (isRecord(name)) [name.family, ...(Array.isArray(name.given) ? name.given : [])].forEach(keep)
+      for (const name of node.name) if (isRecord(name)) [name.family, ...(stringArray(name.given) ?? [])].forEach(keep)
     }
     if (Array.isArray(node.identifier)) for (const identifier of node.identifier) if (isRecord(identifier)) keep(identifier.value)
     if (Array.isArray(node.telecom)) for (const telecom of node.telecom) if (isRecord(telecom)) keep(telecom.value)

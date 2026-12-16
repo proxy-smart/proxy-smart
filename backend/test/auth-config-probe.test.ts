@@ -3,6 +3,8 @@
 
 import { describe, it, expect, afterAll, spyOn } from 'bun:test'
 import { authRoutes } from '../src/routes/auth'
+import { AuthConfigBody } from './helpers/auth-config-body'
+import { jsonBody } from './helpers/http'
 
 const previousBaseUrl = process.env.KEYCLOAK_BASE_URL
 const previousRealm = process.env.KEYCLOAK_REALM
@@ -20,7 +22,7 @@ describe('GET /auth/config', () => {
     const fetchSpy = spyOn(globalThis, 'fetch')
     try {
       const res = await authRoutes.handle(new Request('http://localhost/auth/config'))
-      const data = await res.json()
+      const data = await jsonBody(res, AuthConfigBody)
       expect(data.keycloak.isConfigured).toBe(true)
       expect(fetchSpy).not.toHaveBeenCalled()
     } finally {
