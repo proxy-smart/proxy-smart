@@ -242,6 +242,7 @@ describe('MCP Endpoint — /mcp', () => {
           body: JSON.stringify(jsonRpcInitialize()),
         }),
       )
+      expect(res.status).toBe(401)
       const wwwAuth = res.headers.get('WWW-Authenticate')
       expect(wwwAuth).toBeDefined()
       expect(wwwAuth).toContain('Bearer')
@@ -357,11 +358,12 @@ describe('MCP Endpoint — /mcp', () => {
   })
 
   describe('Disabled endpoint', () => {
-    it('returns 404 when file-config disables MCP', async () => {
+    it('returns 404 with a JSON error when file-config disables MCP', async () => {
       await saveMcpEndpointConfig({ enabled: false, disabledTools: [], enabledTools: null, exposeResourcesAsTools: true, prefabUi: null, updatedAt: new Date().toISOString() })
       const app = createApp()
       const res = await app.handle(mcpPost(jsonRpcInitialize(), { token: 'valid-token' }))
       expect(res.status).toBe(404)
+      expect((await jsonBody(res, ErrorBody)).error).not.toBe('')
     })
 
     it('returns 404 response body is JSON with error message', async () => {

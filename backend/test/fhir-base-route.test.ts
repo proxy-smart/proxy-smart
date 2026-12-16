@@ -37,12 +37,13 @@ mock.module('../src/lib/auth', () => ({
   validateToken: async (token: string) => {
     if (token === 'other-server-token') return { sub: 'u1', scope: 'system/*.rs', aud: 'http://localhost/proxy-smart-backend/other/R4' }
     if (token === 'system-read-token') return { sub: 'service', scope: 'system/*.read', aud: `${config.baseUrl}/${config.name}/hapi/R4` }
-    if (token !== 'patient-token') throw new Error('invalid token')
+    if (token !== 'patient-token') throw new AuthenticationError('invalid token')
     return { sub: 'u1', scope: 'openid patient/Observation.rs', patient: 'p1', aud: `${config.baseUrl}/${config.name}/hapi/R4` }
   },
 }))
 
 const { config } = await import('../src/config')
+const { AuthenticationError } = await import('../src/lib/admin-utils')
 const { fhirRoutes } = await import('../src/routes/fhir')
 const { pageCursorCache } = await import('../src/lib/cache/page-cursor-cache')
 
@@ -115,6 +116,11 @@ describe('scopes on the way to the FHIR server', () => {
     method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/x-www-form-urlencoded' },
   }))
   const sentTo = (path: string) => upstreamCalls.filter((url) => url.startsWith(`${UPSTREAM}/${path}`))
+
+  it.serial('answers 401 for a token that does not verify', async () => {
+    expect((await send('GET', 'Observation/bad-token', 'forged-token')).status).toBe(401)
+    expect(sentTo('Observation/bad-token')).toEqual([])
+  })
 
   it.serial('does not forward a DELETE for a read-only system scope', async () => {
     expect((await send('DELETE', 'Observation/scope-check', 'system-read-token')).status).toBe(403)

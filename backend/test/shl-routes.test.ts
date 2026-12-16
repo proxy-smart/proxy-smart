@@ -26,10 +26,15 @@ const api = new Elysia({ prefix: '/api' }).use(shlRoutes)
 
 const revokedShares = new Set<string>()
 const auditEvents: string[] = []
+const shortened: string[] = []
 
 function upstream(url: string, init?: RequestInit): Response {
   const { pathname, searchParams } = new URL(url)
   if (pathname.endsWith('/protocol/openid-connect/token')) return jsonResponse({ access_token: 'service-token', expires_in: 300 })
+  if (pathname === '/api/shorten') {
+    shortened.push(String(init?.body))
+    return jsonResponse({ short_url: 'http://short.test/x' })
+  }
   if (pathname === '/fhir/AuditEvent') {
     auditEvents.push(String(init?.body))
     return jsonResponse({ resourceType: 'AuditEvent', id: 'a1' }, 201)
@@ -41,7 +46,8 @@ function upstream(url: string, init?: RequestInit): Response {
   return jsonResponse({ resourceType: 'Bundle', type: 'searchset', entry })
 }
 
-const CreatedShare = z.object({ shlinkPayload: z.string(), viewerUrl: z.string(), expiresAt: z.iso.datetime() })
+const CreatedShare = z.object({ shlinkPayload: z.string(), viewerUrl: z.string(), shortUrl: z.string().optional(), expiresAt: z.iso.datetime() })
+const ShortenRequest = z.object({ url: z.string(), expires_at: z.iso.datetime() })
 const LinkPayload = z.object({ url: z.url(), key: z.string(), exp: z.number(), flag: z.string().optional(), label: z.string().optional() })
 const Manifest = z.object({ files: z.tuple([z.object({ contentType: z.literal('application/smart-api-access'), embedded: z.string() })]) })
 const AccessDocument = z.object({
@@ -93,7 +99,7 @@ async function sessionToken(link: Link): Promise<string> {
 }
 
 describe('SMART Health Link routes', () => {
-  useSuiteEnv({ ...BASE_TEST_ENV, SHL_EXCHANGE_CLIENT_SECRET: 'shl-secret', URL_SHORTENER_BASE: undefined })
+  useSuiteEnv({ ...BASE_TEST_ENV, SHL_EXCHANGE_CLIENT_SECRET: 'shl-secret', URL_SHORTENER_BASE: 'http://short.test', URL_SHORTENER_ENABLED: undefined })
 
   beforeAll(() => {
     globalThis.fetch = fakeFetch(upstream)
@@ -140,6 +146,12 @@ describe('SMART Health Link routes', () => {
       expect(link.exp).toBe(Math.floor(expiresAt / 1000))
       expect(link.label).toBe('Cardiology')
       expect(link.flag).toBe('P')
+    })
+
+    it.serial('shortens the viewer address on request, with the expiry of the link', async () => {
+      const created = await jsonBody(await create({ shortenUrl: true }), CreatedShare)
+      expect(created.shortUrl).toBe('http://short.test/x')
+      expect(shortened.map((body) => ShortenRequest.parse(JSON.parse(body)))).toEqual([{ url: created.viewerUrl, expires_at: created.expiresAt }])
     })
 
     it.serial('answers 503 while no FHIR server is configured', async () => {

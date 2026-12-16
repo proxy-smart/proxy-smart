@@ -247,6 +247,7 @@ describe('Backend Services', () => {
       const assertion = createClientAssertion({ aud: 'https://wrong.example.com/token' })
       const err = await assertionRejection(translateClientAssertion(assertion))
       expect(err).toBeInstanceOf(ClientAssertionError)
+      expect(err.oauthError).toBe('invalid_client')
       expect(err.description).toContain('audience')
     })
 
