@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.14-beta.202612161715.af85ef665] - 2026-12-16
+
+### 🐛 Bug Fixes
+
+- **web**: put the test banner above status pages
+
+
 ## [0.9.14-beta.202612161617.c54f3abb8] - 2026-12-16
 
 ### 🔧 Maintenance
