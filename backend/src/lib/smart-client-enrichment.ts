@@ -109,8 +109,7 @@ export async function enrichClient(
 
   const { defaultScopeNames, optionalScopeNames } = await fetchClientScopeNames(admin, fullClient.id)
 
-  const clientType = fullClient.attributes?.['client_type']
-  const appType = Array.isArray(clientType) ? clientType[0] : clientType
+  const appType = getAttr(fullClient.attributes, 'client_type')
   const hasOfflineAccess = optionalScopeNames.includes('offline_access')
   const serverAccess = parseServerAccess(fullClient.attributes)
 

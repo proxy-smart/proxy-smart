@@ -38,7 +38,7 @@ function parseDomains(raw: string): string[] {
 /** undefined when never configured, so a first start can adopt Keycloak's list. */
 export async function readCimdTrustedDomains(admin: RealmAdmin): Promise<string[] | undefined> {
   const realm = await admin.realms.findOne({ realm: configuredRealm() })
-  const raw = realm?.attributes?.[TRUSTED_DOMAINS_ATTRIBUTE]
+  const raw: unknown = realm?.attributes?.[TRUSTED_DOMAINS_ATTRIBUTE]
   return typeof raw === 'string' ? parseDomains(raw) : undefined
 }
 

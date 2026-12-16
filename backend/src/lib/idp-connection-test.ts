@@ -65,7 +65,7 @@ const samlMetadataRule: DocumentRule = (text) =>
   text.includes('EntityDescriptor') ? null : 'The answer is not SAML metadata (no EntityDescriptor)'
 
 function configValue(provider: IdentityProviderRepresentation, key: string): string | undefined {
-  const value = provider.config?.[key]
+  const value: unknown = provider.config?.[key]
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
 }
 

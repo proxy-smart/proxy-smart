@@ -86,7 +86,7 @@ export function printTable(items: readonly object[], columns?: string[]): void {
     Math.max(col.length, ...rows.map((row) => cell(row[col]).length)),
   )
   const formatRow = (values: string[]): string =>
-    values.map((value, index) => value.padEnd(widths[index]!)).join('  ')
+    values.map((value, index) => value.padEnd(widths[index])).join('  ')
 
   printLine(formatRow(cols))
   printLine(widths.map((width) => '-'.repeat(width)).join('  '))

@@ -17,7 +17,7 @@ export function releaseTenantScoped(realm: string): void {
 
 function inheritedMembers(instance: object): Map<string, PropertyDescriptor> {
   const members = new Map<string, PropertyDescriptor>()
-  for (let proto: object | null = Object.getPrototypeOf(instance); proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
+  for (let proto = Reflect.getPrototypeOf(instance); proto && proto !== Object.prototype; proto = Reflect.getPrototypeOf(proto)) {
     for (const name of Object.getOwnPropertyNames(proto)) {
       const descriptor = Object.getOwnPropertyDescriptor(proto, name)
       if (name !== 'constructor' && descriptor && !members.has(name)) members.set(name, descriptor)
