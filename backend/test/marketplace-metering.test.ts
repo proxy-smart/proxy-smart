@@ -14,13 +14,13 @@ function named(name: string): Error {
 const noSleep = async () => undefined
 
 describe('registerMarketplaceUsage', () => {
-  it('registers once with the product code', async () => {
+  it.serial('registers once with the product code', async () => {
     const calls: string[] = []
     await registerMarketplaceUsage('prod-abc123', { send: async (code) => { calls.push(code) }, sleep: noSleep })
     expect(calls).toEqual(['prod-abc123'])
   })
 
-  it('retries throttling with growing waits, then succeeds', async () => {
+  it.serial('retries throttling with growing waits, then succeeds', async () => {
     let tries = 0
     const waits: number[] = []
     await registerMarketplaceUsage('prod-abc123', {
@@ -31,7 +31,7 @@ describe('registerMarketplaceUsage', () => {
     expect(waits).toEqual([250, 500])
   })
 
-  it('gives up after the last attempt while still throttled', async () => {
+  it.serial('gives up after the last attempt while still throttled', async () => {
     let tries = 0
     const failing = registerMarketplaceUsage('prod-abc123', {
       send: async () => { tries++; throw named('ThrottlingException') },
@@ -43,7 +43,7 @@ describe('registerMarketplaceUsage', () => {
     expect(tries).toBe(3)
   })
 
-  it('throws any other failure at once, which must stop the container', async () => {
+  it.serial('throws any other failure at once, which must stop the container', async () => {
     for (const name of ['CustomerNotEntitledException', 'InvalidRegionException', 'InvalidProductCodeException', 'AccessDeniedException']) {
       let tries = 0
       const failing = registerMarketplaceUsage('prod-abc123', { send: async () => { tries++; throw named(name) }, sleep: noSleep })
@@ -54,9 +54,9 @@ describe('registerMarketplaceUsage', () => {
   })
 })
 
-describe.serial('meteringClient', () => {
+describe('meteringClient', () => {
   useTestEnv({ AWS_REGION: 'eu-central-1' })
-  it('calls metering in AWS_REGION', async () => {
+  it.serial('calls metering in AWS_REGION', async () => {
     expect(await meteringClient().config.region()).toBe('eu-central-1')
   })
 })
