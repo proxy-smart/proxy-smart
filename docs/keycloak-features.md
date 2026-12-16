@@ -7,7 +7,8 @@ it hasn't). Feature statuses below are verified against the authoritative
 
 ## Versions
 
-Server and admin-client are **both pinned to 26.8.2** and move together. The admin-client is
+The server is pinned to **26.8.2** and the admin-client to **26.8.3**, whose only change from 26.8.2
+is an optional `clientId` filter on the organization members query. The admin-client is
 pinned exactly because 26.7.0 to 26.7.2 broke `client_credentials` auth (below).
 
 | Component | Version | Where it's pinned |
@@ -16,7 +17,7 @@ pinned exactly because 26.7.0 to 26.7.2 broke `client_credentials` auth (below).
 | Keycloak server (local dev) | **26.8.2** | `docker-compose.yml` (`docker-compose.development.yml` extends it) |
 | Keycloak server (SMART compliance CI) | read from `Dockerfile.keycloak` | `.github/workflows/smart-compliance-tests.yml` |
 | Keycloak server (CDK stock fallback) | **26.8.1** | `keycloak-stack.ts` in the `proxy-smart-infra` repo (`keycloakVersion` default; only used when no `imageUri`) |
-| `@keycloak/keycloak-admin-client` (backend lib) | **26.8.2** (exact pin, no caret) | `backend/package.json` |
+| `@keycloak/keycloak-admin-client` (backend lib) | **26.8.3** (exact pin, no caret) | `backend/package.json` |
 
 > The prod/beta image tag is `ghcr.io/proxy-smart/proxy-smart/keycloak:<env>-latest`, built
 > from `Dockerfile.keycloak` in CI — the KC version lives in the Dockerfile, not the compose files.
