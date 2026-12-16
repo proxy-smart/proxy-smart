@@ -81,7 +81,7 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
           [this.options.journal, Date.now(), after.at, after.id, EXPORT_PAGE],
         )
         events.push(...this.read(result.rows))
-        const last = result.rows[result.rows.length - 1]
+        const last = result.rows.at(-1)
         if (!last || result.rows.length < EXPORT_PAGE) break
         after = { at: Number(last.at), id: String(last.id) }
       }

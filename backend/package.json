@@ -13,7 +13,7 @@
     "mcp": "bun run src/mcp-server.ts",
     "build": "bun run typecheck && bun build src/index.ts --outdir dist --target node --external undici",
     "export-openapi": "mkdir -p dist && bun run src/export-openapi.ts && bun run scripts/sanitize-openapi.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.openapi.json",
+    "typecheck": "tsgo --noEmit && tsgo --noEmit -p tsconfig.openapi.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "check": "bun run typecheck && bun run lint"

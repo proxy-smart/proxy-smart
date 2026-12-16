@@ -23,7 +23,7 @@
   },
   "files": ["src", "css"],
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsgo --noEmit",
     "test": "bun test",
     "lint": "eslint ."
   },
