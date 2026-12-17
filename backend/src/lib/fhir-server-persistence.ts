@@ -3,15 +3,11 @@
 
 // Admin-added FHIR servers live in the admin config store, so every backend task sees them and they survive a redeploy.
 
-import { existsSync, readFileSync } from 'fs'
-import { join } from 'path'
 import { Type, type Static } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
 import { adminConfigStore, type AdminConfigValue } from './admin-config-store'
 import { logger } from './logger'
-import { DATA_DIR } from './paths'
 import { isRecord } from './type-guards'
-import { currentTenant } from './tenant-context'
 
 export const PersistedServer = Type.Object({
   url: Type.String(),
@@ -28,9 +24,7 @@ interface StoredServers {
   servers: Record<string, PersistedServer>
 }
 
-/** Also the filename stem in file mode, so a file-backed deployment keeps reading the file it always had. */
 const CONFIG_KEY = 'fhir-servers'
-const LEGACY_PATH = join(DATA_DIR, `${CONFIG_KEY}.json`)
 const EMPTY: StoredServers = { servers: {} }
 
 function toServers(raw: unknown): Record<string, PersistedServer> {
@@ -44,27 +38,8 @@ function toServers(raw: unknown): Record<string, PersistedServer> {
   return servers
 }
 
-let legacy: Record<string, PersistedServer> | null = null
-
-function legacyServers(): Record<string, PersistedServer> {
-  if (legacy) return legacy
-  legacy = {}
-  if (!existsSync(LEGACY_PATH)) return legacy
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(LEGACY_PATH, 'utf-8'))
-    legacy = isRecord(parsed) ? toServers(parsed.servers) : {}
-  } catch (error) {
-    logger.fhir.warn('Could not read the legacy fhir-servers.json; starting without it', {
-      error: error instanceof Error ? error.message : String(error),
-    })
-  }
-  return legacy
-}
-
-/** Until the first write, the servers of a task-local fhir-servers.json carry over to the deployment's realm, never to a tenant. */
 function merge(_defaults: StoredServers, raw: AdminConfigValue | null): StoredServers {
-  if (!raw || !('servers' in raw)) return { servers: currentTenant() ? {} : { ...legacyServers() } }
-  return { servers: toServers(raw.servers) }
+  return { servers: toServers(raw?.servers) }
 }
 
 const toMap = ({ servers }: StoredServers): PersistedServers => new Map(Object.entries(servers))

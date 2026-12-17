@@ -124,33 +124,6 @@ else
   echo '⚠️ RESEND_API_KEY not set — skipping SMTP'
 fi
 
-# ── 10. Keycloak IDP Reconciliation ──
-# realm-export.json uses IGNORE_EXISTING, so IDP settings drift after manual changes.
-# This step ensures proxy-smart-signing is always hidden on the login page.
-echo '🔧 Reconciling Keycloak IDP settings...'
-if kc_admin_session 'IDP reconciliation'; then
-  # Hide proxy-smart-signing IDP (used for backend token signing, not user login)
-  SIGNING_IDP=$(curl -sf "${KC_BASE}/admin/realms/${REALM}/identity-provider/instances/proxy-smart-signing" \
-    -H "Authorization: Bearer $KC_TOKEN")
-
-  if [ -n "$SIGNING_IDP" ]; then
-    # Keycloak 26.x uses config.hideOnLoginPage (string "true"), not top-level hideOnLogin
-    UPDATED_IDP=$(echo "$SIGNING_IDP" | sed 's/"config":{/"config":{"hideOnLoginPage":"true",/')
-    HTTP_CODE=$(curl -sf -o /dev/null -w '%{http_code}' -X PUT \
-      "${KC_BASE}/admin/realms/${REALM}/identity-provider/instances/proxy-smart-signing" \
-      -H "Authorization: Bearer $KC_TOKEN" \
-      -H 'Content-Type: application/json' \
-      -d "$UPDATED_IDP")
-    if [ "$HTTP_CODE" = '204' ]; then
-      echo '  ✅ proxy-smart-signing IDP hidden on login page'
-    else
-      echo "  ⚠️ Failed to hide proxy-smart-signing (HTTP $HTTP_CODE)"
-    fi
-  else
-    echo '  ℹ️ proxy-smart-signing IDP not found — skipping'
-  fi
-fi
-
 # ── 10a. Environment Isolation For Brokered Identity ──
 # Beta must broker to BETA identity only. A prod IdP registered here means prod
 # credentials and prod personal data reach a non-prod environment, and (for the

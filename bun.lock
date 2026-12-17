@@ -29,7 +29,7 @@
     },
     "backend": {
       "name": "proxy-smart-backend",
-      "version": "0.9.15-beta.202612171706.d134d36bd",
+      "version": "0.9.16-beta.202612171754.34dcdf8b9",
       "dependencies": {
         "@ai-sdk/amazon-bedrock": "^5.0.163",
         "@ai-sdk/openai": "^4.0.136",
@@ -81,7 +81,7 @@
     },
     "packages/api-client": {
       "name": "@proxy-smart/api-client",
-      "version": "0.9.15-beta.202612171706.d134d36bd",
+      "version": "0.9.16-beta.202612171754.34dcdf8b9",
     },
     "packages/app-store": {
       "name": "@proxy-smart/app-store",
@@ -96,7 +96,7 @@
     },
     "packages/auth": {
       "name": "@proxy-smart/auth",
-      "version": "0.9.15-beta.202612171706.d134d36bd",
+      "version": "0.9.16-beta.202612171754.34dcdf8b9",
       "dependencies": {
         "@proxy-smart/guards": "workspace:*",
       },
@@ -111,7 +111,7 @@
     },
     "packages/cli": {
       "name": "@proxy-smart/cli",
-      "version": "0.9.15-beta.202612171706.d134d36bd",
+      "version": "0.9.16-beta.202612171754.34dcdf8b9",
       "bin": {
         "proxy-smart": "./src/index.ts",
       },
@@ -153,10 +153,10 @@
     },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
-      "version": "0.9.15-beta.202612171706.d134d36bd",
+      "version": "0.9.16-beta.202612171754.34dcdf8b9",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.1",
-        "@max-health-inc/shared-ui": "^0.91.0",
+        "@max-health-inc/shared-ui": "^0.91.1",
         "@tailwindcss/vite": "^4.3.5",
         "@types/fhir": "^0.0.44",
         "brandc": "^0.10.0",
@@ -483,7 +483,7 @@
 
     "@max-health-inc/ig-tools": ["@max-health-inc/ig-tools@0.7.0", "https://npm.pkg.github.com/download/@max-health-inc/ig-tools/0.7.0/8cc6ef827021716e69d898ed2334676ec385ab45", { "bin": { "release-plan": "bin/release-plan.js", "resolve-babelfhir": "bin/resolve-babelfhir.js" } }, "sha512-9MSHfHNIF+ZqW6rENoqN4Vrsfe5wbmW71jQoIOR9HB5MktbODmzcnmqUUZNBUFQqDqfaeMMz6ri1bcI9dGJsHg=="],
 
-    "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.91.0", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.91.0/325b1ce63aa733fcfc2450637250c1ca42330f5c", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.9.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0" } }, "sha512-us5kx2Il3xOczgFa0Fp5yBdRetpsq50Jptl1uq4mxZVHNegjSWyRwx9wa/O/H7ODlKyJALlfm1iGbwCzvUnXUA=="],
+    "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.91.1", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.91.1/0ca695dcaa1d0ab971aa1f8f429d1981df3f9ddb", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.9.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0" } }, "sha512-VZtJsRQ+L7ikLHB53qSwwNcNqBl+bQkvO+tmAZLyBnCMAkzMxg3s225gtNYADYr8KFVKm4agPE36sYNPLdyesg=="],
 
     "@maxhealth.tech/elysia-mcp": ["@maxhealth.tech/elysia-mcp@2.1.1", "", { "dependencies": { "@toon-format/toon": "^4.1.1" }, "peerDependencies": { "@maxhealth.tech/prefab": ">=0.3.22", "@modelcontextprotocol/server": ">=2.0.0", "@sinclair/typebox": ">=0.34.0", "elysia": ">=1.2.0" }, "optionalPeers": ["@maxhealth.tech/prefab"] }, "sha512-/16sUGiYmJd+wDp4nJYwopNkjPygudPzKCSLQBCWJ6NkmLfiatWFGuEvX0yXs5w2vCkIg42clLdI2ALaiZsfDQ=="],
 

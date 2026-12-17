@@ -106,13 +106,12 @@ export function emailVerifiedAfter(
   return change.emailVerified ?? (emailChanged(change, stored) ? false : stored.emailVerified)
 }
 
-/** Null removes the attribute; legacyAttributeName is written alongside for backwards compatibility. */
+/** Null removes the attribute. */
 export async function setUserAttribute(
   admin: KeycloakAdminClient,
   userId: string,
   attributeName: string,
   value: string | boolean | null,
-  legacyAttributeName?: string
 ): Promise<void> {
   const user = await admin.users.findOne({ id: userId })
   if (!user) {
@@ -123,14 +122,8 @@ export async function setUserAttribute(
   
   if (value === null || value === undefined) {
     delete attributes[attributeName]
-    if (legacyAttributeName) {
-      delete attributes[legacyAttributeName]
-    }
   } else {
     attributes[attributeName] = [String(value)]
-    if (legacyAttributeName) {
-      attributes[legacyAttributeName] = [String(value)]
-    }
   }
 
   await admin.users.update({ id: userId }, {

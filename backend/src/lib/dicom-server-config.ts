@@ -6,15 +6,11 @@
 
 import { Value } from '@sinclair/typebox/value'
 import { config } from '@/config'
-import { logger } from '@/lib/logger'
 import { DicomServerConfig, type DicomServerConfigType } from '@/schemas'
 import { adminConfigStore, type AdminConfigStore, type AdminConfigValue } from './admin-config-store'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 
 const CONFIG_KEY = 'dicom-servers'
-
-/** The realm attribute these servers were kept in before the admin config store. */
-export const LEGACY_DICOM_SERVERS_ATTRIBUTE = 'dicom_servers'
 
 interface StoredDicomServers {
   servers: DicomServerConfigType[]
@@ -92,29 +88,4 @@ export async function updateDicomServers(
 /** Load the persisted list before serving, so no request sees the empty default. */
 export async function loadDicomServers(store: AdminConfigStore = adminConfigStore): Promise<void> {
   await store.reload(CONFIG_KEY, DEFAULTS, merge)
-}
-
-/**
- * Move servers out of the legacy realm attribute. An existing store list wins.
- * True when the attribute can be deleted: the store holds the servers durably.
- */
-export async function adoptLegacyDicomServers(
-  rawAttribute: string,
-  store: AdminConfigStore = adminConfigStore,
-): Promise<boolean> {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(rawAttribute)
-  } catch {
-    logger.admin.warn('Legacy dicom_servers realm attribute is not JSON; leaving it in place')
-    return false
-  }
-  const legacy = toDicomServers(parsed)
-  if (legacy.length === 0) return false
-
-  const { servers } = await store.mutate(CONFIG_KEY, DEFAULTS, merge, current =>
-    current.servers.length > 0 ? current : { servers: legacy },
-  )
-  logger.admin.info('DICOM servers held in the admin config store', { count: servers.length })
-  return servers.length > 0 && store.persistsDurably
 }

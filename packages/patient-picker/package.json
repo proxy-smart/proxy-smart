@@ -3,7 +3,7 @@
   "displayName": "Proxy Smart Patient Picker",
   "description": "Patient selection UI shown during SMART standalone launch when patient context is needed.",
   "private": true,
-  "version": "0.9.16-beta.202612171754.34dcdf8b9",
+  "version": "0.9.16-alpha.202612171905.10066ed6f",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5176 --base /patient-picker/",
@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
-    "@max-health-inc/shared-ui": "^0.91.0",
+    "@max-health-inc/shared-ui": "^0.91.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/fhir": "^0.0.44",
     "brandc": "^0.10.0",

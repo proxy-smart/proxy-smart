@@ -12,8 +12,6 @@ import {
   type SystemStatusResponseType
 } from '../schemas'
 
-// Legacy helper removed: FHIR server health collection centralized in system-status.ts
-
 /**
  * General server information endpoints
  */

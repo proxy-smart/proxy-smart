@@ -202,8 +202,7 @@ async function readRegistration(clientId: string): Promise<ClientRegistration> {
   const jwksInline = attrs['jwks.string']
   const loadedAt = Date.now()
 
-  // Respect Keycloak's use.jwks.url toggle; a bare jwks.url without an inline set is legacy but valid.
-  if (jwksUrl && (attrs['use.jwks.url'] === 'true' || !jwksInline)) {
+  if (jwksUrl && attrs['use.jwks.url'] === 'true') {
     return { internalId: client.id, jwksUrl, loadedAt }
   }
   if (jwksInline) {

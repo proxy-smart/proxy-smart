@@ -169,12 +169,6 @@ describe('AdminConfigStore — resilient fallback (Postgres down → file backen
     expect(cfg.enabled).toBe(DEFAULTS.enabled)
     expect(cfg.items).toEqual([])
   })
-
-  it('stops reporting durable persistence once it has fallen back', async () => {
-    const store = AdminConfigStore.withResilientBackend(new FailingBackend())
-    await store.set(RKEY, { enabled: true, items: [], updatedAt: 'now' })
-    expect(store.persistsDurably).toBe(false)
-  })
 })
 
 /** In-memory primary with compare-and-set, standing in for the Postgres backend. */

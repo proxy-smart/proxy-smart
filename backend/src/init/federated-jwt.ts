@@ -9,8 +9,8 @@ import { logger } from '../lib/logger'
 import { isRecord, stringEntries } from '../lib/type-guards'
 import { getAdminClient, invalidateAdminToken } from '../lib/kc-admin-factory'
 import { proxySigningJwksUrl, isReachableFromKeycloak } from '../lib/proxy-signing-url'
-import { PROXY_SIGNING_IDP_ALIAS, federatedJwtAttributes } from '../lib/auth-method-mapping'
-import { MASKED_SECRET, withoutMaskedSecret } from '../lib/secret-mask'
+import { PROXY_SIGNING_IDP_ALIAS } from '../lib/auth-method-mapping'
+import { MASKED_SECRET } from '../lib/secret-mask'
 import type AdminClient from '@keycloak/keycloak-admin-client'
 
 export const IDP_ALIAS = PROXY_SIGNING_IDP_ALIAS
@@ -213,50 +213,6 @@ async function ensureFederatedJwtFlow(admin: AdminClient): Promise<void> {
   }
 }
 
-// `--import-realm` never updates existing clients. The PUT sends the full representation,
-// since a partial update resets everything absent from it.
-async function migrateFederatedJwtClients(admin: AdminClient): Promise<void> {
-  const clients = await admin.clients.find()
-  let migrated = 0
-
-  for (const client of clients) {
-    if (!client.id || !client.clientId) continue
-
-    const attributes: Record<string, string> = client.attributes ?? {}
-    if (attributes['use.jwks.string'] !== 'true') continue
-
-    const needsAuthType = client.clientAuthenticatorType !== 'federated-jwt'
-    const needsCredAttrs = attributes['jwt.credential.issuer'] !== IDP_ALIAS
-      || attributes['jwt.credential.sub'] !== client.clientId
-    const needsServiceAccount = !client.serviceAccountsEnabled
-
-    if (!needsAuthType && !needsCredAttrs && !needsServiceAccount) continue
-
-    try {
-      await admin.clients.update({ id: client.id }, {
-        ...withoutMaskedSecret(client),
-        clientAuthenticatorType: 'federated-jwt',
-        serviceAccountsEnabled: true,
-        attributes: { ...attributes, ...federatedJwtAttributes(client.clientId) },
-      })
-      migrated++
-      logger.keycloak.info(`Migrated client "${client.clientId}" to federated-jwt auth`, {
-        fixedAuthType: needsAuthType,
-        fixedCredAttrs: needsCredAttrs,
-        fixedServiceAccount: needsServiceAccount,
-      })
-    } catch (error) {
-      logger.keycloak.warn(`Failed to migrate client "${client.clientId}" to federated-jwt`, {
-        error: asMessage(error),
-      })
-    }
-  }
-
-  if (migrated > 0) {
-    logger.keycloak.info(`✅ Migrated ${migrated} client(s) to federated-jwt`)
-  }
-}
-
 export async function ensureProxySigningIdp(): Promise<void> {
   const admin = await getAdminClient()
   if (!admin) {
@@ -268,7 +224,6 @@ export async function ensureProxySigningIdp(): Promise<void> {
     await ensureIdpManagementRole(admin)
     await reconcileSigningIdp(admin)
     await ensureFederatedJwtFlow(admin)
-    await migrateFederatedJwtClients(admin)
   } catch (error) {
     logger.keycloak.warn('Could not ensure proxy-smart-signing IdP exists', { error: asMessage(error) })
   }

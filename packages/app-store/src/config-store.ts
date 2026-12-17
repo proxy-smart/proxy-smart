@@ -51,7 +51,7 @@ class FilePersistence implements AppStoreConfigPersistence {
       const raw = readFileSync(this.configPath, 'utf-8')
       return normalizeAppStoreConfig(JSON.parse(raw))
     } catch (error) {
-      this.logger?.warn('Failed to load app-store-config.json', {
+      this.logger?.warn('Failed to load the app store config file', {
         error: error instanceof Error ? error.message : String(error),
       })
       return normalizeAppStoreConfig(null)
