@@ -15,7 +15,8 @@ import { logger } from './logger'
 import type { CallerIdentity } from './caller-identity'
 import { isRecord } from './type-guards'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
-import { resolveScopeGrant } from './smart-scope-grants'
+import { parseResourceScope, resolveScopeGrant } from './smart-scope-grants'
+import type { FhirCaller } from './fhir-request-pipeline'
 
 export type DicomAccessMode = 'enforce' | 'audit-only' | 'disabled'
 
@@ -26,8 +27,8 @@ export interface ImagingStudySearch {
 
 export interface DicomAccessDeps {
   mode: () => DicomAccessMode
-  /** ImagingStudy search through the FHIR proxy, as the caller; `query` is the FHIR query string. */
-  searchImagingStudies: (authHeader: string, query: string) => Promise<ImagingStudySearch>
+  /** ImagingStudy search through the FHIR request pipeline, as the caller; `query` is the FHIR query string. */
+  searchImagingStudies: (caller: FhirCaller, query: string) => Promise<ImagingStudySearch>
   callerIdentity: (caller: Record<string, unknown>, authHeader: string) => Promise<CallerIdentity>
   /** Whether this patient's record refuses new data, its holding consent withdrawn; null when unknown. */
   refusesNewData: (patientId: string, authHeader: string) => Promise<boolean | null>
@@ -107,6 +108,28 @@ function grantsImagingStudyCreate(caller: Record<string, unknown>): boolean {
   return resolveScopeGrant(parseTokenScopes(caller), 'ImagingStudy', 'POST', 'ImagingStudy').kind === 'full'
 }
 
+const IMAGING_STUDY = 'ImagingStudy'
+const QIDO_PATH = /\/(?:series|instances)\/?$/
+
+/** SMART Imaging Access maps ImagingStudy `r` to retrieval and `s` to search. */
+type ImagingPermission = 'retrieve' | 'search'
+
+/** The scopes under which finding a study means it may be retrieved: each ImagingStudy `r` grant, and no `s` without one. */
+function retrievalScopes(scopes: Iterable<string>): string[] {
+  return [...scopes].flatMap((scope) => {
+    const parsed = parseResourceScope(scope)
+    if (!parsed || (parsed.resourceType !== '*' && parsed.resourceType !== IMAGING_STUDY)) return [scope]
+    if (resolveScopeGrant([scope], IMAGING_STUDY, 'GET', `${IMAGING_STUDY}/id`).kind === 'none') return []
+    const constraint = scope.indexOf('?')
+    return [`${parsed.context}/${IMAGING_STUDY}.rs${constraint === -1 ? '' : scope.slice(constraint)}`]
+  })
+}
+
+function callerFor(permission: ImagingPermission, caller: Record<string, unknown>, authHeader: string): FhirCaller {
+  if (permission === 'search') return { tokenPayload: caller, authHeader }
+  return { tokenPayload: { ...caller, scope: retrievalScopes(parseTokenScopes(caller)).join(' ') }, authHeader }
+}
+
 function tokenKey(caller: Record<string, unknown>, authHeader: string): string {
   if (typeof caller.jti === 'string' && caller.jti) return caller.jti
   return sha256(authHeader)
@@ -128,9 +151,10 @@ async function studyAccess(
   caller: Record<string, unknown>,
   authHeader: string,
   studyUid: string,
+  permission: ImagingPermission,
   deps: DicomAccessDeps,
 ): Promise<StudyAccess> {
-  const key = `${tokenKey(caller, authHeader)}|${studyUid}`
+  const key = `${tokenKey(caller, authHeader)}|${permission}|${studyUid}`
   const cached = decisions.get(key)
   if (cached && cached.expiresAt > Date.now()) return cached.access
 
@@ -138,7 +162,7 @@ async function studyAccess(
   if (pending) return pending
 
   const lookup = deps
-    .searchImagingStudies(authHeader, `identifier=urn:oid:${studyUid}&_count=1`)
+    .searchImagingStudies(callerFor(permission, caller, authHeader), `identifier=urn:oid:${studyUid}&_count=1`)
     .then((result) => accessOf(result, studyUid))
     .catch((): StudyAccess => 'unverifiable')
     .then((access) => {
@@ -169,31 +193,32 @@ async function decideStudy(
   caller: Record<string, unknown>,
   authHeader: string,
   studyUid: string,
+  permission: ImagingPermission,
   mode: DicomAccessMode,
   reason: string,
   deps: DicomAccessDeps,
 ): Promise<DicomAccessDecision> {
-  const access = await studyAccess(caller, authHeader, studyUid, deps)
+  const access = await studyAccess(caller, authHeader, studyUid, permission, deps)
   if (access === 'readable') return { allowed: true }
   if (access === 'unverifiable') return unverifiable(mode, { studyUid })
   return refuse(mode, reason, { studyUid })
 }
 
 /** The studies the caller can read as ImagingStudies, as the FHIR proxy answers for them. */
-export function readableStudies(authHeader: string, deps: DicomAccessDeps): Promise<ImagingStudySearch> {
+export function readableStudies(caller: FhirCaller, deps: DicomAccessDeps): Promise<ImagingStudySearch> {
   return deps
-    .searchImagingStudies(authHeader, `_count=${STUDY_SEARCH_LIMIT}&_elements=identifier`)
+    .searchImagingStudies(caller, `_count=${STUDY_SEARCH_LIMIT}&_elements=identifier`)
     .catch((): ImagingStudySearch => ({ status: 502, studyUids: [] }))
 }
 
 /** Narrow a QIDO study search to the studies the caller can read as ImagingStudies. */
 async function narrowStudySearch(
-  authHeader: string,
+  caller: FhirCaller,
   query: string,
   mode: DicomAccessMode,
   deps: DicomAccessDeps,
 ): Promise<DicomAccessDecision> {
-  const result = await readableStudies(authHeader, deps)
+  const result = await readableStudies(caller, deps)
   if (REFUSING_STATUSES.has(result.status)) return refuse(mode, 'study search refused by FHIR access control', { status: result.status })
   if (result.status !== 200) return unverifiable(mode, { status: result.status })
 
@@ -220,9 +245,12 @@ export async function authorizeDicomRead(
   if (mode === 'disabled') return { allowed: true }
 
   const studyUid = studyUidOf(subPath)
-  if (studyUid) return decideStudy(caller, authHeader, studyUid, mode, 'study not readable as an ImagingStudy', deps)
+  if (studyUid) {
+    const permission = QIDO_PATH.test(subPath) ? 'search' : 'retrieve'
+    return decideStudy(caller, authHeader, studyUid, permission, mode, 'study not readable as an ImagingStudy', deps)
+  }
 
-  if (trimTrailingSlashes(subPath) === '/studies') return narrowStudySearch(authHeader, query, mode, deps)
+  if (trimTrailingSlashes(subPath) === '/studies') return narrowStudySearch({ tokenPayload: caller, authHeader }, query, mode, deps)
 
   return refuse(mode, 'search below study level without a study', { subPath })
 }
@@ -242,7 +270,7 @@ export async function authorizeDicomStore(
 
   const studyUid = studyUidOf(subPath)
   if (studyUid) {
-    const decision = await decideStudy(caller, authHeader, studyUid, mode, 'store into a study that is not readable', deps)
+    const decision = await decideStudy(caller, authHeader, studyUid, 'search', mode, 'store into a study that is not readable', deps)
     if (!decision.allowed) return decision
   }
   if (system) return { allowed: true }

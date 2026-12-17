@@ -24,6 +24,14 @@ mockFhirServerStore({ getDefaultFhirServer: async () => defaultServer })
 const { shlRoutes } = await import('../src/routes/api/shl')
 const api = new Elysia({ prefix: '/api' }).use(shlRoutes)
 
+const PACS = 'http://pacs.internal:8042/dicom-web'
+const STUDY_UID = '1.2.3.1'
+const SHARED_STUDY = {
+  resourceType: 'ImagingStudy', id: 's1', status: 'available', subject: { reference: 'Patient/p1' },
+  identifier: [{ system: 'urn:dicom:uid', value: `urn:oid:${STUDY_UID}` }],
+  contained: [{ resourceType: 'Endpoint', id: 'e1', connectionType: { code: 'dicom-wado-rs' }, address: PACS }],
+}
+
 const revokedShares = new Set<string>()
 const auditEvents: string[] = []
 const shortened: string[] = []
@@ -39,6 +47,7 @@ function upstream(url: string, init?: RequestInit): Response {
     auditEvents.push(String(init?.body))
     return jsonResponse({ resourceType: 'AuditEvent', id: 'a1' }, 201)
   }
+  if (pathname === '/fhir/ImagingStudy') return jsonResponse({ resourceType: 'Bundle', type: 'searchset', entry: [{ resource: SHARED_STUDY }] })
   if (pathname !== '/fhir/Consent') return new Response('Not Found', { status: 404 })
   if (init?.method === 'POST') return jsonResponse({ resourceType: 'Consent', id: 'c1' }, 201)
   const shlId = searchParams.get('identifier')?.split('|').pop() ?? ''
@@ -99,7 +108,7 @@ async function sessionToken(link: Link): Promise<string> {
 }
 
 describe('SMART Health Link routes', () => {
-  useSuiteEnv({ ...BASE_TEST_ENV, SHL_EXCHANGE_CLIENT_SECRET: 'shl-secret', URL_SHORTENER_BASE: 'http://short.test', URL_SHORTENER_ENABLED: undefined })
+  useSuiteEnv({ ...BASE_TEST_ENV, SHL_EXCHANGE_CLIENT_SECRET: 'shl-secret', URL_SHORTENER_BASE: 'http://short.test', URL_SHORTENER_ENABLED: undefined, DICOMWEB_BASE_URL: PACS })
 
   beforeAll(() => {
     globalThis.fetch = fakeFetch(upstream)
@@ -201,6 +210,19 @@ describe('SMART Health Link routes', () => {
       expect((await jsonBody(wrong, RemainingAttempts)).remainingAttempts).toBe(remainingAttempts - 1)
 
       expect((await accessDocument(link, { passcode: PASSCODE })).patient).toBe('p1')
+    })
+  })
+
+  describe('reading the shared studies', () => {
+    it.serial('names the DICOMweb route the share token opens, for a whole record and for one study', async () => {
+      for (const scope of [{}, { studyInstanceUID: STUDY_UID }]) {
+        const token = await sessionToken((await minted(scope)).link)
+        const res = await api.handle(testRequest('/api/shl/fhir/ImagingStudy?patient=p1', { headers: { authorization: `Bearer ${token}` } }))
+        expect(res.status).toBe(200)
+        const answer = await res.text()
+        expect(answer).toContain(`${TEST_BASE_URL}/api/shl/dicomweb`)
+        expect(answer).not.toContain('pacs.internal')
+      }
     })
   })
 

@@ -3,6 +3,7 @@
 
 import { fakeFetch } from './helpers/fake-fetch'
 import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
+import { mockFhirServerStore } from './helpers/fhir-server-store'
 import { z } from 'zod'
 import { jsonBody } from './helpers/http'
 
@@ -22,7 +23,7 @@ globalThis.fetch = fakeFetch(async (url: string) => {
     })
   })
 
-mock.module('../src/lib/fhir-server-store', () => ({
+mockFhirServerStore({
   currentFhirServerStore: () => ({ getIsInitialized: () => true }),
   publicServerName: () => 'FHIR Server',
   getServerInfoByName: async (name: string) => (name === 'hapi'
@@ -30,7 +31,7 @@ mock.module('../src/lib/fhir-server-store', () => ({
     : null),
   fhirResourceUrlFor: (server: { identifier: string; metadata: { fhirVersion: string } }) =>
     `http://localhost/proxy-smart-backend/${server.identifier}/${server.metadata.fhirVersion}`,
-}))
+})
 
 mock.module('../src/lib/auth', () => ({
   validateAdminToken: async () => { throw new Error('not an admin token') },

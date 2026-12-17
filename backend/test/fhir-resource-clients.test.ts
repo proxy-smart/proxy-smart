@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { describe, expect, it, mock } from 'bun:test'
+import { describe, expect, it } from 'bun:test'
+import { mockFhirServerStore } from './helpers/fhir-server-store'
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { fakeKcAdmin } from './helpers/keycloak-admin'
@@ -21,13 +22,13 @@ let registered = [server('hapi-fhir-server'), server('healthlake')]
 let registryDown = false
 
 mockLoggerModule()
-mock.module('@/lib/fhir-server-store', () => ({
+mockFhirServerStore({
   getAllServers: async () => {
     if (registryDown) throw new Error('registry unreadable')
     return registered
   },
   fhirResourceUrlFor: (s: { identifier: string; metadata: { fhirVersion: string } }) => baseOf(s.identifier, s.metadata.fhirVersion),
-}))
+})
 
 const {
   ensureResourceServerClients,

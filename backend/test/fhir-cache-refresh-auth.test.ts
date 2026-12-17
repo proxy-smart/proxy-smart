@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { describe, it, expect, mock } from 'bun:test'
+import { describe, it, expect } from 'bun:test'
+import { mockFhirServerStore } from './helpers/fhir-server-store'
 import { useSuiteEnv } from './helpers/test-env'
 import { signTestToken } from './helpers/jwt-test-keys'
 
 const refreshed: string[] = []
 
-mock.module('../src/lib/fhir-server-store', () => ({
+mockFhirServerStore({
   currentFhirServerStore: () => ({
     getIsInitialized: () => true,
     refreshServer: async (name: string) => { refreshed.push(name) },
@@ -16,7 +17,7 @@ mock.module('../src/lib/fhir-server-store', () => ({
   publicServerName: () => 'FHIR Server',
   getServerInfoByName: async () => ({ name: 'hapi', url: 'http://upstream.test/fhir', identifier: 'hapi', lastUpdated: 0, metadata: { fhirVersion: '4.0.1', supported: true } }),
   fhirResourceUrlFor: () => 'http://localhost/proxy-smart-backend/hapi/R4',
-}))
+})
 
 const KC_BASE = 'http://localhost:8080'
 const ISSUER = `${KC_BASE}/realms/proxy-smart`

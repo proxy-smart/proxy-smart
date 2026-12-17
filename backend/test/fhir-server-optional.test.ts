@@ -77,7 +77,7 @@ describe('a deployment that starts with no FHIR server', () => {
     const status = await collectSystemStatus(true)
     expect(status.fhir.totalServers).toBe(1)
     expect(status.fhir.servers[0]).toMatchObject({ name: added.identifier, url: 'http://registered.test/fhir', status: 'healthy' })
-    expect(await getDefaultFhirServer()).toEqual({ url: 'http://registered.test/fhir', identifier: added.identifier })
+    expect(await getDefaultFhirServer()).toMatchObject({ url: 'http://registered.test/fhir', identifier: added.identifier })
   })
 
   it.serial('keeps a tenant host from reading the deployment\'s cached status, and says its operator controls are elsewhere', async () => {

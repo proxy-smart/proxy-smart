@@ -299,7 +299,7 @@ async function proxyDicomWebPost(request: Request, subPath: string, set: Context
 async function storageUsage(request: Request, set: Context['set'], server?: DicomServerConfigType | null) {
   const auth = await authenticateCaller(request, set)
   if ('error' in auth) return auth
-  const readable = await readableStudies(auth.authHeader, dicomAccessDeps)
+  const readable = await readableStudies({ tokenPayload: auth.caller, authHeader: auth.authHeader }, dicomAccessDeps)
   if (readable.status !== 200) {
     set.status = readable.status === 401 || readable.status === 403 ? readable.status : 502
     return { error: 'Your imaging studies could not be listed', details: { message: `FHIR answered HTTP ${readable.status}` } }

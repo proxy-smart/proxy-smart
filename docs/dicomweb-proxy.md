@@ -144,11 +144,29 @@ Upload test DICOM files via the Orthanc web UI at `http://localhost:8042` or usi
 storescu localhost 4242 path/to/dicom/files/
 ```
 
+## SMART Imaging Access
+
+The proxy follows [SMART Imaging Access](https://build.fhir.org/ig/argonautproject/smart-imaging/), an Argonaut draft (0.1.0) in which one SMART token covers clinical FHIR, ImagingStudy search and image retrieval.
+
+**Discovery.** `.well-known/smart-configuration` of the first configured FHIR server lists `smart-imaging-access` while a DICOM server is configured and that FHIR server declares ImagingStudy search. Its ImagingStudies decide who reaches the images, so other FHIR servers do not list it. A capability list set with `SMART_CAPABILITIES` is published as written.
+
+**Finding the images.** `GET {fhirBase}/ImagingStudy?patient=123&_include=ImagingStudy:endpoint` returns the studies with their Endpoints, and an ImagingStudy scope is enough for that include. An Endpoint with the address of a configured DICOM server carries the proxy's address for it instead, `/dicomweb/servers/{serverId}`, the one `/dicom-servers` lists. In a SMART Health Link it is the share's own route, `/api/shl/dicomweb`. Endpoints elsewhere keep their address, so list `dicom-wado-rs` Endpoints only for servers this proxy fronts.
+
+**Permissions**
+
+| Scope | Allows |
+|---|---|
+| `ImagingStudy.s` | ImagingStudy search and QIDO-RS |
+| `ImagingStudy.r` | ImagingStudy read and WADO-RS retrieval |
+| `ImagingStudy.rs`, `ImagingStudy.read`, covering wildcards | Both |
+
+Constraints on a scope apply to retrieval too. Writing an Endpoint back stores the address the client sends.
+
 ## Authentication Flow
 
 1. Client sends `GET /dicomweb/studies` with `Authorization: Bearer <smart_token>`
 2. Proxy validates the SMART token (JWT signature, expiry, scopes)
-3. Proxy authorizes the request through the caller's FHIR access: a study is served when the caller's ImagingStudy search through the FHIR proxy returns it, and a QIDO study search is narrowed to those studies. Patient, user and system-level tokens are decided the same way, so a Backend Services client needs `system/ImagingStudy.rs` (or a covering wildcard such as `system/*.rs`) and stays within the access its registration allows. A system-level store needs an unconstrained grant to create ImagingStudies (for example `system/ImagingStudy.c` or `system/*.cruds`), and a store into an existing study needs read access to it.
+3. Proxy authorizes the request through the caller's FHIR access: retrieval needs a scope that reads the study's ImagingStudy, a QIDO-RS search one that searches ImagingStudies, and a QIDO study search is narrowed to the studies the caller can find. Patient, user and system-level tokens are decided the same way, so a Backend Services client needs `system/ImagingStudy.rs` (or a covering wildcard such as `system/*.rs`) and stays within the access its registration allows. A system-level store needs an unconstrained grant to create ImagingStudies (for example `system/ImagingStudy.c` or `system/*.cruds`), and a store into an existing study needs read access to it.
 4. Proxy builds the upstream PACS URL and forwards the request
 5. If `DICOMWEB_UPSTREAM_AUTH` is configured, it's added as the `Authorization` header to the upstream request
 6. The PACS response is streamed back to the client

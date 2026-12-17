@@ -357,10 +357,9 @@ export async function getServerInfoByName(serverName: string): Promise<FHIRServe
   return registry().store.getServerByName(serverName)
 }
 
-/** The first registered server, the one deployment-wide features default to; null when none is registered. */
-export async function getDefaultFhirServer(): Promise<{ url: string; identifier: string } | null> {
-  const [first] = await getAllServers()
-  return first ? { url: first.url, identifier: first.identifier } : null
+/** The first registered server, the one deployment-wide features default to and whose ImagingStudies decide who reaches the images; null when none is registered. */
+export async function getDefaultFhirServer(): Promise<FHIRServerInfo | null> {
+  return (await getAllServers())[0] ?? null
 }
 
 export async function getDefaultFhirServerUrl(): Promise<string | null> {

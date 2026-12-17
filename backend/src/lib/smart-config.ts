@@ -39,6 +39,8 @@ const DEFAULT_SMART_SCOPES = [
   'user/*.rs',
   'system/*.cruds',
   'system/*.rs',
+  // Backend Services clients of SMART Imaging Access
+  'system/ImagingStudy.rs',
   // SMART v1 compatibility (permission-v1)
   'patient/*.read',
   'patient/*.write',
