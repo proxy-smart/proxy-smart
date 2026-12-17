@@ -10,14 +10,14 @@ import { getToolRegistry, isToolRegistryInitialized } from './tool-registry'
 import { isToolExposed } from '../mcp-endpoint-config'
 
 /** Write tools only, filtered exactly as tool registration filters them, so no form targets an uncallable tool. */
-function buildFormIndex(userRoles: string[]): Map<string, ToolMetadata> {
+function buildFormIndex(isAdmin: boolean): Map<string, ToolMetadata> {
   if (!isToolRegistryInitialized()) return new Map()
 
   const index = new Map<string, ToolMetadata>()
   for (const [toolName, meta] of getToolRegistry()) {
     if (meta.readOnly) continue
     if (!isToolExposed(toolName)) continue
-    if (!meta.public && !userRoles.includes('admin')) continue
+    if (!meta.public && !isAdmin) continue
     index.set(toolName, meta)
   }
   return index
@@ -42,8 +42,8 @@ function describeForm(toolName: string, meta: ToolMetadata): string {
 }
 
 /** `show_form`: a prefab form built from the target tool's own input schema, so form and validation cannot drift. */
-export function registerToolFormTool(server: McpServer, userRoles: string[]): void {
-  const tools = buildFormIndex(userRoles)
+export function registerToolFormTool(server: McpServer, isAdmin: boolean): void {
+  const tools = buildFormIndex(isAdmin)
   if (tools.size === 0) return
 
   server.registerTool(

@@ -129,12 +129,12 @@ function typeboxToOpenAI(schema: TSchema): ToolDefinition['function']['parameter
 /** Non-public tools only for admins. */
 export function generateToolDefinitions(
   tools: Map<string, ToolMetadata>,
-  userRoles: string[] = [],
+  isAdmin: boolean,
 ): ToolDefinition[] {
   const definitions: ToolDefinition[] = []
 
   for (const [toolName, metadata] of tools) {
-    if (!metadata.public && !userRoles.includes('admin')) continue
+    if (!metadata.public && !isAdmin) continue
 
     let parameters: ToolDefinition['function']['parameters'] = {
       type: 'object',
@@ -163,7 +163,7 @@ export function generateToolDefinitions(
 
 export interface ToolExecutorContext {
   userId: string
-  roles: string[]
+  isAdmin: boolean
   email?: string
   /** Forwarded as the bearer, so the route's own auth applies. */
   token?: string
@@ -190,7 +190,7 @@ export function createToolExecutor(
         throw new Error(`Tool not found: ${toolName}`)
       }
 
-      if (!tool.public && !context.roles.includes('admin')) {
+      if (!tool.public && !context.isAdmin) {
         throw new Error(`Permission denied: ${toolName} requires admin role`)
       }
 
@@ -220,7 +220,7 @@ export function createToolExecutor(
     },
 
     getToolDefinitions(): ToolDefinition[] {
-      return generateToolDefinitions(tools, context.roles)
+      return generateToolDefinitions(tools, context.isAdmin)
     },
   }
 }
