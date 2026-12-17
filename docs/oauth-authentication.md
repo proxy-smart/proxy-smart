@@ -37,7 +37,7 @@ Every discovery document advertises only what works through the proxy: the proxy
 |---|---|
 | `GET /auth/authorize` | Redirects to Keycloak's authorization endpoint |
 | `POST /auth/authorize` | The same, with the parameters as an `application/x-www-form-urlencoded` body (SMART `authorize-post`); answers with a 303 |
-| `GET /auth/logout` | Proxies logout to Keycloak with `id_token_hint` and redirect |
+| `GET /auth/logout` | Ends the Keycloak session, then redirects to `post_logout_redirect_uri` when the client registered it. Without a usable `id_token_hint` Keycloak asks the user to confirm |
 | `GET /auth/signed-out` | Where a brokered identity provider returns the browser after its own sign-out (see `browserSignOut` in [Identity Providers](admin-ui/identity-providers)); continues to the app's post-logout address |
 | `GET /auth/identity-providers` | Public list of the identity providers shown as sign-in buttons (enabled, not hidden on the login page); alias, type and label only |
 
@@ -148,7 +148,8 @@ These are the grants discovery advertises. `password` is still forwarded for adm
 For system-to-system access without user interaction:
 
 - Uses `client_credentials` grant with `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`
-- Client authenticates with a signed JWT containing `system/*.read` scopes
+- Client authenticates with a signed JWT. Its `aud` is one value: the `issuer` in `/.well-known/oauth-authorization-server` (RFC 10070), or the token endpoint URL as SMART App Launch 2.2 asks
+- The token request names the `system/` scopes, for example `system/*.rs`
 - No user context -- suitable for bulk data, analytics, and integration engines
 
 ### Token Introspection
@@ -170,6 +171,16 @@ Keycloak records the revocation, so introspection reports the token inactive fro
 ### Managing app access
 
 `management_endpoint` in `.well-known/smart-configuration` points the user to where they see and revoke the apps they authorized: the consent app when one is configured (a SMART app chosen in the consent settings, else a consent app served under `/apps/`, else the `appUrl` setting or `CONSENT_APP_URL`), otherwise the Keycloak account console's applications page (`{KEYCLOAK_PUBLIC_URL}/realms/{realm}/account/applications`).
+
+### Sharing a sign-in between apps
+
+Apps in one realm share Keycloak's single sign-on session: a user signed in to one app enters the next without being asked again. To keep apps apart without a second realm:
+
+- **Restrict who may use an app.** `allowedFhirUserTypes` and `requiredRoles` on a [SMART app](admin-ui/smart-apps) refuse every other account, whether or not it is already signed in. This is the control to rely on.
+- **Ask for the sign-in again.** An app that sends `prompt=login` on its authorization request gets a fresh sign-in, for example to switch accounts.
+- **Use separate browser profiles** for two accounts side by side, such as an administrator and a clinician on one computer.
+
+Several organizations also fit in one realm: see [Organizations](admin-ui/organizations#several-organizations-in-one-realm).
 
 ### UserInfo
 

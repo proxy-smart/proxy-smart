@@ -29,6 +29,17 @@ Clicking an organization opens a dialog with two tabs. **General** edits the sam
 
 Membership is assignment, not creation: an existing Keycloak user is added to or removed from the organization. Members inherit the organization's branding and any organization-scoped access policies, so moving a user between organizations changes what patient apps display for them.
 
+## Several Organizations in One Realm
+
+One realm with an organization per customer, clinic or department is the recommended setup. Users, apps and settings stay in one place, and a new organization needs no new realm.
+
+1. Create the organization and add its members, or [link an identity provider](identity-providers) to it so people join as they sign in.
+2. Assign each FHIR server to the organizations that may use it (`organizationIds`). The list is compared with the `organization` claim in the token, which holds the organization's alias by default. A server with no organizations is open to every signed-in user.
+3. Set `TENANT_ISOLATION_MODE=enforce`, so a request from outside those organizations gets `403`. `audit-only` logs it and lets it through.
+4. When organizations share a FHIR server, `TENANT_QUERY_ISOLATION=true` narrows searches to resources tagged with the user's organization. Resources have to be tagged when they are written.
+
+Organizations do not separate sign-in sessions. See [Sharing a sign-in between apps](../oauth-authentication#sharing-a-sign-in-between-apps).
+
 ## API Endpoints
 
 <!-- generated:admin-routes /admin/organizations -->

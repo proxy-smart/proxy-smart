@@ -56,6 +56,10 @@ Proxy Smart sits between your SMART apps and FHIR servers, handling authenticati
 git clone https://github.com/proxy-smart/proxy-smart.git
 cd proxy-smart
 
+# Two registries ask for a token, for free packages too (see below)
+export GH_PACKAGES_TOKEN=<GitHub token>
+export MAXHEALTH_NPM_TOKEN=<Max Health registry token>
+
 # Install workspace dependencies
 bun install
 
@@ -65,6 +69,11 @@ bun run docker:dev
 # Or run the backend locally against that stack
 bun run dev
 ```
+
+| Token | Where to get it |
+|---|---|
+| `GH_PACKAGES_TOKEN` | A classic GitHub personal access token with the `read:packages` scope, or `gh auth token` when the GitHub CLI has that scope |
+| `MAXHEALTH_NPM_TOKEN` | Sign in at [developers.maxhealth.tech/packages](https://developers.maxhealth.tech/packages), accept the license and create a registry token. It serves the `@babelfhir-ts` packages |
 
 Then open:
 
