@@ -26,11 +26,12 @@ The seven tests omitted on `dev` are the TLS checks, which do not apply to the p
 - [x] `scopes_supported` names only scopes that exist as Keycloak client scopes, without Keycloak's plumbing (`web-origins`, `roles`, `acr`, `microprofile-jwt`, `basic`, `service_account`, `resource-indicators`). The advertised SMART scopes, the v2 wildcards such as `patient/*.rs` included, are created in Keycloak at startup (`backend/src/lib/smart-scope-provisioning.ts`), so the spec's example requests do not fail with `invalid_scope`
 - [x] `issuer` (Keycloak's realm issuer) only when `sso-openid-connect` is advertised, as the spec requires; `jwks_uri` is Keycloak's key set. See Issuer identifiers below
 - [x] An unknown FHIR server or a FHIR version the proxy does not serve answers `404` with a JSON error, and an unreachable Keycloak answers `503` with `{"error":"temporarily_unavailable"}`; every answer is `application/json`
-- [x] `end_session_endpoint` (proxy `/auth/logout`) when Keycloak offers one
+- [x] `end_session_endpoint` (proxy `/auth/logout`) when Keycloak offers one. Without an `id_token_hint`, or with a `post_logout_redirect_uri` the client did not register, the user gets Keycloak's logout confirmation
 - [x] `user_access_brand_bundle` and `user_access_brand_identifier` (SMART 2.2, RECOMMENDED)
 - [x] `revocation_endpoint`, the proxy's `/auth/revoke`, also in the OAuth and OIDC discovery documents and the CapabilityStatement `oauth-uris` extension
 - [x] `management_endpoint`: the consent app when one is configured (a SMART app chosen in the consent settings, else a consent app served under `/apps/`, else the `appUrl` setting or `CONSENT_APP_URL`), otherwise Keycloak's account console applications page, where the user sees and revokes the apps they authorized
 - [x] `associated_endpoints` (SMART 2.1, experimental): the proxy's App State endpoint, with `capabilities: ["smart-app-state"]`, emitted only while `smart-app-state` is among the capabilities
+- [x] `smart-imaging-access` ([SMART Imaging Access](https://build.fhir.org/ig/argonautproject/smart-imaging/), a draft) on the FHIR server whose ImagingStudies decide access to the images, while a DICOM server is configured and that FHIR server declares ImagingStudy search. See [DICOMweb Proxy](dicomweb-proxy#smart-imaging-access)
 
 ### Issuer identifiers
 
@@ -95,7 +96,7 @@ The encounter step is skipped under `prompt=none`, and when the patient is only 
 
 - [x] Authorization code, refresh token, client credentials and RFC 8693 token exchange, forwarded to Keycloak (`backend/src/routes/auth/oauth/token.ts`)
 - [x] Confidential symmetric clients authenticate with `client_secret_basic` or `client_secret_post`; the HTTP Basic header is passed to Keycloak unchanged
-- [x] `private_key_jwt` assertions are verified by the proxy (iss = sub, `aud` = the proxy token endpoint, `exp` at most five minutes out, `jti` not reused, signature against the client's registered JWKS) and re-signed for Keycloak (`backend/src/routes/auth/backend-services.ts`). A `jti` is spent only once its signature verifies
+- [x] `private_key_jwt` assertions are verified by the proxy (iss = sub, `aud` = the RFC 8414 issuer as RFC 10070 requires or the proxy token endpoint as SMART 2.2 does, and nothing besides it, `exp` at most five minutes out, `jti` not reused, signature against the client's registered JWKS) and re-signed for Keycloak (`backend/src/routes/auth/backend-services.ts`). A `jti` is spent only once its signature verifies
 - [x] For a code the proxy intercepted, the app's own `redirect_uri` is compared by the proxy, since Keycloak only saw the proxy callback: a different `redirect_uri`, none, or another `client_id` is refused with `invalid_grant` before Keycloak is asked. A token request naming the proxy callback itself as `redirect_uri` is refused the same way (`verifyCodeRedemption` in `packages/auth/src/token-enricher.ts`)
 - [x] Launch context added to the response: `patient`, `encounter`, `fhirContext`, `need_patient_banner`, `smart_style_url`, `intent`, `tenant`
 - [x] The launch context survives a refresh: it is stored by the refresh token's `jti` too, and a `refresh_token` grant Keycloak accepted returns it again (scope-gated against the refreshed scope) and binds it to the new access and refresh tokens, so introspection and patient confinement keep working (`backend/src/routes/auth/oauth/token-launch-context.ts`)

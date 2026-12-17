@@ -26,6 +26,9 @@ const SINGLE_TARGET_PARAMS: ReadonlyMap<string, string> = new Map([
   ['medication', 'Medication'],
 ])
 
+/** SMART Imaging Access: an ImagingStudy scope also finds where its images are retrieved. */
+const STUDY_ENDPOINT_INCLUDE = /^ImagingStudy:endpoint(:Endpoint)?$/
+
 function requestParams(req: IncludeRequest): URLSearchParams {
   const params = new URLSearchParams(req.queryString.startsWith('?') ? req.queryString.slice(1) : req.queryString)
   const contentType = req.headers?.get('content-type') ?? 'application/x-www-form-urlencoded'
@@ -56,6 +59,8 @@ export function includeRefusals(tokenScopes: Iterable<string>, req: IncludeReque
   const refusals: string[] = []
   for (const [param, value] of requestParams(req)) {
     if (!INCLUDE_PARAM_RE.test(param)) continue
+    if (!param.startsWith('_rev') && STUDY_ENDPOINT_INCLUDE.test(value)
+      && resolveScopeGrant(scopes, 'ImagingStudy', 'GET', 'ImagingStudy?').kind !== 'none') continue
     const type = returnedType(param, value)
     if (type === null) {
       if (!canRead(scopes, ANY_TYPE)) {

@@ -15,6 +15,8 @@ Proxy Smart uses Docker Compose for deployment. Multiple compose files target di
 
 ## Quick Start (Development)
 
+Installing the dependencies needs two registry tokens, `GH_PACKAGES_TOKEN` and `MAXHEALTH_NPM_TOKEN`; the [README](https://github.com/proxy-smart/proxy-smart#quick-start) says where to get them.
+
 Pick one of the two stacks; both bind Keycloak to port `8080`, so they cannot run side by side.
 
 ```bash

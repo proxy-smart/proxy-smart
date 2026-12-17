@@ -33,6 +33,8 @@ import {
 } from './fhir-capabilities'
 import { upstreamFetch, type UpstreamFetch } from './upstream-fetch'
 import { proxyBaseUrl } from './fhir-proxy-base'
+import { withProxyDicomEndpoints } from './imaging/endpoints'
+import { getRuntimeDicomServers } from './dicom-server-config'
 import { enforceServerAudience, invalidTokenChallenge } from './fhir-audience-binding'
 import { pageCursorCache, pageCursorOwner } from './cache/page-cursor-cache'
 import { resolveConsentAppUrl } from './runtime-config'
@@ -265,7 +267,7 @@ export async function forwardToUpstream(
   let body: unknown = text
   if ((resp.headers.get('content-type') || '').includes('json')) {
     try {
-      body = JSON.parse(text)
+      body = withProxyDicomEndpoints(JSON.parse(text), getRuntimeDicomServers())
     } catch {
       logger.fhir.debug('Upstream declared JSON but sent something else', { server: target.serverName, status: resp.status })
     }

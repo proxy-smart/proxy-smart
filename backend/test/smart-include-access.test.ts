@@ -20,6 +20,14 @@ describe('includeRefusals', () => {
     expect(refusals('patient/Observation.rs', '?code=x')).toEqual([])
   })
 
+  it('admits the Endpoints of studies an ImagingStudy scope finds, and no other Endpoints', () => {
+    const imaging = { resourcePath: 'ImagingStudy' }
+    expect(refusals('patient/ImagingStudy.rs', '?_include=ImagingStudy:endpoint', imaging)).toEqual([])
+    expect(refusals('patient/ImagingStudy.read', '?_include=ImagingStudy:endpoint:Endpoint', imaging)).toEqual([])
+    expect(refusals('patient/Observation.rs', '?_include=ImagingStudy:endpoint', imaging)).toHaveLength(1)
+    expect(refusals('patient/ImagingStudy.rs', '?_include=Organization:endpoint', imaging)).toHaveLength(1)
+  })
+
   it('refuses includes reaching a type the token has no scope for', () => {
     expect(refusals('patient/Observation.rs', '?_include=Observation:performer:Practitioner')).toHaveLength(1)
     expect(refusals('patient/Observation.rs', '?_revinclude=Provenance:target')).toHaveLength(1)

@@ -3,16 +3,16 @@
   "displayName": "Proxy Smart Patient Picker",
   "description": "Patient selection UI shown during SMART standalone launch when patient context is needed.",
   "private": true,
-  "version": "0.9.15-beta.202612162337.b4c46f2d1",
+  "version": "0.9.15-alpha.202612171616.d313ddc92",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5176",
-    "build": "tsgo -b && vite build",
+    "dev": "vite --port 5176 --base /patient-picker/",
+    "build": "tsgo -b && vite build --base /patient-picker/",
     "typecheck": "tsgo -b",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test:e2e": "node --test test/layout.e2e.mjs",
-    "preview": "vite preview --port 5176"
+    "preview": "vite preview --port 5176 --base /patient-picker/"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
@@ -32,6 +32,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@max-health-inc/config": "^5.6.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

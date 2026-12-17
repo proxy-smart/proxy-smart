@@ -10,6 +10,7 @@ import { getServiceAccountToken } from '@/lib/service-account'
 import { shareConsentStatus } from '@/lib/consent/shl-consent'
 import { refusesNewData } from '@/lib/consent/record-custody'
 import { getDefaultDicomServer } from '@/lib/dicom-server-config'
+import { withProxyDicomEndpoints } from '@/lib/imaging/endpoints'
 import { shlSessionStore, type ShareScope, type ShlSession } from '@/lib/shl/session-store'
 import {
   isDicomPathAllowed,
@@ -139,6 +140,12 @@ interface ShlProxyContext {
   set: Context['set']
 }
 
+/** A share token opens the share's own DICOMweb route only, which serves the default server. */
+function withShareDicomEndpoints(body: unknown): unknown {
+  const server = getDefaultDicomServer()
+  return server ? withProxyDicomEndpoints(body, [server], () => `${config.baseUrl}/api/shl/dicomweb`) : body
+}
+
 export async function shlFhirProxyHandler({ request, params, headers, set }: ShlProxyContext) {
   try {
     const auth = await authorizeShlBearer(headers, set, { writes: isShlWrite(request.method) })
@@ -252,6 +259,9 @@ export async function shlFhirProxyHandler({ request, params, headers, set }: Shl
 
     const text = await resp.text()
     const proxyBase = `${config.baseUrl}/api/shl/fhir`
+    const inShare = (body: unknown) => JSON.stringify(withShareDicomEndpoints(body)).replaceAll(session.fhirServerUrl, proxyBase)
+    const parsed = session.studyInstanceUID ? parseJson(text) : undefined
+    if (parsed !== undefined && resp.ok && fhirPath !== 'metadata') return inShare(parsed)
     if (!resp.ok || session.studyInstanceUID || fhirPath === 'metadata') return text.replaceAll(session.fhirServerUrl, proxyBase)
 
     const answer = sharedAnswer(text, contentType, sharedPatient, selectiveActive ? selective : null)
@@ -259,7 +269,7 @@ export async function shlFhirProxyHandler({ request, params, headers, set }: Shl
       set.status = answer.status
       return { error: answer.error }
     }
-    return JSON.stringify(answer.body).replaceAll(session.fhirServerUrl, proxyBase)
+    return inShare(answer.body)
   } catch (error) {
     logger.auth.error('SHL FHIR proxy error', { error })
     set.status = 500

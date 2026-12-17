@@ -14,6 +14,7 @@ import { logger } from '@/lib/logger'
 import { signProxyAssertion } from '@/lib/proxy-signing'
 import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
 import { invalidateAdminToken, serviceAccountAdminFetch } from '@/lib/kc-admin-factory'
+import { proxyOAuthEndpoints } from '@/lib/oidc-discovery'
 import { errorResponseStatus, isRecord, stringEntries } from '@/lib/type-guards'
 import { jtiReplayCache } from '@/lib/cache/jti-replay-cache'
 import {
@@ -86,6 +87,11 @@ function decodeAssertion(assertion: string): { header: jwt.JwtHeader; payload: j
   return { header: decoded.header, payload: decoded.payload }
 }
 
+/** The issuer (RFC 10070) or, as SMART App Launch 2.2 still asks, the token endpoint. */
+function acceptedAssertionAudiences(): readonly unknown[] {
+  return [config.oauthIssuer, proxyOAuthEndpoints(config.baseUrl).token_endpoint]
+}
+
 /**
  * Validate a private_key_jwt client assertion per RFC 7523 §3 and SMART STU2.2
  * (client-confidential-asymmetric). Throws ClientAssertionError on any violation.
@@ -101,10 +107,10 @@ export async function validateClientAssertion(
     throw new ClientAssertionError('invalid_client', 'JWT iss and sub must be present and equal')
   }
 
-  const expectedAud = `${config.baseUrl}/auth/token`
-  const audList = Array.isArray(aud) ? aud : [aud]
-  if (!audList.includes(expectedAud)) {
-    logger.auth.warn('JWT client assertion audience mismatch', { aud, expectedAud })
+  const accepted = acceptedAssertionAudiences()
+  const audiences = Array.isArray(aud) ? aud : [aud]
+  if (audiences.length !== 1 || !accepted.includes(audiences[0])) {
+    logger.auth.warn('JWT client assertion audience mismatch', { aud, accepted })
     throw new ClientAssertionError('invalid_client', 'Invalid token audience')
   }
 

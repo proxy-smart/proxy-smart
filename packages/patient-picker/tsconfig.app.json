@@ -1,6 +1,7 @@
 {
-  "extends": "../../config/tsconfig.smart-app.json",
+  "extends": "@max-health-inc/config/tsconfig/app.json",
   "compilerOptions": {
+    "exactOptionalPropertyTypes": false,
     "paths": {
       "@/*": ["./src/*"],
       "react": ["./node_modules/@types/react"],

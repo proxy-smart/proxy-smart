@@ -41,8 +41,6 @@ RUN --mount=type=secret,id=gh_packages_token \
     BUN_WORKSPACES="backend packages/guards packages/extension-api packages/auth packages/app-store packages/site-kit packages/patient-picker" \
     sh ./scripts/bun-install.sh
 
-# Copy shared Vite config (imported by all SMART apps via ../../config/vite-config)
-COPY config/ ./config/
 
 # Production dependencies only, for the runtime image: no build or docs tooling
 FROM install-base AS runtime-deps
