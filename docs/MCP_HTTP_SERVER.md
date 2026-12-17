@@ -105,7 +105,7 @@ The proxy sets `resource_url` to the client id and adds the client to the `resou
 
 ### Roles
 
-`/mcp` reads realm roles and client roles off the validated token and unions them. A tool or resource whose route is not marked `meta.public` is registered only when the caller holds `admin`. Because registration happens per request, a non-admin never sees the tool in `tools/list` at all — this is a visibility filter, not just a call-time rejection.
+`/mcp` applies the same administrator check as the admin API: the `proxy-smart-admin` role, or one of Keycloak's `realm-management` write roles. A tool or resource whose route is not marked `meta.public` is registered only for an administrator. Because registration happens per request, a non-admin never sees the tool in `tools/list` at all — this is a visibility filter, not just a call-time rejection.
 
 ## Client registration
 
@@ -265,7 +265,7 @@ bun run test:backend
 
 **`invalid_target` from Keycloak.** The realm is missing the resource-indicator scope, or the client was created outside the proxy. Every client the backend provisions gets it automatically.
 
-**A tool is missing from `tools/list`.** Either the caller is not `admin` and the route is not `meta.public`, or the tool is filtered by `enabledTools` / `disabledTools`. Both are per-request, so re-listing with a different token gives a different answer.
+**A tool is missing from `tools/list`.** Either the caller is not an administrator and the route is not `meta.public`, or the tool is filtered by `enabledTools` / `disabledTools`. Both are per-request, so re-listing with a different token gives a different answer.
 
 **`404 Session not found`.** From a client pinning `Mcp-Session-Id`. The endpoint is stateless; drop the header.
 

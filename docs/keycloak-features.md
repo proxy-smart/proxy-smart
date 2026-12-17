@@ -205,18 +205,18 @@ The symptom is remote from the cause: login succeeds, then the token exchange fa
 with `Offline tokens not allowed for the user or client`, because Keycloak gates the
 `offline_access` *scope* on the user holding the `offline_access` *realm role*.
 
-### The `admin` composite
+### The `proxy-smart-admin` role
 
-`admin` grants the per-product admin roles rather than meaning anything to a service
-itself, so "administers everything" is expressed once instead of re-encoded per
-service. Each product contributes its own role; this repo's export can only declare
-the one it owns (`proxy-smart-admin`).
+`proxy-smart-admin` is the one role that administers a deployment. Keycloak uses `admin`
+for its own administrators in the `master` realm and `realm-admin` for full rights on a
+realm (a role of the `realm-management` client), so this realm defines neither name.
+Give `proxy-smart-admin` to everyone who administers the deployment.
 
-`proxy-smart-admin` is product-namespaced because the realm is shared: a bare `admin`
-would mean administrator of *something*, and the realm also carries roles belonging to
-other Max Health services (for example llm-gateway's `gateway-admin`).
+A realm created by an older version may still have plain `admin` and `realm-admin` realm
+roles. They are accepted until 0.10.0 and can be deleted once their holders have
+`proxy-smart-admin`. Keycloak's own `realm-management` roles stay accepted.
 
-`proxy-smart-admin` is itself a composite of the `realm-management` roles the admin API
+`proxy-smart-admin` is a composite of the `realm-management` roles the admin API
 acts with (view, query and manage for realm, users, clients, identity providers,
 authorization and events, plus `create-client`). The backend calls Keycloak's Admin API
 with the admin's own token, and Keycloak authorizes those calls by `realm-management`

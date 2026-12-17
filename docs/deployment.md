@@ -44,6 +44,8 @@ Admin settings are read from the admin config store only. To keep settings saved
 2. In that version, save a change to one FHIR server and to one scope set, which stores both lists.
 3. Without a database, rename `app-store-config.json` in the data directory to `app-store.json`.
 
+Startup adds the `proxy-smart-admin` role to a realm that lacks it. Assign it to every administrator before 0.10.0, which stops accepting the plain `admin` and `realm-admin` roles (see [keycloak-features.md](keycloak-features.md)).
+
 ## Production Deployment
 
 ### Prerequisites
@@ -124,21 +126,14 @@ Caddy provides automatic TLS certificate provisioning via Let's Encrypt.
 - **Realm import**: Auto-imports whatever is in `/opt/keycloak/data/import/` on first start. The image ships no realm; supply one (see [Bring your own realm](#bring-your-own-realm))
 - **Features**: `cimd` and `resource-indicators` (RFC 8707) enabled at build time. Standard token exchange and federated client auth are on by default
 
-#### Seeded administrator (beta / prod)
+#### The first administrator
 
-The beta and prod realms live in the private `proxy-smart-infra` repository and
-are layered onto the base image at deploy time. They declare
-`max.nussbaumer@maxhealth.tech` as the initial administrator, and deliberately
-the only one:
+Declare one user in your realm file with the roles `default-roles-proxy-smart` and
+`proxy-smart-admin`. With an external identity provider, leave out `credentials`: there is
+then no password in the file, and with `trustEmail` set on the provider the first sign-in
+links to this account by email.
 
-- No `credentials` block, so there is no seeded password to leak and no password
-  login. The account authenticates through the maxhealth IdP.
-- The IdP sets `trustEmail`, so the first brokered sign-in links to this account
-  by email. `federatedIdentities` is intentionally not pinned, because the
-  IdP-side user id differs per environment.
-- It holds the `admin` composite, which grants every product's admin role.
-
-Do not add `"//"` pseudo-comment keys to these files. Keycloak parses
+Do not add `"//"` pseudo-comment keys to the file. Keycloak parses
 `users[]` into `UserRepresentation`, which rejects unknown fields, and the whole
 realm import fails with `Unrecognized field "//"` — which stops Keycloak from
 starting at all. JSON has no comments; document intent here instead.
