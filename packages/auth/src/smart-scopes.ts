@@ -97,22 +97,6 @@ export function canReturnFhirUser(grantedScopes: Set<string>): boolean {
 /** Ops: a 1-5 char subset of [cruds] (v2) or v1 "read"/"write". */
 export const SMART_V2_SCOPE_RE = /^(user|patient|system)\/([\w*]+)\.([cruds]{1,5}|read|write)$/
 
-/**
- * "user/Patient.read" → "user/*.read"; non-v2 scopes pass through.
- *
- * @deprecated Unused by the authorize interceptor since Keycloak gets granular scopes from the admin API.
- */
-export function expandScopesToWildcards(scope: string | undefined): string {
-  if (!scope) return ''
-  const expanded = Array.from(parseScopes(scope)).map((s: string) => {
-    const match = s.match(SMART_V2_SCOPE_RE)
-    if (!match) return s
-    const [, compartment, , ops] = match
-    return `${compartment}/*.${ops}`
-  })
-  return expanded.filter((s: string, i: number, arr: string[]) => arr.indexOf(s) === i).join(' ')
-}
-
 /** SMART v2 delegation: user/Patient.read is granted by user/*.read, plus v1/v2 ops aliases. */
 export function isScopeGranted(requested: string, granted: Set<string>): boolean {
   if (granted.has(requested)) return true

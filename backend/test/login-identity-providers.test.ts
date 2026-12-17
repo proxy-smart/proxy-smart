@@ -59,10 +59,9 @@ const corporate: IdentityProviderRepresentation = {
 }
 const disabled: IdentityProviderRepresentation = { alias: 'old-oidc', providerId: 'oidc', displayName: 'Old', enabled: false, config: {} }
 const hiddenTopLevel: IdentityProviderRepresentation = { alias: 'proxy-smart-signing', providerId: 'oidc', enabled: true, hideOnLogin: true, config: {} }
-const hiddenLegacyConfig: IdentityProviderRepresentation = { alias: 'legacy-hidden', providerId: 'oidc', enabled: true, config: { hideOnLoginPage: 'true' } }
 const linkOnly: IdentityProviderRepresentation = { alias: 'link-only', providerId: 'github', enabled: true, linkOnly: true, config: {} }
 
-const allProviders = [google, corporate, disabled, hiddenTopLevel, hiddenLegacyConfig, linkOnly]
+const allProviders = [google, corporate, disabled, hiddenTopLevel, linkOnly]
 
 async function fetchIdentityProviders(): Promise<{ status: number; body: unknown }> {
   const res = await authRoutes.handle(new Request('http://localhost:8445/auth/identity-providers'))

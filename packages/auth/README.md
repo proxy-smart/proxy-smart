@@ -106,7 +106,7 @@ The scope helpers are pure functions over a `Set<string>` and carry most of the 
 
 `isScopeGranted(requested, granted)` implements v2 delegation, matching a specific request against a broader grant. It handles resource wildcards (`user/*.read`), operation wildcards (`user/Patient.*`, `user/*.*`), and the v1/v2 aliases: v1 `.read` covers `.r`, `.s` and `.rs`; v2 `.rs` covers `.r` and `.s`; `.crud` and `.cruds` cover `.r`; v1 `.write` covers any subset of `[cud]`. `filterScopes(requested, granted)` applies that to a whole request, keeping non-v2 scopes such as `openid` and `launch` when they were granted.
 
-`SMART_V2_SCOPE_RE` matches the v2 scope grammar, accepting both a 1-5 character subset of `cruds` and the v1 `read`/`write` operations. `expandScopesToWildcards` is deprecated: Keycloak now has granular scopes created for it by the admin API, so nothing needs to widen scopes on the way upstream any more.
+`SMART_V2_SCOPE_RE` matches the v2 scope grammar, accepting both a 1-5 character subset of `cruds` and the v1 `read`/`write` operations.
 
 ## Redirect URI validation
 

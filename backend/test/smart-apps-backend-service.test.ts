@@ -36,14 +36,13 @@ function declares(schema: unknown, field: string): boolean {
 
 describe('private_key_jwt maps to assertion auth, not a shared secret', () => {
   it('resolves to federated-jwt', () => {
-    expect(toKeycloakAuthType('private_key_jwt', true)).toBe('federated-jwt')
-    expect(toKeycloakAuthType('private_key_jwt', false)).toBe('federated-jwt')
+    expect(toKeycloakAuthType('private_key_jwt')).toBe('federated-jwt')
   })
 
   it('keeps client-secret for the methods that use one', () => {
-    expect(toKeycloakAuthType('client_secret_post', true)).toBe('client-secret')
-    expect(toKeycloakAuthType('client_secret_basic', false)).toBe('client-secret')
-    expect(toKeycloakAuthType('none', false)).toBe('none')
+    expect(toKeycloakAuthType('client_secret_post')).toBe('client-secret')
+    expect(toKeycloakAuthType('client_secret_basic')).toBe('client-secret')
+    expect(toKeycloakAuthType('none')).toBe('none')
   })
 })
 

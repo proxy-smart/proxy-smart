@@ -13,12 +13,10 @@ const LISTING_TTL_MS = 30_000
 const FAILURE_TTL_MS = 5_000
 const CACHE_KEY = 'realm'
 
-/** Keycloak 26 keeps the flag top-level; realms imported from older exports still carry it in config. */
 export function isShownOnLogin(provider: IdentityProviderRepresentation): boolean {
   return provider.enabled === true
     && provider.linkOnly !== true
     && provider.hideOnLogin !== true
-    && stringEntries(provider.config).hideOnLoginPage !== 'true'
 }
 
 function guiOrder(provider: IdentityProviderRepresentation): number {

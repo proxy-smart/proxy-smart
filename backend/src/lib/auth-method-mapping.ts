@@ -33,21 +33,10 @@ export function toTokenEndpointAuthMethod(client: ClientRepresentation): TokenEn
     return 'private_key_jwt'
   }
 
-  // Legacy backend services: client-secret in Keycloak, but the proxy validates their JWT.
-  if (
-    client.serviceAccountsEnabled &&
-    hasJwksConfig(client)
-  ) {
-    return 'private_key_jwt'
-  }
-
   return 'client_secret_basic'
 }
 
-export function toKeycloakAuthType(
-  method: TokenEndpointAuthMethod | string | undefined,
-  _isBackendService?: boolean
-): string {
+export function toKeycloakAuthType(method: string | undefined): string {
   switch (method) {
     case 'none':
       return 'none'
@@ -59,14 +48,4 @@ export function toKeycloakAuthType(
     default:
       return 'client-secret'
   }
-}
-
-function hasJwksConfig(client: ClientRepresentation): boolean {
-  const attrs = client.attributes || {}
-  return !!(
-    attrs['use.jwks.url'] === 'true' ||
-    attrs['jwks.url'] ||
-    attrs['use.jwks.string'] === 'true' ||
-    attrs['jwks.string']
-  )
 }
