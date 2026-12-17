@@ -44,7 +44,7 @@ Admin settings are read from the admin config store only. To keep settings saved
 2. In that version, save a change to one FHIR server and to one scope set, which stores both lists.
 3. Without a database, rename `app-store-config.json` in the data directory to `app-store.json`.
 
-Startup adds the `proxy-smart-admin` role to a realm that lacks it. Assign it to every administrator before 0.10.0, which stops accepting the plain `admin` and `realm-admin` roles (see [keycloak-features.md](keycloak-features.md)).
+Startup adds the `proxy-smart-admin` role to a realm that lacks it, and gives it its Keycloak rights if it has none. Assign it to every administrator before 0.10.0, which stops accepting the plain `admin` and `realm-admin` roles (see [keycloak-features.md](keycloak-features.md)).
 
 ## Production Deployment
 

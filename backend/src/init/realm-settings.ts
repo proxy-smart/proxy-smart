@@ -184,7 +184,7 @@ export async function ensureDefaultRoleComposites(): Promise<void> {
   }
 }
 
-/** Creates the product admin role on a realm older than it. Assigning it stays an admin's decision, and an existing role is left alone. */
+/** Gives a realm older than the product admin role that role with its permissions. Assigning it stays an admin's decision, and a role that grants anything is left alone. */
 export async function ensureProductAdminRole(): Promise<void> {
   const admin = await getAdminClient()
   if (!admin) {
@@ -192,7 +192,8 @@ export async function ensureProductAdminRole(): Promise<void> {
     return
   }
   try {
-    if (await admin.roles.findOneByName({ name: PRODUCT_ADMIN_ROLE })) return
+    const existing = await admin.roles.findOneByName({ name: PRODUCT_ADMIN_ROLE })
+    if (existing?.composite) return
     const [managementClient] = await admin.clients.find({ clientId: KEYCLOAK_REALM_MANAGEMENT_CLIENT })
     if (!managementClient?.id) {
       logger.keycloak.warn('Realm has no realm-management client — skipping product admin role')
@@ -201,20 +202,20 @@ export async function ensureProductAdminRole(): Promise<void> {
     const permissions = (await admin.clients.listRoles({ id: managementClient.id }))
       .filter((role) => role.name && PRODUCT_ADMIN_PERMISSIONS.includes(role.name))
 
-    await admin.roles.create({ name: PRODUCT_ADMIN_ROLE, description: 'Administer this Proxy Smart deployment (admin API + admin UI)' })
-    const created = await admin.roles.findOneByName({ name: PRODUCT_ADMIN_ROLE })
-    if (!created?.id) throw new Error('the created role could not be read back')
+    if (!existing) await admin.roles.create({ name: PRODUCT_ADMIN_ROLE, description: 'Administer this Proxy Smart deployment (admin API + admin UI)' })
+    const role = existing ?? await admin.roles.findOneByName({ name: PRODUCT_ADMIN_ROLE })
+    if (!role?.id) throw new Error('the role could not be read back')
 
     const refused: string[] = []
     for (const permission of permissions) {
-      await admin.roles.createComposite({ roleId: created.id }, [permission]).catch(() => { refused.push(permission.name ?? '') })
+      await admin.roles.createComposite({ roleId: role.id }, [permission]).catch(() => { refused.push(permission.name ?? '') })
     }
-    logger.keycloak.info('✅ Created the product admin role; assign it to the people who administer this deployment', { role: PRODUCT_ADMIN_ROLE })
+    logger.keycloak.info('✅ Set up the product admin role; assign it to the people who administer this deployment', { role: PRODUCT_ADMIN_ROLE })
     if (refused.length > 0) {
       logger.keycloak.warn('The service account may not grant these permissions, so the product admin role lacks them', { refused })
     }
   } catch (error) {
-    logger.keycloak.warn('Could not create the product admin role', {
+    logger.keycloak.warn('Could not set up the product admin role', {
       error: error instanceof Error ? error.message : String(error),
     })
   }
