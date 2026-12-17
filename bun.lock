@@ -29,7 +29,7 @@
     },
     "backend": {
       "name": "proxy-smart-backend",
-      "version": "0.9.15-beta.202612171616.d313ddc92",
+      "version": "0.9.15-beta.202612171706.d134d36bd",
       "dependencies": {
         "@ai-sdk/amazon-bedrock": "^5.0.163",
         "@ai-sdk/openai": "^4.0.136",
@@ -46,7 +46,7 @@
         "@modelcontextprotocol/server": "^2.5.0",
         "@proxy-smart/app-store": "workspace:*",
         "@proxy-smart/auth": "workspace:*",
-        "@proxy-smart/consent-fhir": "^0.7.4",
+        "@proxy-smart/consent-fhir": "^0.7.5",
         "@proxy-smart/extension-api": "workspace:*",
         "@proxy-smart/guards": "workspace:*",
         "@proxy-smart/site-kit": "workspace:*",
@@ -81,7 +81,7 @@
     },
     "packages/api-client": {
       "name": "@proxy-smart/api-client",
-      "version": "0.9.15-beta.202612171616.d313ddc92",
+      "version": "0.9.15-beta.202612171706.d134d36bd",
     },
     "packages/app-store": {
       "name": "@proxy-smart/app-store",
@@ -96,7 +96,7 @@
     },
     "packages/auth": {
       "name": "@proxy-smart/auth",
-      "version": "0.9.15-beta.202612171616.d313ddc92",
+      "version": "0.9.15-beta.202612171706.d134d36bd",
       "dependencies": {
         "@proxy-smart/guards": "workspace:*",
       },
@@ -111,7 +111,7 @@
     },
     "packages/cli": {
       "name": "@proxy-smart/cli",
-      "version": "0.9.15-beta.202612171616.d313ddc92",
+      "version": "0.9.15-beta.202612171706.d134d36bd",
       "bin": {
         "proxy-smart": "./src/index.ts",
       },
@@ -153,7 +153,7 @@
     },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
-      "version": "0.9.15-beta.202612171616.d313ddc92",
+      "version": "0.9.15-beta.202612171706.d134d36bd",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.1",
         "@max-health-inc/shared-ui": "^0.91.0",
@@ -525,7 +525,7 @@
 
     "@proxy-smart/cli": ["@proxy-smart/cli@workspace:packages/cli"],
 
-    "@proxy-smart/consent-fhir": ["@proxy-smart/consent-fhir@0.7.4", "https://npm.pkg.github.com/download/@proxy-smart/consent-fhir/0.7.4/01655eddb7e454333ab545894c7a972ad79425d3", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-0qrLTN4tnr6SONeAaHPIZIH34W+apxYTw6OkAfyTlakdcL5kzroXBpSTeuYYyHAdiu8iotRJwGurQAJRG/9JQA=="],
+    "@proxy-smart/consent-fhir": ["@proxy-smart/consent-fhir@0.7.5", "https://npm.pkg.github.com/download/@proxy-smart/consent-fhir/0.7.5/fd35d3c624fe7d5dc9fb2056a4afd371e543e783", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-CdT69BGLx3HIhzN30Zdn195WO/Gst7vvyN3rGdtko1hrWcCKgJKaqpc7Vx9zTJNAmnK0L7H0OsesZymRK/5DUg=="],
 
     "@proxy-smart/extension-api": ["@proxy-smart/extension-api@workspace:packages/extension-api"],
 
