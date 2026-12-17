@@ -45,14 +45,9 @@ export interface AdminConfigBackend {
   storeIfVersion?(key: string, value: AdminConfigValue, expectedVersion: number): Promise<boolean>
 }
 
-/** Keys whose image-seeded file predates this store under another name; a file under the key itself wins. */
-const LEGACY_FILE_STEMS = new Map([['app-store', 'app-store-config']])
-
 class FileAdminConfigBackend implements AdminConfigBackend {
   private pathFor(key: string): string {
-    const current = join(DATA_DIR, `${key}.json`)
-    const legacy = LEGACY_FILE_STEMS.get(key)
-    return legacy && !existsSync(current) ? join(DATA_DIR, `${legacy}.json`) : current
+    return join(DATA_DIR, `${key}.json`)
   }
 
   async load(key: string): Promise<AdminConfigValue | null> {
@@ -166,11 +161,6 @@ export class ResilientAdminConfigBackend implements AdminConfigBackend {
     private readonly fallback: AdminConfigBackend,
   ) {}
 
-  /** Sticky: true once the primary has failed at least once in this process. */
-  get usingFallback(): boolean {
-    return this.fellBackOnce
-  }
-
   async load(key: string): Promise<AdminConfigValue | null> {
     try {
       return await this.primary.load(key)
@@ -267,12 +257,6 @@ export class AdminConfigStore {
         'No DATABASE_URL configured, using file-backed admin config store (not shared across tasks)',
       )
     }
-  }
-
-  /** False once any operation in this process has fallen back to a task-local file. */
-  get persistsDurably(): boolean {
-    if (this.backend instanceof ResilientAdminConfigBackend) return this.durable && !this.backend.usingFallback
-    return this.durable
   }
 
   static withResilientBackend(primary: AdminConfigBackend): AdminConfigStore {

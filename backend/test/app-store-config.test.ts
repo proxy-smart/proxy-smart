@@ -14,7 +14,7 @@ import {
 import { adminConfigStore } from '../src/lib/admin-config-store'
 import { DATA_DIR } from '../src/lib/paths'
 
-const FILE = join(DATA_DIR, 'app-store-config.json')
+const FILE = join(DATA_DIR, 'app-store.json')
 
 beforeEach(() => {
   if (existsSync(FILE)) unlinkSync(FILE)
@@ -68,7 +68,7 @@ describe('App Store Config — file fallback', () => {
     expect(getPublishedApps()).toHaveLength(0)
   })
 
-  it.serial('persists the config to the seeded DATA_DIR/app-store-config.json', async () => {
+  it.serial('persists the config to the seeded DATA_DIR/app-store.json', async () => {
     await hideApp('persist-me')
     // Allow the background durable write kicked off by save() to flush.
     await adminConfigStore.set('app-store', getAppStoreConfig())
@@ -94,23 +94,6 @@ describe('App Store Config — file fallback', () => {
     adminConfigStore.invalidate('app-store')
 
     expect(getPublishedApps().map((app) => app.clientId)).toEqual(['seeded-app'])
-  })
-
-  it.serial('keeps reading a file already written under the store key', () => {
-    const written = join(DATA_DIR, 'app-store.json')
-    writeFileSync(FILE, JSON.stringify({ hiddenAppIds: [], publishedApps: [] }))
-    writeFileSync(written, JSON.stringify({
-      hiddenAppIds: [],
-      publishedApps: [{ clientId: 'kept-app', name: 'Kept', description: 'd', launchUrl: 'https://example.test/', category: 'clinical' }],
-    }))
-    adminConfigStore.invalidate('app-store')
-
-    try {
-      expect(getPublishedApps().map((app) => app.clientId)).toEqual(['kept-app'])
-    } finally {
-      unlinkSync(written)
-      adminConfigStore.invalidate('app-store')
-    }
   })
 
   it.serial('stamps updatedAt on every change', async () => {
