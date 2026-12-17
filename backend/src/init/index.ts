@@ -21,6 +21,7 @@ import { ensureTrustedEmailFirstBrokerLogin } from './broker-flows'
 import { ensureUpstreamAcr } from '../lib/upstream-acr'
 import {
   ensureDefaultRoleComposites,
+  ensureProductAdminRole,
   ensureKeycloakEventLogging,
   ensureKeycloakSmtp,
   ensureLoginTheme,
@@ -62,6 +63,7 @@ async function initializeKeycloak(): Promise<void> {
   await loadRuntimeConfigEagerly()
   await ensureOrganizationsEnabled()
   await ensureDefaultRoleComposites()
+  await ensureProductAdminRole()
   await ensureLoginTheme()
   await ensureUserProfileAttributes()
   await ensureSystemClients()
