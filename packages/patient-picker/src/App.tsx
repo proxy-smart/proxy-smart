@@ -42,12 +42,11 @@ export default function App() {
   }, [])
 
   // Theme the picker to the launching org's brand colour for this launch only.
-  // --maxhealth is the deprecated alias of --main; set both so either follows.
   useEffect(() => {
     void fetchBrandContext().then((brand) => {
       if (!brand?.primaryColor) return
       const root = document.documentElement
-      for (const token of ["--primary", "--main", "--maxhealth"]) {
+      for (const token of ["--primary", "--main"]) {
         root.style.setProperty(token, brand.primaryColor)
       }
     })

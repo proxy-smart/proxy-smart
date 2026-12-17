@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
-    "@max-health-inc/shared-ui": "^0.91.0",
+    "@max-health-inc/shared-ui": "^0.91.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/fhir": "^0.0.44",
     "brandc": "^0.10.0",
