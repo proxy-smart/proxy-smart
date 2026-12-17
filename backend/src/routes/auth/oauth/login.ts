@@ -11,7 +11,7 @@ import { getClientHomeUrl, getRegisteredRedirectUris } from '@/lib/smart-client-
 import { resolveClientBrandColors } from '@/lib/org-branding'
 import { brandAccent } from '@/lib/brand-color'
 import { smartStore, keycloakAdapter } from '../smart-proxy-setup'
-import { resolvePostLogoutUri } from '@proxy-smart/auth'
+import { isRedirectUriRegistered, resolvePostLogoutUri } from '@proxy-smart/auth'
 import { LogoutQuery, PublicIdentityProvidersResponse } from '@/schemas'
 import { loginIdentityProviders } from '@/lib/idp-login-options'
 import { SIGNED_OUT_ROUTE, signedOutDestination, upstreamSignOutUrl } from '@/lib/upstream-sign-out'
@@ -78,9 +78,7 @@ export const loginRoutes = new Elysia({ tags: ['authentication'] })
     }
 
     const logoutClientId = query.client_id || session?.clientId
-    const registeredForLogout = !session?.clientRedirectUri && query.post_logout_redirect_uri && logoutClientId
-      ? await getRegisteredRedirectUris(logoutClientId).catch(() => [])
-      : []
+    const registeredForLogout = logoutClientId ? await getRegisteredRedirectUris(logoutClientId).catch(() => []) : []
 
     const postLogoutUri = resolvePostLogoutUri({
       baseUrl: config.baseUrl,
@@ -88,6 +86,10 @@ export const loginRoutes = new Elysia({ tags: ['authentication'] })
       requested: query.post_logout_redirect_uri,
       registered: registeredForLogout,
     })
+    // Keycloak fails the whole logout over a return address the client never registered.
+    const addReturnAddress = (url: URL) => {
+      if (isRedirectUriRegistered(postLogoutUri, registeredForLogout)) url.searchParams.set('post_logout_redirect_uri', postLogoutUri)
+    }
 
     if (isUsableIdTokenHint(query.id_token_hint)) {
       try {
@@ -95,7 +97,7 @@ export const loginRoutes = new Elysia({ tags: ['authentication'] })
           `${config.keycloak.baseUrl}/realms/${config.keycloak.realm}/protocol/openid-connect/logout`,
         )
         kcLogoutUrl.searchParams.set('id_token_hint', query.id_token_hint)
-        kcLogoutUrl.searchParams.set('post_logout_redirect_uri', postLogoutUri)
+        addReturnAddress(kcLogoutUrl)
         if (query.client_id) kcLogoutUrl.searchParams.set('client_id', query.client_id)
 
         const resp = await fetch(kcLogoutUrl.href, { redirect: 'manual' })
@@ -117,10 +119,8 @@ export const loginRoutes = new Elysia({ tags: ['authentication'] })
       if (isUsableIdTokenHint(query.id_token_hint)) {
         endSession.searchParams.set('id_token_hint', query.id_token_hint)
       }
-      if (logoutClientId && postLogoutUri !== config.baseUrl) {
-        endSession.searchParams.set('client_id', logoutClientId)
-        endSession.searchParams.set('post_logout_redirect_uri', postLogoutUri)
-      }
+      if (logoutClientId) endSession.searchParams.set('client_id', logoutClientId)
+      addReturnAddress(endSession)
       return redirect(endSession.href)
     }
 
