@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { createSmartViteConfig } from '../../config/vite-config.ts'
+import { createViteConfig } from '@max-health-inc/config/vite'
+import tailwindcss from '@tailwindcss/vite'
 
-export default createSmartViteConfig(
-  { base: '/patient-picker/', port: 5176 },
-  import.meta.dirname,
-)
+export default createViteConfig({ port: 5176, plugins: [tailwindcss()] })

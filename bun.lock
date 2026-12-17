@@ -10,9 +10,9 @@
       },
       "devDependencies": {
         "@eslint/js": "^10.0.1",
-        "@max-health-inc/config": "^5.6.0",
+        "@max-health-inc/config": "^5.6.1",
         "@max-health-inc/ig-tools": "^0.7.0",
-        "@quotentiroler/guido-cli": "1.3.2",
+        "@quotentiroler/guido-cli": "1.3.4",
         "@tailwindcss/vite": "^4.3.5",
         "@types/fhir": "^0.0.44",
         "@vitejs/plugin-react-swc": "^4.3.3",
@@ -29,7 +29,7 @@
     },
     "backend": {
       "name": "proxy-smart-backend",
-      "version": "0.9.13-beta.202612152355.bd231b1f0",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
       "dependencies": {
         "@ai-sdk/amazon-bedrock": "^5.0.163",
         "@ai-sdk/openai": "^4.0.136",
@@ -81,7 +81,7 @@
     },
     "packages/api-client": {
       "name": "@proxy-smart/api-client",
-      "version": "0.9.13-beta.202612152355.bd231b1f0",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
     },
     "packages/app-store": {
       "name": "@proxy-smart/app-store",
@@ -96,7 +96,7 @@
     },
     "packages/auth": {
       "name": "@proxy-smart/auth",
-      "version": "0.9.13-beta.202612152355.bd231b1f0",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
       "dependencies": {
         "@proxy-smart/guards": "workspace:*",
       },
@@ -111,7 +111,7 @@
     },
     "packages/cli": {
       "name": "@proxy-smart/cli",
-      "version": "0.9.13-beta.202612152355.bd231b1f0",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
       "bin": {
         "proxy-smart": "./src/index.ts",
       },
@@ -153,10 +153,10 @@
     },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
-      "version": "0.9.13-beta.202612152355.bd231b1f0",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.1",
-        "@max-health-inc/shared-ui": "^0.90.2",
+        "@max-health-inc/shared-ui": "^0.91.0",
         "@tailwindcss/vite": "^4.3.5",
         "@types/fhir": "^0.0.44",
         "brandc": "^0.10.0",
@@ -172,6 +172,7 @@
       },
       "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@max-health-inc/config": "^5.6.1",
         "@types/node": "^26.6.12",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
@@ -344,10 +345,6 @@
 
     "@babel/types": ["@babel/types@7.29.20", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.20", "@babel/helper-validator-identifier": "^7.29.20" } }, "sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg=="],
 
-    "@babelfhir-ts/client-r4": ["@babelfhir-ts/client-r4@0.5.4", "https://npm.maxhealth.tech/@babelfhir-ts/client-r4/-/client-r4-0.5.4.tgz", { "dependencies": { "@babelfhir-ts/smart-auth": "^0.15.0" }, "peerDependencies": { "@types/fhir": ">=0.0.44 <0.1.0" } }, "sha512-ZAKzYBRKBz4i2HqH68SpFiGhYrMwfgFwSvLjlEVhmfj2Hhjq3icEz5Ovq9V4zbfi1DlfiD5rtMrC34CZpJ8QEQ=="],
-
-    "@babelfhir-ts/smart-auth": ["@babelfhir-ts/smart-auth@0.15.1", "https://npm.maxhealth.tech/@babelfhir-ts/smart-auth/-/smart-auth-0.15.1.tgz", { "dependencies": { "jose": "^6.2.7", "oauth4webapi": "^3.8.6" }, "peerDependencies": { "kill-the-clipboard": "^1.1.0" } }, "sha512-Um4MvEwxClJrupc9Td7fO6bh9d9N9+42luQ4cqalPFLFdBYDM1/Api/ISDBVDLKvKixTkKnOahgrwa3QnEcefw=="],
-
     "@borewit/text-codec": ["@borewit/text-codec@0.2.3", "", {}, "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw=="],
 
     "@cacheable/memory": ["@cacheable/memory@2.2.0", "", { "dependencies": { "@cacheable/utils": "^2.5.0", "@keyv/bigmap": "^1.3.1", "hookified": "^1.15.1", "keyv": "^5.6.0" } }, "sha512-CTLKqLItRCEixEAewD3/j9DB3/o96gpTPD4eJ1v+DGOlxZRZncRQkGYqqnAGCscYd6RNeXfGeiuCphsPtqyIfQ=="],
@@ -480,13 +477,13 @@
 
     "@loxjs/url-join": ["@loxjs/url-join@1.0.2", "", {}, "sha512-BqzK8+iHqxUbPRZV6NBum63CJzE0G6vGG3o+4dqeIzbywdoTg+xHJbksYDkk1P1w3Gj64U20Rgp44HHciLbRzg=="],
 
-    "@max-health-inc/config": ["@max-health-inc/config@5.6.0", "https://npm.pkg.github.com/download/@max-health-inc/config/5.6.0/a2d82bb6d7d14ef7331b4d5c21a48ca4c28d8461", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "^7.0.2", "@typescript/typescript-darwin-arm64": "^7.0.2", "@typescript/typescript-darwin-x64": "^7.0.2", "@typescript/typescript-freebsd-arm64": "^7.0.2", "@typescript/typescript-freebsd-x64": "^7.0.2", "@typescript/typescript-linux-arm": "^7.0.2", "@typescript/typescript-linux-arm64": "^7.0.2", "@typescript/typescript-linux-loong64": "^7.0.2", "@typescript/typescript-linux-mips64el": "^7.0.2", "@typescript/typescript-linux-ppc64": "^7.0.2", "@typescript/typescript-linux-riscv64": "^7.0.2", "@typescript/typescript-linux-s390x": "^7.0.2", "@typescript/typescript-linux-x64": "^7.0.2", "@typescript/typescript-netbsd-arm64": "^7.0.2", "@typescript/typescript-netbsd-x64": "^7.0.2", "@typescript/typescript-openbsd-arm64": "^7.0.2", "@typescript/typescript-openbsd-x64": "^7.0.2", "@typescript/typescript-sunos-x64": "^7.0.2", "@typescript/typescript-win32-arm64": "^7.0.2", "@typescript/typescript-win32-x64": "^7.0.2" }, "peerDependencies": { "@eslint/js": ">=9", "eslint": ">=9", "globals": ">=15", "typescript": ">=5", "typescript-eslint": ">=8" }, "bin": { "build-version": "vite/build-version-cli.js", "doccheck": "doccheck/cli.js", "release-tag": "vite/release-tag-cli.js", "release-version": "vite/release-cli.js", "run-parallel": "parallel/cli.js", "tsgo": "tsgo/cli.js", "workspace-check": "workspace-check/cli.js", "wrangler-check": "wrangler/check-cli.js" } }, "sha512-CmOTJ86iprv/NxHQZxPEmAnqM9EflDgUJNaPxofT8MKlpdSFJagNcYmqJH0Zv/jnuavAJpHobVrAndgs1Gio2A=="],
+    "@max-health-inc/config": ["@max-health-inc/config@5.6.1", "https://npm.pkg.github.com/download/@max-health-inc/config/5.6.1/8aff53e6790912f0f2cd2e50a817f62e45a95e25", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "^7.0.2", "@typescript/typescript-darwin-arm64": "^7.0.2", "@typescript/typescript-darwin-x64": "^7.0.2", "@typescript/typescript-freebsd-arm64": "^7.0.2", "@typescript/typescript-freebsd-x64": "^7.0.2", "@typescript/typescript-linux-arm": "^7.0.2", "@typescript/typescript-linux-arm64": "^7.0.2", "@typescript/typescript-linux-loong64": "^7.0.2", "@typescript/typescript-linux-mips64el": "^7.0.2", "@typescript/typescript-linux-ppc64": "^7.0.2", "@typescript/typescript-linux-riscv64": "^7.0.2", "@typescript/typescript-linux-s390x": "^7.0.2", "@typescript/typescript-linux-x64": "^7.0.2", "@typescript/typescript-netbsd-arm64": "^7.0.2", "@typescript/typescript-netbsd-x64": "^7.0.2", "@typescript/typescript-openbsd-arm64": "^7.0.2", "@typescript/typescript-openbsd-x64": "^7.0.2", "@typescript/typescript-sunos-x64": "^7.0.2", "@typescript/typescript-win32-arm64": "^7.0.2", "@typescript/typescript-win32-x64": "^7.0.2" }, "peerDependencies": { "@eslint/js": ">=9", "eslint": ">=9", "globals": ">=15", "typescript": ">=5", "typescript-eslint": ">=8" }, "bin": { "build-version": "vite/build-version-cli.js", "doccheck": "doccheck/cli.js", "release-tag": "vite/release-tag-cli.js", "release-version": "vite/release-cli.js", "run-parallel": "parallel/cli.js", "tsgo": "tsgo/cli.js", "workspace-check": "workspace-check/cli.js", "wrangler-check": "wrangler/check-cli.js" } }, "sha512-XRr7AOgOm2LThGywcjKVEg4YuW06L/A9/2ACrSOHt6r+nXvzgNS4Vr0wQ7EnPrfY8qLsrdHL+IORxVP+55p7jQ=="],
 
     "@max-health-inc/fhir-smart": ["@max-health-inc/fhir-smart@2.2.28", "https://npm.pkg.github.com/download/@max-health-inc/fhir-smart/2.2.28/decc26dce3dac6ba624b30782f811b8ae603d22b", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "@babelfhir-ts/client-r4": "^0.6.0", "@babelfhir-ts/smart-auth": "^0.15.0", "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-RSZX0Rd5dZxjkxtvGEcuZ4xO+W9UIUQwJAFgdOi2J+eUw7LcdgRGaRkCadgdZj9j/Nkx6l+P7chcIf+5qf92FA=="],
 
     "@max-health-inc/ig-tools": ["@max-health-inc/ig-tools@0.7.0", "https://npm.pkg.github.com/download/@max-health-inc/ig-tools/0.7.0/8cc6ef827021716e69d898ed2334676ec385ab45", { "bin": { "release-plan": "bin/release-plan.js", "resolve-babelfhir": "bin/resolve-babelfhir.js" } }, "sha512-9MSHfHNIF+ZqW6rENoqN4Vrsfe5wbmW71jQoIOR9HB5MktbODmzcnmqUUZNBUFQqDqfaeMMz6ri1bcI9dGJsHg=="],
 
-    "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.90.2", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.90.2/d7aff56ecac23e1e7b3fbb2197e7e0634527fce4", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.9.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0" } }, "sha512-eX7dJjrxWCWYZdGi2+xAbMBX5KxuuOa2v5esXUFsVkywQfgE06kdqGXBnFngaTeEdgjlQFrx3tTAGV6D1iiCxA=="],
+    "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.91.0", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.91.0/325b1ce63aa733fcfc2450637250c1ca42330f5c", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.9.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0" } }, "sha512-us5kx2Il3xOczgFa0Fp5yBdRetpsq50Jptl1uq4mxZVHNegjSWyRwx9wa/O/H7ODlKyJALlfm1iGbwCzvUnXUA=="],
 
     "@maxhealth.tech/elysia-mcp": ["@maxhealth.tech/elysia-mcp@2.1.1", "", { "dependencies": { "@toon-format/toon": "^4.1.1" }, "peerDependencies": { "@maxhealth.tech/prefab": ">=0.3.22", "@modelcontextprotocol/server": ">=2.0.0", "@sinclair/typebox": ">=0.34.0", "elysia": ">=1.2.0" }, "optionalPeers": ["@maxhealth.tech/prefab"] }, "sha512-/16sUGiYmJd+wDp4nJYwopNkjPygudPzKCSLQBCWJ6NkmLfiatWFGuEvX0yXs5w2vCkIg42clLdI2ALaiZsfDQ=="],
 
@@ -538,7 +535,7 @@
 
     "@proxy-smart/site-kit": ["@proxy-smart/site-kit@workspace:packages/site-kit"],
 
-    "@quotentiroler/guido-cli": ["@quotentiroler/guido-cli@1.3.2", "https://npm.pkg.github.com/download/@quotentiroler/guido-cli/1.3.2/fb74d61c7adf08904f123257f3ae3c56acba8ec0", { "dependencies": { "@quotentiroler/guido-core": "^1.4.0", "@quotentiroler/guido-logger": "^1.0.5", "@quotentiroler/guido-types": "^1.3.0", "js-yaml": "^5.2.1", "jsonc-parser": "^3.3.1", "smol-toml": "^1.9.1", "tinyglobby": "^0.2.17" }, "bin": { "guido-apply-rules": "dist/applyRules.js", "guido-contract": "dist/guidoContract.js", "guido-schema-to-guido": "dist/schemaToGuido.js", "guido-to-schema": "dist/guidoToSchema.js", "guido-validate-settings": "dist/validateSettings.js", "guido-validate-template": "dist/validateTemplate.js" } }, "sha512-6LnXQt0VsD7VkKgcJp5jfzoZUF8H7aZmWlBQwsLMOamtLIpVnc372PGwvmbKElaFYhFGwRjphy6e1M/V2KDfmQ=="],
+    "@quotentiroler/guido-cli": ["@quotentiroler/guido-cli@1.3.4", "https://npm.pkg.github.com/download/@quotentiroler/guido-cli/1.3.4/b40944211b858b09b47ada2c6cbe27e0ea0c6c0b", { "dependencies": { "@quotentiroler/guido-core": "^1.4.0", "@quotentiroler/guido-logger": "^1.0.5", "@quotentiroler/guido-types": "^1.5.0", "js-yaml": "^5.2.1", "jsonc-parser": "^3.3.1", "smol-toml": "^1.9.1", "tinyglobby": "^0.2.17" }, "bin": { "guido-apply-rules": "dist/applyRules.js", "guido-contract": "dist/guidoContract.js", "guido-schema-to-guido": "dist/schemaToGuido.js", "guido-to-schema": "dist/guidoToSchema.js", "guido-validate-settings": "dist/validateSettings.js", "guido-validate-template": "dist/validateTemplate.js" } }, "sha512-zoaaeXuOrZmjMCVbE3gjv2XDawQx1eOI0GZx6HeqzIg97vspYrHjPsFfQG36oSO2F3PNY4mFX+ZAwKmeTFnNmQ=="],
 
     "@quotentiroler/guido-core": ["@quotentiroler/guido-core@1.4.1", "https://npm.pkg.github.com/download/@quotentiroler/guido-core/1.4.1/d323fb6aacd4ca2cab229b249b71f05050dd3d90", { "dependencies": { "@quotentiroler/guido-logger": "^1.0.0", "@quotentiroler/guido-types": "^1.5.0", "js-yaml": "^5.2.1", "jsonc-parser": "^3.3.1" } }, "sha512-cClE6TDUtjhKm4WGDBW0d3k8WfKhQgdjwKe3AbBUHtks7IXznKpHsX8BST2P0u6qHLyP1gLIGRkADfaiAh1qGw=="],
 
@@ -965,8 +962,6 @@
     "@vercel/oidc": ["@vercel/oidc@3.2.0", "", {}, "sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug=="],
 
     "@vitejs/plugin-react-swc": ["@vitejs/plugin-react-swc@4.3.3", "", { "dependencies": { "@rolldown/pluginutils": "^1.0.1", "@swc/core": "^1.15.46" }, "peerDependencies": { "vite": "^4 || ^5 || ^6 || ^7 || ^8" } }, "sha512-bti8ZAcvz4Lh6/e4Uk2k3aa1TiUXbbMsahuqOHvd3MveFTkKDZOA6wQVkpj7J/+tepX/wGfe+lsGh/t24HTXMQ=="],
-
-    "@vitejs/plugin-vue": ["@vitejs/plugin-vue@5.2.4", "", { "peerDependencies": { "vite": "^5.0.0 || ^6.0.0", "vue": "^3.2.25" } }, "sha512-7Yx/SXSOcQq5HiiV3orevHUFn+pmMB4cgbEkDYgnkUWb0WfeQ/wa2yFv6D5ICiCQOVpjA7vYDXrC7AGO8yjDHA=="],
 
     "@vue/compiler-core": ["@vue/compiler-core@3.5.47", "", { "dependencies": { "@babel/parser": "^7.29.12", "@vue/shared": "3.5.47", "entities": "^7.0.1", "estree-walker": "^2.0.2", "source-map-js": "^1.3.0" } }, "sha512-xbUKXtPx9xM48gdpGatozxMydqwwCxwa3N3HRH2bsDwlwgwVPPAY5Of7Zjn9tRuf1bQi9IrNEUvfriA7xYALhA=="],
 
@@ -1478,8 +1473,6 @@
 
     "npm-run-path": ["npm-run-path@6.0.0", "", { "dependencies": { "path-key": "^4.0.0", "unicorn-magic": "^0.3.0" } }, "sha512-9qny7Z9DsQU8Ou39ERsPU4OZQlSTP47ShQzuKZ6PRXpYLtIFgl/DEBYEXKlvcEa+9tHVcK8CF81Y2V72qaZhWA=="],
 
-    "oauth4webapi": ["oauth4webapi@3.8.9", "", {}, "sha512-gyn4jpaxyYFm1epl3mwqc1sFShLjT9eq/63JW+Nvk286Lz6FC72pVv/SyhJHxo+sQiHEcjIHs4TtFKX/+Md07A=="],
-
     "object-treeify": ["object-treeify@1.1.33", "", {}, "sha512-EFVjAYfzWqWsBMRHPMAXLCDIJnpMhdWAqR7xG6M6a2cs6PMFpl/+Z20w9zDW4vkxOFfddegBKq9Rehd0bxWE7A=="],
 
     "onetime": ["onetime@5.1.2", "", { "dependencies": { "mimic-fn": "^2.1.0" } }, "sha512-kbpaSSGJTWdAY5KPVeMOKXSrPtr8C8C7wodJbcsd51jRnmD+GZu8Y0VoU6Dm5Z4vWr0Ig/1NKuWRKf7j5aaYSg=="],
@@ -1919,6 +1912,8 @@
     "shadcn/undici": ["undici@7.30.5", "", {}, "sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA=="],
 
     "string_decoder/safe-buffer": ["safe-buffer@5.1.2", "", {}, "sha512-Gd2UZBJDkXlY7GbJxfsE8/nvKkUEU1G38c1siN6QP6a9PT9MmHB8GnpscSmMJSoF8LOIrt8ud/wPtojys4G6+g=="],
+
+    "vitepress/@vitejs/plugin-vue": ["@vitejs/plugin-vue@5.2.4", "", { "peerDependencies": { "vite": "^5.0.0 || ^6.0.0", "vue": "^3.2.25" } }, "sha512-7Yx/SXSOcQq5HiiV3orevHUFn+pmMB4cgbEkDYgnkUWb0WfeQ/wa2yFv6D5ICiCQOVpjA7vYDXrC7AGO8yjDHA=="],
 
     "vitepress/vite": ["vite@5.4.21", "", { "dependencies": { "esbuild": "^0.21.3", "postcss": "^8.4.43", "rollup": "^4.20.0" }, "optionalDependencies": { "fsevents": "~2.3.3" }, "peerDependencies": { "@types/node": "^18.0.0 || >=20.0.0", "less": "*", "lightningcss": "^1.21.0", "sass": "*", "sass-embedded": "*", "stylus": "*", "sugarss": "*", "terser": "^5.4.0" }, "optionalPeers": ["@types/node", "less", "lightningcss", "sass", "sass-embedded", "stylus", "sugarss", "terser"], "bin": { "vite": "bin/vite.js" } }, "sha512-o5a9xKjbtuhY6Bi5S3+HvbRERmouabWbyUcpXXUA1u+GNUKoROi9byOJ8M0nHbHYHkYICiMlqxkg1KkYmm25Sw=="],
 

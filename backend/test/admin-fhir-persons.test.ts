@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it, mock } from 'bun:test'
+import { mockFhirServerStore } from './helpers/fhir-server-store'
 import { z } from 'zod'
 import { requireRecord } from '@proxy-smart/guards'
 import { fhirAudienceBinding } from '../src/lib/fhir-audience-binding'
@@ -23,9 +24,9 @@ const answers: Array<(call: UpstreamCall) => Response | undefined> = []
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/fhir+json', ...headers } })
 
-mock.module('@/lib/fhir-server-store', () => ({
+mockFhirServerStore({
   getServerInfoByName: async (name: string) => (name === 'hapi' ? HAPI : null),
-}))
+})
 mock.module('@/lib/service-account', () => ({
   SHL_READ_SCOPE: 'read-scope',
   SHL_WRITE_SCOPE: 'write-scope',

@@ -15,10 +15,9 @@ services:
 
   keycloak:
     image: ${KEYCLOAK_IMAGE:?KEYCLOAK_IMAGE is resolved from Dockerfile.keycloak}
+    env_file: ../../keycloak/local-admin.env
     environment:
       PROXY_PUBLIC_URL: ${ADVERSARIAL_PUBLIC_URL:-http://localhost:8445}
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HTTP_ENABLED: "true"
       KC_HOSTNAME_STRICT: "false"
       KC_HEALTH_ENABLED: "true"

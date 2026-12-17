@@ -10,6 +10,7 @@ import { withPublicIdentity } from '../lib/capability-identity'
 import { getRuntimeBrandConfig } from '../lib/runtime-config'
 import { CommonErrorResponses, ErrorResponse, CacheRefreshResponse, SmartConfigurationResponse, SmartConfigurationErrorResponse, FhirProxyResponse } from '../schemas'
 import { smartConfigService, SmartConfigurationUnavailableError } from '../lib/smart-config'
+import { withImagingAccess } from '../lib/imaging/discovery'
 import { withSmartSecurity } from '../lib/capability-security'
 import { logger } from '../lib/logger'
 import { upstreamFetch } from '@/lib/upstream-fetch'
@@ -200,14 +201,13 @@ const proxySchema = {
 export const fhirRoutes = new Elysia({ prefix: `/${config.name}/:server_name/:fhir_version`, tags: ['fhir'] })
   .get('/.well-known/smart-configuration', async ({ params, set }) => {
     // SMART 2.2: the configuration SHALL be JSON, its failures included.
-    const known = config.fhir.supportedVersions.includes(params.fhir_version)
-      && (await getServerInfoByName(params.server_name)) !== null
-    if (!known) {
+    const server = config.fhir.supportedVersions.includes(params.fhir_version) ? await getServerInfoByName(params.server_name) : null
+    if (!server) {
       set.status = 404
       return { error: 'not_found', error_description: `No FHIR server ${params.server_name} is served at ${params.fhir_version}` }
     }
     try {
-      return await smartConfigService.getSmartConfiguration()
+      return await withImagingAccess(await smartConfigService.getSmartConfiguration(), server.identifier)
     } catch (error) {
       if (!(error instanceof SmartConfigurationUnavailableError)) throw error
       set.status = 503

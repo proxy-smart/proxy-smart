@@ -140,7 +140,7 @@ KC found the client via `federated-jwt` but failed to verify the JWT. Possible c
 
 ### Error: `Invalid token audience` (from proxy, not KC)
 
-The client's JWT `aud` claim doesn't match `{config.baseUrl}/auth/token`. Per SMART Backend Services spec, the audience must be the token endpoint URL.
+The client's JWT `aud` claim must be one value, and that value must be the `issuer` in `/.well-known/oauth-authorization-server` (RFC 10070) or the token endpoint, `{BASE_URL}/auth/token` (SMART App Launch 2.2). An `aud` naming anything else, or more than one value, is refused.
 
 ### Diagnostic Endpoints
 

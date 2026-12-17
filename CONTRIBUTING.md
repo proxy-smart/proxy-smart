@@ -26,6 +26,14 @@ git clone https://github.com/quotentiroler/proxy-smart
 cd proxy-smart
 ```
 
+#### Dependencies
+
+Bun links packages from its global cache (`~/.bun/install/cache`) into `node_modules`, so a file edited there changes for every project on the machine.
+
+- Never edit or copy files into `node_modules`. To try an unpublished build, pack it and run `bun add ./package.tgz`.
+- `bun install` keeps the locked version when a newer one is in range. Run `bun update <package>` to move it.
+- To check what CI gets, run `bun install --frozen-lockfile` with an empty cache: `BUN_INSTALL_CACHE_DIR=$(mktemp -d) bun install --frozen-lockfile`.
+
 ### 2. Create a Development Branch
 
 Create a branch starting with `dev/` followed by your feature name:

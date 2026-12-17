@@ -115,6 +115,36 @@ describe('GET /auth/logout', () => {
   })
 })
 
+describe('the return address given to Keycloak', () => {
+  const HINT = `${'a'.repeat(30)}.${'b'.repeat(30)}.${'c'.repeat(30)}`
+  const returnAddress = (url: string) => new URL(url).searchParams.get('post_logout_redirect_uri')
+
+  beforeEach(() => {
+    kcLogoutCalls.length = 0
+    kcLogoutStatus = 204
+  })
+
+  it('is left out when the client registered none, so Keycloak confirms instead of failing', async () => {
+    for (const query of ['', '&post_logout_redirect_uri=https://elsewhere.example.com/']) {
+      const location = await logout(`?client_id=${APP_CLIENT}${query}`)
+      expect(location).toStartWith(KC_END_SESSION)
+      expect(new URL(location).searchParams.get('client_id')).toBe(APP_CLIENT)
+      expect(returnAddress(location)).toBeNull()
+    }
+  })
+
+  it('is the requested one when the client registered it', async () => {
+    const location = await logout(`?${new URLSearchParams({ client_id: APP_CLIENT, post_logout_redirect_uri: APP_HOME })}`)
+    expect(returnAddress(location)).toBe(APP_HOME)
+  })
+
+  it('follows the same rule when the proxy ends the session itself', async () => {
+    await logout(`?id_token_hint=${HINT}&client_id=${APP_CLIENT}`)
+    await logout(`?${new URLSearchParams({ id_token_hint: HINT, client_id: APP_CLIENT, post_logout_redirect_uri: APP_HOME })}`)
+    expect(kcLogoutCalls.map(returnAddress)).toEqual([null, APP_HOME])
+  })
+})
+
 describe('sign-out at the brokered identity provider', () => {
   const HINT = `${'a'.repeat(30)}.${'b'.repeat(30)}.${'c'.repeat(30)}`
   const appSignOut = () => logout(`?${new URLSearchParams({ id_token_hint: HINT, client_id: APP_CLIENT, post_logout_redirect_uri: APP_HOME })}`)

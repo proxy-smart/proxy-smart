@@ -90,6 +90,7 @@ mockLoggerModule()
 
 // ─── Import after mocking ───────────────────────────────────────────────────
 
+const { config } = await import('@/config')
 const { hasClientAssertion, translateClientAssertion, validateClientAssertion, ClientAssertionError, clearJtiCache } = await import(
   '../src/routes/auth/backend-services'
 )
@@ -249,6 +250,22 @@ describe('Backend Services', () => {
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(err.oauthError).toBe('invalid_client')
       expect(err.description).toContain('audience')
+    })
+
+    it('accepts the advertised issuer or the token endpoint, as a string or the only array member', async () => {
+      const tokenUrl = `${TEST_BASE_URL}/auth/token`
+      for (const aud of [config.oauthIssuer, [config.oauthIssuer], tokenUrl, [tokenUrl]]) {
+        expect((await translateClientAssertion(createClientAssertion({ aud }))).clientId).toBe(TEST_CLIENT_ID)
+      }
+    })
+
+    it('rejects an audience that is missing, empty or names more than one value', async () => {
+      const tokenUrl = `${TEST_BASE_URL}/auth/token`
+      for (const aud of [[], [tokenUrl, 'https://other.example.com/token'], [config.oauthIssuer, tokenUrl], `${config.oauthIssuer}/`]) {
+        const err = await assertionRejection(translateClientAssertion(createClientAssertion({ aud })))
+        expect(err.oauthError).toBe('invalid_client')
+        expect(err.description).toContain('audience')
+      }
     })
 
     it('rejects expired JWT', async () => {

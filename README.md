@@ -56,6 +56,9 @@ Proxy Smart sits between your SMART apps and FHIR servers, handling authenticati
 git clone https://github.com/proxy-smart/proxy-smart.git
 cd proxy-smart
 
+# GitHub Packages asks for a token, for public packages too (see below)
+export GH_PACKAGES_TOKEN=<GitHub token>
+
 # Install workspace dependencies
 bun install
 
@@ -65,6 +68,8 @@ bun run docker:dev
 # Or run the backend locally against that stack
 bun run dev
 ```
+
+`GH_PACKAGES_TOKEN` is a classic GitHub personal access token with the `read:packages` scope, or `$(gh auth token)` when the GitHub CLI has that scope.
 
 Then open:
 
