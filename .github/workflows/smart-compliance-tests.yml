@@ -401,8 +401,7 @@ jobs:
             -v /tmp/keycloak-import:/opt/keycloak/data/import \
             -v "$PWD/keycloak/themes/proxy-smart:/opt/keycloak/themes/proxy-smart:ro" \
             -e PROXY_PUBLIC_URL=http://localhost:8445 \
-            -e KEYCLOAK_ADMIN=admin \
-            -e KEYCLOAK_ADMIN_PASSWORD=admin \
+            --env-file keycloak/local-admin.env \
             -e KC_DB=postgres \
             -e KC_DB_URL=jdbc:postgresql://localhost:5432/keycloak \
             -e KC_DB_USERNAME=keycloak \
