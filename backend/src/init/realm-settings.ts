@@ -9,6 +9,7 @@ import { getAdminClient } from '../lib/kc-admin-factory'
 import { emailSender, keycloakSmtpServer, mailService, RESEND_SMTP_HOST, type EmailSender, type MailService } from '../lib/email'
 import { ENABLED_EVENT_TYPES } from '../lib/keycloak-event-types'
 import { stringEntries } from '../lib/type-guards'
+import { KEYCLOAK_REALM_MANAGEMENT_CLIENT, PRODUCT_ADMIN_PERMISSIONS, PRODUCT_ADMIN_ROLE } from '../lib/admin-roles'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 
 type Realm = NonNullable<Awaited<ReturnType<KcAdminClient['realms']['findOne']>>>
@@ -178,6 +179,42 @@ export async function ensureDefaultRoleComposites(): Promise<void> {
     }
   } catch (error) {
     logger.keycloak.warn('Could not reconcile default-role composites', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+/** Creates the product admin role on a realm older than it. Assigning it stays an admin's decision, and an existing role is left alone. */
+export async function ensureProductAdminRole(): Promise<void> {
+  const admin = await getAdminClient()
+  if (!admin) {
+    logger.keycloak.debug('Skipping product admin role — no admin credentials configured')
+    return
+  }
+  try {
+    if (await admin.roles.findOneByName({ name: PRODUCT_ADMIN_ROLE })) return
+    const [managementClient] = await admin.clients.find({ clientId: KEYCLOAK_REALM_MANAGEMENT_CLIENT })
+    if (!managementClient?.id) {
+      logger.keycloak.warn('Realm has no realm-management client — skipping product admin role')
+      return
+    }
+    const permissions = (await admin.clients.listRoles({ id: managementClient.id }))
+      .filter((role) => role.name && PRODUCT_ADMIN_PERMISSIONS.includes(role.name))
+
+    await admin.roles.create({ name: PRODUCT_ADMIN_ROLE, description: 'Administer this Proxy Smart deployment (admin API + admin UI)' })
+    const created = await admin.roles.findOneByName({ name: PRODUCT_ADMIN_ROLE })
+    if (!created?.id) throw new Error('the created role could not be read back')
+
+    const refused: string[] = []
+    for (const permission of permissions) {
+      await admin.roles.createComposite({ roleId: created.id }, [permission]).catch(() => { refused.push(permission.name ?? '') })
+    }
+    logger.keycloak.info('✅ Created the product admin role; assign it to the people who administer this deployment', { role: PRODUCT_ADMIN_ROLE })
+    if (refused.length > 0) {
+      logger.keycloak.warn('The service account may not grant these permissions, so the product admin role lacks them', { refused })
+    }
+  } catch (error) {
+    logger.keycloak.warn('Could not create the product admin role', {
       error: error instanceof Error ? error.message : String(error),
     })
   }
