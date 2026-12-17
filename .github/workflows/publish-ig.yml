@@ -22,6 +22,7 @@ permissions:
 
 env:
   PKG_NAME: "@proxy-smart/consent-fhir"
+  PKG_LICENSE: "AGPL-3.0-or-later OR LicenseRef-Commercial"
 
 jobs:
   publish:
@@ -66,7 +67,7 @@ jobs:
           set -euo pipefail
           FSH_HASH=$(find fhir/input fhir/sushi-config.yaml -type f -print0 \
             | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')
-          KEY="fsh:${FSH_HASH}|babelfhir@${BABELFHIR_VERSION}|no-client"
+          KEY="fsh:${FSH_HASH}|babelfhir@${BABELFHIR_VERSION}|no-client|license:${PKG_LICENSE}"
           # tr -d '\r': .gitattributes forces CRLF on *.yaml.
           IG_VERSION=$(grep -E '^version:' fhir/sushi-config.yaml | head -1 | awk '{print $2}' | tr -d '\r')
           echo "ig_version=$IG_VERSION" >> "$GITHUB_OUTPUT"
@@ -92,10 +93,11 @@ jobs:
         with:
           path: dist-ig
 
-      - name: Stamp name / version
+      - name: Stamp name / version / license
         if: steps.decide.outputs.publish == 'true'
         run: |
-          node -e "const fs=require('fs'),f='dist-ig/package.json',p=JSON.parse(fs.readFileSync(f));p.name='${{ env.PKG_NAME }}';p.version='${{ steps.decide.outputs.version }}';p.publishConfig={registry:'https://npm.pkg.github.com'};p.repository={type:'git',url:'${{ github.server_url }}/${{ github.repository }}.git'};fs.writeFileSync(f,JSON.stringify(p,null,2))"
+          cp LICENSE LICENSE-DUAL.md dist-ig/
+          node -e "const fs=require('fs'),f='dist-ig/package.json',p=JSON.parse(fs.readFileSync(f));p.name='${{ env.PKG_NAME }}';p.version='${{ steps.decide.outputs.version }}';p.license=process.env.PKG_LICENSE;if(p.files)p.files.push('LICENSE-DUAL.md');p.publishConfig={registry:'https://npm.pkg.github.com'};p.repository={type:'git',url:'${{ github.server_url }}/${{ github.repository }}.git'};fs.writeFileSync(f,JSON.stringify(p,null,2))"
 
       - name: Publish to GitHub Packages
         if: steps.decide.outputs.publish == 'true'
