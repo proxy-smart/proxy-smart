@@ -46,6 +46,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      secrets:
+        - gh_packages_token
     container_name: proxy-smart-app-dev
     environment:
       NODE_ENV: development
@@ -77,6 +79,10 @@ services:
     # volumes:
     #   - ./backend/src:/app/backend/src
     #   - ./ui/src:/app/ui/src
+
+secrets:
+  gh_packages_token:
+    environment: GH_PACKAGES_TOKEN
 
 volumes:
   postgres_data_dev:
