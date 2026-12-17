@@ -1234,19 +1234,8 @@
       ],
       "realmRoles": [
         "default-roles-proxy-smart",
-        "admin",
-        "realm-admin"
-      ],
-      "clientRoles": {
-        "admin-ui": [
-          "admin",
-          "manage",
-          "realm-admin"
-        ],
-        "realm-management": [
-          "realm-admin"
-        ]
-      }
+        "proxy-smart-admin"
+      ]
     },
     {
       "username": "doctor",
@@ -1326,18 +1315,8 @@
         "description": "Default user role"
       },
       {
-        "name": "admin",
-        "description": "Administrator of every Max Health product in this realm. A COMPOSITE granting the per-product admin roles; it means nothing to a service by itself. Each product adds its own role. See docs/keycloak-features.md.",
-        "composite": true,
-        "composites": {
-          "realm": [
-            "proxy-smart-admin"
-          ]
-        }
-      },
-      {
         "name": "proxy-smart-admin",
-        "description": "Administer this Proxy Smart deployment (admin API + admin UI). Product-namespaced because the realm is shared with other Max Health services, so a bare admin role would be ambiguous. See docs/keycloak-features.md.",
+        "description": "Administer this Proxy Smart deployment (admin API + admin UI). See docs/keycloak-features.md.",
         "composite": true,
         "composites": {
           "client": {
@@ -1372,10 +1351,6 @@
     ],
     "client": {
       "admin-ui": [
-        {
-          "name": "admin",
-          "description": "Admin UI administrator"
-        },
         {
           "name": "practitioner",
           "description": "Healthcare practitioner"

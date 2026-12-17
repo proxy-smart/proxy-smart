@@ -126,7 +126,7 @@ describe('AI-chat executor — auth forwarding + contract + audit (d)', () => {
     const { app } = createAuditedAdminApp()
     const executor = createToolExecutor(extractRouteTools(app, { prefixes: ['/admin/'] }), {
       userId: actor(token).sub,
-      roles: ['admin'],
+      isAdmin: true,
       email: actor(token).email,
       token,
       app,
@@ -143,7 +143,7 @@ describe('AI-chat executor — auth forwarding + contract + audit (d)', () => {
     const { app } = createAuditedAdminApp()
     const executor = createToolExecutor(extractRouteTools(app, { prefixes: ['/admin/'] }), {
       userId: actor(token).sub,
-      roles: ['admin'],
+      isAdmin: true,
       token,
       app,
     })
@@ -162,7 +162,7 @@ describe('AI-chat executor — role gate', () => {
     const { app, handled } = createAuditedAdminApp()
     const executor = createToolExecutor(extractRouteTools(app, { prefixes: ['/admin/'] }), {
       userId: 'someone',
-      roles: ['user'],
+      isAdmin: false,
       token,
       app,
     })
@@ -176,10 +176,10 @@ describe('AI-chat executor — role gate', () => {
   it('does not offer that tool to a caller without the admin role', () => {
     const { app } = createAuditedAdminApp()
     const tools = extractRouteTools(app, { prefixes: ['/admin/'] })
-    const offered = (roles: string[]) =>
-      createToolExecutor(tools, { userId: 'u', roles, app }).getToolDefinitions().map((d) => d.function.name)
+    const offered = (isAdmin: boolean) =>
+      createToolExecutor(tools, { userId: 'u', isAdmin, app }).getToolDefinitions().map((d) => d.function.name)
 
-    expect(offered(['admin'])).toContain('create_admin_widgets')
-    expect(offered(['user'])).not.toContain('create_admin_widgets')
+    expect(offered(true)).toContain('create_admin_widgets')
+    expect(offered(false)).not.toContain('create_admin_widgets')
   })
 })

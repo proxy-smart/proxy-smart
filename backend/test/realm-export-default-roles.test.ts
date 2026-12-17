@@ -3,8 +3,9 @@
 
 // The default role composite is the single source of baseline roles; seeded users must not restate it.
 import { describe, it, expect } from 'bun:test'
+import { stringArray } from '@proxy-smart/guards'
 import { readRealmExport, realmExportPaths, realmExportLabel, usersWithSeededSecrets, type RealmExport } from './helpers/realm-exports'
-import { KEYCLOAK_REALM_MANAGEMENT_CLIENT, PRODUCT_ADMIN_ROLE, REALM_MANAGEMENT_WRITE_ROLES } from '../src/lib/admin-roles'
+import { DEFAULT_ADMIN_REALM_ROLES, KEYCLOAK_REALM_MANAGEMENT_CLIENT, PRODUCT_ADMIN_ROLE, REALM_MANAGEMENT_WRITE_ROLES } from '../src/lib/admin-roles'
 
 /** Every realm export; deployed realms arrive via REALM_EXPORT_PATHS from proxy-smart-infra. */
 const EXPORTS: { name: string; realm: RealmExport }[] = realmExportPaths().map((path) => ({
@@ -49,15 +50,23 @@ describe.skipIf(!HAS_DEV_EXPORT)('offline session lifetime', () => {
   })
 })
 
-describe.skipIf(!HAS_DEV_EXPORT)('the generic admin role', () => {
-  const admin = (realm.roles?.realm ?? []).find((r) => r.name === 'admin')
+describe.skipIf(!HAS_DEV_EXPORT)('assigned roles', () => {
+  const definedRealm = new Set((realm.roles?.realm ?? []).map((r) => r.name))
 
-  it('grants only roles this export defines', () => {
-    // Other products (e.g. llm-gateway) add their own roles to the live realm.
-    const defined = new Set((realm.roles?.realm ?? []).map((r) => r.name))
-    for (const role of admin?.composites?.realm ?? []) {
-      expect(defined.has(role)).toBe(true)
+  it('are all defined, since an import creates an undefined one empty', () => {
+    for (const user of realm.users ?? []) {
+      for (const role of user.realmRoles ?? []) expect(definedRealm).toContain(role)
+      for (const [client, roles] of Object.entries(user.clientRoles ?? {})) {
+        if (client === KEYCLOAK_REALM_MANAGEMENT_CLIENT) continue
+        const defined = (realm.roles?.client?.[client] ?? []).map((r) => r.name)
+        for (const role of stringArray(roles) ?? []) expect(defined).toContain(role)
+      }
     }
+  })
+
+  it('leave the names Keycloak uses for its own admin roles to Keycloak', () => {
+    const own = [...definedRealm, ...Object.values(realm.roles?.client ?? {}).flat().map((r) => r.name)]
+    for (const reserved of ['admin', ...REALM_MANAGEMENT_WRITE_ROLES]) expect(own).not.toContain(reserved)
   })
 })
 
@@ -104,22 +113,16 @@ describe.skipIf(!HAS_DEV_EXPORT)('seeded users', () => {
 
   it('keeps genuinely per-user roles, which are not in the composite', () => {
     const admin = seeded.find((u) => u.username === 'admin')
-    expect(admin?.realmRoles).toContain('realm-admin')
+    expect(admin?.realmRoles).toContain(PRODUCT_ADMIN_ROLE)
   })
 })
 
 describe('every realm export agrees', () => {
   for (const { name, realm: r } of EXPORTS) {
     const realmRoles = r.roles?.realm ?? []
-    const adminRole = realmRoles.find((x) => x.name === 'admin')
 
-    it(`${name}: defines proxy-smart-admin`, () => {
-      expect(realmRoles.some((x) => x.name === 'proxy-smart-admin')).toBe(true)
-    })
-
-    it(`${name}: makes admin a composite granting the product role`, () => {
-      expect(adminRole?.composite).toBe(true)
-      expect(adminRole?.composites?.realm).toContain('proxy-smart-admin')
+    it(`${name}: defines the product admin role`, () => {
+      expect(realmRoles.some((x) => x.name === PRODUCT_ADMIN_ROLE)).toBe(true)
     })
 
     it(`${name}: caps offline sessions`, () => {
@@ -140,7 +143,7 @@ describe('the initial administrator on a fresh deploy', () => {
 
   for (const { name, realm: r } of DEPLOYED) {
     const users = r.users ?? []
-    const admins = users.filter((u) => (u.realmRoles ?? []).includes('admin'))
+    const admins = users.filter((u) => (u.realmRoles ?? []).some((role) => DEFAULT_ADMIN_REALM_ROLES.includes(role)))
 
     it(`${name}: seeds exactly one administrator${SOLE_ADMIN ? `, and it is ${SOLE_ADMIN}` : ''}`, () => {
       expect(admins).toHaveLength(1)

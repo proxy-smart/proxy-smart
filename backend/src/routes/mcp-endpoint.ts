@@ -14,7 +14,7 @@ import { registerViewerResource } from '@maxhealth.tech/prefab'
 import { config } from '../config'
 import { validateToken } from '../lib/auth'
 import { readKeycloakClaims } from '../lib/jwt-claims'
-import { allRoles } from '../lib/admin-roles'
+import { hasAdminRole } from '../lib/admin-roles'
 import { McpUnauthorizedError } from './mcp-unauthorized-error'
 import { getMcpResourceAudience } from '../lib/token-audience'
 import {
@@ -38,17 +38,17 @@ import { TenantMap } from '../lib/cache/tenant-map'
 // 'auto' sends whichever of JSON and TOON is shorter; structuredContent stays JSON.
 const TOOL_TEXT_OPTIONS = { textFormat: 'auto' } as const
 
-function canSee(isPublic: boolean | undefined, userRoles: string[]): boolean {
-  return isPublic === true || userRoles.includes('admin')
+function canSee(isPublic: boolean | undefined, isAdmin: boolean): boolean {
+  return isPublic === true || isAdmin
 }
 
 /** Mutation tools are registered individually; GET routes are served through `read_resource`. */
-function registerTools(server: McpServer, userRoles: string[], tokenRef: { current?: string }): void {
+function registerTools(server: McpServer, isAdmin: boolean, tokenRef: { current?: string }): void {
   if (isToolRegistryInitialized()) {
     registerRouteTools(server, requireDispatchApp(), {
       tools: getToolRegistry(),
       authToken: tokenRef.current,
-      filter: (name, meta) => isToolExposed(name) && !meta.readOnly && canSee(meta.public, userRoles),
+      filter: (name, meta) => isToolExposed(name) && !meta.readOnly && canSee(meta.public, isAdmin),
       ...TOOL_TEXT_OPTIONS,
       ...(config.mcp.ui ? { view: prefabView(), toolMeta: uiToolMeta() } : {}),
     })
@@ -87,27 +87,27 @@ function registerTools(server: McpServer, userRoles: string[], tokenRef: { curre
 
   const cfg = loadMcpEndpointConfig()
   if (cfg.exposeResourcesAsTools && isToolExposed('read_resource')) {
-    registerReadResourceTool(server, userRoles, tokenRef)
+    registerReadResourceTool(server, isAdmin, tokenRef)
   }
 
   // show_form needs a host that renders views, hence the same flag.
   if (config.mcp.ui && isToolExposed('show_form')) {
-    registerToolFormTool(server, userRoles)
+    registerToolFormTool(server, isAdmin)
   }
 }
 
-function registerResources(server: McpServer, userRoles: string[], tokenRef: { current?: string }): void {
+function registerResources(server: McpServer, isAdmin: boolean, tokenRef: { current?: string }): void {
   if (!isResourceRegistryInitialized()) return
   registerRouteResources(server, requireDispatchApp(), {
     resources: getResourceRegistry(),
     scheme: PROXY_SMART_RESOURCE_SCHEME,
     authToken: tokenRef.current,
-    filter: (name, meta) => isResourceExposed(name) && canSee(meta.public, userRoles),
+    filter: (name, meta) => isResourceExposed(name) && canSee(meta.public, isAdmin),
   })
 }
 
 interface AuthResult {
-  roles: string[]
+  isAdmin: boolean
   sub?: string
   token?: string
 }
@@ -129,7 +129,7 @@ async function authenticateToken(token: string): Promise<AuthResult> {
   try {
     // RFC 8707: only a token issued for this endpoint; client ids in aud (admin-ui, a resource client) do not count.
     const payload = await validateToken(token, { audience: getMcpResourceAudience() })
-    return { roles: allRoles(readKeycloakClaims(payload)), sub: payload.sub, token }
+    return { isAdmin: hasAdminRole(readKeycloakClaims(payload)), sub: payload.sub, token }
   } catch {
     throw new McpUnauthorizedError('Unauthorized')
   }
@@ -155,8 +155,8 @@ function mcpHandler() {
       )
       // Registered before connect so the MCP Apps extension capability is declared with it.
       if (config.mcp.ui) registerViewerResource(server, { themeBridge: 'vscode' })
-      registerTools(server, auth.roles, tokenRef)
-      registerResources(server, auth.roles, tokenRef)
+      registerTools(server, auth.isAdmin, tokenRef)
+      registerResources(server, auth.isAdmin, tokenRef)
       return server
     },
     // A createServer throw is a 500 upstream; a bad token deserves a 401.

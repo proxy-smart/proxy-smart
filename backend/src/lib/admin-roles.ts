@@ -100,11 +100,6 @@ export function clientRoles(claims: RoleClaims, clientId: string): string[] {
   return claims.resource_access?.[clientId]?.roles ?? []
 }
 
-export function allRoles(claims: RoleClaims): string[] {
-  const perClient = Object.values(claims.resource_access ?? {}).flatMap((access) => access?.roles ?? [])
-  return [...new Set([...realmRoles(claims), ...perClient])]
-}
-
 export function hasAdminRole(claims: RoleClaims): boolean {
   const realmSet = adminRealmRoles()
   const clientSet = adminClientRoles()
