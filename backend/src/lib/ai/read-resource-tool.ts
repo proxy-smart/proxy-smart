@@ -15,7 +15,7 @@ import {
 import { isResourceExposed } from '../mcp-endpoint-config'
 import { config } from '../../config'
 
-function buildResourceIndex(userRoles: string[]): Map<string, ResourceMetadata> {
+function buildResourceIndex(isAdmin: boolean): Map<string, ResourceMetadata> {
   if (!isResourceRegistryInitialized()) return new Map()
 
   const registry = getResourceRegistry()
@@ -23,7 +23,7 @@ function buildResourceIndex(userRoles: string[]): Map<string, ResourceMetadata> 
 
   for (const [resourceName, meta] of registry) {
     if (!isResourceExposed(resourceName)) continue
-    if (!meta.public && !userRoles.includes('admin')) continue
+    if (!meta.public && !isAdmin) continue
     index.set(meta.path, meta)
   }
 
@@ -84,10 +84,10 @@ export function matchResource<T>(
 
 export function registerReadResourceTool(
   server: McpServer,
-  userRoles: string[],
+  isAdmin: boolean,
   tokenRef: { current?: string },
 ): void {
-  const resources = buildResourceIndex(userRoles)
+  const resources = buildResourceIndex(isAdmin)
   if (resources.size === 0) return
 
   // The view is chosen per call from the resource that answered, not from this tool's name.

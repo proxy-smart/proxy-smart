@@ -114,7 +114,7 @@ describe('Tool Registry — Schema Extraction', () => {
 })
 
 describe('Tool Registry — OpenAI tool definitions', () => {
-  const definitions = generateToolDefinitions(tools, ['admin'])
+  const definitions = generateToolDefinitions(tools, true)
   const parameters = (name: string) => definitions.find((d) => d.function.name === name)?.function.parameters
 
   it('describes a route body as a closed object with its required fields', () => {
@@ -136,7 +136,7 @@ describe('Tool Registry — OpenAI tool definitions', () => {
 })
 
 describe('Tool Registry — execution through the app pipeline', () => {
-  const executor = createToolExecutor(tools, { userId: 'u', roles: ['admin'], token: 'token', app })
+  const executor = createToolExecutor(tools, { userId: 'u', isAdmin: true, token: 'token', app })
 
   it('sends the args as the route body', async () => {
     expect(await executor.execute('create_admin_ai_chat', { message: 'Hello!' })).toEqual({ reply: 'Echo: Hello!' })

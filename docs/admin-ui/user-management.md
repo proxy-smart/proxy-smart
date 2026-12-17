@@ -34,7 +34,7 @@ Required fields:
 Optional fields:
 
 - **Attributes** -- key-value pairs stored on the Keycloak user (e.g., `fhirUser`, department)
-- **Realm roles** -- assign roles like `clinician`, `admin`, etc.
+- **Realm roles** -- assign roles like `practitioner` or `proxy-smart-admin`, which administers the deployment
 - **Groups** -- Keycloak group membership
 
 ## Federated Identity Links

@@ -53,8 +53,15 @@ describe('ensureProductAdminRole', () => {
     expect(granted.map(({ name }) => name)).toEqual(PRODUCT_ADMIN_PERMISSIONS.filter((name) => name !== 'manage-events'))
   })
 
-  it('never changes a role that is already there', async () => {
-    realmRoles.push({ id: 'existing', name: PRODUCT_ADMIN_ROLE })
+  it('fills a role that older realm exports created without any permission', async () => {
+    realmRoles.push({ id: 'existing', name: PRODUCT_ADMIN_ROLE, composite: false })
+    await ensureProductAdminRole()
+    expect(realmRoles).toHaveLength(2)
+    expect(granted).toEqual(PRODUCT_ADMIN_PERMISSIONS.map((name) => ({ roleId: 'existing', name })))
+  })
+
+  it('never changes a role that already grants something', async () => {
+    realmRoles.push({ id: 'existing', name: PRODUCT_ADMIN_ROLE, composite: true })
     await ensureProductAdminRole()
     expect(granted).toEqual([])
   })

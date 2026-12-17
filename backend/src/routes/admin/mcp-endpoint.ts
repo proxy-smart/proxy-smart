@@ -145,7 +145,7 @@ function buildToolList(cfg: McpEndpointConfig) {
   if (!isToolRegistryInitialized()) return []
 
   const registry = getToolRegistry()
-  const defs = generateToolDefinitions(registry, ['admin'])
+  const defs = generateToolDefinitions(registry, true)
 
   const tools = defs.map((d) => {
     const name = d.function.name
