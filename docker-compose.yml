@@ -5,11 +5,10 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.3
     container_name: proxy-smart-keycloak
+    env_file: keycloak/local-admin.env
     environment:
       # Backend origin for the login theme (keycloak/themes/proxy-smart/login/theme.properties).
       PROXY_PUBLIC_URL: http://localhost:8445
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HTTP_PORT: 8080
       KC_HOSTNAME_STRICT: false
       KC_HOSTNAME_STRICT_HTTPS: false
@@ -36,11 +35,19 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: [ "CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000;echo -e 'GET /health/ready HTTP/1.1\r\nhost: localhost\r\nConnection: close\r\n\r\n' >&3;if [ $? -eq 0 ]; then echo 'Healthcheck Successful';exit 0;else echo 'Healthcheck Failed';exit 1;fi;" ]
-      interval: 10s
-      timeout: 10s
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          exec 3<>/dev/tcp/localhost/9000 || exit 1
+          printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          read -r _ status _ <&3
+          [ "$$status" = 200 ]
+      interval: 5s
+      timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 120s
     networks:
       - proxy-smart
 
