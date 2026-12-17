@@ -12,7 +12,7 @@
         "@eslint/js": "^10.0.1",
         "@max-health-inc/config": "^5.6.1",
         "@max-health-inc/ig-tools": "^0.7.0",
-        "@quotentiroler/guido-cli": "1.3.2",
+        "@quotentiroler/guido-cli": "1.3.4",
         "@tailwindcss/vite": "^4.3.5",
         "@types/fhir": "^0.0.44",
         "@vitejs/plugin-react-swc": "^4.3.3",
@@ -29,7 +29,7 @@
     },
     "backend": {
       "name": "proxy-smart-backend",
-      "version": "0.9.15-beta.202612162337.b4c46f2d1",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
       "dependencies": {
         "@ai-sdk/amazon-bedrock": "^5.0.163",
         "@ai-sdk/openai": "^4.0.136",
@@ -81,7 +81,7 @@
     },
     "packages/api-client": {
       "name": "@proxy-smart/api-client",
-      "version": "0.9.15-beta.202612162337.b4c46f2d1",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
     },
     "packages/app-store": {
       "name": "@proxy-smart/app-store",
@@ -96,7 +96,7 @@
     },
     "packages/auth": {
       "name": "@proxy-smart/auth",
-      "version": "0.9.15-beta.202612162337.b4c46f2d1",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
       "dependencies": {
         "@proxy-smart/guards": "workspace:*",
       },
@@ -111,7 +111,7 @@
     },
     "packages/cli": {
       "name": "@proxy-smart/cli",
-      "version": "0.9.15-beta.202612162337.b4c46f2d1",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
       "bin": {
         "proxy-smart": "./src/index.ts",
       },
@@ -153,10 +153,10 @@
     },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
-      "version": "0.9.15-beta.202612162337.b4c46f2d1",
+      "version": "0.9.15-beta.202612171616.d313ddc92",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.1",
-        "@max-health-inc/shared-ui": "^0.90.2",
+        "@max-health-inc/shared-ui": "^0.91.0",
         "@tailwindcss/vite": "^4.3.5",
         "@types/fhir": "^0.0.44",
         "brandc": "^0.10.0",
@@ -345,10 +345,6 @@
 
     "@babel/types": ["@babel/types@7.29.20", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.20", "@babel/helper-validator-identifier": "^7.29.20" } }, "sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg=="],
 
-    "@babelfhir-ts/client-r4": ["@babelfhir-ts/client-r4@0.5.4", "https://npm.maxhealth.tech/@babelfhir-ts/client-r4/-/client-r4-0.5.4.tgz", { "dependencies": { "@babelfhir-ts/smart-auth": "^0.15.0" }, "peerDependencies": { "@types/fhir": ">=0.0.44 <0.1.0" } }, "sha512-ZAKzYBRKBz4i2HqH68SpFiGhYrMwfgFwSvLjlEVhmfj2Hhjq3icEz5Ovq9V4zbfi1DlfiD5rtMrC34CZpJ8QEQ=="],
-
-    "@babelfhir-ts/smart-auth": ["@babelfhir-ts/smart-auth@0.15.1", "https://npm.maxhealth.tech/@babelfhir-ts/smart-auth/-/smart-auth-0.15.1.tgz", { "dependencies": { "jose": "^6.2.7", "oauth4webapi": "^3.8.6" }, "peerDependencies": { "kill-the-clipboard": "^1.1.0" } }, "sha512-Um4MvEwxClJrupc9Td7fO6bh9d9N9+42luQ4cqalPFLFdBYDM1/Api/ISDBVDLKvKixTkKnOahgrwa3QnEcefw=="],
-
     "@borewit/text-codec": ["@borewit/text-codec@0.2.3", "", {}, "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw=="],
 
     "@cacheable/memory": ["@cacheable/memory@2.2.0", "", { "dependencies": { "@cacheable/utils": "^2.5.0", "@keyv/bigmap": "^1.3.1", "hookified": "^1.15.1", "keyv": "^5.6.0" } }, "sha512-CTLKqLItRCEixEAewD3/j9DB3/o96gpTPD4eJ1v+DGOlxZRZncRQkGYqqnAGCscYd6RNeXfGeiuCphsPtqyIfQ=="],
@@ -487,7 +483,7 @@
 
     "@max-health-inc/ig-tools": ["@max-health-inc/ig-tools@0.7.0", "https://npm.pkg.github.com/download/@max-health-inc/ig-tools/0.7.0/8cc6ef827021716e69d898ed2334676ec385ab45", { "bin": { "release-plan": "bin/release-plan.js", "resolve-babelfhir": "bin/resolve-babelfhir.js" } }, "sha512-9MSHfHNIF+ZqW6rENoqN4Vrsfe5wbmW71jQoIOR9HB5MktbODmzcnmqUUZNBUFQqDqfaeMMz6ri1bcI9dGJsHg=="],
 
-    "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.90.2", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.90.2/d7aff56ecac23e1e7b3fbb2197e7e0634527fce4", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.9.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0" } }, "sha512-eX7dJjrxWCWYZdGi2+xAbMBX5KxuuOa2v5esXUFsVkywQfgE06kdqGXBnFngaTeEdgjlQFrx3tTAGV6D1iiCxA=="],
+    "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.91.0", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.91.0/325b1ce63aa733fcfc2450637250c1ca42330f5c", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.9.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0" } }, "sha512-us5kx2Il3xOczgFa0Fp5yBdRetpsq50Jptl1uq4mxZVHNegjSWyRwx9wa/O/H7ODlKyJALlfm1iGbwCzvUnXUA=="],
 
     "@maxhealth.tech/elysia-mcp": ["@maxhealth.tech/elysia-mcp@2.1.1", "", { "dependencies": { "@toon-format/toon": "^4.1.1" }, "peerDependencies": { "@maxhealth.tech/prefab": ">=0.3.22", "@modelcontextprotocol/server": ">=2.0.0", "@sinclair/typebox": ">=0.34.0", "elysia": ">=1.2.0" }, "optionalPeers": ["@maxhealth.tech/prefab"] }, "sha512-/16sUGiYmJd+wDp4nJYwopNkjPygudPzKCSLQBCWJ6NkmLfiatWFGuEvX0yXs5w2vCkIg42clLdI2ALaiZsfDQ=="],
 
@@ -539,7 +535,7 @@
 
     "@proxy-smart/site-kit": ["@proxy-smart/site-kit@workspace:packages/site-kit"],
 
-    "@quotentiroler/guido-cli": ["@quotentiroler/guido-cli@1.3.2", "https://npm.pkg.github.com/download/@quotentiroler/guido-cli/1.3.2/fb74d61c7adf08904f123257f3ae3c56acba8ec0", { "dependencies": { "@quotentiroler/guido-core": "^1.4.0", "@quotentiroler/guido-logger": "^1.0.5", "@quotentiroler/guido-types": "^1.3.0", "js-yaml": "^5.2.1", "jsonc-parser": "^3.3.1", "smol-toml": "^1.9.1", "tinyglobby": "^0.2.17" }, "bin": { "guido-apply-rules": "dist/applyRules.js", "guido-contract": "dist/guidoContract.js", "guido-schema-to-guido": "dist/schemaToGuido.js", "guido-to-schema": "dist/guidoToSchema.js", "guido-validate-settings": "dist/validateSettings.js", "guido-validate-template": "dist/validateTemplate.js" } }, "sha512-6LnXQt0VsD7VkKgcJp5jfzoZUF8H7aZmWlBQwsLMOamtLIpVnc372PGwvmbKElaFYhFGwRjphy6e1M/V2KDfmQ=="],
+    "@quotentiroler/guido-cli": ["@quotentiroler/guido-cli@1.3.4", "https://npm.pkg.github.com/download/@quotentiroler/guido-cli/1.3.4/b40944211b858b09b47ada2c6cbe27e0ea0c6c0b", { "dependencies": { "@quotentiroler/guido-core": "^1.4.0", "@quotentiroler/guido-logger": "^1.0.5", "@quotentiroler/guido-types": "^1.5.0", "js-yaml": "^5.2.1", "jsonc-parser": "^3.3.1", "smol-toml": "^1.9.1", "tinyglobby": "^0.2.17" }, "bin": { "guido-apply-rules": "dist/applyRules.js", "guido-contract": "dist/guidoContract.js", "guido-schema-to-guido": "dist/schemaToGuido.js", "guido-to-schema": "dist/guidoToSchema.js", "guido-validate-settings": "dist/validateSettings.js", "guido-validate-template": "dist/validateTemplate.js" } }, "sha512-zoaaeXuOrZmjMCVbE3gjv2XDawQx1eOI0GZx6HeqzIg97vspYrHjPsFfQG36oSO2F3PNY4mFX+ZAwKmeTFnNmQ=="],
 
     "@quotentiroler/guido-core": ["@quotentiroler/guido-core@1.4.1", "https://npm.pkg.github.com/download/@quotentiroler/guido-core/1.4.1/d323fb6aacd4ca2cab229b249b71f05050dd3d90", { "dependencies": { "@quotentiroler/guido-logger": "^1.0.0", "@quotentiroler/guido-types": "^1.5.0", "js-yaml": "^5.2.1", "jsonc-parser": "^3.3.1" } }, "sha512-cClE6TDUtjhKm4WGDBW0d3k8WfKhQgdjwKe3AbBUHtks7IXznKpHsX8BST2P0u6qHLyP1gLIGRkADfaiAh1qGw=="],
 
@@ -1476,8 +1472,6 @@
     "nodemailer": ["nodemailer@10.6.7", "", {}, "sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ=="],
 
     "npm-run-path": ["npm-run-path@6.0.0", "", { "dependencies": { "path-key": "^4.0.0", "unicorn-magic": "^0.3.0" } }, "sha512-9qny7Z9DsQU8Ou39ERsPU4OZQlSTP47ShQzuKZ6PRXpYLtIFgl/DEBYEXKlvcEa+9tHVcK8CF81Y2V72qaZhWA=="],
-
-    "oauth4webapi": ["oauth4webapi@3.8.9", "", {}, "sha512-gyn4jpaxyYFm1epl3mwqc1sFShLjT9eq/63JW+Nvk286Lz6FC72pVv/SyhJHxo+sQiHEcjIHs4TtFKX/+Md07A=="],
 
     "object-treeify": ["object-treeify@1.1.33", "", {}, "sha512-EFVjAYfzWqWsBMRHPMAXLCDIJnpMhdWAqR7xG6M6a2cs6PMFpl/+Z20w9zDW4vkxOFfddegBKq9Rehd0bxWE7A=="],
 
