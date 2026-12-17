@@ -31,7 +31,7 @@ Subpath entries are available for narrower imports: `@proxy-smart/app-store/stor
 
 ```ts
 const store = new AppStoreConfigStore({
-  configPath: '/data/app-store-config.json',
+  configPath: '/data/app-store.json',
   logger: console,
 })
 

@@ -145,10 +145,10 @@ COPY --from=backend-build /app/packages/auth ./packages/auth
 COPY --from=backend-build /app/packages/app-store ./packages/app-store
 
 # Copy seed data for first-run initialization
-# mcp-endpoint.json comes from backend/data/, app-store-config from deploy/<env>/
-COPY backend/data/ ./backend/data-seed/
+# mcp-endpoint.json comes from backend/data/, app-store.json from deploy/<env>/
+COPY backend/data/mcp-endpoint.json ./backend/data-seed/
 ARG DEPLOY_ENV=default
-COPY deploy/${DEPLOY_ENV}/app-store-config.json ./backend/data-seed/app-store-config.json
+COPY deploy/${DEPLOY_ENV}/app-store.json ./backend/data-seed/app-store.json
 
 # Create non-root user for security
 RUN groupadd --gid 1001 app && \

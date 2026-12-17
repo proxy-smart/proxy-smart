@@ -62,7 +62,7 @@ export function resolveAuthenticatorType(input: {
   hasKeyMaterial: boolean
 }): string {
   if (input.tokenEndpointAuthMethod) {
-    return toKeycloakAuthType(input.tokenEndpointAuthMethod, input.isBackendService)
+    return toKeycloakAuthType(input.tokenEndpointAuthMethod)
   }
   if (input.isBackendService) return 'federated-jwt'
   if (input.isPublicClient) return 'none'

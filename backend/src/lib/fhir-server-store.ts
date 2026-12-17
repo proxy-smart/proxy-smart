@@ -39,7 +39,7 @@ export function publicServerName(server: Pick<FHIRServerInfo, 'customName'>): st
   return server.customName ?? DEFAULT_PUBLIC_SERVER_NAME
 }
 
-/** Older stores saved every name, so one equal to the software name was never an admin's choice. */
+/** A name equal to the software's is not a choice, so it is never published. */
 function named(customName: string | undefined, metadata: FHIRVersionInfo, fallback: string): Pick<FHIRServerInfo, 'name' | 'customName'> {
   const chosen = customName && customName !== metadata.serverName ? customName : undefined
   const software = metadata.serverName && metadata.serverName !== UNKNOWN_SERVER_NAME ? metadata.serverName : undefined

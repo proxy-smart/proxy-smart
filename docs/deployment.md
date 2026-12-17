@@ -36,6 +36,14 @@ The development stack provides:
 
 No FHIR server runs locally. `FHIR_SERVER_BASE` in the development compose points at the public `hapi.fhir.org` and `server.fire.ly` test servers; register your own through the admin UI to replace them.
 
+## Upgrading from before 0.9.16
+
+Admin settings are read from the admin config store only. To keep settings saved by an older version:
+
+1. Run 0.9.15 once. It moves DICOM servers into the store by itself.
+2. In that version, save a change to one FHIR server and to one scope set, which stores both lists.
+3. Without a database, rename `app-store-config.json` in the data directory to `app-store.json`.
+
 ## Production Deployment
 
 ### Prerequisites
@@ -153,7 +161,7 @@ starting at all. JSON has no comments; document intent here instead.
 
 The image ships the Patient Picker, built from `packages/patient-picker` in this repository. The Admin UI is a separate product from [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) and is not in the image: a deployment mounts its build at `/app/backend/public/webapp`, or sets `ADMIN_UI_URL` to serve it elsewhere (see [Admin UI](apps/admin-ui#development)). Without either, `/webapp` serves an explanatory page.
 
-The App Store starts empty: an image built with the default `DEPLOY_ENV` seeds it from `deploy/default/app-store-config.json`, which lists no apps. A SMART app is registered as a client through the admin API or the admin UI and published to the store from there (see [SMART Apps](admin-ui/smart-apps#app-store)). The app itself runs wherever its vendor hosts it; the store links to its launch URL.
+The App Store starts empty: an image built with the default `DEPLOY_ENV` seeds it from `deploy/default/app-store.json`, which lists no apps. A SMART app is registered as a client through the admin API or the admin UI and published to the store from there (see [SMART Apps](admin-ui/smart-apps#app-store)). The app itself runs wherever its vendor hosts it; the store links to its launch URL.
 
 ### Orthanc (Development)
 

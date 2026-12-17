@@ -23,7 +23,7 @@ import {
 } from '@/schemas'
 import { isEnforcementMode } from '@/lib/enforcement-mode'
 import { isOneOf, optionalString, stringEntries } from '@/lib/type-guards'
-import { adoptLegacyDicomServers, LEGACY_DICOM_SERVERS_ATTRIBUTE, loadDicomServers } from './dicom-server-config'
+import { loadDicomServers } from './dicom-server-config'
 import { loadAllOrgBrands } from './org-branding'
 import { brandToAttributes, hasBrandAttributes, parseBrandAttributes, parseBrandPortals } from './brand-attributes'
 import { resolveAppOrUrl } from './client-launch-url'
@@ -220,23 +220,6 @@ function accessControlToAttributes(settings: Partial<SmartAccessControlConfigTyp
 
 // ─── Public API ──────────────────────────────────────────────────────
 
-/** Move servers out of the legacy realm attribute, drop the attribute once stored durably, preload. */
-async function settleDicomServers(admin: KcAdminClient, legacyAttribute: string | undefined): Promise<void> {
-  try {
-    if (legacyAttribute && await adoptLegacyDicomServers(legacyAttribute)) {
-      const realm = await admin.realms.findOne({ realm: configuredRealm() })
-      const attributes = Object.fromEntries(
-        Object.entries(realm?.attributes ?? {}).filter(([key]) => key !== LEGACY_DICOM_SERVERS_ATTRIBUTE),
-      )
-      await admin.realms.update({ realm: configuredRealm() }, { attributes })
-      logger.admin.info('Removed the legacy dicom_servers realm attribute')
-    }
-    await loadDicomServers()
-  } catch (error) {
-    logger.admin.warn('Could not settle DICOM server config', { error })
-  }
-}
-
 /**
  * Load consent + IAL + access control settings from Keycloak realm attributes into memory.
  * Called at startup and after saves.
@@ -259,7 +242,9 @@ export async function loadRuntimeConfig(admin: KcAdminClient): Promise<void> {
 
     // Load per-org brand overrides into cache
     await loadAllOrgBrands(admin)
-    await settleDicomServers(admin, attrs[LEGACY_DICOM_SERVERS_ATTRIBUTE])
+    await loadDicomServers().catch((error: unknown) => {
+      logger.admin.warn('Could not load the DICOM servers', { error })
+    })
 
     logger.admin.info('Runtime config loaded from Keycloak', {
       consentOverrides: !!overrides.consent,

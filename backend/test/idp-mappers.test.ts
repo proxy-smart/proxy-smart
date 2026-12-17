@@ -415,10 +415,8 @@ describe('getIdpMapperStatus', () => {
   it('still expects imports on a hidden provider that is not a trust anchor', async () => {
     const { admin } = createMockAdmin()
 
-    const status = await getIdpMapperStatus(admin, {
-      ...provider,
-      config: { hideOnLoginPage: 'true' },
-    })
+    const hidden = { ...provider, hideOnLogin: true }
+    const status = await getIdpMapperStatus(admin, hidden)
 
     expect(status.userFacing).toBe(true)
     expect(status.missingRequired).toEqual(['fhirUser-import'])

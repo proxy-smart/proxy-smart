@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect } from 'bun:test'
-import { sha256 } from '../src/lib/hash'
 import { MAX_PASSCODE_ATTEMPTS, checkPasscode, hashPasscode, verifyPasscode } from '../src/lib/shl/passcode'
 
 describe('SHL passcode hashing', () => {
@@ -13,12 +12,6 @@ describe('SHL passcode hashing', () => {
     expect(first).not.toBe(second)
     expect(await verifyPasscode('1234', first)).toBe(true)
     expect(await verifyPasscode('1235', first)).toBe(false)
-  })
-
-  it('still opens links minted with the earlier unsalted SHA-256', async () => {
-    const legacy = sha256('1234')
-    expect(await verifyPasscode('1234', legacy)).toBe(true)
-    expect(await verifyPasscode('0000', legacy)).toBe(false)
   })
 
   it('treats an unreadable stored hash as a mismatch', async () => {

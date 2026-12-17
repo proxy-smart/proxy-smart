@@ -6,6 +6,27 @@ import { config } from '../config'
 /** Namespaced because the Keycloak realm is shared with other products. */
 export const PRODUCT_ADMIN_ROLE = 'proxy-smart-admin'
 
+/** What the role grants in Keycloak, whose admin API authorizes by `realm-management` roles alone. */
+export const PRODUCT_ADMIN_PERMISSIONS: readonly string[] = [
+  'view-realm',
+  'view-users',
+  'view-clients',
+  'view-identity-providers',
+  'view-authorization',
+  'view-events',
+  'query-realms',
+  'query-users',
+  'query-clients',
+  'query-groups',
+  'manage-realm',
+  'manage-users',
+  'manage-clients',
+  'manage-identity-providers',
+  'manage-authorization',
+  'manage-events',
+  'create-client',
+]
+
 /** Read-only admin API access, e.g. for a drift check. */
 export const PRODUCT_AUDITOR_ROLE = 'proxy-smart-auditor'
 

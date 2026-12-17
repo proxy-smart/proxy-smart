@@ -5,17 +5,12 @@ import { describe, it, expect } from 'bun:test'
 import { AdminConfigStore } from '../src/lib/admin-config-store'
 import { MemoryAdminConfigBackend } from './helpers/memory-admin-config'
 import {
-  adoptLegacyDicomServers,
   getDicomServerById,
   getRuntimeDicomServers,
   loadDicomServers,
   updateDicomServers,
 } from '../src/lib/dicom-server-config'
 import type { DicomServerConfigType } from '../src/schemas'
-
-class DurableStore extends AdminConfigStore {
-  override get persistsDurably(): boolean { return true }
-}
 
 const BASIC: DicomServerConfigType = {
   id: 'orthanc-main',
@@ -71,31 +66,5 @@ describe('DICOM server config', () => {
     const store = new AdminConfigStore(backend)
     await loadDicomServers(store)
     expect(ids(getRuntimeDicomServers(store))).toEqual(['orthanc-main'])
-  })
-})
-
-describe('adoptLegacyDicomServers', () => {
-  it('moves the realm attribute into an empty store', async () => {
-    const store = new AdminConfigStore(new MemoryAdminConfigBackend())
-    await adoptLegacyDicomServers(JSON.stringify([BASIC]), store)
-    expect(getRuntimeDicomServers(store)).toEqual([BASIC])
-  })
-
-  it('never overwrites servers the store already holds', async () => {
-    const store = new AdminConfigStore(new MemoryAdminConfigBackend())
-    await updateDicomServers(() => [HEADER], store)
-    await adoptLegacyDicomServers(JSON.stringify([BASIC]), store)
-    expect(ids(getRuntimeDicomServers(store))).toEqual(['archive'])
-  })
-
-  it('allows clearing the realm attribute only when the store persists durably', async () => {
-    expect(await adoptLegacyDicomServers(JSON.stringify([BASIC]), new AdminConfigStore(new MemoryAdminConfigBackend()))).toBe(false)
-    expect(await adoptLegacyDicomServers(JSON.stringify([BASIC]), new DurableStore(new MemoryAdminConfigBackend()))).toBe(true)
-  })
-
-  it('keeps an unreadable attribute in place', async () => {
-    const store = new DurableStore(new MemoryAdminConfigBackend())
-    expect(await adoptLegacyDicomServers('{not json', store)).toBe(false)
-    expect(getRuntimeDicomServers(store)).toEqual([])
   })
 })

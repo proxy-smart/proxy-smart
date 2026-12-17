@@ -53,6 +53,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: backend
+      secrets:
+        - gh_packages_token
     container_name: proxy-smart-backend
     environment:
       NODE_ENV: production
@@ -77,6 +79,10 @@ networks:
   proxy-smart:
     name: proxy-smart-network
     driver: bridge
+
+secrets:
+  gh_packages_token:
+    environment: GH_PACKAGES_TOKEN
 
 volumes:
   postgres_data:

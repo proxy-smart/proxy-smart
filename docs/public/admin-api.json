@@ -234,12 +234,6 @@
     },
     {
       "method": "POST",
-      "path": "/admin/consent/r4-migration",
-      "tool": "create_admin_consent_r4-migration",
-      "summary": "Migrate Consents to the R4 Rule Shape"
-    },
-    {
-      "method": "POST",
       "path": "/admin/consent/webhook",
       "tool": "create_admin_consent_webhook",
       "summary": "Consent Update Webhook"

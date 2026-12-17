@@ -100,10 +100,7 @@ export function buildUpdateRepresentation(
       serviceAccountsEnabled: body.serviceAccountsEnabled && !existing.publicClient,
     }),
     ...(body.tokenEndpointAuthMethod !== undefined && {
-      clientAuthenticatorType: toKeycloakAuthType(
-        body.tokenEndpointAuthMethod,
-        effectiveClientType === 'backend-service' || !!existing.serviceAccountsEnabled,
-      ),
+      clientAuthenticatorType: toKeycloakAuthType(body.tokenEndpointAuthMethod),
     }),
   }
 }

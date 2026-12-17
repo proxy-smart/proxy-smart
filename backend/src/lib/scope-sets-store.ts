@@ -3,47 +3,21 @@
 
 // Scope sets live in the admin config store, so every backend task sees the same sets and they survive a redeploy.
 
-import { existsSync, readFileSync } from 'fs'
-import { join } from 'path'
 import { t } from 'elysia'
 import { Value } from '@sinclair/typebox/value'
 import { ScopeSet, type ScopeSetType } from '@/schemas'
 import { adminConfigStore, type AdminConfigValue } from './admin-config-store'
-import { logger } from './logger'
-import { DATA_DIR } from './paths'
-import { currentTenant } from './tenant-context'
 
 interface ScopeSetCollection {
   sets: ScopeSetType[]
 }
 
-/** Also the filename stem in file mode; `scope-sets.json` was the task-local file this store replaced. */
 const CONFIG_KEY = 'scope-set-collection'
-const LEGACY_PATH = join(DATA_DIR, 'scope-sets.json')
 const ScopeSetList = t.Array(ScopeSet)
 const EMPTY: ScopeSetCollection = { sets: [] }
 
-let legacy: ScopeSetType[] | null = null
-
-function legacySets(): ScopeSetType[] {
-  if (legacy) return legacy
-  legacy = []
-  if (!existsSync(LEGACY_PATH)) return legacy
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(LEGACY_PATH, 'utf-8'))
-    if (Value.Check(ScopeSetList, parsed)) legacy = parsed
-  } catch (error) {
-    logger.server.warn('Could not read the legacy scope-sets.json; starting without it', {
-      error: error instanceof Error ? error.message : String(error),
-    })
-  }
-  return legacy
-}
-
-/** Until the first write, the sets of the legacy file carry over to the deployment's realm, never to a tenant. */
 function merge(_defaults: ScopeSetCollection, raw: AdminConfigValue | null): ScopeSetCollection {
-  if (!raw || !('sets' in raw)) return { sets: currentTenant() ? [] : [...legacySets()] }
-  const { sets } = raw
+  const sets = raw?.sets
   return { sets: Value.Check(ScopeSetList, sets) ? sets : [] }
 }
 

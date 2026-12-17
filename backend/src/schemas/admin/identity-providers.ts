@@ -76,7 +76,7 @@ export const CreateIdentityProviderRequest = t.Object({
   linkOnly: t.Optional(t.Boolean({ description: 'If true, users cannot log in through this provider, only link existing accounts' })),
   hideOnLogin: t.Optional(t.Boolean({ description: 'Hide this provider from the login page' })),
   organizationIds: t.Optional(t.Array(t.String(), { description: 'Keycloak organizations to link this IdP to; users brokered through it join each as managed members. Replaces the current links; an empty list unlinks all' })),
-  organizationId: t.Optional(t.String({ description: 'Deprecated: a single organization link. Use organizationIds, which wins when both are sent. An empty string unlinks all' }))
+  organizationId: t.Optional(t.String({ deprecated: true, description: 'A single organization link. Use organizationIds, which wins when both are sent. An empty string unlinks all' }))
 }, { title: 'CreateIdentityProviderRequest' })
 
 export const UpdateIdentityProviderRequest = t.Object({
@@ -90,7 +90,7 @@ export const UpdateIdentityProviderRequest = t.Object({
   linkOnly: t.Optional(t.Boolean({ description: 'If true, users cannot log in through this provider, only link existing accounts' })),
   hideOnLogin: t.Optional(t.Boolean({ description: 'Hide this provider from the login page' })),
   organizationIds: t.Optional(t.Array(t.String(), { description: 'Keycloak organizations to link this IdP to; users brokered through it join each as managed members. Replaces the current links; an empty list unlinks all' })),
-  organizationId: t.Optional(t.String({ description: 'Deprecated: a single organization link. Use organizationIds, which wins when both are sent. An empty string unlinks all' }))
+  organizationId: t.Optional(t.String({ deprecated: true, description: 'A single organization link. Use organizationIds, which wins when both are sent. An empty string unlinks all' }))
 }, { title: 'UpdateIdentityProviderRequest' })
 
 // ==================== Response Schemas ====================
@@ -110,7 +110,7 @@ export const IdentityProviderResponse = t.Object({
   storeToken: t.Optional(t.Boolean()),
   trustEmail: t.Optional(t.Boolean()),
   organizationIds: t.Optional(t.Array(t.String(), { description: 'Organizations this IdP is linked to that the caller may view' })),
-  organizationId: t.Optional(t.String({ description: 'Deprecated: the first of organizationIds' })),
+  organizationId: t.Optional(t.String({ deprecated: true, description: 'The first of organizationIds' })),
   userCount: t.Optional(t.Number({ description: 'Number of users linked via this identity provider' }))
 }, { title: 'IdentityProviderResponse' })
 

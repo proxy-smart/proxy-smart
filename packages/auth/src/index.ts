@@ -54,7 +54,6 @@ export {
   canReturnFhirUser,
   isScopeGranted,
   filterScopes,
-  expandScopesToWildcards,
   hasPatientCompartmentScope,
   hasUserLevelScope,
   hasSystemScope,
