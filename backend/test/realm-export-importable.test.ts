@@ -121,6 +121,13 @@ describe.each(DEPLOY_EXPORTS)('$name — deployed environment', ({ realm }) => {
 })
 
 describe.each(EXPORTS)('$name', ({ realm }) => {
+  it('slows down repeated failed sign-ins without locking anyone out for good', () => {
+    expect(realm.bruteForceProtected).toBe(true)
+    expect(realm.permanentLockout).toBe(false)
+    expect(realm.failureFactor).toBeGreaterThan(0)
+    expect(realm.maxFailureWaitSeconds).toBeGreaterThan(0)
+  })
+
   it('carries no pseudo-comment keys anywhere', () => {
     const comments = [...everyKey(realm)]
       .filter(({ key }) => key.startsWith('//'))

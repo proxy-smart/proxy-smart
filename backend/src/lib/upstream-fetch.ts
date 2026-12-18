@@ -77,9 +77,15 @@ async function tenantGuardedInit(url: string, init: RequestInit | undefined): Pr
   return { ...init, redirect: init?.redirect ?? 'manual' }
 }
 
+/** An upstream request cut by its time limit: AbortSignal.timeout raises TimeoutError, an AbortController AbortError. */
+export function isUpstreamTimeout(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+}
+
 /** Fetch from an upstream FHIR or DICOMweb server, presenting a client certificate where one is configured. */
 export const upstreamFetch: UpstreamFetch = async (url, rawInit) => {
-  const init = await tenantGuardedInit(url, rawInit)
+  const guarded = await tenantGuardedInit(url, rawInit)
+  const init = { ...guarded, signal: guarded?.signal ?? AbortSignal.timeout(config.fhir.upstreamTimeoutMs) }
   const tls = await upstreamTls(url)
   return fetch(url, tls ? { ...init, tls } : init)
 }

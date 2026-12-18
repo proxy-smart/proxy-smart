@@ -254,6 +254,10 @@ export const config = {
     get unknownServerRetryMs(): number {
       return nonNegativeInt(process.env.FHIR_UNKNOWN_SERVER_RETRY_MS, 10_000)
     },
+    // Longest wait, in ms, for an upstream answer when the caller sets no limit; below the load balancer's 60 s idle timeout.
+    get upstreamTimeoutMs(): number {
+      return positiveIntEnv('FHIR_UPSTREAM_TIMEOUT_MS', 55_000)
+    },
     // A FHIR answer slower than this, in ms, counts as slow: the health check calls the server degraded.
     get slowResponseMs(): number {
       return positiveIntEnv('FHIR_SLOW_RESPONSE_MS', 1_000)

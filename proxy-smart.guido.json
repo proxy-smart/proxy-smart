@@ -363,6 +363,15 @@
       "checked": false
     },
     {
+      "name": "FHIR_UPSTREAM_TIMEOUT_MS",
+      "value": 55000,
+      "info": "Longest wait in milliseconds for an answer from an upstream FHIR server; the proxy then answers 504 with an OperationOutcome. Keep it below the idle timeout of the load balancer in front of the proxy (60 s on AWS). DICOMweb requests keep DICOMWEB_TIMEOUT_MS.",
+      "example": "55000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#fhir",
+      "checked": false
+    },
+    {
       "name": "FHIR_SLOW_RESPONSE_MS",
       "value": 1000,
       "info": "A FHIR server answer slower than this, in milliseconds, counts as slow: the health check calls the server degraded, and monitoring counts slow requests.",

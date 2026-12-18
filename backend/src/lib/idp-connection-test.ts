@@ -5,6 +5,7 @@ import { checkExternalUrl, readTextCapped, type ExternalUrlCheck } from '@proxy-
 import type IdentityProviderRepresentation from '@keycloak/keycloak-admin-client/lib/defs/identityProviderRepresentation.js'
 import { config } from '@/config'
 import { outboundUrlPolicy } from '@/lib/url-validation'
+import { isUpstreamTimeout } from '@/lib/upstream-fetch'
 import { parseJsonRecord } from '@/lib/type-guards'
 
 const MAX_DOCUMENT_BYTES = 1_000_000
@@ -92,7 +93,7 @@ function probesFor(provider: IdentityProviderRepresentation): Probe[] {
 }
 
 function failureReason(error: unknown, timeoutMs: number): string {
-  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return `No answer within ${timeoutMs} ms`
+  if (isUpstreamTimeout(error)) return `No answer within ${timeoutMs} ms`
   return error instanceof Error ? error.message : String(error)
 }
 

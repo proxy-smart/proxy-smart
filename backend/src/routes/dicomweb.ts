@@ -16,7 +16,7 @@ import { authorizeDicomRead, authorizeDicomStore, readableStudies } from '../lib
 import { measureStudyStorage } from '../lib/dicom-storage'
 import { admitDicomUpload, uploadRefusalBody, UPLOAD_ADMISSION_UNAVAILABLE } from '../lib/dicom-upload-admission'
 import { dicomAccessDeps, dicomUploadAdmissionDeps } from './dicomweb-access-deps'
-import { upstreamFetch } from '../lib/upstream-fetch'
+import { isUpstreamTimeout, upstreamFetch } from '../lib/upstream-fetch'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 
 /**
@@ -176,7 +176,7 @@ async function proxyDicomWeb(request: Request, subPath: string, set: Context['se
       headers: responseHeaders,
     })
   } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
+    if (isUpstreamTimeout(err)) {
       logger.fhir.error('DICOMweb upstream timeout', { target, timeoutMs })
       set.status = 504
       return { error: 'DICOMweb upstream timeout' }
@@ -276,7 +276,7 @@ async function proxyDicomWebPost(request: Request, subPath: string, set: Context
       set.status = 413
       return uploadRefusalBody(overrun)
     }
-    if (err instanceof Error && err.name === 'AbortError') {
+    if (isUpstreamTimeout(err)) {
       logger.fhir.error('DICOMweb STOW-RS timeout', { target })
       set.status = 504
       return { error: 'DICOMweb upstream timeout (STOW-RS)' }

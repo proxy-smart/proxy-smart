@@ -13,7 +13,8 @@ import { smartConfigService, SmartConfigurationUnavailableError } from '../lib/s
 import { withImagingAccess } from '../lib/imaging/discovery'
 import { withSmartSecurity } from '../lib/capability-security'
 import { logger } from '../lib/logger'
-import { upstreamFetch } from '@/lib/upstream-fetch'
+import { isUpstreamTimeout, upstreamFetch } from '@/lib/upstream-fetch'
+import { operationOutcome } from '../lib/fhir-operation-outcome'
 import {
   authorizeFhirRequest, createFhirTarget, executeFhirPage, executeFhirRequest, forwardableHeaders, forwardToUpstream,
 } from '../lib/fhir-request-pipeline'
@@ -179,6 +180,11 @@ export async function proxyFHIR({ params, request, set }: FhirProxyContext) {
     if (error instanceof ConfigurationError) {
       set.status = 503
       return { error: 'Service configuration error', details: { message: error.message } }
+    }
+    if (isUpstreamTimeout(error)) {
+      logger.fhir.error('FHIR upstream timeout', { server: params.server_name, timeoutMs: config.fhir.upstreamTimeoutMs })
+      set.status = 504
+      return operationOutcome('timeout', 'The FHIR server did not answer in time')
     }
     logger.fhir.error('FHIR proxy error', { server: params.server_name, error })
     set.status = 500
