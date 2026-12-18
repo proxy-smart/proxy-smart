@@ -102,6 +102,8 @@ export interface EventLoggerConfig<TEvent extends BaseEvent> {
   channel: JournalLogChannel
   /** Map a Keycloak event to a domain event */
   mapEvent: (kc: KeycloakEvent) => TEvent
+  /** Keycloak events that are expected noise rather than something to report. */
+  skip?: (kc: KeycloakEvent) => boolean
   /** ID prefix for generated IDs (e.g. 'auth', 'email') */
   idPrefix: string
   isEvent: (value: unknown) => value is TEvent
@@ -191,7 +193,7 @@ export abstract class BaseEventsLogger<
     if (at > this.lastPollTimestamp) this.lastPollTimestamp = at
   }
 
-  private async pollKeycloakEvents(): Promise<void> {
+  protected async pollKeycloakEvents(): Promise<void> {
     if (!config.keycloak.isConfigured || !config.keycloak.adminClientId || !config.keycloak.adminClientSecret) {
       return
     }
@@ -219,6 +221,7 @@ export abstract class BaseEventsLogger<
       if (kcEvents.length === 0) return
 
       for (const kc of [...kcEvents].reverse()) {
+        if (this.cfg.skip?.(kc)) continue
         await this.append(this.cfg.mapEvent(kc), { dedupe: true })
       }
 

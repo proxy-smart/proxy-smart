@@ -8,7 +8,7 @@ import { join } from 'path'
 import * as forge from 'node-forge'
 import * as mtls from '../src/lib/mtls'
 import { currentFhirServerStore } from '../src/lib/fhir-server-store'
-import { presentedIdentity, upstreamFetch, upstreamTls } from '../src/lib/upstream-fetch'
+import { isUpstreamTimeout, presentedIdentity, upstreamFetch, upstreamTls } from '../src/lib/upstream-fetch'
 
 interface Issued { cert: string; key: string }
 
@@ -142,5 +142,33 @@ describe('presentedIdentity', () => {
     expect(await presentedIdentity('hapi')).toEqual({ effective: 'none' })
     expect(await presentedIdentity('unknown')).toEqual({ effective: 'none' })
     plain.mockRestore()
+  })
+})
+
+describe('upstream time limit', () => {
+  let slow: ReturnType<typeof Bun.serve>
+  beforeAll(() => {
+    slow = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async () => { await Bun.sleep(300); return new Response('late') } })
+  })
+  afterAll(async () => { await slow.stop(true) })
+  afterEach(() => { delete process.env.FHIR_UPSTREAM_TIMEOUT_MS })
+
+  it('gives up on an upstream that answers later than FHIR_UPSTREAM_TIMEOUT_MS', async () => {
+    process.env.FHIR_UPSTREAM_TIMEOUT_MS = '50'
+    const failure = await upstreamFetch(`http://127.0.0.1:${slow.port}/Patient`).then(() => null, (error: unknown) => error)
+    expect(isUpstreamTimeout(failure)).toBe(true)
+  })
+
+  it("leaves a caller's own signal in charge, so longer transfers keep their own limit", async () => {
+    process.env.FHIR_UPSTREAM_TIMEOUT_MS = '50'
+    const resp = await upstreamFetch(`http://127.0.0.1:${slow.port}/studies`, { signal: AbortSignal.timeout(2_000) })
+    expect(await resp.text()).toBe('late')
+  })
+
+  it('tells a timeout apart from other failures, whichever way the request was cut', () => {
+    expect(isUpstreamTimeout(new DOMException('slow', 'TimeoutError'))).toBe(true)
+    expect(isUpstreamTimeout(new DOMException('cut', 'AbortError'))).toBe(true)
+    expect(isUpstreamTimeout(new TypeError('fetch failed'))).toBe(false)
+    expect(isUpstreamTimeout('TimeoutError')).toBe(false)
   })
 })

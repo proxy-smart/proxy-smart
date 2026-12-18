@@ -7,7 +7,7 @@ import { upstreamAuthHeader } from '@/lib/http-auth'
 import { isErrnoException } from '@/lib/type-guards'
 import { getDefaultDicomServer } from '@/lib/dicom-server-config'
 import type { DicomServerConfigType, PacsStatusType } from '@/schemas'
-import { upstreamFetch } from '@/lib/upstream-fetch'
+import { isUpstreamTimeout, upstreamFetch } from '@/lib/upstream-fetch'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 
 const PROBE_TIMEOUT_MS = 5_000
@@ -30,7 +30,7 @@ export function isConnectionRefused(err: unknown): boolean {
 
 /** Probe failure reason without the raw error, which can carry upstream host names */
 function unreachableReason(err: unknown): string {
-  if (err instanceof Error && err.name === 'AbortError') return `No response within ${PROBE_TIMEOUT_MS / 1000} s`
+  if (isUpstreamTimeout(err)) return `No response within ${PROBE_TIMEOUT_MS / 1000} s`
   if (isConnectionRefused(err)) return 'Connection refused — is the PACS server running?'
   const msg = err instanceof Error ? err.message : ''
   const errno = isErrnoException(err) ? err : undefined

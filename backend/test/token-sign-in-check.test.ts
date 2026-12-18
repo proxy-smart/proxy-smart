@@ -6,13 +6,17 @@ import { mockLoggerModule } from './helpers/mock-logger'
 import { fakeKcAdmin, mockKcAdminFactory } from './helpers/keycloak-admin'
 import { formRequest, useTestEnv } from './helpers/test-env'
 import { jsonResponse, stubKeycloakEndpoint } from './helpers/fake-fetch'
-import { mockAuthRouteModules, type LoggedOAuthEvent } from './helpers/oauth-routes'
+import { JWT_BEARER, mockAuthRouteModules, mockClientAssertions, type LoggedOAuthEvent } from './helpers/oauth-routes'
 
 mockLoggerModule()
 mockKcAdminFactory(async () => fakeKcAdmin().admin)
 
 const loggedEvents: LoggedOAuthEvent[] = []
 mockAuthRouteModules({ logEvent: (event) => loggedEvents.push(event) })
+mockClientAssertions(async (_assertion, clientId = 'aihr-portal', options) => ({
+  clientId,
+  proxyAssertion: options?.signInCheck ? 'proxy-signed-sign-in-check' : 'proxy-signed',
+}))
 
 const keycloak = stubKeycloakEndpoint('token', () => jsonResponse({ error: 'invalid_grant', error_description: 'Code not valid' }, 400))
 
@@ -51,6 +55,17 @@ describe('sign-in health checks', () => {
     await redeem({ client_id: 'public-app' })
 
     expect(loggedEvents.map((event) => event.errorCode)).toEqual(['invalid_grant'])
+  })
+
+  it('has the proxy sign a check assertion as a check, and every other code redemption as usual', async () => {
+    const sentAssertion = async (check: boolean) => {
+      await redeem({ client_id: 'aihr-portal', client_assertion_type: JWT_BEARER, client_assertion: 'client-signed' }, check)
+      return keycloak.last().params.get('client_assertion')
+    }
+
+    expect(await sentAssertion(true)).toBe('proxy-signed-sign-in-check')
+    expect(loggedEvents).toHaveLength(0)
+    expect(await sentAssertion(false)).toBe('proxy-signed')
   })
 
   it('records a failed redemption that does not claim to be a check', async () => {
