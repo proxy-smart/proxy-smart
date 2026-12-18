@@ -11,7 +11,7 @@ import { createPublicKey } from 'crypto'
 import jwt from 'jsonwebtoken'
 import { config } from '@/config'
 import { logger } from '@/lib/logger'
-import { signProxyAssertion } from '@/lib/proxy-signing'
+import { signProxyAssertion, type ProxyAssertionOptions } from '@/lib/proxy-signing'
 import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
 import { invalidateAdminToken, serviceAccountAdminFetch } from '@/lib/kc-admin-factory'
 import { proxyOAuthEndpoints } from '@/lib/oidc-discovery'
@@ -169,10 +169,11 @@ export async function validateClientAssertion(
 /** Validate a private_key_jwt assertion and return a proxy-signed one for Keycloak's federated-jwt. */
 export async function translateClientAssertion(
   assertion: string,
-  bodyClientId?: string
+  bodyClientId?: string,
+  options: ProxyAssertionOptions = {}
 ): Promise<{ clientId: string; proxyAssertion: string }> {
   const { clientId } = await validateClientAssertion(assertion, bodyClientId)
-  const proxyAssertion = signProxyAssertion(clientId)
+  const proxyAssertion = signProxyAssertion(clientId, options)
   return { clientId, proxyAssertion }
 }
 

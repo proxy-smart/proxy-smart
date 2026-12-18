@@ -175,11 +175,14 @@ type RequestHeaders = Record<string, string | undefined>
 /** Sent by a status page that redeems a made-up code to prove a confidential client can still sign in. */
 export const SIGN_IN_CHECK_HEADER = 'sign-in-check'
 
+export function claimsSignInCheck(headers: RequestHeaders, grantType: string | undefined): boolean {
+  return grantType === 'authorization_code' && headers[SIGN_IN_CHECK_HEADER] !== undefined
+}
+
 /** The expected answer to such a check: the client authenticated and only the made-up code was refused. */
 export function isSignInHealthCheck(input: { headers: RequestHeaders, grantType: string | undefined, clientAuthenticated: boolean, data: Record<string, unknown> }): boolean {
-  return input.grantType === 'authorization_code'
+  return claimsSignInCheck(input.headers, input.grantType)
     && input.clientAuthenticated
-    && input.headers[SIGN_IN_CHECK_HEADER] !== undefined
     && input.data.error === 'invalid_grant'
 }
 
