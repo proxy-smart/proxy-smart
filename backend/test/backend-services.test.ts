@@ -94,6 +94,7 @@ const { config } = await import('@/config')
 const { hasClientAssertion, translateClientAssertion, validateClientAssertion, ClientAssertionError, clearJtiCache } = await import(
   '../src/routes/auth/backend-services'
 )
+const { isSignInCheckAssertionId } = await import('../src/lib/proxy-signing')
 
 async function assertionRejection(pending: Promise<unknown>): Promise<InstanceType<typeof ClientAssertionError>> {
   const err = await pending.then(() => undefined, (e: unknown) => e)
@@ -233,6 +234,17 @@ describe('Backend Services', () => {
       const header = jwt.decode(proxyAssertion, { complete: true })?.header
       expect(header?.alg).toBe('RS256')
       expect(header?.kid).toBeDefined()
+    })
+
+    it('marks the proxy assertion of a sign-in health check, so its expected refusal can be told apart', async () => {
+      const proxyJti = async (signInCheck?: boolean) => {
+        const { proxyAssertion } = await translateClientAssertion(createClientAssertion(), TEST_CLIENT_ID, { signInCheck })
+        const payload = jwt.decode(proxyAssertion)
+        return typeof payload === 'object' && payload !== null ? payload.jti : undefined
+      }
+
+      expect(isSignInCheckAssertionId(await proxyJti(true))).toBe(true)
+      expect(isSignInCheckAssertionId(await proxyJti())).toBe(false)
     })
 
     it('rejects invalid JWT (not a JWT)', async () => {

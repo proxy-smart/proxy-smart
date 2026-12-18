@@ -15,6 +15,7 @@ import { AUTH_EVENT_TYPES } from './keycloak-event-types'
 import { matchesSchema } from './type-guards'
 import { AuthEvent as AuthEventSchema, type AuthAnalyticsResponseType, type AuthEventType } from '@/schemas/auth-monitoring'
 import { tenantScoped } from './tenant-scoped'
+import { isSignInCheckAssertionId } from './proxy-signing'
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -25,6 +26,11 @@ export { AUTH_EVENT_TYPES }
 
 /** A client-credentials token: backend services polling, not a person signing in. */
 export const SERVICE_ACCOUNT_LOGIN = 'CLIENT_LOGIN'
+
+/** Keycloak's answer to a status page's made-up code, once the client authenticated; a check that fails otherwise is kept. */
+export function isSignInCheckRefusal(kc: KeycloakEvent): boolean {
+  return kc.type === 'CODE_TO_TOKEN_ERROR' && kc.error === 'invalid_code' && isSignInCheckAssertionId(kc.details?.client_assertion_id)
+}
 
 /** Auth events add the Keycloak session id to the shared mapping. */
 export function mapAuthEvent(kc: KeycloakEvent): AuthEvent {
@@ -43,6 +49,7 @@ export class AuthEventsLogger extends BaseEventsLogger<AuthEvent, AuthAnalytics>
       idPrefix: 'auth',
       isEvent: matchesSchema(AuthEventSchema),
       mapEvent: mapAuthEvent,
+      skip: isSignInCheckRefusal,
     })
   }
 

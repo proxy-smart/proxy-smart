@@ -1,39 +1,25 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { fakeKcAdmin, mockKcAdminFactory } from './helpers/keycloak-admin'
 import { basicAuth, formRequest, omitTestEnv, useTestEnv } from './helpers/test-env'
 import { jsonResponse, readJson, stubKeycloakEndpoint } from './helpers/fake-fetch'
-import { jwtClaims, mockAuthRouteModules, signRealmToken } from './helpers/oauth-routes'
+import { FakeClientAssertionError, JWT_BEARER, jwtClaims, mockAuthRouteModules, mockClientAssertions, signRealmToken } from './helpers/oauth-routes'
 
 const CLIENT_ID = 'chart-app'
 const REDIRECT = 'https://chart.example.com/callback'
-const JWT_BEARER = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
 const PATIENT_SCOPE = 'openid launch patient/*.rs'
 
 mockLoggerModule()
 mockKcAdminFactory(async () => fakeKcAdmin().admin)
 mockAuthRouteModules({ validateToken: async (token) => jwtClaims(token) })
 
-class ClientAssertionError extends Error {
-  constructor(readonly oauthError: string, readonly description: string, readonly httpStatus: number = 400) {
-    super(description)
-  }
-}
-
-mock.module('@/routes/auth/backend-services', () => ({
-  JWT_BEARER_TYPE: JWT_BEARER,
-  ClientAssertionError,
-  clearJtiCache: () => {},
-  hasClientAssertion: (body: Record<string, string | undefined>) => body.client_assertion_type === JWT_BEARER && !!body.client_assertion,
-  validateClientAssertion: async () => ({ clientId: 'rs-jwt', internalId: 'x' }),
-  translateClientAssertion: async (assertion: string) => {
-    if (assertion !== 'client-signed') throw new ClientAssertionError('invalid_client', 'JWT signature verification failed', 401)
-    return { clientId: 'rs-jwt', proxyAssertion: 'proxy-signed' }
-  },
-}))
+mockClientAssertions(async (assertion) => {
+  if (assertion !== 'client-signed') throw new FakeClientAssertionError('invalid_client', 'JWT signature verification failed', 401)
+  return { clientId: 'rs-jwt', proxyAssertion: 'proxy-signed' }
+})
 
 let issuedJti = 'at-1'
 let issuedScope = PATIENT_SCOPE

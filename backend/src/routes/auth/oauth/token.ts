@@ -43,7 +43,7 @@ import { clientBasicAuth } from '@/lib/http-auth'
 import { authEndpointRateLimit } from '@/lib/rate-limit'
 import { clientIp } from '@/lib/client-ip'
 import { optionalString, requireRecord } from '@/lib/type-guards'
-import { isSignInHealthCheck, logOAuthEvent, parseFormBody } from './shared'
+import { claimsSignInCheck, isSignInHealthCheck, logOAuthEvent, parseFormBody } from './shared'
 import { furtherResourceOf, furtherResourceToken } from './further-resource'
 import { bindRefreshedToken, refreshTokenResource } from '@/lib/resource-rebind'
 import {
@@ -173,7 +173,8 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
     // Keycloak's federated client authentication accepts it whatever aud the client used.
     if (hasClientAssertion(bodyObj)) {
       try {
-        const { clientId, proxyAssertion } = await translateClientAssertion(bodyObj.client_assertion ?? '', bodyObj.client_id)
+        const signInCheck = claimsSignInCheck(headers, bodyObj.grant_type)
+        const { clientId, proxyAssertion } = await translateClientAssertion(bodyObj.client_assertion ?? '', bodyObj.client_id, { signInCheck })
         bodyObj.client_assertion = proxyAssertion
         if (!bodyObj.client_id) bodyObj.client_id = clientId
       } catch (err) {

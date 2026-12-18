@@ -26,6 +26,28 @@ export function claimsOrTestUser(token: string): JwtPayload {
   return jwt.decode(token, { json: true }) ?? { sub: 'test-user' }
 }
 
+export const JWT_BEARER = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
+
+export class FakeClientAssertionError extends Error {
+  constructor(readonly oauthError: string, readonly description: string, readonly httpStatus: number = 400) {
+    super(description)
+  }
+}
+
+type TranslateClientAssertion = (assertion: string, clientId?: string, options?: { signInCheck?: boolean }) => Promise<{ clientId: string; proxyAssertion: string }>
+
+/** Replaces client assertion validation, so a suite decides which assertions pass and what the proxy re-signs. */
+export function mockClientAssertions(translateClientAssertion: TranslateClientAssertion, validatedClientId = 'rs-jwt'): void {
+  mock.module('@/routes/auth/backend-services', () => ({
+    JWT_BEARER_TYPE: JWT_BEARER,
+    ClientAssertionError: FakeClientAssertionError,
+    clearJtiCache: () => {},
+    hasClientAssertion: (body: Record<string, string | undefined>) => body.client_assertion_type === JWT_BEARER && !!body.client_assertion,
+    validateClientAssertion: async () => ({ clientId: validatedClientId, internalId: 'x' }),
+    translateClientAssertion,
+  }))
+}
+
 export type LoggedOAuthEvent = Omit<OAuthFlowEvent, 'id' | 'timestamp'>
 
 export interface AuthRouteMocks {

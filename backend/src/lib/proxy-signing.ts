@@ -73,8 +73,19 @@ export function getProxyJwks(): JWKSResponseType {
   return { keys: [kp.jwk] }
 }
 
+const SIGN_IN_CHECK_ASSERTION_PREFIX = 'sign-in-check.'
+
+/** Keycloak logs the assertion id with the event, which is how a status page's check is told apart from a failed sign-in. */
+export function isSignInCheckAssertionId(assertionId: string | undefined): boolean {
+  return assertionId?.startsWith(SIGN_IN_CHECK_ASSERTION_PREFIX) ?? false
+}
+
+export interface ProxyAssertionOptions {
+  signInCheck?: boolean
+}
+
 // KC Federated Client Authentication (26.6.0): iss = IdP alias issuer, sub = federated subject, aud = realm issuer.
-export function signProxyAssertion(clientId: string): string {
+export function signProxyAssertion(clientId: string, options: ProxyAssertionOptions = {}): string {
   const kp = getProxyKeyPair()
   const now = Math.floor(Date.now() / 1000)
 
@@ -84,7 +95,7 @@ export function signProxyAssertion(clientId: string): string {
     aud: getKcRealmIssuer(),
     exp: now + 60,
     iat: now,
-    jti: randomUUID(),
+    jti: `${options.signInCheck ? SIGN_IN_CHECK_ASSERTION_PREFIX : ''}${randomUUID()}`,
   }
 
   return jwt.sign(payload, kp.privateKeyPem, {

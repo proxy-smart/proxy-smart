@@ -142,6 +142,10 @@ KC found the client via `federated-jwt` but failed to verify the JWT. Possible c
 
 The client's JWT `aud` claim must be one value, and that value must be the `issuer` in `/.well-known/oauth-authorization-server` (RFC 10070) or the token endpoint, `{BASE_URL}/auth/token` (SMART App Launch 2.2). An `aud` naming anything else, or more than one value, is refused.
 
+### `CODE_TO_TOKEN_ERROR` with `invalid_code` every minute
+
+A status page can check that a client still signs in. It sends the `sign-in-check` header and redeems a made-up code with the client's real assertion. Keycloak authenticates the client, then refuses the code. For such a request the proxy signs its assertion with a `jti` that starts with `sign-in-check.`, and the auth monitoring leaves out the `invalid_code` refusals that carry it. If the check fails in any other way, for example because the client cannot authenticate, the event is still recorded.
+
 ### Diagnostic Endpoints
 
 | What | Endpoint |
