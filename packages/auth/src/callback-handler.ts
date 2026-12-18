@@ -95,7 +95,7 @@ export async function handleCallback(
     }
   }
 
-  const session = store.get(sessionKey)
+  const session = await store.get(sessionKey)
   if (!session) {
     logger?.warn('SMART callback: session not found or expired', { state: sessionKey.slice(0, 8) + '...' })
     return {
@@ -118,7 +118,7 @@ export async function handleCallback(
         clientId: session.clientId,
         err,
       })
-      store.delete(sessionKey)
+      await store.delete(sessionKey)
       return {
         result: REDIRECT_URIS_UNAVAILABLE,
       }
@@ -128,7 +128,7 @@ export async function handleCallback(
         clientId: session.clientId,
         redirectUri: session.clientRedirectUri,
       })
-      store.delete(sessionKey)
+      await store.delete(sessionKey)
       return {
         result: { type: 'error', status: 400, error: 'invalid_request', error_description: 'redirect_uri does not match a registered redirect URI for this client' },
       }
@@ -137,7 +137,7 @@ export async function handleCallback(
 
   // ── Handle IdP errors — forward to client as-is ───────────────────────
   if (error) {
-    store.delete(sessionKey)
+    await store.delete(sessionKey)
     const url = authorizationErrorRedirect(
       session.clientRedirectUri,
       { error, error_description: params.error_description, state: session.clientState },
@@ -155,10 +155,10 @@ export async function handleCallback(
 
   // The token exchange finds this session by the code it carries, so no other exchange for the
   // same client and redirect URI can pick up this session's launch context.
-  store.update(sessionKey, { authCodeHash: hashAuthCode(code) })
+  await store.update(sessionKey, { authCodeHash: hashAuthCode(code) })
 
   const notAdmitted = await deps.admitUser?.(session, params)
-  if (notAdmitted) return { result: denyLaunch(sessionKey, session, notAdmitted, deps), session }
+  if (notAdmitted) return { result: await denyLaunch(sessionKey, session, notAdmitted, deps), session }
 
   if (deps.consentPending) {
     const pending = await deps.consentPending(session, params).catch((error: unknown): PendingConsent => {
@@ -171,9 +171,9 @@ export async function handleCallback(
     if (pending) {
       // OIDC Core 3.1.2.6: prompt=none cannot show the consent page.
       if (parseScopes(session.prompt).has('none')) {
-        return { result: denyLaunch(sessionKey, session, { error: 'consent_required', error_description: CONSENT_REQUIRED_DESCRIPTION }, deps), session }
+        return { result: await denyLaunch(sessionKey, session, { error: 'consent_required', error_description: CONSENT_REQUIRED_DESCRIPTION }, deps), session }
       }
-      store.update(sessionKey, { needsConsent: true, ...(pending.userId && { consentUserId: pending.userId }) })
+      await store.update(sessionKey, { needsConsent: true, ...(pending.userId && { consentUserId: pending.userId }) })
     }
   }
 
@@ -183,13 +183,13 @@ export async function handleCallback(
     // Try auto-resolving (e.g. fhirUser is Patient/* → skip the picker)
     if (deps.autoResolvePatient) {
       const autoPatient = await deps.autoResolvePatient(session, params)
-      store.update(sessionKey, {
+      await store.update(sessionKey, {
         ...(session.fhirUser !== undefined && { fhirUser: session.fhirUser }),
         ...(session.userSub !== undefined && { userSub: session.userSub }),
         ...(session.identityUnresolved !== undefined && { identityUnresolved: session.identityUnresolved }),
       })
       if (autoPatient) {
-        store.update(sessionKey, { patient: autoPatient, needsPatientPicker: false })
+        await store.update(sessionKey, { patient: autoPatient, needsPatientPicker: false })
         patientAutoResolved = true
         logger?.info('SMART callback: auto-resolved patient from fhirUser', {
           sessionKey: sessionKey.slice(0, 8) + '...',
@@ -204,7 +204,7 @@ export async function handleCallback(
     if (!patientAutoResolved && session.fhirUser) {
       const patientFromSession = extractPatientFromFhirUser(session.fhirUser)
       if (patientFromSession) {
-        store.update(sessionKey, { patient: patientFromSession, needsPatientPicker: false })
+        await store.update(sessionKey, { patient: patientFromSession, needsPatientPicker: false })
         logger?.info('SMART callback: resolved patient from session fhirUser (fallback)', {
           sessionKey: sessionKey.slice(0, 8) + '...',
           patient: patientFromSession,
@@ -215,7 +215,7 @@ export async function handleCallback(
   }
 
   // A Person names the human; resolve it here, while there is a browser to ask.
-  const resolved = store.get(sessionKey) ?? session
+  const resolved = await store.get(sessionKey) ?? session
   let identitySettled = false
   const fhirUserIsPerson = getFhirUserResourceType(session.fhirUser ?? '') === 'Person'
 
@@ -243,7 +243,7 @@ export async function handleCallback(
     if (choice.action === 'resolved') {
       // A Patient identity IS the patient context.
       const patient = extractPatientFromFhirUser(choice.identity.reference)
-      store.update(sessionKey, {
+      await store.update(sessionKey, {
         fhirUser: choice.identity.reference,
         needsIdentityPicker: false,
         ...(patient && !resolved.patient ? { patient, needsPatientPicker: false } : {}),
@@ -256,7 +256,7 @@ export async function handleCallback(
       })
     } else if (choice.action === 'choose' && mayInteract) {
       const offered = choice.candidates.map((c) => c.reference)
-      store.update(sessionKey, { needsIdentityPicker: true, identityOffered: offered })
+      await store.update(sessionKey, { needsIdentityPicker: true, identityOffered: offered })
       logger?.info('SMART callback: asking which identity this launch is for', {
         sessionKey: sessionKey.slice(0, 8) + '...',
         offered,
@@ -267,7 +267,7 @@ export async function handleCallback(
     } else if (choice.action === 'none' && !readFailed && resolved.needsPatientPicker && !resolved.patient) {
       // The Person was read and links to nobody this launch can use, so no patient can be established.
       return {
-        result: denyLaunch(sessionKey, session, {
+        result: await denyLaunch(sessionKey, session, {
           error: 'access_denied',
           error_description: NO_PATIENT_FOR_PERSON,
           ...(deps.accountSetupUrl && { error_uri: deps.accountSetupUrl }),
@@ -279,7 +279,7 @@ export async function handleCallback(
 
   // A Person, or a user the host could not identify, is deferred to the token endpoint, which
   // reads the verified token and refuses the grant if it still finds no patient.
-  const settled = store.get(sessionKey) ?? session
+  const settled = await store.get(sessionKey) ?? session
   const identityUnknown = !settled.fhirUser && !!settled.identityUnresolved
   const deferPersonResolution =
     !identitySettled &&
@@ -288,7 +288,7 @@ export async function handleCallback(
     (fhirUserIsPerson || identityUnknown)
 
   if (deferPersonResolution) {
-    store.update(sessionKey, { needsPatientPicker: false })
+    await store.update(sessionKey, { needsPatientPicker: false })
     logger?.info('SMART callback: deferring patient context to the token endpoint', {
       sessionKey: sessionKey.slice(0, 8) + '...',
       clientId: session.clientId,
@@ -296,7 +296,7 @@ export async function handleCallback(
     })
   }
 
-  const current = store.get(sessionKey) ?? session
+  const current = await store.get(sessionKey) ?? session
   logger?.info('SMART callback: continuing the launch', {
     sessionKey: sessionKey.slice(0, 8) + '...',
     clientId: current.clientId,
@@ -307,7 +307,7 @@ export async function handleCallback(
   })
 
   // The patient picker for a clinician, a refusal for anyone else, then encounter and client.
-  return { result: continueLaunch(sessionKey, code, deps), session: current }
+  return { result: await continueLaunch(sessionKey, code, deps), session: current }
 }
 
 /**
@@ -315,17 +315,17 @@ export async function handleCallback(
  *
  * Updates the session with the selected patient and redirects to the client.
  */
-export function handlePatientSelect(
+export async function handlePatientSelect(
   params: { session?: string; code?: string; patient?: string },
   deps: CallbackHandlerDeps,
-): SmartProxyResult {
+): Promise<SmartProxyResult> {
   const { store, logger } = deps
 
   if (!params.session || !params.code || !params.patient) {
     return { type: 'error', status: 400, error: 'invalid_request', error_description: 'Missing required parameters (session, code, patient)' }
   }
 
-  const session = store.get(params.session)
+  const session = await store.get(params.session)
   if (!session) {
     return { type: 'error', status: 400, error: 'invalid_request', error_description: 'Session expired. Please restart the authorization flow.' }
   }
@@ -349,7 +349,7 @@ export function handlePatientSelect(
     return denyLaunch(params.session, session, { error: 'access_denied', error_description: PRACTITIONER_REQUIRED_MESSAGE }, deps)
   }
 
-  store.update(params.session, { patient: params.patient, needsPatientPicker: false })
+  await store.update(params.session, { patient: params.patient, needsPatientPicker: false })
 
   logger?.info('Patient selected in picker', {
     sessionKey: params.session.slice(0, 8) + '...',
@@ -361,17 +361,17 @@ export function handlePatientSelect(
 }
 
 /** Identity picker submission. The offer check is the authorization. */
-export function handleIdentitySelect(
+export async function handleIdentitySelect(
   params: { session?: string; code?: string; identity?: string },
   deps: CallbackHandlerDeps,
-): SmartProxyResult {
+): Promise<SmartProxyResult> {
   const { store, logger } = deps
 
   if (!params.session || !params.code || !params.identity) {
     return { type: 'error', status: 400, error: 'invalid_request', error_description: 'Missing required parameters (session, code, identity)' }
   }
 
-  const session = store.get(params.session)
+  const session = await store.get(params.session)
   if (!session) {
     return { type: 'error', status: 400, error: 'invalid_request', error_description: 'Session expired. Please restart the authorization flow.' }
   }
@@ -401,7 +401,7 @@ export function handleIdentitySelect(
   }
 
   const patient = extractPatientFromFhirUser(params.identity)
-  store.update(params.session, {
+  await store.update(params.session, {
     fhirUser: params.identity,
     needsIdentityPicker: false,
     identityOffered: undefined,

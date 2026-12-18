@@ -52,7 +52,7 @@ describe('VULN 1 — authorize: redirect_uri allowlist validation', () => {
     expect(result.type === 'error' && result.status).toBe(400)
     expect(result.type === 'error' && result.error).toBe('invalid_request')
     expect(sessionKey).toBeUndefined()
-    expect(store.size()).toBe(0)
+    expect(await store.size()).toBe(0)
   })
 
   test('does not leak a redirect to the attacker host', async () => {
@@ -78,7 +78,7 @@ describe('VULN 1 — authorize: redirect_uri allowlist validation', () => {
 
     expect(result.type).toBe('redirect')
     expect(sessionKey).toBeDefined()
-    const session = store.get(sessionKey!)
+    const session = await store.get(sessionKey!)
     expect(session).not.toBeNull()
     expect(session!.clientRedirectUri).toBe(TEST_REDIRECT_URI)
 
@@ -100,7 +100,7 @@ describe('VULN 1 — authorize: redirect_uri allowlist validation', () => {
     const { result } = await handleAuthorize(makeAuthorizeParams({ redirect_uri: sneaky, aud: AUD }), deps)
 
     expect(result.type).toBe('error')
-    expect(store.size()).toBe(0)
+    expect(await store.size()).toBe(0)
   })
 
   test('when no validator is injected, behaviour is unchanged (backward compatible)', async () => {
@@ -122,7 +122,7 @@ describe('VULN 1 — callback: defense-in-depth redirect_uri re-validation', () 
   test('rejects forwarding the auth code to an unregistered clientRedirectUri', async () => {
     const store = new MemoryStore()
     // A session that somehow carries an attacker redirect (e.g. pre-fix poisoning).
-    store.set('session-key', makeLaunchSession({ ...SESSION, clientRedirectUri: ATTACKER_REDIRECT }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, clientRedirectUri: ATTACKER_REDIRECT }))
 
     const deps = makeCallbackDeps(store, ALLOWLIST)
 
@@ -138,7 +138,7 @@ describe('VULN 1 — callback: defense-in-depth redirect_uri re-validation', () 
 
   test('rejects forwarding an IdP error to an unregistered clientRedirectUri', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, clientRedirectUri: ATTACKER_REDIRECT }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, clientRedirectUri: ATTACKER_REDIRECT }))
 
     const deps = makeCallbackDeps(store, ALLOWLIST)
 
@@ -157,7 +157,7 @@ describe('VULN 1 — callback: defense-in-depth redirect_uri re-validation', () 
 
   test('forwards the code normally when clientRedirectUri is registered', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, clientRedirectUri: TEST_REDIRECT_URI }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, clientRedirectUri: TEST_REDIRECT_URI }))
 
     const deps = makeCallbackDeps(store, ALLOWLIST)
 
@@ -173,11 +173,11 @@ describe('VULN 1 — callback: defense-in-depth redirect_uri re-validation', () 
 })
 
 describe('isRedirectUriRegistered — Keycloak-compatible matching (exact + trailing wildcard)', () => {
-  test('exact match', () => {
+  test('exact match', async () => {
     expect(isRedirectUriRegistered('https://app.example.com/cb', ['https://app.example.com/cb'])).toBe(true)
   })
 
-  test('trailing wildcard matches any path suffix (the dicom-viewer "/*" case)', () => {
+  test('trailing wildcard matches any path suffix (the dicom-viewer "/*" case)', async () => {
     const reg = ['https://dicom.beta.maxhealth.tech/*']
     expect(isRedirectUriRegistered('https://dicom.beta.maxhealth.tech/callback', reg)).toBe(true)
     expect(isRedirectUriRegistered('https://dicom.beta.maxhealth.tech/cb?x=1', reg)).toBe(true)
@@ -185,23 +185,23 @@ describe('isRedirectUriRegistered — Keycloak-compatible matching (exact + trai
     expect(isRedirectUriRegistered('https://dicom.beta.maxhealth.tech', reg)).toBe(true)
   })
 
-  test('trailing wildcard does NOT cross the host boundary', () => {
+  test('trailing wildcard does NOT cross the host boundary', async () => {
     const reg = ['https://app.example.com/*']
     expect(isRedirectUriRegistered('https://app.example.com.evil/cb', reg)).toBe(false)
     expect(isRedirectUriRegistered('https://evil.com/https://app.example.com/', reg)).toBe(false)
   })
 
-  test('a registration WITHOUT a wildcard stays strictly exact (no prefix bypass)', () => {
+  test('a registration WITHOUT a wildcard stays strictly exact (no prefix bypass)', async () => {
     const reg = ['https://app.example.com/cb']
     expect(isRedirectUriRegistered('https://app.example.com/cb.attacker.evil/x', reg)).toBe(false)
     expect(isRedirectUriRegistered('https://app.example.com/cb/extra', reg)).toBe(false)
   })
 
-  test('empty allowlist rejects everything', () => {
+  test('empty allowlist rejects everything', async () => {
     expect(isRedirectUriRegistered('https://app.example.com/cb', [])).toBe(false)
   })
 
-  test('a loopback port wildcard keeps the host: userinfo cannot move the redirect elsewhere', () => {
+  test('a loopback port wildcard keeps the host: userinfo cannot move the redirect elsewhere', async () => {
     const reg = ['http://localhost:*']
     expect(isRedirectUriRegistered('http://localhost:5173/callback', reg)).toBe(true)
     expect(isRedirectUriRegistered('http://localhost:@evil.example/cb', reg)).toBe(false)
@@ -209,18 +209,18 @@ describe('isRedirectUriRegistered — Keycloak-compatible matching (exact + trai
     expect(isRedirectUriRegistered('http://localhost:5173.evil.example/cb', reg)).toBe(false)
   })
 
-  test('a port wildcard is honoured only for loopback hosts (RFC 8252 §7.3)', () => {
+  test('a port wildcard is honoured only for loopback hosts (RFC 8252 §7.3)', async () => {
     expect(isRedirectUriRegistered('https://app.example.com:8443/cb', ['https://app.example.com:*'])).toBe(false)
   })
 
-  test('a path wildcard cannot be left with dot segments', () => {
+  test('a path wildcard cannot be left with dot segments', async () => {
     const reg = ['https://app.example.com/apps/portal/*']
     expect(isRedirectUriRegistered('https://app.example.com/apps/portal/callback', reg)).toBe(true)
     expect(isRedirectUriRegistered('https://app.example.com/apps/portal/../admin/cb', reg)).toBe(false)
     expect(isRedirectUriRegistered('https://app.example.com/apps/portal/%2e%2e/admin/cb', reg)).toBe(false)
   })
 
-  test('a path wildcard refuses userinfo in the candidate', () => {
+  test('a path wildcard refuses userinfo in the candidate', async () => {
     expect(isRedirectUriRegistered('https://user@app.example.com/cb', ['https://app.example.com/*'])).toBe(false)
   })
 })
@@ -228,26 +228,26 @@ describe('isRedirectUriRegistered — Keycloak-compatible matching (exact + trai
 describe('resolvePostLogoutUri', () => {
   const BASE = 'https://proxy.example.com'
 
-  test('an unregistered requested URI is refused, not honoured', () => {
+  test('an unregistered requested URI is refused, not honoured', async () => {
     // Otherwise /logout is an open redirect: ?post_logout_redirect_uri=https://evil.example
     expect(
       resolvePostLogoutUri({ baseUrl: BASE, requested: 'https://evil.example/', registered: ['https://app.example.com/*'] }),
     ).toBe('https://proxy.example.com/')
   })
 
-  test('a registered requested URI is honoured', () => {
+  test('a registered requested URI is honoured', async () => {
     expect(
       resolvePostLogoutUri({ baseUrl: BASE, requested: 'https://app.example.com/cb', registered: ['https://app.example.com/*'] }),
     ).toBe('https://app.example.com/cb')
   })
 
-  test('a session URI wins, and only its origin is used', () => {
+  test('a session URI wins, and only its origin is used', async () => {
     expect(
       resolvePostLogoutUri({ baseUrl: BASE, sessionRedirectUri: 'https://app.example.com/callback?x=1' }),
     ).toBe('https://app.example.com')
   })
 
-  test('the session URI is not overridden by a hostile request param', () => {
+  test('the session URI is not overridden by a hostile request param', async () => {
     expect(
       resolvePostLogoutUri({
         baseUrl: BASE,
@@ -257,12 +257,12 @@ describe('resolvePostLogoutUri', () => {
     ).toBe('https://app.example.com')
   })
 
-  test('nothing usable lands on the proxy, never undefined', () => {
+  test('nothing usable lands on the proxy, never undefined', async () => {
     expect(resolvePostLogoutUri({ baseUrl: BASE })).toBe('https://proxy.example.com/')
     expect(resolvePostLogoutUri({ baseUrl: 'https://proxy.example.com/' })).toBe('https://proxy.example.com/')
   })
 
-  test('a malformed session URI falls back rather than throwing', () => {
+  test('a malformed session URI falls back rather than throwing', async () => {
     expect(resolvePostLogoutUri({ baseUrl: BASE, sessionRedirectUri: 'not-a-url' })).toBe('https://proxy.example.com/')
   })
 })
@@ -277,7 +277,7 @@ describe('resolvePostLogoutUri', () => {
 describe('resolveClientHomeUrl', () => {
   const PROXY = 'https://proxy.example.com'
 
-  test('prefers the registered client_uri, which is the app home by definition', () => {
+  test('prefers the registered client_uri, which is the app home by definition', async () => {
     expect(
       resolveClientHomeUrl({
         clientUri: 'https://app.example.com/welcome',
@@ -287,13 +287,13 @@ describe('resolveClientHomeUrl', () => {
     ).toBe('https://app.example.com/welcome')
   })
 
-  test('falls back to a redirect origin, since the browser already goes there', () => {
+  test('falls back to a redirect origin, since the browser already goes there', async () => {
     expect(
       resolveClientHomeUrl({ redirectUris: ['https://app.example.com/auth/cb'], proxyBaseUrl: PROXY }),
     ).toBe('https://app.example.com')
   })
 
-  test('never answers with the proxy itself, which is the dead end being fixed', () => {
+  test('never answers with the proxy itself, which is the dead end being fixed', async () => {
     expect(
       resolveClientHomeUrl({
         redirectUris: [`${PROXY}/auth/smart-callback`],
@@ -302,7 +302,7 @@ describe('resolveClientHomeUrl', () => {
     ).toBeUndefined()
   })
 
-  test('skips the proxy callback to reach the app behind it', () => {
+  test('skips the proxy callback to reach the app behind it', async () => {
     expect(
       resolveClientHomeUrl({
         redirectUris: [`${PROXY}/auth/smart-callback`, 'https://app.example.com/cb'],
@@ -311,13 +311,13 @@ describe('resolveClientHomeUrl', () => {
     ).toBe('https://app.example.com')
   })
 
-  test('a path wildcard still names the app origin it is anchored to', () => {
+  test('a path wildcard still names the app origin it is anchored to', async () => {
     expect(
       resolveClientHomeUrl({ redirectUris: ['https://app.example.com/*'], proxyBaseUrl: PROXY }),
     ).toBe('https://app.example.com')
   })
 
-  test('a wildcard that is not a whole path segment names no destination', () => {
+  test('a wildcard that is not a whole path segment names no destination', async () => {
     expect(
       resolveClientHomeUrl({
         redirectUris: ['https://app.example.com*', 'https://*.example.com/*', 'https://app.example.com/cb*'],
@@ -326,7 +326,7 @@ describe('resolveClientHomeUrl', () => {
     ).toBeUndefined()
   })
 
-  test('prefers the SMART launch URL over any redirect origin', () => {
+  test('prefers the SMART launch URL over any redirect origin', async () => {
     expect(
       resolveClientHomeUrl({
         launchUrl: 'https://app.example.com',
@@ -336,7 +336,7 @@ describe('resolveClientHomeUrl', () => {
     ).toBe('https://app.example.com/')
   })
 
-  test('skips a proxy callback on a previous proxy host, which is not the app either', () => {
+  test('skips a proxy callback on a previous proxy host, which is not the app either', async () => {
     expect(
       resolveClientHomeUrl({
         redirectUris: ['https://old-proxy.example.org/auth/smart-callback', 'https://app.example.com/*', `${PROXY}/auth/smart-callback`],
@@ -345,13 +345,13 @@ describe('resolveClientHomeUrl', () => {
     ).toBe('https://app.example.com')
   })
 
-  test('rejects a non-http scheme, so a native client cannot put javascript: on the page', () => {
+  test('rejects a non-http scheme, so a native client cannot put javascript: on the page', async () => {
     expect(
       resolveClientHomeUrl({ clientUri: 'javascript:alert(1)', redirectUris: ['myapp://cb'] }),
     ).toBeUndefined()
   })
 
-  test('undefined when there is nothing to offer, so no link beats a wrong one', () => {
+  test('undefined when there is nothing to offer, so no link beats a wrong one', async () => {
     expect(resolveClientHomeUrl({})).toBeUndefined()
     expect(resolveClientHomeUrl({ clientUri: 'not-a-url', redirectUris: [] })).toBeUndefined()
   })
@@ -360,24 +360,24 @@ describe('resolveClientHomeUrl', () => {
 describe('isProxyRoot', () => {
   const PROXY_URLS = ['https://api.proxy.example.com', 'https://proxy.example.com']
 
-  test('the API host and the public site root are the proxy, never an app home', () => {
+  test('the API host and the public site root are the proxy, never an app home', async () => {
     expect(isProxyRoot('https://proxy.example.com', PROXY_URLS)).toBe(true)
     expect(isProxyRoot('https://proxy.example.com/', PROXY_URLS)).toBe(true)
     expect(isProxyRoot('https://api.proxy.example.com', PROXY_URLS)).toBe(true)
   })
 
-  test('an app served under a proxy path is a real home', () => {
+  test('an app served under a proxy path is a real home', async () => {
     expect(isProxyRoot('https://proxy.example.com/apps/patient-portal', PROXY_URLS)).toBe(false)
   })
 
-  test('another host is not the proxy', () => {
+  test('another host is not the proxy', async () => {
     expect(isProxyRoot('https://app.example.com', PROXY_URLS)).toBe(false)
     expect(isProxyRoot(undefined, PROXY_URLS)).toBe(false)
   })
 })
 
 describe('resolveClientHomeUrl with a public site URL', () => {
-  test('skips a redirect origin that is the proxy site root', () => {
+  test('skips a redirect origin that is the proxy site root', async () => {
     expect(
       resolveClientHomeUrl({
         redirectUris: ['https://proxy.example.com/cb', 'https://app.example.com/*'],

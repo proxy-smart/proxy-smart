@@ -13,9 +13,9 @@ import type { LaunchSession } from './types'
 const PATIENT: IdentityCandidate = { reference: 'Patient/1', resourceType: 'Patient' }
 const PRACTITIONER: IdentityCandidate = { reference: 'Practitioner/2', resourceType: 'Practitioner' }
 
-function setup(session: Partial<LaunchSession>, identities: IdentityCandidate[] | Error) {
+async function setup(session: Partial<LaunchSession>, identities: IdentityCandidate[] | Error) {
   const store = new MemoryStore()
-  store.set('session-key', makeLaunchSession({
+  await store.set('session-key', makeLaunchSession({
     clientState: 'abc123',
     clientId: 'some-app',
     scope: 'openid fhirUser',
@@ -38,41 +38,41 @@ const callback = (deps: CallbackHandlerDeps) =>
 
 describe('identity gate', () => {
   test('a human who is only a patient is never asked', async () => {
-    const { store, deps } = setup({ scope: 'openid fhirUser patient/*.rs' }, [PATIENT])
+    const { store, deps } = await setup({ scope: 'openid fhirUser patient/*.rs' }, [PATIENT])
 
     const { result } = await callback(deps)
 
     expect(result.type === 'redirect' && result.url).toContain('app.example.com/callback')
     expect(result.type === 'redirect' && result.url).not.toContain('choose=identity')
-    const updated = store.get('session-key')
+    const updated = await store.get('session-key')
     expect(updated?.fhirUser).toBe('Patient/1')
     expect(updated?.patient).toBe('1')
     expect(updated?.needsPatientPicker).toBe(false)
   })
 
   test('a standalone patient launch resolves to the Patient without asking, even when both exist', async () => {
-    const { store, deps } = setup({ scope: 'openid fhirUser launch/patient' }, [PATIENT, PRACTITIONER])
+    const { store, deps } = await setup({ scope: 'openid fhirUser launch/patient' }, [PATIENT, PRACTITIONER])
 
     const { result } = await callback(deps)
 
     expect(result.type === 'redirect' && result.url).not.toContain('choose=identity')
-    expect(store.get('session-key')?.fhirUser).toBe('Patient/1')
+    expect((await store.get('session-key'))?.fhirUser).toBe('Patient/1')
   })
 
   test('asks when the human holds two identities and the request did not settle it', async () => {
-    const { store, deps } = setup({ scope: 'openid fhirUser user/Patient.rs' }, [PATIENT, PRACTITIONER])
+    const { store, deps } = await setup({ scope: 'openid fhirUser user/Patient.rs' }, [PATIENT, PRACTITIONER])
 
     const { result } = await callback(deps)
 
     expect(result.type).toBe('redirect')
     expect(result.type === 'redirect' && result.url).toContain('/patient-picker/?choose=identity')
-    const updated = store.get('session-key')
+    const updated = await store.get('session-key')
     expect(updated?.needsIdentityPicker).toBe(true)
     expect(updated?.identityOffered).toEqual(['Patient/1', 'Practitioner/2'])
   })
 
   test('never interacts when the client sent prompt=none', async () => {
-    const { store, deps } = setup(
+    const { store, deps } = await setup(
       { scope: 'openid fhirUser user/Patient.rs', prompt: 'none' },
       [PATIENT, PRACTITIONER],
     )
@@ -81,11 +81,11 @@ describe('identity gate', () => {
 
     expect(result.type === 'redirect' && result.url).toContain('app.example.com/callback')
     expect(result.type === 'redirect' && result.url).not.toContain('choose=identity')
-    expect(store.get('session-key')?.needsIdentityPicker).toBeFalsy()
+    expect((await store.get('session-key'))?.needsIdentityPicker).toBeFalsy()
   })
 
   test('an EHR launch resolves to the Practitioner without interrupting it', async () => {
-    const { store, deps } = setup(
+    const { store, deps } = await setup(
       { scope: 'openid fhirUser launch', ehrLaunch: true, patient: '55' },
       [PATIENT, PRACTITIONER],
     )
@@ -93,13 +93,13 @@ describe('identity gate', () => {
     const { result } = await callback(deps)
 
     expect(result.type === 'redirect' && result.url).not.toContain('choose=identity')
-    expect(store.get('session-key')?.fhirUser).toBe('Practitioner/2')
+    expect((await store.get('session-key'))?.fhirUser).toBe('Practitioner/2')
     // The EHR's patient stands: resolving the user must not overwrite the launch context.
-    expect(store.get('session-key')?.patient).toBe('55')
+    expect((await store.get('session-key'))?.patient).toBe('55')
   })
 
   test('a failure to read the Person falls through instead of failing the launch', async () => {
-    const { deps } = setup({ scope: 'openid fhirUser launch/patient' }, new Error('FHIR unreachable'))
+    const { deps } = await setup({ scope: 'openid fhirUser launch/patient' }, new Error('FHIR unreachable'))
 
     const { result } = await callback(deps)
 
@@ -109,7 +109,7 @@ describe('identity gate', () => {
 
   test('a consumer that never wired resolveIdentities is unchanged', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({
+    await store.set('session-key', makeLaunchSession({
       clientState: 'abc123',
       clientId: 'some-app',
       scope: 'openid fhirUser launch/patient',
@@ -124,9 +124,9 @@ describe('identity gate', () => {
 })
 
 describe('handleIdentitySelect', () => {
-  function offered() {
+  async function offered() {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({
+    await store.set('session-key', makeLaunchSession({
       clientState: 'abc123',
       clientId: 'some-app',
       scope: 'openid fhirUser',
@@ -137,43 +137,43 @@ describe('handleIdentitySelect', () => {
     return { store, deps: makeCallbackDeps(store) }
   }
 
-  test('records the choice and forwards the code', () => {
-    const { store, deps } = offered()
+  test('records the choice and forwards the code', async () => {
+    const { store, deps } = await offered()
 
-    const result = handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Practitioner/2' }, deps)
+    const result = await handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Practitioner/2' }, deps)
 
     expect(result.type).toBe('redirect')
-    const updated = store.get('session-key')
+    const updated = await store.get('session-key')
     expect(updated?.fhirUser).toBe('Practitioner/2')
     expect(updated?.needsIdentityPicker).toBe(false)
   })
 
-  test('choosing the Patient identity also establishes the patient context', () => {
-    const { store, deps } = offered()
+  test('choosing the Patient identity also establishes the patient context', async () => {
+    const { store, deps } = await offered()
 
-    handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Patient/1' }, deps)
+    await handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Patient/1' }, deps)
 
-    expect(store.get('session-key')?.patient).toBe('1')
-    expect(store.get('session-key')?.needsPatientPicker).toBe(false)
+    expect((await store.get('session-key'))?.patient).toBe('1')
+    expect((await store.get('session-key'))?.needsPatientPicker).toBe(false)
   })
 
-  test('refuses an identity the session never offered', () => {
-    const { store, deps } = offered()
+  test('refuses an identity the session never offered', async () => {
+    const { store, deps } = await offered()
 
-    const result = handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Practitioner/999' }, deps)
+    const result = await handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Practitioner/999' }, deps)
 
     expect(result.type === 'redirect' && new URL(result.url).searchParams.get('error')).toBe('access_denied')
-    expect(store.get('session-key')).toBeNull()
+    expect(await store.get('session-key')).toBeNull()
   })
 
-  test('a duplicate submission repeats the redirect rather than refusing it', () => {
-    const { store, deps } = offered()
-    handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Patient/1' }, deps)
+  test('a duplicate submission repeats the redirect rather than refusing it', async () => {
+    const { store, deps } = await offered()
+    await handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Patient/1' }, deps)
 
-    const again = handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Patient/1' }, deps)
+    const again = await handleIdentitySelect({ session: 'session-key', code: 'c', identity: 'Patient/1' }, deps)
 
     expect(again.type).toBe('redirect')
-    expect(store.get('session-key')?.fhirUser).toBe('Patient/1')
+    expect((await store.get('session-key'))?.fhirUser).toBe('Patient/1')
   })
 })
 
@@ -181,12 +181,12 @@ describe('a user-level sign-in by a Person linking a Patient and a Practitioner'
   const USER_LEVEL = 'openid fhirUser user/*.rs'
 
   async function signInChoosing(identity: string) {
-    const { store, deps } = setup({ scope: USER_LEVEL, needsPatientPicker: false }, [PATIENT, PRACTITIONER])
+    const { store, deps } = await setup({ scope: USER_LEVEL, needsPatientPicker: false }, [PATIENT, PRACTITIONER])
     const { result } = await callback(deps)
     expect(result.type === 'redirect' && result.url).toContain('choose=identity')
-    expect(store.get('session-key')?.identityOffered).toEqual(['Patient/1', 'Practitioner/2'])
+    expect((await store.get('session-key'))?.identityOffered).toEqual(['Patient/1', 'Practitioner/2'])
 
-    handleIdentitySelect({ session: 'session-key', code: 'auth-code-123', identity }, deps)
+    await handleIdentitySelect({ session: 'session-key', code: 'auth-code-123', identity }, deps)
     return enrichTokenResponse(
       {
         tokenPayload: { sub: 'user-1', fhirUser: 'Person/9' },

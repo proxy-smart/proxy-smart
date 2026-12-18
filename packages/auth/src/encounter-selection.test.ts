@@ -44,33 +44,33 @@ function expectClient(result: SmartProxyResult, code: string): void {
 }
 
 describe('isStandaloneEncounterLaunch', () => {
-  test('is true for launch/encounter without a launch code', () => {
+  test('is true for launch/encounter without a launch code', async () => {
     expect(isStandaloneEncounterLaunch(parseScopes('openid launch/encounter'), false)).toBe(true)
   })
 
-  test('is false when an EHR launch code supplies the context', () => {
+  test('is false when an EHR launch code supplies the context', async () => {
     expect(isStandaloneEncounterLaunch(parseScopes('launch launch/encounter'), true)).toBe(false)
   })
 
-  test('is false without launch/encounter, even for a bare launch scope', () => {
+  test('is false without launch/encounter, even for a bare launch scope', async () => {
     expect(isStandaloneEncounterLaunch(parseScopes('openid launch launch/patient patient/*.rs'), false)).toBe(false)
   })
 })
 
 describe('awaitsEncounterChoice', () => {
-  test('waits once a patient is known and no encounter is set', () => {
+  test('waits once a patient is known and no encounter is set', async () => {
     expect(awaitsEncounterChoice(makeLaunchSession({ ...SESSION, needsEncounterPicker: true, patient: 'p1' }))).toBe(true)
   })
 
-  test('does not wait before a patient is known', () => {
+  test('does not wait before a patient is known', async () => {
     expect(awaitsEncounterChoice(makeLaunchSession({ ...SESSION, needsEncounterPicker: true }))).toBe(false)
   })
 
-  test('does not wait when an encounter is already in context', () => {
+  test('does not wait when an encounter is already in context', async () => {
     expect(awaitsEncounterChoice(makeLaunchSession({ ...SESSION, needsEncounterPicker: true, patient: 'p1', encounter: 'e1' }))).toBe(false)
   })
 
-  test('never waits under prompt=none, which allows no interaction', () => {
+  test('never waits under prompt=none, which allows no interaction', async () => {
     expect(awaitsEncounterChoice(makeLaunchSession({ ...SESSION, needsEncounterPicker: true, patient: 'p1', prompt: 'none' }))).toBe(false)
   })
 })
@@ -82,7 +82,7 @@ describe('handleAuthorize: standalone launch/encounter', () => {
       makeAuthorizeParams({ client_id: 'encounter-app', state: 's', scope, aud: AUD }),
       makeAuthorizeDeps(store),
     )
-    const session = sessionKey ? store.get(sessionKey) : null
+    const session = sessionKey ? await store.get(sessionKey) : null
     if (!session) throw new Error('expected an intercepted session')
     return session
   }
@@ -103,17 +103,17 @@ describe('handleAuthorize: standalone launch/encounter', () => {
 describe('handleCallback: encounter step', () => {
   test('a patient user is sent to the encounter picker once the patient resolves', async () => {
     const store = new MemoryStore()
-    store.set('k1', makeLaunchSession({ ...SESSION, needsPatientPicker: true, needsEncounterPicker: true, fhirUser: 'Patient/p1' }))
+    await store.set('k1', makeLaunchSession({ ...SESSION, needsPatientPicker: true, needsEncounterPicker: true, fhirUser: 'Patient/p1' }))
 
     const { result } = await handleCallback({ state: 'k1', code: 'c1' }, makeCallbackDeps(store))
 
     expectEncounterPicker(result, 'k1', 'c1')
-    expect(store.get('k1')?.patient).toBe('p1')
+    expect((await store.get('k1'))?.patient).toBe('p1')
   })
 
   test('an EHR-supplied encounter skips the picker', async () => {
     const store = new MemoryStore()
-    store.set('k2', makeLaunchSession({ ...SESSION, needsEncounterPicker: true, patient: 'p1', encounter: 'e1' }))
+    await store.set('k2', makeLaunchSession({ ...SESSION, needsEncounterPicker: true, patient: 'p1', encounter: 'e1' }))
 
     const { result } = await handleCallback({ state: 'k2', code: 'c2' }, makeCallbackDeps(store))
 
@@ -122,7 +122,7 @@ describe('handleCallback: encounter step', () => {
 
   test('prompt=none forwards without asking', async () => {
     const store = new MemoryStore()
-    store.set('k3', makeLaunchSession({ ...SESSION, needsEncounterPicker: true, patient: 'p1', prompt: 'none' }))
+    await store.set('k3', makeLaunchSession({ ...SESSION, needsEncounterPicker: true, patient: 'p1', prompt: 'none' }))
 
     const { result } = await handleCallback({ state: 'k3', code: 'c3' }, makeCallbackDeps(store))
 
@@ -131,137 +131,137 @@ describe('handleCallback: encounter step', () => {
 })
 
 describe('handlePatientSelect: hands over to the encounter step', () => {
-  test('a chosen patient leads to the encounter picker when launch/encounter was asked for', () => {
+  test('a chosen patient leads to the encounter picker when launch/encounter was asked for', async () => {
     const store = new MemoryStore()
-    store.set('k4', makeLaunchSession({ ...SESSION, needsPatientPicker: true, pickerAllowed: true, needsEncounterPicker: true }))
+    await store.set('k4', makeLaunchSession({ ...SESSION, needsPatientPicker: true, pickerAllowed: true, needsEncounterPicker: true }))
 
-    const result = handlePatientSelect({ session: 'k4', code: 'c4', patient: 'p9' }, makeCallbackDeps(store))
+    const result = await handlePatientSelect({ session: 'k4', code: 'c4', patient: 'p9' }, makeCallbackDeps(store))
 
     expectEncounterPicker(result, 'k4', 'c4')
-    expect(store.get('k4')?.patient).toBe('p9')
+    expect((await store.get('k4'))?.patient).toBe('p9')
   })
 
-  test('a repeated submission returns to the encounter picker while it is still pending', () => {
+  test('a repeated submission returns to the encounter picker while it is still pending', async () => {
     const store = new MemoryStore()
-    store.set('k5', makeLaunchSession({ ...SESSION, needsPatientPicker: false, patient: 'p9', needsEncounterPicker: true }))
+    await store.set('k5', makeLaunchSession({ ...SESSION, needsPatientPicker: false, patient: 'p9', needsEncounterPicker: true }))
 
-    const result = handlePatientSelect({ session: 'k5', code: 'c5', patient: 'p9' }, makeCallbackDeps(store))
+    const result = await handlePatientSelect({ session: 'k5', code: 'c5', patient: 'p9' }, makeCallbackDeps(store))
 
     expectEncounterPicker(result, 'k5', 'c5')
   })
 
-  test('a session the practitioner gate never cleared cannot set a patient', () => {
+  test('a session the practitioner gate never cleared cannot set a patient', async () => {
     const store = new MemoryStore()
-    store.set('k6', makeLaunchSession({ ...SESSION, needsPatientPicker: true }))
+    await store.set('k6', makeLaunchSession({ ...SESSION, needsPatientPicker: true }))
 
-    const result = handlePatientSelect({ session: 'k6', code: 'c6', patient: 'someone-else' }, makeCallbackDeps(store))
+    const result = await handlePatientSelect({ session: 'k6', code: 'c6', patient: 'someone-else' }, makeCallbackDeps(store))
 
     expect(redirectUrl(result).searchParams.get('error')).toBe('access_denied')
-    expect(store.get('k6')).toBeNull()
+    expect(await store.get('k6')).toBeNull()
   })
 })
 
 describe('handleIdentitySelect: hands over to the encounter step', () => {
-  test('choosing the patient identity leads to the encounter picker', () => {
+  test('choosing the patient identity leads to the encounter picker', async () => {
     const store = new MemoryStore()
-    store.set('k7', makeLaunchSession({
+    await store.set('k7', makeLaunchSession({
       ...SESSION,
       needsIdentityPicker: true,
       identityOffered: ['Patient/p1', 'Practitioner/d1'],
       needsEncounterPicker: true,
     }))
 
-    const result = handleIdentitySelect({ session: 'k7', code: 'c7', identity: 'Patient/p1' }, makeCallbackDeps(store))
+    const result = await handleIdentitySelect({ session: 'k7', code: 'c7', identity: 'Patient/p1' }, makeCallbackDeps(store))
 
     expectEncounterPicker(result, 'k7', 'c7')
   })
 })
 
 describe('handleEncounterSelect', () => {
-  function pending(overrides: Partial<LaunchSession> = {}): MemoryStore {
+  async function pending(overrides: Partial<LaunchSession> = {}): Promise<MemoryStore> {
     const store = new MemoryStore()
-    store.set('k', makeLaunchSession({ ...SESSION, needsEncounterPicker: true, patient: 'p1', encounterOffered: ['e1', 'e2'], ...overrides }))
+    await store.set('k', makeLaunchSession({ ...SESSION, needsEncounterPicker: true, patient: 'p1', encounterOffered: ['e1', 'e2'], ...overrides }))
     return store
   }
 
-  test('binds an offered encounter and forwards the code', () => {
-    const store = pending()
+  test('binds an offered encounter and forwards the code', async () => {
+    const store = await pending()
 
-    const result = handleEncounterSelect({ session: 'k', code: 'c', encounter: 'e2' }, makeCallbackDeps(store))
+    const result = await handleEncounterSelect({ session: 'k', code: 'c', encounter: 'e2' }, makeCallbackDeps(store))
 
     expectClient(result, 'c')
-    const session = store.get('k')
+    const session = await store.get('k')
     expect(session?.encounter).toBe('e2')
     expect(session?.needsEncounterPicker).toBe(false)
     expect(session?.encounterOffered).toBeUndefined()
   })
 
-  test('accepts a typed reference to an offered encounter', () => {
-    const store = pending()
+  test('accepts a typed reference to an offered encounter', async () => {
+    const store = await pending()
 
-    handleEncounterSelect({ session: 'k', code: 'c', encounter: 'Encounter/e1' }, makeCallbackDeps(store))
+    await handleEncounterSelect({ session: 'k', code: 'c', encounter: 'Encounter/e1' }, makeCallbackDeps(store))
 
-    expect(store.get('k')?.encounter).toBe('e1')
+    expect((await store.get('k'))?.encounter).toBe('e1')
   })
 
-  test('refuses an encounter that was not offered for this patient', () => {
-    const store = pending()
+  test('refuses an encounter that was not offered for this patient', async () => {
+    const store = await pending()
 
-    const result = handleEncounterSelect({ session: 'k', code: 'c', encounter: 'someone-elses' }, makeCallbackDeps(store))
+    const result = await handleEncounterSelect({ session: 'k', code: 'c', encounter: 'someone-elses' }, makeCallbackDeps(store))
 
     expect(redirectUrl(result).searchParams.get('error')).toBe('access_denied')
     expect(redirectUrl(result).searchParams.has('code')).toBe(false)
-    expect(store.get('k')).toBeNull()
+    expect(await store.get('k')).toBeNull()
   })
 
-  test('proceeds without an encounter when none could be offered', () => {
-    const store = pending({ encounterOffered: [] })
+  test('proceeds without an encounter when none could be offered', async () => {
+    const store = await pending({ encounterOffered: [] })
 
-    const result = handleEncounterSelect({ session: 'k', code: 'c' }, makeCallbackDeps(store))
+    const result = await handleEncounterSelect({ session: 'k', code: 'c' }, makeCallbackDeps(store))
 
     expectClient(result, 'c')
-    expect(store.get('k')?.encounter).toBeUndefined()
-    expect(store.get('k')?.needsEncounterPicker).toBe(false)
+    expect((await store.get('k'))?.encounter).toBeUndefined()
+    expect((await store.get('k'))?.needsEncounterPicker).toBe(false)
   })
 
-  test('requires a choice when encounters were offered', () => {
-    const store = pending()
+  test('requires a choice when encounters were offered', async () => {
+    const store = await pending()
 
-    const result = handleEncounterSelect({ session: 'k', code: 'c' }, makeCallbackDeps(store))
+    const result = await handleEncounterSelect({ session: 'k', code: 'c' }, makeCallbackDeps(store))
 
     expect(result.type === 'error' && result.status).toBe(400)
-    expect(store.get('k')?.needsEncounterPicker).toBe(true)
+    expect((await store.get('k'))?.needsEncounterPicker).toBe(true)
   })
 
-  test('refuses before a patient is in context', () => {
-    const store = pending({ patient: undefined })
+  test('refuses before a patient is in context', async () => {
+    const store = await pending({ patient: undefined })
 
-    const result = handleEncounterSelect({ session: 'k', code: 'c', encounter: 'e1' }, makeCallbackDeps(store))
+    const result = await handleEncounterSelect({ session: 'k', code: 'c', encounter: 'e1' }, makeCallbackDeps(store))
 
     expect(result.type === 'error' && result.status).toBe(400)
   })
 
-  test('repeats the client redirect after the choice was made', () => {
-    const store = pending({ needsEncounterPicker: false, encounter: 'e1', encounterOffered: undefined })
+  test('repeats the client redirect after the choice was made', async () => {
+    const store = await pending({ needsEncounterPicker: false, encounter: 'e1', encounterOffered: undefined })
 
-    const result = handleEncounterSelect({ session: 'k', code: 'c', encounter: 'e2' }, makeCallbackDeps(store))
+    const result = await handleEncounterSelect({ session: 'k', code: 'c', encounter: 'e2' }, makeCallbackDeps(store))
 
     expectClient(result, 'c')
-    expect(store.get('k')?.encounter).toBe('e1')
+    expect((await store.get('k'))?.encounter).toBe('e1')
   })
 
-  test('rejects a missing session or code', () => {
-    const store = pending()
-    expect(handleEncounterSelect({ code: 'c', encounter: 'e1' }, makeCallbackDeps(store)).type).toBe('error')
-    expect(handleEncounterSelect({ session: 'k', encounter: 'e1' }, makeCallbackDeps(store)).type).toBe('error')
+  test('rejects a missing session or code', async () => {
+    const store = await pending()
+    expect((await handleEncounterSelect({ code: 'c', encounter: 'e1' }, makeCallbackDeps(store))).type).toBe('error')
+    expect((await handleEncounterSelect({ session: 'k', encounter: 'e1' }, makeCallbackDeps(store))).type).toBe('error')
   })
 
-  test('rejects an expired session', () => {
-    const result = handleEncounterSelect({ session: 'gone', code: 'c', encounter: 'e1' }, makeCallbackDeps(new MemoryStore()))
+  test('rejects an expired session', async () => {
+    const result = await handleEncounterSelect({ session: 'gone', code: 'c', encounter: 'e1' }, makeCallbackDeps(new MemoryStore()))
     expect(result.type === 'error' && result.status).toBe(400)
   })
 
-  test('the default picker path is the patient picker bundle in encounter mode', () => {
+  test('the default picker path is the patient picker bundle in encounter mode', async () => {
     expect(DEFAULT_ENCOUNTER_PICKER_PATH).toBe('/patient-picker/?choose=encounter')
   })
 })

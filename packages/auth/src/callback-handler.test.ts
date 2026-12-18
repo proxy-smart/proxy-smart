@@ -43,7 +43,7 @@ const SESSION = {
 describe('callback-handler: patient picker gate', () => {
   test('Practitioner found only by autoResolvePatient reaches the picker', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true }))
 
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
@@ -58,14 +58,14 @@ describe('callback-handler: patient picker gate', () => {
     const { result } = await handleCallback({ state: 'session-key', code: 'auth-code-123' }, deps)
 
     expect(result.type === 'redirect' && result.url).toContain('/patient-picker/')
-    expect(store.get('session-key')?.fhirUser).toBe('Practitioner/example-practitioner')
-    expect(store.get('session-key')?.userSub).toBe('user-1')
+    expect((await store.get('session-key'))?.fhirUser).toBe('Practitioner/example-practitioner')
+    expect((await store.get('session-key'))?.userSub).toBe('user-1')
   })
 
   test('Patient user: skips picker when autoResolvePatient succeeds', async () => {
     const store = new MemoryStore()
     const session = makeLaunchSession({ ...SESSION, needsPatientPicker: true })
-    store.set('session-key', session)
+    await store.set('session-key', session)
 
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
@@ -82,7 +82,7 @@ describe('callback-handler: patient picker gate', () => {
     expect(result.type === 'redirect' && result.url).not.toContain('patient-picker')
 
     // Session should have patient set
-    const updated = store.get('session-key')
+    const updated = await store.get('session-key')
     expect(updated?.patient).toBe('jonas-berger')
     expect(updated?.needsPatientPicker).toBe(false)
   })
@@ -94,7 +94,7 @@ describe('callback-handler: patient picker gate', () => {
       needsPatientPicker: true,
       fhirUser: 'Patient/jonas-berger', // This is populated from Keycloak protocol mapper
     })
-    store.set('session-key', session)
+    await store.set('session-key', session)
 
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
@@ -112,7 +112,7 @@ describe('callback-handler: patient picker gate', () => {
     expect(result.type === 'redirect' && result.url).not.toContain('patient-picker')
 
     // Session should have patient auto-resolved from fhirUser
-    const updated = store.get('session-key')
+    const updated = await store.get('session-key')
     expect(updated?.patient).toBe('jonas-berger')
     expect(updated?.needsPatientPicker).toBe(false)
   })
@@ -124,7 +124,7 @@ describe('callback-handler: patient picker gate', () => {
       needsPatientPicker: true,
       fhirUser: 'Patient/jonas-berger',
     })
-    store.set('session-key', session)
+    await store.set('session-key', session)
 
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
@@ -140,7 +140,7 @@ describe('callback-handler: patient picker gate', () => {
     expect(result.type === 'redirect' && result.url).toContain('app.example.com/callback')
     expect(result.type === 'redirect' && result.url).not.toContain('patient-picker')
 
-    const updated = store.get('session-key')
+    const updated = await store.get('session-key')
     expect(updated?.patient).toBe('jonas-berger')
     expect(updated?.needsPatientPicker).toBe(false)
   })
@@ -152,7 +152,7 @@ describe('callback-handler: patient picker gate', () => {
       needsPatientPicker: true,
       fhirUser: 'Practitioner/example-practitioner',
     })
-    store.set('session-key', session)
+    await store.set('session-key', session)
 
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
@@ -180,7 +180,7 @@ describe('callback-handler: patient picker gate', () => {
       needsPatientPicker: true,
       // No fhirUser set
     })
-    store.set('session-key', session)
+    await store.set('session-key', session)
 
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
@@ -192,13 +192,13 @@ describe('callback-handler: patient picker gate', () => {
     const { result } = await handleCallback(params, deps)
 
     expect(refusal(result)).toBe('access_denied')
-    expect(store.get('session-key')).toBeNull()
+    expect(await store.get('session-key')).toBeNull()
   })
 
   test('Practitioner: the picker is cleared on the session, not merely redirected to', async () => {
     // `pickerAllowed` is what /auth/patient-search checks, so the gate must record its decision.
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'Practitioner/dr-smith' }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'Practitioner/dr-smith' }))
 
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
@@ -209,7 +209,7 @@ describe('callback-handler: patient picker gate', () => {
     const { result } = await handleCallback({ state: 'session-key', code: 'auth-code-123' }, deps)
 
     expect(result.type).toBe('redirect')
-    expect(store.get('session-key')?.pickerAllowed).toBe(true)
+    expect((await store.get('session-key'))?.pickerAllowed).toBe(true)
   })
 })
 
@@ -223,7 +223,7 @@ describe('callback-handler: Person fhirUser reaches the token endpoint', () => {
    */
   test('Person: forwards to the client instead of refusing with 403', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'Person/1007' }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'Person/1007' }))
 
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
@@ -240,19 +240,19 @@ describe('callback-handler: Person fhirUser reaches the token endpoint', () => {
 
   test('Person: never gets picker access, since it resolves to its OWN patient downstream', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'Person/1007' }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'Person/1007' }))
 
     const deps: CallbackHandlerDeps = { config: BASE_CONFIG, store, autoResolvePatient: async () => null }
     await handleCallback({ state: 'session-key', code: 'auth-code-123' }, deps)
 
     // The directory stays practitioner-only; deferring must not hand out `pickerAllowed`.
-    expect(store.get('session-key')?.pickerAllowed).toBeUndefined()
-    expect(store.get('session-key')?.needsPatientPicker).toBe(false)
+    expect((await store.get('session-key'))?.pickerAllowed).toBeUndefined()
+    expect((await store.get('session-key'))?.needsPatientPicker).toBe(false)
   })
 
   test('Person as an absolute reference is recognised too', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({
+    await store.set('session-key', makeLaunchSession({
       ...SESSION,
       needsPatientPicker: true,
       fhirUser: 'https://fhir.example.com/Person/1007',
@@ -268,19 +268,19 @@ describe('callback-handler: Person fhirUser reaches the token endpoint', () => {
   test('no fhirUser at all: refused as an unfinished sign-up, not as a missing practitioner role', async () => {
     // The account was never linked to a patient record, which the user can fix themselves.
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: undefined }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: undefined }))
 
     const deps: CallbackHandlerDeps = { config: BASE_CONFIG, store, autoResolvePatient: async () => null }
     const { result } = await handleCallback({ state: 'session-key', code: 'auth-code-123' }, deps)
 
     expect(refusal(result)).toBe('access_denied')
     expect(result.type === 'redirect' && new URL(result.url).searchParams.get('error_description')).toBe(ACCOUNT_NOT_LINKED_MESSAGE)
-    expect(store.get('session-key')).toBeNull()
+    expect(await store.get('session-key')).toBeNull()
   })
 
   test('identity the host could not look up: deferred to the token endpoint, not refused as unlinked', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: undefined }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: undefined }))
 
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
@@ -294,7 +294,7 @@ describe('callback-handler: Person fhirUser reaches the token endpoint', () => {
 
     expect(result.type).toBe('redirect')
     expect(result.type === 'redirect' && result.url).toContain('app.example.com/callback')
-    expect(store.get('session-key')?.pickerAllowed).toBeUndefined()
+    expect((await store.get('session-key'))?.pickerAllowed).toBeUndefined()
   })
 
   test('RelatedPerson is NOT a Person: still refused, because the token endpoint cannot place it', async () => {
@@ -304,7 +304,7 @@ describe('callback-handler: Person fhirUser reaches the token endpoint', () => {
      * which SMART forbids — the EHR SHALL establish a patient in context.
      */
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'RelatedPerson/carer-9' }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'RelatedPerson/carer-9' }))
 
     const deps: CallbackHandlerDeps = { config: BASE_CONFIG, store, autoResolvePatient: async () => null }
     const { result } = await handleCallback({ state: 'session-key', code: 'auth-code-123' }, deps)
@@ -317,28 +317,28 @@ describe('callback-handler: Person fhirUser reaches the token endpoint', () => {
   test('a resolved patient still wins over deferral', async () => {
     // Deferral is the fallback for an unplaceable identity, not a bypass of real context.
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'Person/1007' }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, needsPatientPicker: true, fhirUser: 'Person/1007' }))
 
     const deps: CallbackHandlerDeps = { config: BASE_CONFIG, store, autoResolvePatient: async () => '1008' }
     const { result } = await handleCallback({ state: 'session-key', code: 'auth-code-123' }, deps)
 
     expect(result.type).toBe('redirect')
-    expect(store.get('session-key')?.patient).toBe('1008')
-    expect(store.get('session-key')?.needsPatientPicker).toBe(false)
+    expect((await store.get('session-key'))?.patient).toBe('1008')
+    expect((await store.get('session-key'))?.needsPatientPicker).toBe(false)
   })
 })
 
 describe('handlePatientSelect: duplicate submission guard', () => {
-  test('returns redirect idempotently when patient already selected', () => {
+  test('returns redirect idempotently when patient already selected', async () => {
     const store = new MemoryStore()
     const session = makeLaunchSession({
       ...SESSION,
       needsPatientPicker: false,
       patient: 'test-patient-123',
     })
-    store.set('session-key', session)
+    await store.set('session-key', session)
 
-    const result = handlePatientSelect(
+    const result = await handlePatientSelect(
       { session: 'session-key', code: 'auth-code-456', patient: 'different-patient' },
       { config: BASE_CONFIG, store },
     )
@@ -350,16 +350,16 @@ describe('handlePatientSelect: duplicate submission guard', () => {
     expect(result.type === 'redirect' && result.url).toContain('state=abc123')
 
     // Patient should remain unchanged
-    const updated = store.get('session-key')
+    const updated = await store.get('session-key')
     expect(updated?.patient).toBe('test-patient-123')
   })
 
-  test('allows selection when patient has not been chosen yet', () => {
+  test('allows selection when patient has not been chosen yet', async () => {
     const store = new MemoryStore()
     const session = makeLaunchSession({ ...SESSION, needsPatientPicker: true, pickerAllowed: true })
-    store.set('session-key', session)
+    await store.set('session-key', session)
 
-    const result = handlePatientSelect(
+    const result = await handlePatientSelect(
       { session: 'session-key', code: 'auth-code-789', patient: 'new-patient' },
       { config: BASE_CONFIG, store },
     )
@@ -367,15 +367,15 @@ describe('handlePatientSelect: duplicate submission guard', () => {
     expect(result.type).toBe('redirect')
     expect(result.type === 'redirect' && result.url).toContain('app.example.com/callback')
 
-    const updated = store.get('session-key')
+    const updated = await store.get('session-key')
     expect(updated?.patient).toBe('new-patient')
     expect(updated?.needsPatientPicker).toBe(false)
   })
 
-  test('returns error for expired session', () => {
+  test('returns error for expired session', async () => {
     const store = new MemoryStore()
 
-    const result = handlePatientSelect(
+    const result = await handlePatientSelect(
       { session: 'nonexistent', code: 'auth-code', patient: 'patient-1' },
       { config: BASE_CONFIG, store },
     )
@@ -390,7 +390,7 @@ describe('callback-handler: a client that does not admit the user', () => {
 
   test('is refused with access_denied before the code reaches the client', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession(STANDALONE))
+    await store.set('session-key', makeLaunchSession(STANDALONE))
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,
       store,
@@ -401,12 +401,12 @@ describe('callback-handler: a client that does not admit the user', () => {
 
     expect(refusal(result)).toBe('access_denied')
     expect(result.type === 'redirect' && new URL(result.url).searchParams.get('code')).toBeNull()
-    expect(store.get('session-key')).toBeNull()
+    expect(await store.get('session-key')).toBeNull()
   })
 
   test('continues to the client when the user is admitted', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession(STANDALONE))
+    await store.set('session-key', makeLaunchSession(STANDALONE))
     const seen: CallbackParams[] = []
     const deps: CallbackHandlerDeps = {
       config: BASE_CONFIG,

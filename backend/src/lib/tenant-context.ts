@@ -41,6 +41,12 @@ export function fromTenantStorageKey(stored: string): string | null {
   return stored.startsWith(prefix) ? stored.slice(prefix.length) : null
 }
 
+/** tenantStorageKey, or null for a key that already names a tenant's storage and so could reach another tenant's row. */
+export function ownTenantStorageKey(key: string): string | null {
+  const stored = tenantStorageKey(key)
+  return fromTenantStorageKey(stored) === key ? stored : null
+}
+
 /** The current tenant's keys among `keys`, without the tenant prefix. */
 export function ownTenantKeys(keys: Iterable<string>): string[] {
   const prefix = tenantKey('')

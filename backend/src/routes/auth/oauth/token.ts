@@ -191,14 +191,14 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
     const grantType = bodyObj.grant_type
 
     if (grantType === 'authorization_code') {
-      const redemption = verifyCodeRedemption({ clientId: clientIdForSession, redirectUri: clientRedirectUri, code: authCode }, smartDeps)
+      const redemption = await verifyCodeRedemption({ clientId: clientIdForSession, redirectUri: clientRedirectUri, code: authCode }, smartDeps)
       if (!redemption.ok) return oauthError(set, 400, redemption.error, redemption.description)
     }
 
-    const rewrittenUri = getRewrittenRedirectUri(clientIdForSession, clientRedirectUri, authCode, smartDeps)
+    const rewrittenUri = await getRewrittenRedirectUri(clientIdForSession, clientRedirectUri, authCode, smartDeps)
     // RFC 8707: Keycloak answers ERROR_NOT_MATCHING unless the resource captured at /authorize is re-sent.
-    const sessionAud = getSessionAudience(clientIdForSession, clientRedirectUri, authCode, smartDeps)
-    const sessionResources = grantType === 'authorization_code' ? getSessionResources(clientIdForSession, clientRedirectUri, authCode, smartDeps) : []
+    const sessionAud = await getSessionAudience(clientIdForSession, clientRedirectUri, authCode, smartDeps)
+    const sessionResources = grantType === 'authorization_code' ? await getSessionResources(clientIdForSession, clientRedirectUri, authCode, smartDeps) : []
 
     const requestedResource = bodyObj.resource
     if (grantType === 'client_credentials') {

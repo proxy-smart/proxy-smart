@@ -2,7 +2,7 @@
  * @proxy-smart/auth — In-Memory Launch Context Store
  *
  * Map-backed session store with TTL-based expiration.
- * Suitable for single-node deployments. For HA, implement ILaunchContextStore with Redis.
+ * Suitable for a single instance; several instances behind a load balancer need a shared ILaunchContextStore.
  */
 
 import type { LaunchSession, SmartProxyLogger } from '../types'
@@ -25,7 +25,7 @@ export class MemoryStore implements ILaunchContextStore {
     }
   }
 
-  set(key: string, session: LaunchSession): void {
+  async set(key: string, session: LaunchSession): Promise<void> {
     this.store.set(key, {
       session,
       expiresAt: Date.now() + this.ttlMs,
@@ -33,7 +33,7 @@ export class MemoryStore implements ILaunchContextStore {
     this.logger?.debug('Launch session stored', { key: key.slice(0, 8) + '...', clientId: session.clientId })
   }
 
-  get(key: string): LaunchSession | null {
+  async get(key: string): Promise<LaunchSession | null> {
     const entry = this.store.get(key)
     if (!entry) return null
     if (Date.now() > entry.expiresAt) {
@@ -44,7 +44,7 @@ export class MemoryStore implements ILaunchContextStore {
     return entry.session
   }
 
-  update(key: string, partial: Partial<LaunchSession>): boolean {
+  async update(key: string, partial: Partial<LaunchSession>): Promise<boolean> {
     const entry = this.store.get(key)
     if (!entry || Date.now() > entry.expiresAt) {
       if (entry) this.store.delete(key)
@@ -54,22 +54,19 @@ export class MemoryStore implements ILaunchContextStore {
     return true
   }
 
-  delete(key: string): boolean {
+  async delete(key: string): Promise<boolean> {
     return this.store.delete(key)
   }
 
-  find(predicate: (session: LaunchSession, key: string) => boolean): [string, LaunchSession] | null {
+  async findByAuthCode(authCodeHash: string): Promise<[string, LaunchSession] | null> {
     const now = Date.now()
     for (const [key, entry] of this.store) {
-      if (now > entry.expiresAt) continue
-      if (predicate(entry.session, key)) {
-        return [key, entry.session]
-      }
+      if (now <= entry.expiresAt && entry.session.authCodeHash === authCodeHash) return [key, entry.session]
     }
     return null
   }
 
-  size(): number {
+  async size(): Promise<number> {
     return this.store.size
   }
 

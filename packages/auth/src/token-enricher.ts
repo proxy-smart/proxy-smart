@@ -50,18 +50,18 @@ export interface TokenEnrichInput {
 }
 
 /** The launch session a token exchange belongs to, found by the authorization code it carries. */
-function findCodeSession(
+async function findCodeSession(
   store: ILaunchContextStore,
   clientId: string | undefined,
   clientRedirectUri: string | undefined,
   code: string | undefined,
-): [string, LaunchSession] | null {
+): Promise<[string, LaunchSession] | null> {
   if (!clientId || !code) return null
-  const codeHash = hashAuthCode(code)
-  return store.find(
-    s => s.authCodeHash === codeHash && s.clientId === clientId
-      && (!clientRedirectUri || s.clientRedirectUri === clientRedirectUri),
-  )
+  const found = await store.findByAuthCode(hashAuthCode(code))
+  if (!found) return null
+  const [, session] = found
+  const sameRequest = session.clientId === clientId && (!clientRedirectUri || session.clientRedirectUri === clientRedirectUri)
+  return sameRequest ? found : null
 }
 
 const isPerson = (fhirUser: string | undefined) => !!fhirUser && getFhirUserResourceType(fhirUser) === 'Person'
@@ -78,10 +78,10 @@ function identityChosenFor(tokenFhirUser: string | undefined, sessionFhirUser: s
  * Looks up the session store, applies scope-gated enrichment, and consumes the session.
  * Returns only the enrichment fields to add to the token response — the caller merges them.
  */
-export function enrichTokenResponse(
+export async function enrichTokenResponse(
   input: TokenEnrichInput,
   deps: TokenEnricherDeps,
-): TokenEnrichment {
+): Promise<TokenEnrichment> {
   const { store, logger } = deps
   const enrichment: TokenEnrichment = {}
 
@@ -90,10 +90,10 @@ export function enrichTokenResponse(
   // ── Session lookup by the authorization code being exchanged ──────────
   let sessionContext: LaunchSession | null = null
   {
-    const found = findCodeSession(store, input.clientId, input.redirectUri, input.code)
+    const found = await findCodeSession(store, input.clientId, input.redirectUri, input.code)
     if (found) {
       const [key, session] = found
-      store.delete(key) // Consume — single use
+      await store.delete(key)
       const launchUser = session.launchSub
       if (launchUser && launchUser !== input.tokenPayload.sub) {
         logger?.warn('Token enrichment: launch context issued to a different user, not applied', {
@@ -190,15 +190,14 @@ export function isProxyCallbackUri(uri: string, config: SmartProxyConfig): boole
  * RFC 6749 §4.1.3 for codes the proxy intercepted. Keycloak only ever saw the proxy callback, so
  * the app's own redirect_uri is compared here; a code the proxy never forwarded is left to the IdP.
  */
-export function verifyCodeRedemption(input: CodeRedemption, deps: TokenEnricherDeps): CodeRedemptionCheck {
+export async function verifyCodeRedemption(input: CodeRedemption, deps: TokenEnricherDeps): Promise<CodeRedemptionCheck> {
   const { config, store } = deps
   if (input.redirectUri && isProxyCallbackUri(input.redirectUri, config)) {
     return { ok: false, error: 'invalid_grant', description: 'redirect_uri does not match the authorization request' }
   }
   if (!input.code) return { ok: true }
 
-  const codeHash = hashAuthCode(input.code)
-  const intercepted = store.find(s => s.authCodeHash === codeHash)
+  const intercepted = await store.findByAuthCode(hashAuthCode(input.code))
   if (!intercepted) return { ok: true }
 
   const [, session] = intercepted
@@ -218,18 +217,18 @@ export function verifyCodeRedemption(input: CodeRedemption, deps: TokenEnricherD
  * not the client's. This function checks if a session exists and returns
  * the rewritten URI, or null if no rewrite is needed.
  */
-export function getRewrittenRedirectUri(
+export async function getRewrittenRedirectUri(
   clientId: string | undefined,
   clientRedirectUri: string | undefined,
   code: string | undefined,
   deps: TokenEnricherDeps,
-): string | null {
+): Promise<string | null> {
   if (!clientRedirectUri) return null
 
   const { store, config, logger } = deps
   const callbackPath = config.callbackPath ?? DEFAULT_CALLBACK_PATH
 
-  const matchingSession = findCodeSession(store, clientId, clientRedirectUri, code)
+  const matchingSession = await findCodeSession(store, clientId, clientRedirectUri, code)
 
   if (matchingSession) {
     const proxyCallbackUri = `${config.baseUrl}${callbackPath}`
@@ -250,31 +249,31 @@ export function getRewrittenRedirectUri(
  * invalid_target / not-matching). Returns null when no SMART session matches or
  * the session carried no aud.
  */
-export function getSessionAudience(
+export async function getSessionAudience(
   clientId: string | undefined,
   clientRedirectUri: string | undefined,
   code: string | undefined,
   deps: TokenEnricherDeps,
-): string | null {
-  return codeSession(clientId, clientRedirectUri, code, deps)?.aud ?? null
+): Promise<string | null> {
+  return (await codeSession(clientId, clientRedirectUri, code, deps))?.aud ?? null
 }
 
 /** The RFC 8707 resources the code's authorization named besides its `aud`; read before the code is redeemed. */
-export function getSessionResources(
+export async function getSessionResources(
   clientId: string | undefined,
   clientRedirectUri: string | undefined,
   code: string | undefined,
   deps: TokenEnricherDeps,
-): string[] {
-  return codeSession(clientId, clientRedirectUri, code, deps)?.resources ?? []
+): Promise<string[]> {
+  return (await codeSession(clientId, clientRedirectUri, code, deps))?.resources ?? []
 }
 
-function codeSession(
+async function codeSession(
   clientId: string | undefined,
   clientRedirectUri: string | undefined,
   code: string | undefined,
   deps: TokenEnricherDeps,
-): LaunchSession | null {
+): Promise<LaunchSession | null> {
   if (!clientRedirectUri) return null
-  return findCodeSession(deps.store, clientId, clientRedirectUri, code)?.[1] ?? null
+  return (await findCodeSession(deps.store, clientId, clientRedirectUri, code))?.[1] ?? null
 }

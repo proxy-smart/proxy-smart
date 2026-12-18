@@ -65,11 +65,14 @@ configuration:
   node, not only on the node that issued the token
 - `client_assertion_jti`: spent `private_key_jwt` assertion ids (a SHA-256 digest of client id and
   `jti`), so an assertion replayed to another node is refused
+- `smart_launch_session`: the SMART authorization session between `/authorize`, the identity
+  provider's callback, the pickers and the token exchange, so each of those requests may reach any
+  node; sessions expire after 10 minutes
 
 Rows carry an expiry and are purged every minute. Each node also keeps what it wrote or read in
-memory, and keeps serving from memory if the database becomes unreachable. Without a database both
+memory, and keeps serving from memory if the database becomes unreachable. Without a database these
 stores are per-process, and a deployment with more than one backend node then needs sticky routing
-for introspection and loses cross-node replay protection.
+for sign-in and introspection and loses cross-node replay protection.
 
 ## Client addresses and rate limiting
 

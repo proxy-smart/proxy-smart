@@ -70,7 +70,7 @@ import { authRoutes } from '../src/routes/auth'
 import { launchContextStore, type LaunchSession } from '../src/lib/launch-context-store'
 import { makeLaunchSession } from '@proxy-smart/auth/testing'
 
-function createSession(overrides?: Partial<LaunchSession>): [string, LaunchSession] {
+async function createSession(overrides?: Partial<LaunchSession>): Promise<[string, LaunchSession]> {
   const key = crypto.randomUUID()
   const session = makeLaunchSession({
     clientRedirectUri: REGISTERED_REDIRECT,
@@ -80,7 +80,7 @@ function createSession(overrides?: Partial<LaunchSession>): [string, LaunchSessi
     patient: 'Patient/123',
     ...overrides,
   })
-  launchContextStore.set(key, session)
+  await launchContextStore.set(key, session)
   return [key, session]
 }
 
@@ -109,7 +109,7 @@ describe('VULN 1 — redirect_uri allowlist (backend wiring)', () => {
     const data = await jsonBody(res, OAuthErrorBody)
     expect(data.error).toBe('invalid_request')
     // No session should have been created for the attacker URI.
-    expect(launchContextStore.size()).toBe(0)
+    expect(await launchContextStore.size()).toBe(0)
   })
 
   it('GET /auth/authorize shows a browser a page, not JSON, for an unregistered redirect_uri', async () => {
@@ -132,7 +132,7 @@ describe('VULN 1 — redirect_uri allowlist (backend wiring)', () => {
     const page = await authRoutes.handle(testRequest(url, { headers: { accept: 'text/html' } }))
     expect(page.status).toBe(503)
     expect(page.headers.get('content-type')).toContain('text/html')
-    expect(launchContextStore.size()).toBe(0)
+    expect(await launchContextStore.size()).toBe(0)
   })
 
   it('GET /auth/authorize accepts a registered redirect_uri and intercepts normally', async () => {
@@ -144,11 +144,11 @@ describe('VULN 1 — redirect_uri allowlist (backend wiring)', () => {
     const kcUrl = new URL(res.headers.get('location')!)
     // Interception preserved: KC gets the proxy callback, a session exists.
     expect(kcUrl.searchParams.get('redirect_uri')).toBe(`${TEST_BASE_URL}/auth/smart-callback`)
-    expect(launchContextStore.size()).toBe(1)
+    expect(await launchContextStore.size()).toBe(1)
   })
 
   it('GET /auth/smart-callback refuses to forward the code to an unregistered stored redirect_uri', async () => {
-    const [sessionKey] = createSession({ clientRedirectUri: ATTACKER_REDIRECT })
+    const [sessionKey] = await createSession({ clientRedirectUri: ATTACKER_REDIRECT })
 
     const res = await authRoutes.handle(testRequest(
       `/auth/smart-callback?code=stolen-code&state=${sessionKey}`
@@ -161,7 +161,7 @@ describe('VULN 1 — redirect_uri allowlist (backend wiring)', () => {
   })
 
   it('GET /auth/smart-callback forwards the code to a registered stored redirect_uri', async () => {
-    const [sessionKey] = createSession({ clientRedirectUri: REGISTERED_REDIRECT })
+    const [sessionKey] = await createSession({ clientRedirectUri: REGISTERED_REDIRECT })
 
     const res = await authRoutes.handle(testRequest(
       `/auth/smart-callback?code=good-code&state=${sessionKey}`
