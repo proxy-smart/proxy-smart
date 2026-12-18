@@ -104,7 +104,7 @@ describe('token introspection conformance', () => {
   describe('the launch context it repeats', () => {
     async function issueWith(code: string, session: Record<string, unknown>, jti: string): Promise<Record<string, unknown>> {
       issuedJti = jti
-      launchContextStore.set(crypto.randomUUID(), {
+      await launchContextStore.set(crypto.randomUUID(), {
         clientRedirectUri: REDIRECT,
         clientState: 's',
         clientId: CLIENT_ID,

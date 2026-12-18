@@ -57,7 +57,7 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
 
   // ── Identity picker (→ the same React app, in its identity mode) ──
   .get('/identity-options', async ({ query, set }) => {
-    const found = findPickerSession(query.session)
+    const found = await findPickerSession(query.session)
     if (!found.ok) {
       set.status = found.status
       return pickerErrorBody(found)
@@ -75,7 +75,7 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
   })
 
   .post('/identity-select', async ({ body, headers }) => {
-    return pickerSubmissionResponse(handleIdentitySelect(body, await launchStepDeps()), headers['content-type'])
+    return pickerSubmissionResponse(await handleIdentitySelect(body, await launchStepDeps()), headers['content-type'])
   }, {
     body: IdentitySelectBody,
     detail: { summary: 'Identity Selection', description: 'Records which of the signed-in person’s identities this launch is for.', tags: ['authentication'] }
@@ -92,7 +92,7 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
       }))
     }
 
-    const session = smartStore.get(sessionKey)
+    const session = await smartStore.get(sessionKey)
     if (!session) {
       return redirect(pickerUrl({
         error: 'session_expired',
@@ -102,13 +102,13 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
 
     // Same gate as the search endpoint: the picker UI is only for users cleared to use it.
     if (!session.pickerAllowed && session.needsPatientPicker) {
-      const denied = denyLaunch(sessionKey, session, { error: 'access_denied', error_description: PRACTITIONER_REQUIRED_MESSAGE }, await launchStepDeps())
+      const denied = await denyLaunch(sessionKey, session, { error: 'access_denied', error_description: PRACTITIONER_REQUIRED_MESSAGE }, await launchStepDeps())
       return pickerSubmissionResponse(denied, undefined)
     }
 
     // Already chosen (e.g. browser back): resume where the launch is, encounter step or client.
     if (!session.needsPatientPicker && session.patient) {
-      return pickerSubmissionResponse(continueLaunch(sessionKey, code, await launchStepDeps()), undefined)
+      return pickerSubmissionResponse(await continueLaunch(sessionKey, code, await launchStepDeps()), undefined)
     }
 
     return redirect(pickerUrl({
@@ -122,7 +122,7 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
   })
 
   .post('/patient-select', async ({ body, headers }) => {
-    return pickerSubmissionResponse(handlePatientSelect(body, await launchStepDeps()), headers['content-type'])
+    return pickerSubmissionResponse(await handlePatientSelect(body, await launchStepDeps()), headers['content-type'])
   }, {
     body: PatientSelectBody,
     detail: { summary: 'Patient Picker Submission', description: 'Receives patient selection from the picker UI.', tags: ['authentication'] }
@@ -130,7 +130,7 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
 
   // ── Patient search (session-validated, for patient picker SPA) ────────
   .get('/patient-search', async ({ query, set }) => {
-    const found = findPickerSession(query.session)
+    const found = await findPickerSession(query.session)
     if (!found.ok) {
       set.status = found.status
       return pickerErrorBody(found)
@@ -165,7 +165,7 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
 
   // ── Encounter picker: the patient in context's encounters, newest first ──
   .get('/encounter-search', async ({ query, set }) => {
-    const found = findPickerSession(query.session)
+    const found = await findPickerSession(query.session)
     if (!found.ok) {
       set.status = found.status
       return pickerErrorBody(found)
@@ -190,7 +190,7 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
 
     const { status, body } = upstream.value
     if (status >= 200 && status < 300) {
-      smartStore.update(key, { encounterOffered: resourceIdsInBundle(body, 'Encounter') })
+      await smartStore.update(key, { encounterOffered: resourceIdsInBundle(body, 'Encounter') })
     }
     return fhirJson(status, body)
   }, {
@@ -198,7 +198,7 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
   })
 
   .post('/encounter-select', async ({ body, headers }) => {
-    return pickerSubmissionResponse(handleEncounterSelect(body, await launchStepDeps()), headers['content-type'])
+    return pickerSubmissionResponse(await handleEncounterSelect(body, await launchStepDeps()), headers['content-type'])
   }, {
     body: EncounterSelectBody,
     detail: { summary: 'Encounter Picker Submission', description: 'Records the encounter chosen for a standalone launch/encounter, or proceeds without one when the patient has none.', tags: ['authentication'] }
@@ -207,7 +207,7 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
   // ── Brand context (session-validated, for patient picker theming) ─────
   // The launching org's brand COLOUR for theming the picker; not the SMART User-access Brand.
   .get('/brand-context', async ({ query, set }) => {
-    const found = findPickerSession(query.session)
+    const found = await findPickerSession(query.session)
     if (!found.ok) {
       set.status = found.status
       return pickerErrorBody(found)

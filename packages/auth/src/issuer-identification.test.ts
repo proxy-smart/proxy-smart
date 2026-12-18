@@ -67,7 +67,7 @@ describe('callback interception for proxy-issued resources', () => {
     expect(url.searchParams.get('redirect_uri')).toBe(`${TEST_BASE_URL}${CALLBACK_PATH}`)
     expect(url.searchParams.get('state')).toBe(sessionKey)
     // The client's own state is preserved for the eventual redirect back.
-    expect(store.get(sessionKey!)?.clientState).toBe('client-state-123')
+    expect((await store.get(sessionKey!))?.clientState).toBe('client-state-123')
   })
 
   test('intercepts any client the IdP lets return to the proxy, whatever the resource', async () => {
@@ -202,7 +202,7 @@ describe('callback interception for proxy-issued resources', () => {
 describe('RFC 9207 — iss on every authorization response', () => {
   test('success redirect carries iss equal to the advertised issuer, verbatim', async () => {
     const store = new MemoryStore()
-    store.set('sess-1', makeLaunchSession(SESSION))
+    await store.set('sess-1', makeLaunchSession(SESSION))
 
     const { result } = await handleCallback({ state: 'sess-1', code: 'auth-code' }, makeCallbackDeps(store, { config: CONFIG }))
 
@@ -217,7 +217,7 @@ describe('RFC 9207 — iss on every authorization response', () => {
 
   test('error redirect carries iss too (RFC 9207 §2)', async () => {
     const store = new MemoryStore()
-    store.set('sess-2', makeLaunchSession(SESSION))
+    await store.set('sess-2', makeLaunchSession(SESSION))
 
     const { result } = await handleCallback(
       { state: 'sess-2', error: 'access_denied', error_description: 'User said no' },
@@ -230,11 +230,11 @@ describe('RFC 9207 — iss on every authorization response', () => {
     expect(url.searchParams.get('iss')).toBe(TEST_BASE_URL)
   })
 
-  test('patient picker redirect carries iss', () => {
+  test('patient picker redirect carries iss', async () => {
     const store = new MemoryStore()
-    store.set('sess-3', makeLaunchSession({ ...SESSION, needsPatientPicker: true, pickerAllowed: true }))
+    await store.set('sess-3', makeLaunchSession({ ...SESSION, needsPatientPicker: true, pickerAllowed: true }))
 
-    const result = handlePatientSelect(
+    const result = await handlePatientSelect(
       { session: 'sess-3', code: 'auth-code', patient: 'Patient/123' },
       makeCallbackDeps(store, { config: CONFIG }),
     )
@@ -243,11 +243,11 @@ describe('RFC 9207 — iss on every authorization response', () => {
     expect(new URL(result.url).searchParams.get('iss')).toBe(TEST_BASE_URL)
   })
 
-  test('duplicate picker submission still carries iss', () => {
+  test('duplicate picker submission still carries iss', async () => {
     const store = new MemoryStore()
-    store.set('sess-4', makeLaunchSession({ ...SESSION, needsPatientPicker: false, patient: 'Patient/123' }))
+    await store.set('sess-4', makeLaunchSession({ ...SESSION, needsPatientPicker: false, patient: 'Patient/123' }))
 
-    const result = handlePatientSelect(
+    const result = await handlePatientSelect(
       { session: 'sess-4', code: 'auth-code', patient: 'Patient/123' },
       makeCallbackDeps(store, { config: CONFIG }),
     )

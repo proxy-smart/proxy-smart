@@ -24,20 +24,20 @@ const FHIR_BASE = 'https://proxy.example.com/proxy-smart-backend/hapi-fhir-serve
 const SESSION = { needsPatientPicker: false, authCodeHash: hashAuthCode(AUTH_CODE) }
 
 describe('RFC 8707 - token endpoint resolves session aud', () => {
-  it('returns the session.aud for a matching SMART session', () => {
+  it('returns the session.aud for a matching SMART session', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
 
-    const aud = getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, AUTH_CODE, { config: CONFIG, store })
+    const aud = await getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, AUTH_CODE, { config: CONFIG, store })
 
     expect(aud).toBe(FHIR_BASE)
   })
 
-  it('returns null when no SMART session matches', () => {
+  it('returns null when no SMART session matches', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
 
-    const aud = getSessionAudience('unknown-client', TEST_REDIRECT_URI, AUTH_CODE, { config: CONFIG, store })
+    const aud = await getSessionAudience('unknown-client', TEST_REDIRECT_URI, AUTH_CODE, { config: CONFIG, store })
 
     expect(aud).toBeNull()
   })

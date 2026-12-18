@@ -164,7 +164,7 @@ function createMockAccessToken(claims?: Record<string, unknown>): string {
 }
 
 /** Create a session manually for testing endpoints that expect one */
-function createTestSession(overrides?: Partial<LaunchSession>): [string, LaunchSession] {
+async function createTestSession(overrides?: Partial<LaunchSession>): Promise<[string, LaunchSession]> {
   const key = crypto.randomUUID()
   const session = makeLaunchSession({
     clientRedirectUri: TEST_CLIENT_REDIRECT,
@@ -173,7 +173,7 @@ function createTestSession(overrides?: Partial<LaunchSession>): [string, LaunchS
     aud: TEST_FHIR_BASE,
     ...overrides,
   })
-  launchContextStore.set(key, session)
+  await launchContextStore.set(key, session)
   return [key, session]
 }
 
@@ -227,7 +227,7 @@ describe('SMART Launch Flow Integration', () => {
       expect(sessionKey).toMatch(/^[0-9a-f-]{36}$/)
 
       // Verify session was stored with the original redirect_uri and state
-      const session = launchContextStore.get(sessionKey)
+      const session = await launchContextStore.get(sessionKey)
       expect(session).not.toBeNull()
       expect(session!.clientRedirectUri).toBe(TEST_CLIENT_REDIRECT)
       expect(session!.clientState).toBe('my-state')
@@ -246,7 +246,7 @@ describe('SMART Launch Flow Integration', () => {
       expect(kcUrl.searchParams.get('redirect_uri')).toBe(`${TEST_BASE_URL}/auth/smart-callback`)
 
       const sessionKey = kcUrl.searchParams.get('state')!
-      const session = launchContextStore.get(sessionKey)
+      const session = await launchContextStore.get(sessionKey)
       expect(session).not.toBeNull()
       expect(session!.clientState).toBe('ehr-state')
     })
@@ -265,7 +265,7 @@ describe('SMART Launch Flow Integration', () => {
       // state should pass through unchanged
       expect(kcUrl.searchParams.get('state')).toBe('plain-state')
       // No session created
-      expect(launchContextStore.size()).toBe(0)
+      expect(await launchContextStore.size()).toBe(0)
     })
 
     it('does NOT intercept when redirect_uri is missing', async () => {
@@ -276,7 +276,7 @@ describe('SMART Launch Flow Integration', () => {
       // Should still redirect to KC (just no interception)
       expect(res.status).toBe(302)
       // No session created because redirect_uri was empty
-      expect(launchContextStore.size()).toBe(0)
+      expect(await launchContextStore.size()).toBe(0)
     })
 
     it('preserves PKCE code_challenge in session for passthrough', async () => {
@@ -289,7 +289,7 @@ describe('SMART Launch Flow Integration', () => {
       const kcUrl = new URL(location)
       const sessionKey = kcUrl.searchParams.get('state')!
 
-      const session = launchContextStore.get(sessionKey)
+      const session = await launchContextStore.get(sessionKey)
       expect(session).not.toBeNull()
       expect(session!.codeChallenge).toBe(PKCE_CHALLENGE)
       expect(session!.codeChallengeMethod).toBe('S256')
@@ -317,7 +317,7 @@ describe('SMART Launch Flow Integration', () => {
       const kcUrl = new URL(location)
       const sessionKey = kcUrl.searchParams.get('state')!
 
-      const session = launchContextStore.get(sessionKey)
+      const session = await launchContextStore.get(sessionKey)
       expect(session).not.toBeNull()
       expect(session!.patient).toBe(TEST_PATIENT_ID)
       expect(session!.encounter).toBe(TEST_ENCOUNTER_ID)
@@ -336,7 +336,7 @@ describe('SMART Launch Flow Integration', () => {
       const location = res.headers.get('location')!
       const sessionKey = new URL(location).searchParams.get('state')!
 
-      const session = launchContextStore.get(sessionKey)
+      const session = await launchContextStore.get(sessionKey)
       expect(session!.needsPatientPicker).toBe(true)
     })
   })
@@ -347,7 +347,7 @@ describe('SMART Launch Flow Integration', () => {
 
   describe('GET /auth/smart-callback — session resolution', () => {
     it('redirects to client with code and original state when session is valid', async () => {
-      const [sessionKey] = createTestSession({ needsPatientPicker: false, patient: TEST_PATIENT_ID })
+      const [sessionKey] = await createTestSession({ needsPatientPicker: false, patient: TEST_PATIENT_ID })
 
       const res = await authRoutes.handle(testRequest(
         `/auth/smart-callback?code=auth-code-xyz&state=${sessionKey}`
@@ -383,7 +383,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it('forwards KC errors to client redirect_uri with original state', async () => {
-      const [sessionKey] = createTestSession()
+      const [sessionKey] = await createTestSession()
 
       const res = await authRoutes.handle(testRequest(
         `/auth/smart-callback?error=access_denied&error_description=User+denied+consent&state=${sessionKey}`
@@ -397,12 +397,12 @@ describe('SMART Launch Flow Integration', () => {
       expect(location.searchParams.get('state')).toBe('original-state-abc')
 
       // Session should be consumed (deleted) after error forwarding
-      expect(launchContextStore.get(sessionKey)).toBeNull()
+      expect(await launchContextStore.get(sessionKey)).toBeNull()
     })
 
     it('redirects to patient picker when needsPatientPicker=true and no patient set', async () => {
       // A practitioner: the picker is theirs alone, so the fixture must say who the user is.
-      const [sessionKey] = createTestSession({ needsPatientPicker: true, fhirUser: 'Practitioner/dr-smith' })
+      const [sessionKey] = await createTestSession({ needsPatientPicker: true, fhirUser: 'Practitioner/dr-smith' })
 
       const res = await authRoutes.handle(testRequest(
         `/auth/smart-callback?code=picker-code&state=${sessionKey}`
@@ -417,7 +417,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it('does NOT redirect to picker when needsPatientPicker=true but patient already set', async () => {
-      const [sessionKey] = createTestSession({
+      const [sessionKey] = await createTestSession({
         needsPatientPicker: true,
         patient: 'Patient/already-set',
       })
@@ -434,7 +434,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it('returns 400 when code is missing and no error', async () => {
-      const [sessionKey] = createTestSession()
+      const [sessionKey] = await createTestSession()
 
       const res = await authRoutes.handle(testRequest(
         `/auth/smart-callback?state=${sessionKey}`
@@ -448,7 +448,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it('auto-resolves patient and skips picker when fhirUser is Patient/*', async () => {
-      const [sessionKey] = createTestSession({ needsPatientPicker: true })
+      const [sessionKey] = await createTestSession({ needsPatientPicker: true })
 
       // Simulate a Patient user logging in — auto-resolve returns their patient ID
       mockAutoResolvePatient = async () => 'jane-123'
@@ -464,7 +464,7 @@ describe('SMART Launch Flow Integration', () => {
       expect(location.searchParams.get('code')).toBe('patient-code')
 
       // Session should have patient auto-set
-      const updatedSession = launchContextStore.get(sessionKey)
+      const updatedSession = await launchContextStore.get(sessionKey)
       expect(updatedSession?.patient).toBe('jane-123')
       expect(updatedSession?.needsPatientPicker).toBe(false)
 
@@ -473,7 +473,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it('falls through to picker when the user is a practitioner', async () => {
-      const [sessionKey] = createTestSession({ needsPatientPicker: true, fhirUser: 'Practitioner/dr-smith' })
+      const [sessionKey] = await createTestSession({ needsPatientPicker: true, fhirUser: 'Practitioner/dr-smith' })
 
       // Practitioner user — auto-resolve returns null (not a Patient)
       mockAutoResolvePatient = async () => null
@@ -494,7 +494,7 @@ describe('SMART Launch Flow Integration', () => {
        * THE HOLE. An identity we cannot place used to reach a searchable directory of every patient.
        * "No resolved patient" is not evidence of being a clinician, so this now fails closed.
        */
-      const [sessionKey] = createTestSession({ needsPatientPicker: true })
+      const [sessionKey] = await createTestSession({ needsPatientPicker: true })
       mockAutoResolvePatient = async () => null
 
       const res = await authRoutes.handle(testRequest(
@@ -509,7 +509,7 @@ describe('SMART Launch Flow Integration', () => {
       expect(location.searchParams.get('state')).toBe('original-state-abc')
       expect(location.searchParams.get('iss')).toBe(TEST_BASE_URL)
       expect(location.searchParams.has('code')).toBe(false)
-      expect(launchContextStore.get(sessionKey)).toBeNull()
+      expect(await launchContextStore.get(sessionKey)).toBeNull()
     })
   })
 
@@ -520,7 +520,7 @@ describe('SMART Launch Flow Integration', () => {
   describe('Patient Picker — GET & POST /auth/patient-select', () => {
     it('GET redirects to patient picker app when the session was cleared for it', async () => {
       // `pickerAllowed` is what the callback gate sets after establishing a practitioner.
-      const [sessionKey] = createTestSession({ needsPatientPicker: true, pickerAllowed: true })
+      const [sessionKey] = await createTestSession({ needsPatientPicker: true, pickerAllowed: true })
 
       const res = await authRoutes.handle(testRequest(
         `/auth/patient-select?session=${sessionKey}&code=the-code`
@@ -544,7 +544,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it('GET redirects to patient-picker with error when code param is missing', async () => {
-      const [sessionKey] = createTestSession()
+      const [sessionKey] = await createTestSession()
       const res = await authRoutes.handle(testRequest(
         `/auth/patient-select?session=${sessionKey}`
       ))
@@ -557,7 +557,7 @@ describe('SMART Launch Flow Integration', () => {
 
     it('GET refuses the picker app when the session was never cleared for it', async () => {
       // Defence in depth: the gate lives in the callback, and this endpoint does not take its word.
-      const [sessionKey] = createTestSession({ needsPatientPicker: true })
+      const [sessionKey] = await createTestSession({ needsPatientPicker: true })
 
       const res = await authRoutes.handle(testRequest(
         `/auth/patient-select?session=${sessionKey}&code=the-code`
@@ -568,7 +568,7 @@ describe('SMART Launch Flow Integration', () => {
       expect(`${location.origin}${location.pathname}`).toBe(TEST_CLIENT_REDIRECT)
       expect(location.searchParams.get('error')).toBe('access_denied')
       expect(location.searchParams.get('state')).toBe('original-state-abc')
-      expect(launchContextStore.get(sessionKey)).toBeNull()
+      expect(await launchContextStore.get(sessionKey)).toBeNull()
     })
 
     it('GET redirects to patient-picker with error when session is expired/invalid', async () => {
@@ -584,7 +584,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it('POST updates session with patient and redirects to client', async () => {
-      const [sessionKey] = createTestSession({ needsPatientPicker: true, pickerAllowed: true })
+      const [sessionKey] = await createTestSession({ needsPatientPicker: true, pickerAllowed: true })
 
       const formBody = new URLSearchParams({
         session: sessionKey,
@@ -605,7 +605,7 @@ describe('SMART Launch Flow Integration', () => {
       expect(location.searchParams.get('state')).toBe('original-state-abc')
 
       // Verify session was updated
-      const session = launchContextStore.get(sessionKey)
+      const session = await launchContextStore.get(sessionKey)
       expect(session).not.toBeNull()
       expect(session!.patient).toBe(TEST_PATIENT_ID)
       expect(session!.needsPatientPicker).toBe(false)
@@ -627,7 +627,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it('POST returns 400 when patient is missing', async () => {
-      const [sessionKey] = createTestSession()
+      const [sessionKey] = await createTestSession()
       const formBody = new URLSearchParams({
         session: sessionKey,
         code: 'abc',
@@ -667,7 +667,7 @@ describe('SMART Launch Flow Integration', () => {
     // These tests share mutable state via launchContextStore and must run sequentially
     it.serial('enriches token response with patient from session (launch/patient scope)', async () => {
       // Create a session that would exist after /smart-callback
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('kc-auth-code'),
         patient: TEST_PATIENT_ID,
         needsPatientPicker: false,
@@ -702,7 +702,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('enriches with encounter when launch/encounter scope is granted', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('kc-auth-code-enc'),
         patient: TEST_PATIENT_ID,
         encounter: TEST_ENCOUNTER_ID,
@@ -738,7 +738,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('does NOT emit patient when launch/patient scope is not granted', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('kc-auth-code-noscope'),
         patient: TEST_PATIENT_ID,
         needsPatientPicker: false,
@@ -773,7 +773,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('consumes session after token exchange (no reuse)', async () => {
-      const [sessionKey] = createTestSession({
+      const [sessionKey] = await createTestSession({
         authCodeHash: hashAuthCode('consume-test-code'),
         patient: TEST_PATIENT_ID,
         needsPatientPicker: false,
@@ -805,7 +805,7 @@ describe('SMART Launch Flow Integration', () => {
       expect(data1.patient).toBe(TEST_PATIENT_LOGICAL_ID)
 
       // Session should be consumed (deleted)
-      expect(launchContextStore.get(sessionKey)).toBeNull()
+      expect(await launchContextStore.get(sessionKey)).toBeNull()
 
       // Second call — session gone, no patient enrichment
       const res2 = await authRoutes.handle(testRequest('/auth/token', {
@@ -819,7 +819,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('rewrites redirect_uri to proxy callback for KC token exchange', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('rewrite-test-code'),
         patient: TEST_PATIENT_ID,
         needsPatientPicker: false,
@@ -922,13 +922,13 @@ describe('SMART Launch Flow Integration', () => {
       const REDIRECT_A = 'http://app-a.local/callback'
       const REDIRECT_B = 'http://app-b.local/callback'
 
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('code-a'),
         clientRedirectUri: REDIRECT_A,
         patient: 'Patient/alice',
         needsPatientPicker: false,
       })
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('code-b'),
         clientRedirectUri: REDIRECT_B,
         patient: 'Patient/bob',
@@ -973,13 +973,13 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('two sessions for different clients with same redirect_uri resolve independently', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('code-x'),
         clientId: 'client-x',
         patient: 'Patient/x-patient',
         needsPatientPicker: false,
       })
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('code-y'),
         clientId: 'client-y',
         patient: 'Patient/y-patient',
@@ -1040,7 +1040,7 @@ describe('SMART Launch Flow Integration', () => {
        * The real resolver writes fhirUser onto the session while looking for a patient
        * (kc-session-resolver), and the picker gate reads it. Simulate a practitioner signing in.
        */
-      launchContextStore.update(sessionKey, { fhirUser: 'Practitioner/dr-smith' })
+      await launchContextStore.update(sessionKey, { fhirUser: 'Practitioner/dr-smith' })
 
       // Step 2: Simulate KC callback to /smart-callback with auth code
       const callbackRes = await authRoutes.handle(testRequest(
@@ -1092,7 +1092,7 @@ describe('SMART Launch Flow Integration', () => {
       expect(tokenData.access_token).toBeTruthy()
 
       // Session should be consumed
-      expect(launchContextStore.get(sessionKey)).toBeNull()
+      expect(await launchContextStore.get(sessionKey)).toBeNull()
     })
 
     it.serial('EHR launch: authorize with code → callback → token with pre-populated context', async () => {
@@ -1114,7 +1114,7 @@ describe('SMART Launch Flow Integration', () => {
       const sessionKey = kcRedirect.searchParams.get('state')!
 
       // Verify session has pre-populated context and no picker needed
-      const session = launchContextStore.get(sessionKey)!
+      const session = (await launchContextStore.get(sessionKey))!
       expect(session.patient).toBe(TEST_PATIENT_ID)
       expect(session.encounter).toBe(TEST_ENCOUNTER_ID)
       expect(session.needsPatientPicker).toBe(false)
@@ -1268,7 +1268,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('refuses a token whose patient-level grant never found a patient', async () => {
-      createTestSession({ authCodeHash: hashAuthCode('deferred-code'), needsPatientPicker: false, fhirUser: 'Person/9' })
+      await createTestSession({ authCodeHash: hashAuthCode('deferred-code'), needsPatientPicker: false, fhirUser: 'Person/9' })
       mockFetchFn = createKcReachableFetch({
         access_token: createMockAccessToken({ smart_scope: 'openid patient/*.rs', fhirUser: 'Practitioner/dr-smith' }),
         token_type: 'Bearer',
@@ -1296,7 +1296,7 @@ describe('SMART Launch Flow Integration', () => {
   describe('Edge cases — bug detection', () => {
     it.serial('client state with special characters is preserved correctly', async () => {
       const specialState = 'state=with&special/chars?and#fragment'
-      const [sessionKey] = createTestSession({
+      const [sessionKey] = await createTestSession({
         clientState: specialState,
         needsPatientPicker: false,
         patient: TEST_PATIENT_ID,
@@ -1312,7 +1312,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('empty client state is handled gracefully', async () => {
-      const [sessionKey] = createTestSession({
+      const [sessionKey] = await createTestSession({
         clientState: '',
         needsPatientPicker: false,
         patient: TEST_PATIENT_ID,
@@ -1329,7 +1329,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('refuses an intercepted code redeemed without naming its client', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('no-client-id'), patient: TEST_PATIENT_ID, needsPatientPicker: false })
 
       const mockToken = createMockAccessToken({ smart_scope: 'openid' })
@@ -1359,7 +1359,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('refuses an intercepted code redeemed without its redirect_uri', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('no-redirect-uri'), patient: TEST_PATIENT_ID, needsPatientPicker: false })
 
       const mockToken = createMockAccessToken({ smart_scope: 'openid' })
@@ -1388,7 +1388,7 @@ describe('SMART Launch Flow Integration', () => {
 
     it.serial('scope with launch (EHR) emits patient from session', async () => {
       // "launch" scope (without /patient) should also gate patient emission
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('launch-scope-test'),
         patient: TEST_PATIENT_ID,
         needsPatientPicker: false,
@@ -1422,7 +1422,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('handles launch/encounter scope for EHR launch context', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('encounter-only'),
         encounter: TEST_ENCOUNTER_ID,
         needsPatientPicker: false,
@@ -1456,7 +1456,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('intent, tenant, smart_style_url are passed through without scope gating', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('extras-test'),
         patient: TEST_PATIENT_ID,
         intent: 'order-review',
@@ -1496,7 +1496,7 @@ describe('SMART Launch Flow Integration', () => {
     it.serial('fhirUser-to-patient derivation when session has no patient but token has Patient/ fhirUser', async () => {
       // Patient portal scenario: fhirUser is Patient/123, no explicit patient in session
       // Should derive patient from fhirUser
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('fhir-user-derive'),
         needsPatientPicker: false,
         // No patient set in session
@@ -1533,7 +1533,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('fhirUser derivation does NOT trigger for Practitioner/ references', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('no-derive-practitioner'),
         needsPatientPicker: false,
         // No patient set
@@ -1596,8 +1596,8 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('sessions for the same client and redirect URI each go only to the exchange of their own code', async () => {
-      createTestSession({ authCodeHash: hashAuthCode('code-first'), patient: 'Patient/first', needsPatientPicker: false })
-      createTestSession({ authCodeHash: hashAuthCode('code-second'), patient: 'Patient/second', needsPatientPicker: false })
+      await createTestSession({ authCodeHash: hashAuthCode('code-first'), patient: 'Patient/first', needsPatientPicker: false })
+      await createTestSession({ authCodeHash: hashAuthCode('code-second'), patient: 'Patient/second', needsPatientPicker: false })
 
       const mockToken = createMockAccessToken({ smart_scope: 'openid launch/patient' })
       mockFetchFn = createKcReachableFetch({
@@ -1627,7 +1627,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it.serial('needPatientBanner boolean false is correctly included in token response', async () => {
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('banner-test'),
         patient: TEST_PATIENT_ID,
         needPatientBanner: false, // explicitly false
@@ -1663,7 +1663,7 @@ describe('SMART Launch Flow Integration', () => {
 
     it.serial('fhirContext JSON is parsed and included in token response', async () => {
       const fhirContext = JSON.stringify([{ reference: 'ImagingStudy/img-001' }])
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('fhir-context-test'),
         patient: TEST_PATIENT_ID,
         fhirContext,
@@ -1701,7 +1701,7 @@ describe('SMART Launch Flow Integration', () => {
         { canonical: 'http://example.org/Questionnaire/phq-9|1.0', type: 'Questionnaire' },
         { identifier: { system: 'urn:oid:2.16.840.1.113883.19.5', value: 'ORD-77' }, type: 'ServiceRequest', role: 'https://example.org/role/order' },
       ]
-      createTestSession({
+      await createTestSession({
         authCodeHash: hashAuthCode('fhir-context-22'),
         patient: TEST_PATIENT_ID,
         fhirContext: JSON.stringify(entries),
@@ -1781,13 +1781,13 @@ describe('SMART Launch Flow Integration', () => {
     it('authorize marks a standalone launch/encounter request for both pickers', async () => {
       const res = await authRoutes.handle(testRequest(authorizeUrl('s')))
       const sessionKey = new URL(res.headers.get('location')!).searchParams.get('state')!
-      const session = launchContextStore.get(sessionKey)
+      const session = await launchContextStore.get(sessionKey)
       expect(session?.needsPatientPicker).toBe(true)
       expect(session?.needsEncounterPicker).toBe(true)
     })
 
     it('encounter search asks upstream for the session patient only, newest first and bounded', async () => {
-      const [sessionKey] = createTestSession({ scope: ENCOUNTER_SCOPE, patient: TEST_PATIENT_ID, needsEncounterPicker: true })
+      const [sessionKey] = await createTestSession({ scope: ENCOUNTER_SCOPE, patient: TEST_PATIENT_ID, needsEncounterPicker: true })
 
       const res = await authRoutes.handle(testRequest(`/auth/encounter-search?session=${sessionKey}&patient=someone-else`))
 
@@ -1800,12 +1800,12 @@ describe('SMART Launch Flow Integration', () => {
       expect(upstream.searchParams.get('_sort')).toBe('-date')
       expect(Number(upstream.searchParams.get('_count'))).toBeGreaterThan(0)
       expect(Number(upstream.searchParams.get('_count'))).toBeLessThanOrEqual(50)
-      expect(launchContextStore.get(sessionKey)?.encounterOffered).toEqual(['enc-new', 'enc-old'])
+      expect((await launchContextStore.get(sessionKey))?.encounterOffered).toEqual(['enc-new', 'enc-old'])
     })
 
     it('encounter search refuses a session that is not waiting for an encounter', async () => {
-      const [noPatient] = createTestSession({ scope: ENCOUNTER_SCOPE, needsEncounterPicker: true })
-      const [notAsked] = createTestSession({ patient: TEST_PATIENT_ID })
+      const [noPatient] = await createTestSession({ scope: ENCOUNTER_SCOPE, needsEncounterPicker: true })
+      const [notAsked] = await createTestSession({ patient: TEST_PATIENT_ID })
 
       expect((await authRoutes.handle(testRequest(`/auth/encounter-search?session=${noPatient}`))).status).toBe(403)
       expect((await authRoutes.handle(testRequest(`/auth/encounter-search?session=${notAsked}`))).status).toBe(403)
@@ -1818,7 +1818,7 @@ describe('SMART Launch Flow Integration', () => {
     })
 
     it('encounter select refuses an encounter the search did not offer', async () => {
-      const [sessionKey] = createTestSession({
+      const [sessionKey] = await createTestSession({
         scope: ENCOUNTER_SCOPE, patient: TEST_PATIENT_ID, needsEncounterPicker: true, encounterOffered: ['enc-new'],
       })
 
@@ -1827,11 +1827,11 @@ describe('SMART Launch Flow Integration', () => {
       const { redirect_url } = await jsonBody(res, RedirectBody)
       expect(new URL(redirect_url).searchParams.get('error')).toBe('access_denied')
       expect(new URL(redirect_url).searchParams.has('code')).toBe(false)
-      expect(launchContextStore.get(sessionKey)).toBeNull()
+      expect(await launchContextStore.get(sessionKey)).toBeNull()
     })
 
     it('GET patient-select sends a returning user on to the pending encounter step', async () => {
-      const [sessionKey] = createTestSession({
+      const [sessionKey] = await createTestSession({
         scope: ENCOUNTER_SCOPE, patient: TEST_PATIENT_ID, needsPatientPicker: false, needsEncounterPicker: true,
       })
 
@@ -1846,7 +1846,7 @@ describe('SMART Launch Flow Integration', () => {
     it.serial('full flow: authorize, callback, patient, encounter, token with encounter', async () => {
       const authorizeRes = await authRoutes.handle(testRequest(authorizeUrl('enc-state')))
       const sessionKey = new URL(authorizeRes.headers.get('location')!).searchParams.get('state')!
-      launchContextStore.update(sessionKey, { fhirUser: 'Practitioner/dr-smith' })
+      await launchContextStore.update(sessionKey, { fhirUser: 'Practitioner/dr-smith' })
 
       const callbackRes = await authRoutes.handle(testRequest(`/auth/smart-callback?code=enc-code&state=${sessionKey}`))
       const patientPicker = new URL(callbackRes.headers.get('location')!)

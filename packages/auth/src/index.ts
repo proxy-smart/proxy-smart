@@ -103,6 +103,7 @@ export {
 // ─── Stores ─────────────────────────────────────────────────────────────────
 export type { ILaunchContextStore, LaunchContextStoreOptions } from './stores/interface'
 export { MemoryStore } from './stores/memory'
+export { isLaunchSession } from './stores/launch-session-guard'
 
 // ─── Authorize Interceptor ──────────────────────────────────────────────────
 export {

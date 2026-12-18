@@ -62,7 +62,7 @@ export const loginRoutes = new Elysia({ tags: ['authentication'] })
   })
 
   .get('/logout', async ({ query, redirect }) => {
-    const session = query.state ? smartStore.get(query.state) : undefined
+    const session = query.state ? await smartStore.get(query.state) : undefined
     let ended = false
 
     // A failed launch has no id_token_hint, so the session would otherwise survive.

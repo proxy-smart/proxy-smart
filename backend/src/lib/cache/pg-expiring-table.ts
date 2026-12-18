@@ -67,14 +67,19 @@ export class OutageNotice {
   }
 
   /** Runs one shared-store call, answering `fallback` while the store is down. */
-  async attempt<T>(operation: string, run: () => Promise<T>, fallback: T): Promise<T> {
+  attempt<T>(operation: string, run: () => Promise<T>, fallback: T): Promise<T> {
+    return this.attemptOr(operation, run, () => fallback)
+  }
+
+  /** Like attempt, with the fallback computed only when the store is down. */
+  async attemptOr<T>(operation: string, run: () => Promise<T>, fallback: () => T | Promise<T>): Promise<T> {
     try {
       const result = await run()
       this.recovered()
       return result
     } catch (error) {
       this.failed(operation, error)
-      return fallback
+      return fallback()
     }
   }
 }

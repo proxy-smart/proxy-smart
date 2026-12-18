@@ -68,7 +68,7 @@ const CONSENT_ACTION = '/auth/consent'
 export const consentRoutes = new Elysia({ tags: ['authentication'] })
 
   .get('/consent', async ({ query }) => {
-    const found = findPickerSession(query.session)
+    const found = await findPickerSession(query.session)
     if (!found.ok || !query.code) {
       return authErrorPage({
         status: found.ok ? 400 : found.status,
@@ -79,7 +79,7 @@ export const consentRoutes = new Elysia({ tags: ['authentication'] })
     const { key, session } = found.value
     // Already answered (browser back): go where the launch went, never ask twice.
     if (!session.needsConsent || !isCimdClientId(session.clientId)) {
-      return pickerSubmissionResponse(continueLaunch(key, query.code, await launchStepDeps()), undefined)
+      return pickerSubmissionResponse(await continueLaunch(key, query.code, await launchStepDeps()), undefined)
     }
     const host = new URL(session.clientId).host
     const document = await resolveCimdDocument(session.clientId, { logger: smartLogger, urlPolicy: outboundUrlPolicy })

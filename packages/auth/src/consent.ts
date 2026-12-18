@@ -40,7 +40,7 @@ export async function handleConsentDecision(params: ConsentDecisionParams, deps:
   }
 
   const sessionKey = params.session
-  const session = store.get(sessionKey)
+  const session = await store.get(sessionKey)
   if (!session) {
     return { type: 'error', status: 400, error: 'invalid_request', error_description: 'Session expired. Please restart the authorization flow.' }
   }
@@ -63,7 +63,7 @@ export async function handleConsentDecision(params: ConsentDecisionParams, deps:
       })
     })
   }
-  store.update(sessionKey, { needsConsent: false, consentUserId: undefined })
+  await store.update(sessionKey, { needsConsent: false, consentUserId: undefined })
   logger?.info('Consent given', { ...logContext, remembered: !!consentUserId })
   return continueLaunch(sessionKey, params.code, deps)
 }

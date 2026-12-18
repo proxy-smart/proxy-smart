@@ -1,8 +1,8 @@
 /**
  * @proxy-smart/auth — Launch Context Store Interface
  *
- * Defines the contract for session stores. Ship with MemoryStore;
- * consumers can implement RedisStore/PostgresStore behind the same interface.
+ * Defines the contract for session stores. Ships with MemoryStore; a store shared by several
+ * instances (Postgres, Redis) implements the same asynchronous interface.
  */
 
 import type { LaunchSession } from '../types'
@@ -16,17 +16,17 @@ export interface LaunchContextStoreOptions {
 
 export interface ILaunchContextStore {
   /** Store a new session. */
-  set(key: string, session: LaunchSession): void
-  /** Retrieve a session by key. Returns null if not found or expired. */
-  get(key: string): LaunchSession | null
-  /** Update an existing session (partial merge). */
-  update(key: string, partial: Partial<LaunchSession>): boolean
+  set(key: string, session: LaunchSession): Promise<void>
+  /** Retrieve a session by key. Resolves null if not found or expired. */
+  get(key: string): Promise<LaunchSession | null>
+  /** Update an existing session (partial merge; a key set to undefined is removed). */
+  update(key: string, partial: Partial<LaunchSession>): Promise<boolean>
   /** Delete a session (consumed after token exchange). */
-  delete(key: string): boolean
-  /** Find a session matching a predicate, which also sees the session's key. Returns [key, session] or null. */
-  find(predicate: (session: LaunchSession, key: string) => boolean): [string, LaunchSession] | null
+  delete(key: string): Promise<boolean>
+  /** The live session whose `authCodeHash` matches, as [key, session], or null. */
+  findByAuthCode(authCodeHash: string): Promise<[string, LaunchSession] | null>
   /** Number of active sessions (for monitoring). */
-  size(): number
+  size(): Promise<number>
   /** Shutdown the store (cleanup timers, close connections). */
   dispose(): void
 }

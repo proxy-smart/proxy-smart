@@ -143,9 +143,9 @@ Signing and verification have to agree on all three, so derive them from one pla
 
 ## Stores
 
-`ILaunchContextStore` is the session contract: `set`, `get`, `update`, `delete`, `find`, `size` and `dispose`. `get` returns `null` for both missing and expired entries, so callers never see a stale session.
+`ILaunchContextStore` is the session contract: `set`, `get`, `update`, `delete`, `findByAuthCode`, `size` and `dispose`. Every method but `dispose` returns a promise, so a store shared by several instances can sit on a database. `get` resolves `null` for both missing and expired entries, so callers never see a stale session. `update` merges a partial session and removes the fields it sets to `undefined`. `findByAuthCode` finds the session whose `authCodeHash` matches, which is how the token endpoint ties an authorization code back to its launch, so a shared store needs that field indexed rather than a scan.
 
-`MemoryStore` implements it with a TTL sweep. `LaunchContextStoreOptions` takes `ttlMs` (default 10 minutes) and `cleanupIntervalMs` (default 60 seconds). It is per-process, which makes it correct for a single instance and wrong behind a load balancer: a callback landing on a different instance finds no session. Implement the same interface over Redis or Postgres for a multi-instance deployment.
+`MemoryStore` implements it with a TTL sweep. `LaunchContextStoreOptions` takes `ttlMs` (default 10 minutes) and `cleanupIntervalMs` (default 60 seconds). It is per-process, which makes it correct for a single instance and wrong behind a load balancer: a callback landing on a different instance finds no session. Implement the same interface over Redis or Postgres for a multi-instance deployment; `isLaunchSession(value)` checks a session read back from such a store before it is used.
 
 ## IdP adapters
 
