@@ -160,7 +160,7 @@ async function addLaunchContext(data: TokenResponseBody, input: LaunchContextInp
     void recordLastLogin(tokenPayload.sub)
   }
 
-  const enrichment = enrichTokenResponse(
+  const enrichment = await enrichTokenResponse(
     { tokenPayload, clientId, redirectUri, code, grantedScope },
     { config: smartProxyConfig, store: smartStore, logger: smartLogger },
   )

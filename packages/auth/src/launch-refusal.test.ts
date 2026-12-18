@@ -45,7 +45,7 @@ describe('authorize refuses a launch value it cannot honour', () => {
     expect(refusal).toMatchObject({ target: TEST_REDIRECT_URI, error: 'invalid_request', state: 'app-state-1', iss: TEST_BASE_URL })
     expect(refusal.description).toContain('launch')
     expect(sessionKey).toBeUndefined()
-    expect(store.size()).toBe(0)
+    expect(await store.size()).toBe(0)
   })
 
   test('an expired launch code is refused the same way', async () => {
@@ -106,7 +106,7 @@ describe('authorize refuses a launch value it cannot honour', () => {
     const { result } = await handleAuthorize(makeAuthorizeParams({ client_id: CLIENT_ID, scope: 'openid launch/patient patient/*.rs', state: 's', aud: 'https://proxy.example.com/proxy-smart-backend/hapi/R4' }), failing)
 
     expect(result).toMatchObject({ type: 'error', status: 503, error: 'temporarily_unavailable' })
-    expect(store.size()).toBe(0)
+    expect(await store.size()).toBe(0)
   })
 
   test('a valid launch code still reaches the IdP with its context', async () => {

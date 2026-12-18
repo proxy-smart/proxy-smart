@@ -80,7 +80,7 @@ describe('GET /auth/logout', () => {
   })
 
   it('ends the session through the admin API when the launch session knows the user', async () => {
-    smartStore.set('live-key', {
+    await smartStore.set('live-key', {
       clientRedirectUri: 'https://app.example.com/callback',
       clientState: 's',
       clientId: 'patient-portal',

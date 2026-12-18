@@ -100,15 +100,18 @@ describe('tenant isolation of shared stores', () => {
     store.dispose()
   })
 
-  it('finds a launch session only in the tenant that created it', () => {
-    const session = { clientRedirectUri: 'https://app.example/cb', clientState: 's', clientId: 'growth-chart', scope: 'launch', patient: 'Patient/9', createdAt: Date.now() }
-    runInTenant(ACME, () => launchContextStore.set('launch-1', session))
+  it('finds a launch session only in the tenant that created it', async () => {
+    const session = { clientRedirectUri: 'https://app.example/cb', clientState: 's', clientId: 'growth-chart', scope: 'launch', patient: 'Patient/9', authCodeHash: 'code-hash-9', createdAt: Date.now() }
+    await runInTenant(ACME, () => launchContextStore.set('launch-1', session))
 
-    expect(runInTenant(ACME, () => launchContextStore.get('launch-1'))?.patient).toBe('Patient/9')
-    expect(runInTenant(GLOBEX, () => launchContextStore.get('launch-1'))).toBeNull()
-    expect(runInTenant(GLOBEX, () => launchContextStore.find((s) => s.clientId === 'growth-chart'))).toBeNull()
-    expect(runInTenant(ACME, () => launchContextStore.find((s) => s.clientId === 'growth-chart'))?.[0]).toBe('launch-1')
-    runInTenant(ACME, () => launchContextStore.delete('launch-1'))
+    expect((await runInTenant(ACME, () => launchContextStore.get('launch-1')))?.patient).toBe('Patient/9')
+    expect(await runInTenant(GLOBEX, () => launchContextStore.get('launch-1'))).toBeNull()
+    expect(await launchContextStore.get('launch-1')).toBeNull()
+    expect(await launchContextStore.get('tenant.acme.launch-1')).toBeNull()
+    expect(await runInTenant(GLOBEX, () => launchContextStore.update('launch-1', { patient: 'Patient/1' }))).toBe(false)
+    expect(await runInTenant(GLOBEX, () => launchContextStore.findByAuthCode('code-hash-9'))).toBeNull()
+    expect((await runInTenant(ACME, () => launchContextStore.findByAuthCode('code-hash-9')))?.[0]).toBe('launch-1')
+    await runInTenant(ACME, () => launchContextStore.delete('launch-1'))
   })
 
   it('keeps cached consent decisions for a repeated server, patient and client per tenant', () => {

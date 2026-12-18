@@ -38,9 +38,9 @@ export function pickerErrorBody(failure: PickerError): { error: string; error_de
 
 export const SESSION_EXPIRED_DESCRIPTION = 'Session expired. Please restart the authorization flow.'
 
-export function findPickerSession(sessionKey: unknown): PickerOutcome<{ key: string; session: LaunchSession }> {
+export async function findPickerSession(sessionKey: unknown): Promise<PickerOutcome<{ key: string; session: LaunchSession }>> {
   if (typeof sessionKey !== 'string' || !sessionKey) return fail(400, 'invalid_request', 'Missing session parameter')
-  const session = smartStore.get(sessionKey)
+  const session = await smartStore.get(sessionKey)
   if (!session) return fail(401, 'session_expired', SESSION_EXPIRED_DESCRIPTION)
   return { ok: true, value: { key: sessionKey, session } }
 }

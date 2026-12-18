@@ -256,7 +256,7 @@ export async function handleAuthorize(
       if (resolvedLaunchContext.sub) session.launchSub = resolvedLaunchContext.sub
     }
 
-    store.set(sessionKey, session)
+    await store.set(sessionKey, session)
 
     logger?.info('Authorization session created — intercepting callback', {
       sessionKey: sessionKey.slice(0, 8) + '...',

@@ -64,7 +64,7 @@ describe('POST /auth/authorize (SMART authorize-post)', () => {
     expect(location.href).toStartWith(`${TEST_ISSUER}/protocol/openid-connect/auth`)
     expect(location.searchParams.get('redirect_uri')).toBe(`${TEST_BASE_URL}/auth/smart-callback`)
     expect(location.searchParams.get('code_challenge')).toBe(AUTHORIZE_PARAMS.code_challenge)
-    expect(launchContextStore.size()).toBe(1)
+    expect(await launchContextStore.size()).toBe(1)
   })
 
   it('sends the IdP exactly what the GET form of the same request sends', async () => {
@@ -81,7 +81,7 @@ describe('POST /auth/authorize (SMART authorize-post)', () => {
 
     expect(res.status).toBe(400)
     expect((await readJson(res)).error).toBe('invalid_request')
-    expect(launchContextStore.size()).toBe(0)
+    expect(await launchContextStore.size()).toBe(0)
   })
 
   it('refuses an invalid launch value with an error redirect to the app', async () => {

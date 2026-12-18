@@ -22,13 +22,13 @@ export function isPractitioner(fhirUser: string | undefined): boolean {
 }
 
 /** Ends the launch with an RFC 6749 §4.1.2.1 error on the session's already-validated redirect_uri. */
-export function denyLaunch(
+export async function denyLaunch(
   sessionKey: string,
   session: LaunchSession,
   error: Omit<AuthorizationError, 'state'>,
   deps: Pick<LaunchStepDeps, 'config' | 'store' | 'logger'>,
-): SmartProxyResult {
-  deps.store.delete(sessionKey)
+): Promise<SmartProxyResult> {
+  await deps.store.delete(sessionKey)
   deps.logger?.warn('Launch refused', {
     sessionKey: sessionKey.slice(0, 8) + '...',
     clientId: session.clientId,
@@ -40,12 +40,12 @@ export function denyLaunch(
 }
 
 /** The picker for a clinician, a refusal for anyone else; null when no patient is missing. */
-export function patientContextStep(
+export async function patientContextStep(
   sessionKey: string,
   session: LaunchSession,
   code: string,
   deps: LaunchStepDeps,
-): SmartProxyResult | null {
+): Promise<SmartProxyResult | null> {
   if (!session.needsPatientPicker || session.patient) return null
 
   if (!isPractitioner(session.fhirUser)) {
@@ -61,7 +61,7 @@ export function patientContextStep(
     return denyLaunch(sessionKey, session, { error: 'interaction_required', error_description: PATIENT_NEEDS_INTERACTION_MESSAGE }, deps)
   }
 
-  deps.store.update(sessionKey, { pickerAllowed: true })
+  await deps.store.update(sessionKey, { pickerAllowed: true })
   const path = deps.patientPickerPath ?? DEFAULT_PATIENT_PICKER_PATH
   return { type: 'redirect', url: pickerRedirectUrl(deps.config, path, sessionKey, code, session.aud) }
 }

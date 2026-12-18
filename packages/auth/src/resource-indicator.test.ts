@@ -90,11 +90,11 @@ describe('RFC 8707 - authorize forwards validated aud as `resource`', () => {
 })
 
 describe('getSessionAudience - resolve session aud at the token endpoint', () => {
-  test('returns the aud captured for a matching SMART session', () => {
+  test('returns the aud captured for a matching SMART session', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
 
-    const aud = getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, AUTH_CODE, {
+    const aud = await getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, AUTH_CODE, {
       config: BASE_CONFIG,
       store,
     })
@@ -102,11 +102,11 @@ describe('getSessionAudience - resolve session aud at the token endpoint', () =>
     expect(aud).toBe(FHIR_BASE)
   })
 
-  test('returns null when no session matches', () => {
+  test('returns null when no session matches', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
 
-    const aud = getSessionAudience('other-client', TEST_REDIRECT_URI, AUTH_CODE, {
+    const aud = await getSessionAudience('other-client', TEST_REDIRECT_URI, AUTH_CODE, {
       config: BASE_CONFIG,
       store,
     })
@@ -114,11 +114,11 @@ describe('getSessionAudience - resolve session aud at the token endpoint', () =>
     expect(aud).toBeNull()
   })
 
-  test('returns null when the matching session carried no aud', () => {
+  test('returns null when the matching session carried no aud', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession(SESSION))
+    await store.set('session-key', makeLaunchSession(SESSION))
 
-    const aud = getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, AUTH_CODE, {
+    const aud = await getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, AUTH_CODE, {
       config: BASE_CONFIG,
       store,
     })
@@ -126,19 +126,19 @@ describe('getSessionAudience - resolve session aud at the token endpoint', () =>
     expect(aud).toBeNull()
   })
 
-  test('returns null when clientId or redirectUri is missing', () => {
+  test('returns null when clientId or redirectUri is missing', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
 
-    expect(getSessionAudience(undefined, TEST_REDIRECT_URI, AUTH_CODE, { config: BASE_CONFIG, store })).toBeNull()
-    expect(getSessionAudience(TEST_CLIENT_ID, undefined, AUTH_CODE, { config: BASE_CONFIG, store })).toBeNull()
+    expect(await getSessionAudience(undefined, TEST_REDIRECT_URI, AUTH_CODE, { config: BASE_CONFIG, store })).toBeNull()
+    expect(await getSessionAudience(TEST_CLIENT_ID, undefined, AUTH_CODE, { config: BASE_CONFIG, store })).toBeNull()
   })
 
-  test("returns null for an exchange carrying another sign-in's code", () => {
+  test("returns null for an exchange carrying another sign-in's code", async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
-    expect(getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, 'some-other-code', { config: BASE_CONFIG, store })).toBeNull()
-    expect(getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, undefined, { config: BASE_CONFIG, store })).toBeNull()
+    await store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE }))
+    expect(await getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, 'some-other-code', { config: BASE_CONFIG, store })).toBeNull()
+    expect(await getSessionAudience(TEST_CLIENT_ID, TEST_REDIRECT_URI, undefined, { config: BASE_CONFIG, store })).toBeNull()
   })
 })
 
@@ -154,7 +154,7 @@ describe('RFC 8707 - further resources named at authorize', () => {
 
     expect(result.type).toBe('redirect')
     if (result.type === 'redirect') expect(new URL(result.url).searchParams.getAll('resource')).toEqual([FHIR_BASE])
-    expect(store.get(sessionKey ?? '')?.resources).toEqual([BILLING])
+    expect((await store.get(sessionKey ?? ''))?.resources).toEqual([BILLING])
   })
 
   test('takes repeated resource values past the first', async () => {
@@ -163,8 +163,8 @@ describe('RFC 8707 - further resources named at authorize', () => {
 
     const { sessionKey } = await handleAuthorize(makeAuthorizeParams({ resource: FHIR_BASE }), deps, [BILLING, `${FHIR_BASE}/`])
 
-    expect(store.get(sessionKey ?? '')?.aud).toBe(FHIR_BASE)
-    expect(store.get(sessionKey ?? '')?.resources).toEqual([BILLING])
+    expect((await store.get(sessionKey ?? ''))?.aud).toBe(FHIR_BASE)
+    expect((await store.get(sessionKey ?? ''))?.resources).toEqual([BILLING])
   })
 
   test('refuses a further resource the client may not have, and any when no check is wired', async () => {
@@ -183,11 +183,11 @@ describe('RFC 8707 - further resources named at authorize', () => {
     }
   })
 
-  test('getSessionResources reads them back for the code being redeemed', () => {
+  test('getSessionResources reads them back for the code being redeemed', async () => {
     const store = new MemoryStore()
-    store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE, resources: [BILLING] }))
+    await store.set('session-key', makeLaunchSession({ ...SESSION, aud: FHIR_BASE, resources: [BILLING] }))
 
-    expect(getSessionResources(TEST_CLIENT_ID, TEST_REDIRECT_URI, AUTH_CODE, { config: BASE_CONFIG, store })).toEqual([BILLING])
-    expect(getSessionResources(TEST_CLIENT_ID, TEST_REDIRECT_URI, 'another-code', { config: BASE_CONFIG, store })).toEqual([])
+    expect(await getSessionResources(TEST_CLIENT_ID, TEST_REDIRECT_URI, AUTH_CODE, { config: BASE_CONFIG, store })).toEqual([BILLING])
+    expect(await getSessionResources(TEST_CLIENT_ID, TEST_REDIRECT_URI, 'another-code', { config: BASE_CONFIG, store })).toEqual([])
   })
 })

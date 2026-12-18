@@ -62,7 +62,7 @@ describe('PKCE (SMART: S256 SHALL be supported, plain SHALL NOT)', () => {
     const refusal = errorRedirect(result)
     expect(refusal.error).toBe('invalid_request')
     expect(refusal.description).toContain('code_challenge')
-    expect(store.size()).toBe(0)
+    expect(await store.size()).toBe(0)
   })
 
   test('the plain method is refused', async () => {
@@ -190,7 +190,7 @@ describe('EHR launch codes', () => {
     expect(claimed).toEqual([])
   })
 
-  test('each code carries its own id and expiry, which verification returns', () => {
+  test('each code carries its own id and expiry, which verification returns', async () => {
     const verified = verifyLaunchCode(launchCode({ patient: 'p-1', clientId: CLIENT_ID }), launchOptions)
     const other = verifyLaunchCode(launchCode({ patient: 'p-1', clientId: CLIENT_ID }), launchOptions)
     expect(verified?.jti).toBeTruthy()
@@ -203,13 +203,13 @@ describe('EHR launch codes', () => {
     const code = launchCode({ encounter: 'e-1', clientId: CLIENT_ID })
     const { sessionKey } = await handleAuthorize(params({ launch: code, scope: 'openid launch patient/*.rs' }), deps(store))
     expect(sessionKey).toBeDefined()
-    expect(store.get(sessionKey ?? '')?.needsPatientPicker).toBe(true)
+    expect((await store.get(sessionKey ?? ''))?.needsPatientPicker).toBe(true)
   })
 
   test('a launch code without a patient needs no picker when nothing patient-level was asked for', async () => {
     const store = new MemoryStore()
     const code = launchCode({ fhirUser: 'Practitioner/1', clientId: CLIENT_ID })
     const { sessionKey } = await handleAuthorize(params({ launch: code, scope: 'openid launch user/*.rs' }), deps(store))
-    expect(store.get(sessionKey ?? '')?.needsPatientPicker).toBe(false)
+    expect((await store.get(sessionKey ?? ''))?.needsPatientPicker).toBe(false)
   })
 })

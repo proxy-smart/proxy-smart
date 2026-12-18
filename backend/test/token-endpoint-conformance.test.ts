@@ -60,8 +60,8 @@ const BETA = `${TEST_BASE_URL}/${config.name}/beta/R4`
 
 const post = (path: string, form: Record<string, string>) => authRoutes.handle(formRequest(`/auth/${path}`, form))
 
-function launchSession(code: string, overrides: Partial<LaunchSession> = {}): void {
-  launchContextStore.set(crypto.randomUUID(), {
+async function launchSession(code: string, overrides: Partial<LaunchSession> = {}): Promise<void> {
+  await launchContextStore.set(crypto.randomUUID(), {
     clientRedirectUri: REDIRECT,
     clientState: 's',
     clientId: CLIENT_ID,
@@ -115,7 +115,7 @@ describe('token endpoint conformance', () => {
 
   describe('redirect_uri on an intercepted code', () => {
     it('refuses the proxy callback as redirect_uri without asking Keycloak', async () => {
-      launchSession('code-cb', { patient: 'Patient/p-1' })
+      await launchSession('code-cb', { patient: 'Patient/p-1' })
       const res = await redeem('code-cb', `${TEST_BASE_URL}/auth/smart-callback`)
 
       expect(res.status).toBe(400)
@@ -125,7 +125,7 @@ describe('token endpoint conformance', () => {
     })
 
     it('refuses a redirect_uri other than the one the authorization request carried', async () => {
-      launchSession('code-other')
+      await launchSession('code-other')
       const res = await redeem('code-other', 'https://evil.example.com/callback')
 
       expect(res.status).toBe(400)
@@ -134,7 +134,7 @@ describe('token endpoint conformance', () => {
     })
 
     it('redeems the code with the proxy callback once the app redirect_uri matched', async () => {
-      launchSession('code-ok')
+      await launchSession('code-ok')
       const res = await redeem('code-ok')
 
       expect(res.status).toBe(200)
@@ -148,7 +148,7 @@ describe('token endpoint conformance', () => {
     it('withholds the tokens from a user the client does not admit, and stores no context for them', async () => {
       userRestrictions = CLINICIANS_ONLY
       accessClaims = { fhirUser: 'Patient/p-9' }
-      launchSession('code-patient')
+      await launchSession('code-patient')
       const res = await redeem('code-patient')
 
       expect(res.status).toBe(400)
@@ -161,12 +161,12 @@ describe('token endpoint conformance', () => {
 
     it('issues to a user the client admits', async () => {
       userRestrictions = CLINICIANS_ONLY
-      launchSession('code-clinician')
+      await launchSession('code-clinician')
       expect(stringField(await redeemOk('code-clinician'), 'access_token')).toBeTruthy()
     })
 
     it('stops a refresh once the user no longer holds a required role', async () => {
-      launchSession('code-role')
+      await launchSession('code-role')
       accessClaims = { fhirUser: 'Practitioner/dr-1', realm_access: { roles: ['prior-auth'] } }
       userRestrictions = { allowedFhirUserTypes: [], requiredRoles: ['prior-auth'] }
       const first = await redeemOk('code-role')
@@ -187,7 +187,7 @@ describe('token endpoint conformance', () => {
 
   describe('launch context across a refresh', () => {
     it('returns the launch context again on refresh and binds it to the new tokens', async () => {
-      launchSession('code-r1', {
+      await launchSession('code-r1', {
         patient: 'Patient/p-1',
         encounter: 'Encounter/e-1',
         fhirContext: JSON.stringify([{ reference: 'DiagnosticReport/dr-9' }]),
@@ -212,7 +212,7 @@ describe('token endpoint conformance', () => {
     })
 
     it('drops context the narrowed refresh scope no longer allows', async () => {
-      launchSession('code-r2', { patient: 'Patient/p-2', encounter: 'Encounter/e-2' })
+      await launchSession('code-r2', { patient: 'Patient/p-2', encounter: 'Encounter/e-2' })
       const first = await redeemOk('code-r2')
       expect(first.encounter).toBe('e-2')
 
@@ -226,7 +226,7 @@ describe('token endpoint conformance', () => {
     it('follows a refresh token without jti by its session and client', async () => {
       refreshHasJti = false
       refreshSid = 'session-no-jti'
-      launchSession('code-r5', { patient: 'Patient/p-5' })
+      await launchSession('code-r5', { patient: 'Patient/p-5' })
       const first = await redeemOk('code-r5')
 
       const body = await readJson(await refresh(stringField(first, 'refresh_token')))
@@ -244,7 +244,7 @@ describe('token endpoint conformance', () => {
     })
 
     it('carries nothing when Keycloak refuses the refresh', async () => {
-      launchSession('code-r3', { patient: 'Patient/p-3' })
+      await launchSession('code-r3', { patient: 'Patient/p-3' })
       const first = await redeemOk('code-r3')
 
       keycloak.reset(() => jsonResponse({ error: 'invalid_grant', error_description: 'Token is not active' }, 400))
@@ -257,7 +257,7 @@ describe('token endpoint conformance', () => {
     })
 
     it("does not hand one client the context stored for another client's refresh token", async () => {
-      launchSession('code-r4', { patient: 'Patient/p-4' })
+      await launchSession('code-r4', { patient: 'Patient/p-4' })
       const first = await redeemOk('code-r4')
 
       const res = await post('token', { grant_type: 'refresh_token', refresh_token: stringField(first, 'refresh_token'), client_id: 'other-app' })
@@ -270,7 +270,7 @@ describe('token endpoint conformance', () => {
 
   describe('fhirUser', () => {
     it('is absolute against the FHIR server the authorization was for', async () => {
-      launchSession('code-f1', { aud: BETA })
+      await launchSession('code-f1', { aud: BETA })
       const body = await redeemOk('code-f1')
 
       expect(body.fhirUser).toBe(`${BETA}/Practitioner/dr-1`)
@@ -278,7 +278,7 @@ describe('token endpoint conformance', () => {
 
     it('is only returned when openid and fhirUser were both granted', async () => {
       kcScope = 'openid profile launch/patient'
-      launchSession('code-f2')
+      await launchSession('code-f2')
       const body = await redeemOk('code-f2')
 
       expect(body.patient).toBe('p-0')
@@ -290,7 +290,7 @@ describe('token endpoint conformance', () => {
     it('is what Keycloak granted, never a wider smart_scope claim', async () => {
       kcScope = 'openid launch/patient patient/Observation.rs'
       accessClaims = { smart_scope: 'patient/*.cruds system/*.*' }
-      launchSession('code-s1')
+      await launchSession('code-s1')
       const body = await redeemOk('code-s1')
 
       expect(body.scope).toBe(kcScope)

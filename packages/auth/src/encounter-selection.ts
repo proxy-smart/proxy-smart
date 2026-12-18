@@ -50,10 +50,10 @@ export function encounterId(reference: string): string {
 }
 
 /** The next step of a launch: the patient picker or a refusal, then the encounter picker, then the client. */
-export function continueLaunch(sessionKey: string, code: string, deps: LaunchStepDeps): SmartProxyResult {
-  const session = deps.store.get(sessionKey)
+export async function continueLaunch(sessionKey: string, code: string, deps: LaunchStepDeps): Promise<SmartProxyResult> {
+  const session = await deps.store.get(sessionKey)
   if (!session) return SESSION_EXPIRED
-  const patientStep = patientContextStep(sessionKey, session, code, deps)
+  const patientStep = await patientContextStep(sessionKey, session, code, deps)
   if (patientStep) return patientStep
   if (awaitsEncounterChoice(session)) {
     const path = deps.encounterPickerPath ?? DEFAULT_ENCOUNTER_PICKER_PATH
@@ -61,25 +61,25 @@ export function continueLaunch(sessionKey: string, code: string, deps: LaunchSte
   }
   const consent = consentStep(sessionKey, session, code, deps)
   if (consent) return consent
-  deps.store.update(sessionKey, { userSub: undefined })
+  await deps.store.update(sessionKey, { userSub: undefined })
   return { type: 'redirect', url: clientRedirectUrl(deps.config, session, code) }
 }
 
 /** Encounter picker submission. Membership in what the picker offered is the authorization. */
-export function handleEncounterSelect(
+export async function handleEncounterSelect(
   params: { session?: string; code?: string; encounter?: string },
   deps: LaunchStepDeps,
-): SmartProxyResult {
+): Promise<SmartProxyResult> {
   const { store, logger } = deps
   if (!params.session || !params.code) {
     return { type: 'error', status: 400, error: 'invalid_request', error_description: 'Missing required parameters (session, code)' }
   }
 
-  const session = store.get(params.session)
+  const session = await store.get(params.session)
   if (!session) return SESSION_EXPIRED
-  const forward = (): SmartProxyResult => {
+  const forward = async (): Promise<SmartProxyResult> => {
     const code = params.code ?? ''
-    const current = store.get(params.session ?? '') ?? session
+    const current = await store.get(params.session ?? '') ?? session
     return consentStep(params.session ?? '', current, code, deps) ?? { type: 'redirect', url: clientRedirectUrl(deps.config, current, code) }
   }
 
@@ -96,7 +96,7 @@ export function handleEncounterSelect(
     if (offered.length > 0) {
       return { type: 'error', status: 400, error: 'invalid_request', error_description: 'Choose one of the encounters offered for this patient.' }
     }
-    store.update(params.session, { needsEncounterPicker: false, encounterOffered: undefined })
+    await store.update(params.session, { needsEncounterPicker: false, encounterOffered: undefined })
     logger?.info('Encounter selection skipped: the patient has no encounters to offer', logContext)
     return forward()
   }
@@ -107,7 +107,7 @@ export function handleEncounterSelect(
     return denyLaunch(params.session, session, { error: 'access_denied', error_description: 'That encounter was not offered for this patient.' }, deps)
   }
 
-  store.update(params.session, { encounter: chosen, needsEncounterPicker: false, encounterOffered: undefined })
+  await store.update(params.session, { encounter: chosen, needsEncounterPicker: false, encounterOffered: undefined })
   logger?.info('Encounter selected in picker', { ...logContext, encounter: chosen })
   return forward()
 }
