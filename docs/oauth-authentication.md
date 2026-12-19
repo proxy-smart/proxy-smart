@@ -56,7 +56,7 @@ Every discovery document advertises only what works through the proxy: the proxy
 | `POST /auth/device` | RFC 8628 device authorization, forwarded to Keycloak |
 | `POST /auth/introspect` | Token introspection with SMART launch context enrichment |
 | `POST /auth/revoke` | RFC 7009 token revocation, forwarded to Keycloak |
-| `GET /auth/userinfo` | UserInfo endpoint with authorization_details generation |
+| `GET /auth/userinfo` | OpenID Connect UserInfo, refused once the token's Keycloak session has ended |
 
 ### Dynamic Client Registration
 
@@ -184,7 +184,9 @@ Several organizations also fit in one realm: see [Organizations](admin-ui/organi
 
 ### UserInfo
 
-`GET /auth/userinfo` returns the standard OIDC UserInfo response plus `authorization_details` generated from the token's SMART claims and configured FHIR server endpoints.
+`GET /auth/userinfo` returns the OpenID Connect UserInfo claims of the bearer token: `sub`, `given_name`, `family_name`, `preferred_username`, `email` and `fhirUser`. The admin UI's profile fields come with them: `id` (the same as `sub`), `name` as `[{ text }]`, `username`, `firstName`, `lastName` and the realm `roles`.
+
+The proxy asks Keycloak, as its own introspection client, whether the token is still active. A token whose session ended, for example because the user signed out in another app, gets `401` with `error="invalid_token"`, so an app can recheck a session here. When Keycloak cannot be asked, the answer is `503`, which says nothing about the session.
 
 ## Keycloak Unavailability
 

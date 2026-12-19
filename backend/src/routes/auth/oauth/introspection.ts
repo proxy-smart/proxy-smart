@@ -7,6 +7,7 @@
  */
 
 import { Elysia } from 'elysia'
+import type { JwtPayload } from 'jsonwebtoken'
 import { config } from '@/config'
 import { validateToken } from '@/lib/auth'
 import { extractBearerToken } from '@/lib/admin-utils'
@@ -66,8 +67,8 @@ async function asBearerCaller(token: string, form: Record<string, string>, set: 
     return oauthError(set, 403, 'insufficient_scope', `Token introspection requires the ${required} scope`)
   }
 
-  const { adminClientId, adminClientSecret } = config.keycloak
-  if (!adminClientId || !adminClientSecret) {
+  const authorization = proxyIntrospectionAuthorization()
+  if (!authorization) {
     logger.auth.error('Bearer introspection needs KEYCLOAK_ADMIN_CLIENT_ID and KEYCLOAK_ADMIN_CLIENT_SECRET')
     return oauthError(set, 500, 'server_error', 'Token introspection is not configured for bearer callers')
   }
@@ -77,7 +78,7 @@ async function asBearerCaller(token: string, form: Record<string, string>, set: 
     if (form[key]) forwarded[key] = form[key]
   }
   return {
-    headers: { Authorization: basicAuthHeader(encodeURIComponent(adminClientId), encodeURIComponent(adminClientSecret)) },
+    headers: { Authorization: authorization },
     form: forwarded,
   }
 }
@@ -109,6 +110,57 @@ async function introspectionCaller(
 }
 
 const isOAuthError = (value: KeycloakIntrospection | OAuthErrorBody): value is OAuthErrorBody => 'error' in value
+
+/** The proxy's own introspection client, which Keycloak exempts from its audience check; undefined when unconfigured. */
+function proxyIntrospectionAuthorization(): string | undefined {
+  const { adminClientId, adminClientSecret } = config.keycloak
+  return adminClientId && adminClientSecret
+    ? basicAuthHeader(encodeURIComponent(adminClientId), encodeURIComponent(adminClientSecret))
+    : undefined
+}
+
+/** Keycloak's verdict on a token, which knows whether its session still stands; a signature check cannot. */
+async function introspectAsProxy(token: string, authorization: string): Promise<IntrospectionBody> {
+  const resp = await fetch(keycloakAdapter.getIntrospectionUrl(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: authorization },
+    body: new URLSearchParams({ token }).toString(),
+  })
+  if (!resp.ok) throw new Error(`Keycloak introspection answered HTTP ${resp.status}`)
+  return requireRecord(await resp.json(), 'Keycloak introspection response')
+}
+
+function invalidUserInfoToken(set: ResponseControl, description: string): OAuthErrorBody {
+  set.headers['WWW-Authenticate'] = `Bearer error="invalid_token", error_description="${description}"`
+  return oauthError(set, 401, 'invalid_token', description)
+}
+
+/** OpenID Connect UserInfo claims, beside the profile fields the admin UI reads. */
+function userInfoClaims(payload: JwtPayload, introspected: IntrospectionBody | undefined) {
+  const sub = optionalString(payload.sub) || optionalString(introspected?.sub) || ''
+  const givenName = optionalString(payload.given_name)
+  const familyName = optionalString(payload.family_name)
+  const username = optionalString(payload.preferred_username)
+  const email = optionalString(payload.email)
+  const displayName = optionalString(payload.name) ||
+    (givenName && familyName ? `${givenName} ${familyName}` : '') ||
+    givenName || username || email || 'User'
+
+  return {
+    sub,
+    given_name: givenName,
+    family_name: familyName,
+    preferred_username: username,
+    email,
+    fhirUser: optionalString(payload.fhirUser) || '',
+    id: sub,
+    name: [{ text: displayName }],
+    username: username || '',
+    firstName: givenName,
+    lastName: familyName,
+    roles: realmRoles(readKeycloakClaims(payload)),
+  }
+}
 
 export const introspectionRoutes = new Elysia({ tags: ['authentication'] })
 
@@ -160,39 +212,41 @@ export const introspectionRoutes = new Elysia({ tags: ['authentication'] })
 
   // ── User info ─────────────────────────────────────────────────────────
   .get('/userinfo', async ({ headers, set }) => {
+    noStore(set)
     const token = extractBearerToken(headers)
     if (!token) {
       set.status = 401
       set.headers['WWW-Authenticate'] = `Bearer resource_metadata="${config.baseUrl}/.well-known/oauth-protected-resource"`
-      return { error: 'Unauthorized' }
+      return { error: 'invalid_request', error_description: 'A bearer token is required' }
     }
 
+    let payload: JwtPayload
     try {
-      const payload = await validateToken(token)
-      const givenName = optionalString(payload.given_name)
-      const familyName = optionalString(payload.family_name)
-      const username = optionalString(payload.preferred_username)
-      const email = optionalString(payload.email)
-      const displayName = optionalString(payload.name) ||
-        (givenName && familyName ? `${givenName} ${familyName}` : '') ||
-        givenName || username || email || 'User'
-
-      return {
-        id: payload.sub || '',
-        fhirUser: optionalString(payload.fhirUser) || '',
-        name: [{ text: displayName }],
-        username: username || '',
-        email,
-        firstName: givenName,
-        lastName: familyName,
-        roles: realmRoles(readKeycloakClaims(payload))
-      }
+      payload = await validateToken(token)
     } catch {
-      set.status = 401
-      return { error: 'Invalid token' }
+      return invalidUserInfoToken(set, 'The access token is invalid or expired')
     }
+
+    const authorization = proxyIntrospectionAuthorization()
+    let introspected: IntrospectionBody | undefined
+    if (authorization) {
+      try {
+        introspected = await introspectAsProxy(token, authorization)
+      } catch (error) {
+        logger.auth.warn('UserInfo could not ask Keycloak whether the session stands', { error })
+        return oauthError(set, 503, 'temporarily_unavailable', 'The identity provider could not be reached')
+      }
+      if (introspected.active !== true) return invalidUserInfoToken(set, 'The session of this access token has ended')
+    }
+
+    return userInfoClaims(payload, introspected)
   }, {
     headers: UserInfoHeader,
-    response: { 200: UserInfoResponse, 401: UserInfoErrorResponse },
-    detail: { summary: 'Get Current User Profile', description: 'Get authenticated user profile from JWT token', tags: ['authentication'], security: [{ BearerAuth: [] }] }
+    response: { 200: UserInfoResponse, 401: UserInfoErrorResponse, 503: UserInfoErrorResponse },
+    detail: {
+      summary: 'OpenID Connect UserInfo',
+      description: 'The OpenID Connect UserInfo claims of the bearer token, with the profile fields the admin UI reads. A token whose Keycloak session has ended is refused.',
+      tags: ['authentication'],
+      security: [{ BearerAuth: [] }],
+    }
   })
