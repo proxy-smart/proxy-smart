@@ -56,6 +56,9 @@ Every environment variable the Proxy Smart backend reads. The tables are generat
 | `PGSSLMODE` | Set to no-verify to encrypt the Postgres connection without verifying the server certificate, for a server with a self-signed certificate. Any other value is ignored; prefer PGSSLROOTCERT for verified TLS. | -- |
 | `PGSSLROOTCERT` | Path to a CA bundle; when set, the Postgres connection uses TLS and verifies the server certificate against it. Required for managed Postgres that forces TLS (the Docker image ships the Amazon RDS bundle at /etc/ssl/certs/rds-global-bundle.pem); an unreadable path fails startup. | -- |
 | `PGUSER` | PostgreSQL user when the connection is given as discrete PG* parts. Needs permission to create PGDATABASE if it does not exist yet. Set by the platform or build, not by an operator. | -- |
+| `PG_CONNECT_TIMEOUT_MS` | Longest wait in milliseconds for a new PostgreSQL connection or for a free slot in the pool of 10. A store whose call fails this way answers from the node's memory until the database is reachable again. | `3000` |
+| `PG_STATEMENT_TIMEOUT_MS` | Longest a PostgreSQL statement on the request path may run, in milliseconds; PostgreSQL cancels it (statement_timeout) and the client gives up one second later on a connection that no longer answers. Schema setup at startup uses PG_SCHEMA_TIMEOUT_MS instead. | `5000` |
+| `PG_SCHEMA_TIMEOUT_MS` | Longest a store's schema setup may run, in milliseconds: waiting for another node's schema lock, creating tables and building indexes on existing data. Also bounds creating the application database at startup. | `120000` |
 <!-- /guido:fields -->
 
 With a database configured, the backend creates and uses these tables in addition to the admin

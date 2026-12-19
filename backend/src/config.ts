@@ -228,6 +228,21 @@ export const config = {
     },
   },
 
+  database: {
+    /** Longest wait for a new PostgreSQL connection or a free pool slot. */
+    get connectTimeoutMs(): number {
+      return positiveIntEnv('PG_CONNECT_TIMEOUT_MS', 3_000)
+    },
+    /** Longest a request-path statement may run before PostgreSQL cancels it. */
+    get statementTimeoutMs(): number {
+      return positiveIntEnv('PG_STATEMENT_TIMEOUT_MS', 5_000)
+    },
+    /** Longest a store's schema setup (advisory lock wait, DDL, index builds) or database creation may run. */
+    get schemaTimeoutMs(): number {
+      return positiveIntEnv('PG_SCHEMA_TIMEOUT_MS', 120_000)
+    },
+  },
+
   // SHL token-exchange client (RFC 8693). Keycloak is reconciled to this secret at startup
   // (ensureShlExchangeClient), so it never belongs in realm-export; no secret disables SHL.
   shlExchange: {

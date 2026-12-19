@@ -317,6 +317,33 @@
       "checked": false
     },
     {
+      "name": "PG_CONNECT_TIMEOUT_MS",
+      "value": 3000,
+      "info": "Longest wait in milliseconds for a new PostgreSQL connection or for a free slot in the pool of 10. A store whose call fails this way answers from the node's memory until the database is reachable again.",
+      "example": "3000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
+      "name": "PG_STATEMENT_TIMEOUT_MS",
+      "value": 5000,
+      "info": "Longest a PostgreSQL statement on the request path may run, in milliseconds; PostgreSQL cancels it (statement_timeout) and the client gives up one second later on a connection that no longer answers. Schema setup at startup uses PG_SCHEMA_TIMEOUT_MS instead.",
+      "example": "5000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
+      "name": "PG_SCHEMA_TIMEOUT_MS",
+      "value": 120000,
+      "info": "Longest a store's schema setup may run, in milliseconds: waiting for another node's schema lock, creating tables and building indexes on existing data. Also bounds creating the application database at startup.",
+      "example": "120000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
       "name": "AUTH_RATE_LIMIT_PER_MINUTE",
       "value": 0,
       "info": "Requests per minute per client address on each OAuth credential endpoint (token, device, introspect, revoke, register); excess requests get 429 with Retry-After. 0 turns the limiter off, and the count is kept per backend node.",
