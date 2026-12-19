@@ -189,6 +189,15 @@
       "checked": false
     },
     {
+      "name": "KEYCLOAK_ADMIN_BULK_TIMEOUT_MS",
+      "value": 600000,
+      "info": "Longest wait in milliseconds for Admin API operations that walk a whole user directory: syncing, removing imported users from and unlinking an LDAP user federation provider. Every other Keycloak call keeps KEYCLOAK_REQUEST_TIMEOUT_MS.",
+      "example": "600000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#keycloak",
+      "checked": false
+    },
+    {
       "name": "KEYCLOAK_JWKS_MAX_STALE_MS",
       "value": 3600000,
       "info": "How old, in milliseconds, the realm signing keys last fetched from Keycloak may be while Keycloak cannot be reached. Within this window tokens keep verifying against those keys; past it, requests that need a token are answered 503 with Retry-After instead of 401.",

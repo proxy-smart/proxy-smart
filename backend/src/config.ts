@@ -211,6 +211,11 @@ export const config = {
       return positiveIntEnv('KEYCLOAK_REQUEST_TIMEOUT_MS', 10_000)
     },
 
+    /** Longest wait for an Admin API operation that walks a whole user directory, such as an LDAP sync. */
+    get adminBulkTimeoutMs(): number {
+      return positiveIntEnv('KEYCLOAK_ADMIN_BULK_TIMEOUT_MS', 600_000)
+    },
+
     /** How long a client's last known registration is served while Keycloak cannot be asked for it. */
     get clientConfigMaxStaleMs(): number {
       return positiveIntEnv('CLIENT_CONFIG_MAX_STALE_MS', 3_600_000)
