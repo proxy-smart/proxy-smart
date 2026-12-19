@@ -127,7 +127,11 @@ export const SystemStatusResponse = t.Object({
   memory: t.Object({
     used: t.Number({ description: 'Memory used in bytes' }),
     total: t.Number({ description: 'Total memory in bytes' })
-  })
+  }),
+  openCircuits: t.Optional(t.Array(t.Object({
+    origin: t.String({ description: 'Upstream FHIR or DICOMweb origin' }),
+    retryAfterSeconds: t.Number({ description: 'Seconds until one request probes it again' }),
+  }), { description: 'Upstream servers that stopped answering and are refused without a request until their cooldown ends' })),
 }, { title: 'SystemStatusResponse' })
 
 export type SystemStatusResponseType = Static<typeof SystemStatusResponse>

@@ -435,6 +435,24 @@
       "checked": false
     },
     {
+      "name": "UPSTREAM_CIRCUIT_FAILURES",
+      "value": 5,
+      "info": "Consecutive timeouts or connection failures after which an upstream FHIR or DICOMweb server (by origin) is refused without a request: the proxy answers 503 with Retry-After at once, and the system status reports the server as degraded. Any answer from the server, error statuses included, resets the count.",
+      "example": "5",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#fhir",
+      "checked": false
+    },
+    {
+      "name": "UPSTREAM_CIRCUIT_COOLDOWN_MS",
+      "value": 30000,
+      "info": "How long in milliseconds an upstream server refused after UPSTREAM_CIRCUIT_FAILURES failures stays refused before exactly one request probes it again; also the Retry-After sent with a 504 upstream timeout.",
+      "example": "30000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#fhir",
+      "checked": false
+    },
+    {
       "name": "FHIR_SLOW_RESPONSE_MS",
       "value": 1000,
       "info": "A FHIR server answer slower than this, in milliseconds, counts as slow: the health check calls the server degraded, and monitoring counts slow requests.",

@@ -561,6 +561,16 @@ export const config = {
   },
 
   // Client identity the proxy presents to its own FHIR and DICOMweb upstreams; an admin's per-server mTLS wins.
+  upstreamCircuit: {
+    /** Consecutive timeouts or connection failures after which an upstream FHIR or DICOMweb origin is refused for a cooldown. */
+    get failureThreshold(): number {
+      return positiveIntEnv('UPSTREAM_CIRCUIT_FAILURES', 5)
+    },
+    get cooldownMs(): number {
+      return positiveIntEnv('UPSTREAM_CIRCUIT_COOLDOWN_MS', 30_000)
+    },
+  },
+
   upstreamTls: {
     get cert() { return pemEnv('UPSTREAM_MTLS_CERT_FILE', 'UPSTREAM_MTLS_CERT_PEM') },
     get key() { return pemEnv('UPSTREAM_MTLS_KEY_FILE', 'UPSTREAM_MTLS_KEY_PEM') },

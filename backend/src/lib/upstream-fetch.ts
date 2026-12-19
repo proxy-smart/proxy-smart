@@ -8,6 +8,8 @@ import { trimTrailingSlashes } from '@proxy-smart/guards'
 import { TenantTtlCache } from './cache/tenant-ttl-cache'
 import { currentTenant } from './tenant-context'
 import { tenantUrlRejection } from './url-validation'
+import { CircuitBreaker } from './resilience/circuit-breaker'
+import { DependencyUnavailableError, isUnreachable } from './resilience/unavailable'
 
 /** How the proxy reaches an upstream server: plain fetch, mTLS, or a stand-in under test. */
 export type UpstreamFetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -77,10 +79,56 @@ async function tenantGuardedInit(url: string, init: RequestInit | undefined): Pr
   return { ...init, redirect: init?.redirect ?? 'manual' }
 }
 
+/** An upstream origin that failed UPSTREAM_CIRCUIT_FAILURES times in a row is refused without a request until its cooldown ends. */
+export class UpstreamUnavailableError extends DependencyUnavailableError {
+  constructor(readonly origin: string, retryAfterSeconds: number) {
+    super(`The upstream server ${origin} is not answering`, retryAfterSeconds)
+    this.name = 'UpstreamUnavailableError'
+  }
+}
+
+/** Origins with failures since their last answer; an origin that answers is dropped, so this stays small. */
+const circuits = new Map<string, CircuitBreaker>()
+const MAX_TRACKED_ORIGINS = 1000
+
+function failedAt(origin: string): void {
+  let circuit = circuits.get(origin)
+  if (!circuit) {
+    if (circuits.size >= MAX_TRACKED_ORIGINS) circuits.delete(circuits.keys().next().value ?? '')
+    circuit = new CircuitBreaker({
+      threshold: config.upstreamCircuit.failureThreshold,
+      cooldownMs: () => config.upstreamCircuit.cooldownMs,
+    })
+    circuits.set(origin, circuit)
+  }
+  circuit.failed()
+}
+
+/** Origins currently refused, for the system status. */
+export function openUpstreamCircuits(): Array<{ origin: string; retryAfterSeconds: number }> {
+  return [...circuits].filter(([, circuit]) => circuit.isOpen).map(([origin, circuit]) => ({ origin, retryAfterSeconds: circuit.retryAfterSeconds() }))
+}
+
+/** Seconds a caller is told to wait after an upstream timed out. */
+export function upstreamRetryAfterSeconds(): number {
+  return Math.ceil(config.upstreamCircuit.cooldownMs / 1000)
+}
+
 /** Fetch from an upstream FHIR or DICOMweb server, presenting a client certificate where one is configured. */
 export const upstreamFetch: UpstreamFetch = async (url, rawInit) => {
   const guarded = await tenantGuardedInit(url, rawInit)
   const init = { ...guarded, signal: guarded?.signal ?? AbortSignal.timeout(config.fhir.upstreamTimeoutMs) }
   const tls = await upstreamTls(url)
-  return fetch(url, tls ? { ...init, tls } : init)
+  const { origin } = new URL(url)
+  const circuit = circuits.get(origin)
+  if (circuit && !circuit.allow()) throw new UpstreamUnavailableError(origin, circuit.retryAfterSeconds())
+  try {
+    const response = await fetch(url, tls ? { ...init, tls } : init)
+    circuits.delete(origin)
+    return response
+  } catch (error) {
+    if (isUnreachable(error)) failedAt(origin)
+    else circuits.delete(origin)
+    throw error
+  }
 }
