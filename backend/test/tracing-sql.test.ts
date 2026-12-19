@@ -60,6 +60,14 @@ describe('PostgreSQL spans', () => {
     expect(statementSummary(`CREATE DATABASE "${PARAMETER}"`)).toEqual({ operation: 'CREATE' })
   })
 
+  it('skips leading comments in linear time', () => {
+    expect(statementSummary('-- note\n /* block */ select 1 from app_state')).toEqual({ operation: 'SELECT', collection: 'app_state' })
+    expect(statementSummary('/* never closed SELECT')).toEqual({ operation: 'QUERY' })
+    const started = performance.now()
+    expect(statementSummary(`/*${'*//*'.repeat(50_000)}`)).toEqual({ operation: 'QUERY' })
+    expect(performance.now() - started).toBeLessThan(250)
+  })
+
   it.serial('gives each shared-pool query a child span without its text or parameters', async () => {
     spans.reset()
     await trace.getTracer('test').startActiveSpan('request', async (outer) => {

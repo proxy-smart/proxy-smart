@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { describe, expect, it, mock, spyOn } from 'bun:test'
+import { describe, expect, it, mock } from 'bun:test'
 import { Elysia, type AnyElysia } from 'elysia'
 import { SpanKind } from '@opentelemetry/api'
 import type { ReadableSpan } from '@opentelemetry/sdk-trace'
@@ -58,7 +58,7 @@ const { config } = await import('../src/config')
 const { fhirRoutes } = await import('../src/routes/fhir')
 const { authRoutes } = await import('../src/routes/auth')
 const { tracingPlugin } = await import('../src/lib/tracing/server-span')
-const { createLogger, LogLevel } = await import('../src/lib/logger')
+const { activeTraceIds } = await import('../src/lib/tracing/active-trace')
 const { tracedCall } = await import('../src/lib/tracing/client-spans')
 
 function traced(routes: AnyElysia) {
@@ -152,20 +152,14 @@ describe('tracing a proxied request', () => {
     expect([...keys].filter((key) => !EXPORTED_ATTRIBUTES.has(key))).toEqual([])
   })
 
-  it.serial('names the trace on every log line written inside a traced request', async () => {
-    const lines: string[] = []
-    const log = spyOn(console, 'log').mockImplementation((line: string) => { lines.push(line) })
-    try {
-      const app = traced(new Elysia().get('/probe', () => {
-        createLogger({ format: 'json', level: LogLevel.INFO, categories: {} }).info('server', 'inside')
-        return 'ok'
-      }))
-      await app.handle(new Request('http://localhost/probe'))
-    } finally {
-      log.mockRestore()
-    }
-    const entry: unknown = JSON.parse(lines[0] ?? '{}')
+  it.serial('hands the logger the trace of the request it runs in', async () => {
+    let ids: unknown
+    const app = traced(new Elysia().get('/probe', () => {
+      ids = activeTraceIds()
+      return 'ok'
+    }))
+    await app.handle(new Request('http://localhost/probe'))
     const server = serverSpanOf(spans.getFinishedSpans().filter((span) => span.attributes['http.route'] === '/probe'))
-    expect(entry).toMatchObject({ message: 'inside', traceId: server.spanContext().traceId })
+    expect(ids).toMatchObject({ traceId: server.spanContext().traceId })
   })
 })

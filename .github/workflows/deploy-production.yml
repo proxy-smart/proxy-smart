@@ -108,7 +108,7 @@ jobs:
         # whole 30-min job timeout. Fail fast (3 min) so a hung auth is a quick,
         # cheap re-run instead of a half-hour stall.
         timeout-minutes: 3
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::579201838740:role/github-actions-deploy
           aws-region: ${{ env.AWS_REGION }}

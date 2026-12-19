@@ -10,12 +10,25 @@ export interface StatementSummary {
   collection?: string
 }
 
-const LEADING_KEYWORD = /^\s*(?:--[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*([A-Za-z]{1,16})\b/
+const KEYWORD = /^[A-Za-z]{1,16}\b/
 const TARGET_TABLE = /\b(?:FROM|INTO|UPDATE|JOIN|TABLE(?:\s+IF\s+(?:NOT\s+)?EXISTS)?)\s+((?:[a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*)\b/i
+
+function afterLeadingComments(text: string): string | undefined {
+  let at = 0
+  for (;;) {
+    while (at < text.length && /\s/.test(text.charAt(at))) at++
+    const close = text.startsWith('--', at) ? ['\n', 1] as const : text.startsWith('/*', at) ? ['*/', 2] as const : undefined
+    if (!close) return text.slice(at)
+    const end = text.indexOf(close[0], at + 2)
+    if (end < 0) return undefined
+    at = end + close[1]
+  }
+}
 
 /** The statement's verb and first table, read from the SQL text; the text itself and its parameters never reach a span. */
 export function statementSummary(text: string): StatementSummary {
-  const operation = LEADING_KEYWORD.exec(text)?.[1]?.toUpperCase() ?? 'QUERY'
+  const body = afterLeadingComments(text)
+  const operation = (body === undefined ? undefined : KEYWORD.exec(body)?.[0]?.toUpperCase()) ?? 'QUERY'
   const collection = TARGET_TABLE.exec(text)?.[1]?.toLowerCase()
   return collection ? { operation, collection } : { operation }
 }
