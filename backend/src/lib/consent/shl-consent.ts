@@ -153,8 +153,8 @@ async function writeShareConsent(shlId: string, consent: MaxHealthShareConsent, 
   return isRecord(created) ? optionalString(created.id) ?? null : null
 }
 
-/** Mirror a minted SHL into a Consent with retries; never throws, returns the id or null for the sweep to retry. */
-export async function emitShareConsent(shlId: string, session: ShlSession): Promise<string | null> {
+/** Mirror a minted SHL into a Consent, by default with retries; never throws, returns the id or null for the sweep to retry. */
+export async function emitShareConsent(shlId: string, session: ShlSession, attempts = MIRROR_MAX_ATTEMPTS): Promise<string | null> {
   const consent = buildShareConsent(shlId, session)
 
   // Runtime validation too, so profile drift surfaces as a warning.
@@ -173,7 +173,7 @@ export async function emitShareConsent(shlId: string, session: ShlSession): Prom
 
   try {
     const consentId = await retryAsync(() => writeShareConsent(shlId, consent, fhirServerUrl), {
-      attempts: MIRROR_MAX_ATTEMPTS,
+      attempts,
       baseDelayMs: MIRROR_BASE_DELAY_MS,
       maxDelayMs: MIRROR_MAX_DELAY_MS,
       onRetry: (error, attempt) => logger.consent.debug(`SHL share consent write attempt ${attempt} failed`, {
@@ -196,14 +196,27 @@ export async function emitShareConsent(shlId: string, session: ShlSession): Prom
   }
 }
 
-/** Mirror active SHL sessions whose Consent never landed. Idempotent; safe on a timer. */
+/** Mirror active SHL sessions whose Consent never landed, one attempt each: the next sweep is the retry. Idempotent. */
 export async function reconcileShareConsents(): Promise<void> {
   const pending = await shlSessionStore.listUnmirroredActive(50)
   if (!pending.length) return
   logger.consent.info('SHL consent reconciliation: mirroring pending shares', { count: pending.length })
   for (const { id, session } of pending) {
-    await emitShareConsent(id, session)
+    await emitShareConsent(id, session, 1)
   }
+}
+
+let sweeping: Promise<void> | null = null
+
+/** One reconciliation tick over the deployment's realm and every tenant; skipped while the previous one still runs. */
+export function sweepShareConsents(): Promise<void> {
+  if (sweeping) {
+    logger.consent.debug('SHL consent reconciliation still running, skipping this tick')
+    return Promise.resolve()
+  }
+  const run = forEachTenant(reconcileShareConsents).finally(() => { sweeping = null })
+  sweeping = run
+  return run
 }
 
 let reconcilerTimer: ReturnType<typeof setInterval> | null = null
@@ -212,7 +225,7 @@ let reconcilerTimer: ReturnType<typeof setInterval> | null = null
 export function startShareConsentReconciler(intervalMs = 5 * 60_000): void {
   if (reconcilerTimer) return
   reconcilerTimer = setInterval(() => {
-    forEachTenant(reconcileShareConsents).catch((error) =>
+    sweepShareConsents().catch((error) =>
       logger.consent.debug('SHL consent reconciliation error', { error: error instanceof Error ? error.message : String(error) }),
     )
   }, intervalMs)
