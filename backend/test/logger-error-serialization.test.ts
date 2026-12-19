@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { createLogger, LogLevel } from '../src/lib/logger'
+import { setTraceIdSource } from '../src/lib/tracing/active-trace'
 
 const lines: string[] = []
 const spy = spyOn(console, 'error').mockImplementation((line: unknown) => {
@@ -24,4 +25,16 @@ describe('an Error logged as data', () => {
       expect(lines.join('\n')).toContain('responseData')
     })
   }
+})
+
+describe('a line logged inside a trace', () => {
+  it('carries the trace and span ids', () => {
+    setTraceIdSource(() => ({ traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) }))
+    try {
+      createLogger({ format: 'json', level: LogLevel.TRACE, categories: {} }).server.error('inside')
+    } finally {
+      setTraceIdSource(null)
+    }
+    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ message: 'inside', traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) })
+  })
 })
