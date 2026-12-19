@@ -5,6 +5,7 @@ import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { isRecord, optionalString } from '@/lib/type-guards'
 import { TokenCache, fetchedTokenFrom, type FetchedToken } from '@/lib/cache/token-cache'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 export interface ServiceAccountRequest {
   clientId: string
@@ -55,7 +56,7 @@ async function fetchServiceAccountToken(request: ServiceAccountRequest): Promise
   if (!clientSecret) throw new Error(`No client secret configured for service account "${clientId}"`)
 
   const tokenUrl = `${kcBase}/realms/${realm}/protocol/openid-connect/token`
-  const resp = await fetch(tokenUrl, {
+  const resp = await keycloakFetch(tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({

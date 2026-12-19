@@ -29,6 +29,7 @@ import {
   UserInfoResponse,
   UserInfoErrorResponse,
 } from '@/schemas'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 type IntrospectionBody = Record<string, unknown>
 
@@ -121,7 +122,7 @@ function proxyIntrospectionAuthorization(): string | undefined {
 
 /** Keycloak's verdict on a token, which knows whether its session still stands; a signature check cannot. */
 async function introspectAsProxy(token: string, authorization: string): Promise<IntrospectionBody> {
-  const resp = await fetch(keycloakAdapter.getIntrospectionUrl(), {
+  const resp = await keycloakFetch(keycloakAdapter.getIntrospectionUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: authorization },
     body: new URLSearchParams({ token }).toString(),
@@ -170,7 +171,7 @@ export const introspectionRoutes = new Elysia({ tags: ['authentication'] })
     const caller = await introspectionCaller(requestHeaders.authorization, body, set)
     if (isOAuthError(caller)) return caller
 
-    const resp = await fetch(keycloakAdapter.getIntrospectionUrl(), {
+    const resp = await keycloakFetch(keycloakAdapter.getIntrospectionUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...caller.headers },
       body: new URLSearchParams(caller.form).toString(),

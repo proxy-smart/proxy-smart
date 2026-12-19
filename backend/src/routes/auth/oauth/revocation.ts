@@ -18,6 +18,7 @@ import { RevocationRequest, type RevocationRequestType } from '@/schemas'
 import { hasClientAssertion, translateClientAssertion, ClientAssertionError } from '../backend-services'
 import { keycloakAdapter } from '../smart-proxy-setup'
 import { parseFormBody } from './shared'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 /** The OAuth error in a Keycloak response body, or null for an empty or non-error body. */
 async function readOAuthError(resp: Response): Promise<OAuthErrorBody | null> {
@@ -78,7 +79,7 @@ export const revocationRoutes = new Elysia({ tags: ['authentication'] })
       return oauthError(set, 501, 'unsupported', 'Token revocation is not supported by this authorization server')
     }
 
-    const resp = await fetch(revocationUrl, {
+    const resp = await keycloakFetch(revocationUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',

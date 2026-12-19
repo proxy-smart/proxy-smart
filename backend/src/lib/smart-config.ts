@@ -18,6 +18,7 @@ import { requireRecord } from './type-guards'
 import { TenantMap } from './cache/tenant-map'
 import { APP_STATE_CAPABILITY, appStateAssociatedEndpoint } from './app-state/endpoint'
 import type { SmartConfigurationResponseType } from '../schemas'
+import { keycloakFetch } from './keycloak-fetch'
 
 /** SMART capability that obliges `issuer` and `jwks_uri` (SMART 2.2 conformance). */
 const SSO_OPENID_CONNECT = 'sso-openid-connect'
@@ -126,9 +127,8 @@ class SmartConfigService {
 
     private async fetchOpenIdConfiguration(): Promise<Record<string, unknown>> {
         try {
-            const response = await fetch(this.keycloakDiscoveryUrl, {
+            const response = await keycloakFetch(this.keycloakDiscoveryUrl, {
                 headers: { 'Accept': 'application/json', 'User-Agent': 'proxy-smart/1.0' },
-                signal: AbortSignal.timeout(10000),
             })
             if (!response.ok) {
                 throw new Error(`Failed to fetch OpenID configuration: ${response.status} ${response.statusText}`)

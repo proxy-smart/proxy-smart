@@ -206,6 +206,11 @@ export const config = {
       return this.baseUrl.replace(/\/\/([^:/]+)(:[0-9]+)?/, `//${domain}$2`)
     },
     
+    /** Longest wait for any single call the backend makes to Keycloak. */
+    get requestTimeoutMs(): number {
+      return positiveIntEnv('KEYCLOAK_REQUEST_TIMEOUT_MS', 10_000)
+    },
+
     /** How long a client's last known registration is served while Keycloak cannot be asked for it. */
     get clientConfigMaxStaleMs(): number {
       return positiveIntEnv('CLIENT_CONFIG_MAX_STALE_MS', 3_600_000)

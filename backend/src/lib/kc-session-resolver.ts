@@ -8,6 +8,7 @@ import { isRecord } from '@/lib/type-guards'
 import { getAttr } from '@/lib/keycloak-component-config'
 import { config } from '@/config'
 import { getAdminClient as defaultGetAdminClient } from '@/lib/kc-admin-factory'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 export type AdminClientFactory = () => Promise<KcAdminClient | null>
 
@@ -28,7 +29,7 @@ async function findUserIdByDirectLookup(
       return null
     }
 
-    const resp = await fetch(`${baseUrl}/admin/realms/${realm}/sessions/${sessionState}`, {
+    const resp = await keycloakFetch(`${baseUrl}/admin/realms/${realm}/sessions/${sessionState}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
     if (!resp.ok) {

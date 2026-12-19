@@ -25,6 +25,7 @@ import { ErrorResponse, CommonErrorResponses } from '@/schemas'
 import type RealmRepresentation from '@keycloak/keycloak-admin-client/lib/defs/realmRepresentation.js'
 import { upsertEnvContent } from '@/lib/env-file'
 import { isRecord } from '@/lib/type-guards'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 function realmSessionSettings(realm: RealmRepresentation | undefined): SessionSettingsType {
   return pickSessionSettings({
@@ -70,10 +71,9 @@ function updateConfiguration(keycloakConfig: SaveKeycloakConfigRequestType): voi
 async function testKeycloakConnection(baseUrl: string, realm: string): Promise<boolean> {
   try {
     const realmUrl = `${baseUrl}/realms/${realm}`
-    const response = await fetch(realmUrl, {
+    const response = await keycloakFetch(realmUrl, {
       method: 'GET',
       headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(10000) // 10 second timeout
     })
     
     if (!response.ok) {

@@ -180,6 +180,15 @@
       "checked": false
     },
     {
+      "name": "KEYCLOAK_REQUEST_TIMEOUT_MS",
+      "value": 10000,
+      "info": "Longest wait in milliseconds for any single call the backend makes to Keycloak: token, introspection, revocation, device and logout requests, discovery, the Admin API and service-account tokens. A call that times out or cannot connect makes the OAuth endpoints answer 503 temporarily_unavailable with Retry-After, and admin endpoints 503.",
+      "example": "10000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#keycloak",
+      "checked": false
+    },
+    {
       "name": "KEYCLOAK_JWKS_MAX_STALE_MS",
       "value": 3600000,
       "info": "How old, in milliseconds, the realm signing keys last fetched from Keycloak may be while Keycloak cannot be reached. Within this window tokens keep verifying against those keys; past it, requests that need a token are answered 503 with Retry-After instead of 401.",

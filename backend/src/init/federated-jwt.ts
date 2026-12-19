@@ -12,6 +12,7 @@ import { proxySigningJwksUrl, isReachableFromKeycloak } from '../lib/proxy-signi
 import { PROXY_SIGNING_IDP_ALIAS } from '../lib/auth-method-mapping'
 import { MASKED_SECRET } from '../lib/secret-mask'
 import type AdminClient from '@keycloak/keycloak-admin-client'
+import { keycloakFetch } from '../lib/keycloak-fetch'
 
 export const IDP_ALIAS = PROXY_SIGNING_IDP_ALIAS
 const CUSTOM_FLOW_ALIAS = 'clients with federated-jwt'
@@ -103,7 +104,7 @@ async function reconcileSigningIdp(admin: AdminClient): Promise<void> {
     hideOnLogin: true,
   }
 
-  const getRes = await fetch(idpUrl, { headers: { Authorization: `Bearer ${token}` } })
+  const getRes = await keycloakFetch(idpUrl, { headers: { Authorization: `Bearer ${token}` } })
 
   if (getRes.ok) {
     const existing: unknown = await getRes.json()
@@ -120,7 +121,7 @@ async function reconcileSigningIdp(admin: AdminClient): Promise<void> {
     }
 
     logger.keycloak.info('Reconciling proxy-smart-signing IdP', { drifted })
-    const putRes = await fetch(idpUrl, {
+    const putRes = await keycloakFetch(idpUrl, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -148,7 +149,7 @@ async function reconcileSigningIdp(admin: AdminClient): Promise<void> {
   }
 
   const createUrl = `${admin.baseUrl}/admin/realms/${admin.realmName}/identity-provider/instances`
-  const postRes = await fetch(createUrl, {
+  const postRes = await keycloakFetch(createUrl, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...representation, config: expectedConfig }),

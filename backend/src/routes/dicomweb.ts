@@ -16,7 +16,8 @@ import { authorizeDicomRead, authorizeDicomStore, readableStudies } from '../lib
 import { measureStudyStorage } from '../lib/dicom-storage'
 import { admitDicomUpload, uploadRefusalBody, UPLOAD_ADMISSION_UNAVAILABLE } from '../lib/dicom-upload-admission'
 import { dicomAccessDeps, dicomUploadAdmissionDeps } from './dicomweb-access-deps'
-import { isUpstreamTimeout, upstreamFetch } from '../lib/upstream-fetch'
+import { upstreamFetch } from '../lib/upstream-fetch'
+import { isUpstreamTimeout } from '../lib/resilience/unavailable'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 
 /**

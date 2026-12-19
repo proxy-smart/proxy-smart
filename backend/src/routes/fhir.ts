@@ -13,9 +13,9 @@ import { smartConfigService, SmartConfigurationUnavailableError } from '../lib/s
 import { withImagingAccess } from '../lib/imaging/discovery'
 import { withSmartSecurity } from '../lib/capability-security'
 import { logger } from '../lib/logger'
-import { isUpstreamTimeout, upstreamFetch } from '@/lib/upstream-fetch'
+import { upstreamFetch } from '@/lib/upstream-fetch'
 import { operationOutcome } from '../lib/fhir-operation-outcome'
-import { DependencyUnavailableError, retryLater } from '../lib/resilience/unavailable'
+import { DependencyUnavailableError, isUpstreamTimeout, retryLater } from '../lib/resilience/unavailable'
 import {
   authorizeFhirRequest, createFhirTarget, executeFhirPage, executeFhirRequest, forwardableHeaders, forwardToUpstream,
 } from '../lib/fhir-request-pipeline'

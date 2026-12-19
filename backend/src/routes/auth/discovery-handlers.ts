@@ -6,6 +6,7 @@ import { buildAuthorizationServerMetadata, buildOpenIdConfiguration } from '@/li
 import { isRecord } from '@/lib/type-guards'
 import { trustedCimdDomains } from '@/lib/cimd-policy'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 const DOCUMENTS = {
   'openid-configuration': { build: buildOpenIdConfiguration, label: 'OpenID Connect configuration' },
@@ -24,7 +25,7 @@ export function discoveryHandler(document: DiscoveryDocument) {
   return async ({ set }: DiscoveryContext): Promise<Record<string, unknown>> => {
     try {
       const keycloakBase = config.keycloak.baseUrl || config.keycloak.publicUrl
-      const response = await fetch(`${keycloakBase}/realms/${config.keycloak.realm}/.well-known/openid-configuration`)
+      const response = await keycloakFetch(`${keycloakBase}/realms/${config.keycloak.realm}/.well-known/openid-configuration`)
       const oidcConfig: unknown = response.ok ? await response.json() : undefined
 
       if (!isRecord(oidcConfig)) {

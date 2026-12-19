@@ -10,6 +10,7 @@ import type { FhirServerInfoType, SystemStatusResponseType } from '../schemas/co
 import { getAdminClient } from './kc-admin-factory';
 import { currentTenant } from './tenant-context';
 import { TenantTtlCache } from './cache/tenant-ttl-cache';
+import { keycloakFetch } from './keycloak-fetch';
 
 export type SystemStatus = SystemStatusResponseType;
 export type OverallStatus = SystemStatus['overall'];
@@ -100,7 +101,7 @@ async function collectKeycloakStatus(): Promise<SystemStatus['keycloak']> {
 
   try {
     const kcUrl = `${base}/realms/${realm}/.well-known/openid-configuration`;
-    const resp = await fetch(kcUrl, { method: 'GET', signal: AbortSignal.timeout(4000) });
+    const resp = await keycloakFetch(kcUrl, { method: 'GET', signal: AbortSignal.timeout(4000) });
     const responseTime = Math.round(performance.now() - startTime);
 
     if (resp.ok) {

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import { isErrnoException } from '../type-guards'
+
 export interface RetryLaterControl {
   status?: number | string
   headers: Record<string, string | number>
@@ -33,4 +35,23 @@ export function retryLater(set: RetryLaterControl, retryAfterSeconds: number, st
 export function unavailableResponse(set: RetryLaterControl, error: DependencyUnavailableError): { error: string; error_description: string } {
   retryLater(set, error.retryAfterSeconds)
   return { error: 'temporarily_unavailable', error_description: error.message }
+}
+
+/** An upstream request cut by its time limit: AbortSignal.timeout raises TimeoutError, an AbortController AbortError. */
+export function isUpstreamTimeout(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+}
+
+/** Node and Bun codes for a host that could not be reached or dropped the connection. */
+const CONNECTION_FAILURE_CODES = new Set([
+  'ECONNREFUSED', 'ConnectionRefused', 'ECONNRESET', 'ConnectionReset', 'ConnectionClosed', 'FailedToOpenSocket',
+  'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE', 'UND_ERR_SOCKET',
+])
+
+/** The request never got an answer: it timed out, or the host refused, reset or could not be found. */
+export function isUnreachable(error: unknown): boolean {
+  if (isUpstreamTimeout(error)) return true
+  if (isErrnoException(error) && CONNECTION_FAILURE_CODES.has(error.code)) return true
+  const message = error instanceof Error ? error.message : ''
+  return message.includes('fetch failed') || message.includes('Unable to connect')
 }
