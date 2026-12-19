@@ -269,7 +269,11 @@ const UserName = t.Object({
 }, { title: 'UserName' })
 
 export const UserInfoResponse = t.Object({
-  id: t.String({ description: 'User ID' }),
+  sub: t.String({ description: 'Subject identifier (OpenID Connect Core 1.0 §5.3.2)' }),
+  given_name: t.Optional(t.String({ description: 'Given name' })),
+  family_name: t.Optional(t.String({ description: 'Family name' })),
+  preferred_username: t.Optional(t.String({ description: 'Username' })),
+  id: t.String({ description: 'User ID, the same as sub' }),
   fhirUser: t.Optional(t.String({ description: 'FHIR user resource reference (e.g., Practitioner/123)' })),
   name: t.Array(UserName),
   username: t.String({ description: 'Username' }),
@@ -281,7 +285,8 @@ export const UserInfoResponse = t.Object({
 export type UserInfoResponseType = Static<typeof UserInfoResponse>
 
 export const UserInfoErrorResponse = t.Object({
-  error: t.String({ description: 'Error message' })
+  error: t.String({ description: 'OAuth error code' }),
+  error_description: t.Optional(t.String({ description: 'What went wrong' })),
 }, { title: 'UserInfoErrorResponse' })
 export type UserInfoErrorResponseType = Static<typeof UserInfoErrorResponse>
 
