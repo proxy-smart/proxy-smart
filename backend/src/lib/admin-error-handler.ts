@@ -5,6 +5,7 @@ import type { Context } from 'elysia'
 import { AuthenticationError, AuthorizationError, TokenExchangeRefusedError } from './admin-utils'
 import { ADMIN_API_AUDIENCE_HINT } from './keycloak-admin-health'
 import { logger } from './logger'
+import { DependencyUnavailableError, retryLater } from './resilience/unavailable'
 import { errorResponseStatus, isRecord } from './type-guards'
 
 const ADMIN_API_REJECTION_HINT =
@@ -22,6 +23,12 @@ export function handleAdminError(error: unknown, set: Context['set']) {
     logger.admin.warn('AuthorizationError detected, returning 403', { reason: error.message })
     set.status = 403
     return { error: 'Forbidden', details: error.message }
+  }
+
+  if (error instanceof DependencyUnavailableError) {
+    logger.admin.warn('Dependency unavailable, returning 503', { reason: error.message })
+    retryLater(set, error.retryAfterSeconds)
+    return { error: 'Service unavailable', details: error.message }
   }
 
   if (error instanceof AuthenticationError) {

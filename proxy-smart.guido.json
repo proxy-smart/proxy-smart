@@ -180,6 +180,15 @@
       "checked": false
     },
     {
+      "name": "KEYCLOAK_JWKS_MAX_STALE_MS",
+      "value": 3600000,
+      "info": "How old, in milliseconds, the realm signing keys last fetched from Keycloak may be while Keycloak cannot be reached. Within this window tokens keep verifying against those keys; past it, requests that need a token are answered 503 with Retry-After instead of 401.",
+      "example": "3600000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#keycloak",
+      "checked": false
+    },
+    {
       "name": "UPSTREAM_ACR_VALUES",
       "value": "",
       "info": "Comma-separated acr values an upstream identity provider may report, advertised in the realm's acr_values_supported. Keycloak forwards an app's acr_values to the brokered provider, and the acr that provider reports reaches the app's tokens as the upstream_acr claim; an app with a required ACR only gets tokens whose upstream_acr matches. Each value maps to a level of authentication no local flow reaches, so Keycloak's own acr claim never asserts it. When unset: none is advertised, and the upstream_acr claim is still emitted.",

@@ -15,6 +15,7 @@ import { withSmartSecurity } from '../lib/capability-security'
 import { logger } from '../lib/logger'
 import { isUpstreamTimeout, upstreamFetch } from '@/lib/upstream-fetch'
 import { operationOutcome } from '../lib/fhir-operation-outcome'
+import { DependencyUnavailableError, retryLater } from '../lib/resilience/unavailable'
 import {
   authorizeFhirRequest, createFhirTarget, executeFhirPage, executeFhirRequest, forwardableHeaders, forwardToUpstream,
 } from '../lib/fhir-request-pipeline'
@@ -180,6 +181,11 @@ export async function proxyFHIR({ params, request, set }: FhirProxyContext) {
     if (error instanceof ConfigurationError) {
       set.status = 503
       return { error: 'Service configuration error', details: { message: error.message } }
+    }
+    if (error instanceof DependencyUnavailableError) {
+      logger.fhir.warn('FHIR request refused while a dependency is unavailable', { server: params.server_name, error: error.message })
+      retryLater(set, error.retryAfterSeconds)
+      return operationOutcome('transient', error.message)
     }
     if (isUpstreamTimeout(error)) {
       logger.fhir.error('FHIR upstream timeout', { server: params.server_name, timeoutMs: config.fhir.upstreamTimeoutMs })
