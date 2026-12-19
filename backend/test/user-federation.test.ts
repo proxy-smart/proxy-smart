@@ -31,11 +31,12 @@ interface Calls {
   created: ComponentRepresentation[]
   storage: string[]
   ldapTests: Record<string, unknown>[]
+  timeouts: (number | undefined)[]
 }
 
 function fakeAdmin(components: ComponentRepresentation[], ldapFails = false) {
-  const admin = new KcAdminClient({ baseUrl: 'http://127.0.0.1:9', realmName: 'test-realm' })
-  const calls: Calls = { updated: [], deleted: [], created: [], storage: [], ldapTests: [] }
+  const admin = new KcAdminClient({ baseUrl: 'http://127.0.0.1:9', realmName: 'test-realm', timeout: 10_000 })
+  const calls: Calls = { updated: [], deleted: [], created: [], storage: [], ldapTests: [], timeouts: [] }
   admin.components.find = async (query) => components.filter((c) => !query?.type || c.providerType === query.type)
   admin.components.findOne = async (query) => components.find((c) => c.id === query?.id)
   admin.components.create = async (rep) => {
@@ -46,10 +47,17 @@ function fakeAdmin(components: ComponentRepresentation[], ldapFails = false) {
   admin.components.del = async (query) => { calls.deleted.push(query?.id ?? '') }
   admin.userStorageProvider.sync = async (query) => {
     calls.storage.push(`sync:${query?.id}`)
+    calls.timeouts.push(admin.timeout)
     return { added: 1, updated: 0, removed: 0, failed: 0, status: 'ok', ignored: false }
   }
-  admin.userStorageProvider.removeImportedUsers = async (query) => { calls.storage.push(`remove-imported:${query?.id}`) }
-  admin.userStorageProvider.unlinkUsers = async (query) => { calls.storage.push(`unlink:${query?.id}`) }
+  admin.userStorageProvider.removeImportedUsers = async (query) => {
+    calls.storage.push(`remove-imported:${query?.id}`)
+    calls.timeouts.push(admin.timeout)
+  }
+  admin.userStorageProvider.unlinkUsers = async (query) => {
+    calls.storage.push(`unlink:${query?.id}`)
+    calls.timeouts.push(admin.timeout)
+  }
   admin.realms.testLDAPConnection = async (query, payload) => {
     calls.ldapTests.push({ ...query, ...payload })
     if (ldapFails) throw Object.assign(new Error('LDAP refused'), { response: { status: 400 } })
@@ -63,6 +71,7 @@ mock.module('../src/lib/keycloak-plugin', () => ({
   keycloakPlugin: new Elysia({ name: 'kc-stub' }).decorate('getAdmin', async () => current.admin),
 }))
 
+const { config } = await import('../src/config')
 const { userFederationRoutes } = await import('../src/routes/admin/user-federation')
 const { userFederationMapperRoutes } = await import('../src/routes/admin/user-federation-mappers')
 
@@ -137,6 +146,14 @@ describe('user federation providers', () => {
     expect((await call('DELETE', '/ldap-1')).status).toBe(200)
     expect(current.calls.storage).toEqual(['sync:ldap-1', 'remove-imported:ldap-1', 'unlink:ldap-1'])
     expect(current.calls.deleted).toEqual(['ldap-1'])
+  })
+
+  it('gives sync, removing imported users and unlinking the bulk deadline, not the per-call one', async () => {
+    await call('POST', '/ldap-1/sync', { action: 'triggerFullSync' })
+    await call('POST', '/ldap-1/remove-imported')
+    await call('POST', '/ldap-1/unlink')
+    expect(current.calls.timeouts).toEqual([config.keycloak.adminBulkTimeoutMs, config.keycloak.adminBulkTimeoutMs, config.keycloak.adminBulkTimeoutMs])
+    expect(config.keycloak.adminBulkTimeoutMs).toBeGreaterThan(config.keycloak.requestTimeoutMs)
   })
 
   it('keeps the stored config when an update only renames', async () => {

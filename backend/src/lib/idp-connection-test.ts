@@ -5,7 +5,7 @@ import { checkExternalUrl, readTextCapped, type ExternalUrlCheck } from '@proxy-
 import type IdentityProviderRepresentation from '@keycloak/keycloak-admin-client/lib/defs/identityProviderRepresentation.js'
 import { config } from '@/config'
 import { outboundUrlPolicy } from '@/lib/url-validation'
-import { isUpstreamTimeout } from '@/lib/upstream-fetch'
+import { isUpstreamTimeout } from '@/lib/resilience/unavailable'
 import { parseJsonRecord } from '@/lib/type-guards'
 
 const MAX_DOCUMENT_BYTES = 1_000_000

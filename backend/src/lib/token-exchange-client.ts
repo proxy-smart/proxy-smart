@@ -16,6 +16,7 @@ import { STANDARD_TOKEN_EXCHANGE_ATTR } from '@/lib/resource-server-exchange'
 import { logger } from '@/lib/logger'
 import { TOKEN_EXCHANGE_GRANT } from '@/lib/token-actor'
 import { isRecord, optionalString } from '@/lib/type-guards'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token'
 
@@ -61,7 +62,7 @@ export function createTokenExchange(deps: TokenExchangeDeps) {
       secret = null
       throw new ConfigurationError(`The ${deps.label} token exchange client ${deps.clientId()} is not provisioned`)
     }
-    return fetch(tokenUrl, {
+    return keycloakFetch(tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({

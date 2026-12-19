@@ -7,6 +7,7 @@ import { Elysia } from 'elysia'
 import { extractBearerToken, AuthenticationError, AuthorizationError } from './admin-utils'
 import { validateToken, validateAdminToken } from './auth'
 import { logger } from './logger'
+import { DependencyUnavailableError, unavailableResponse } from './resilience/unavailable'
 import { config } from '../config'
 import type { AdminAccess } from './admin-roles'
 
@@ -41,6 +42,7 @@ export const adminAuthGuard = new Elysia({ name: 'admin-auth-guard' })
     try {
       await validateToken(token)
     } catch (error) {
+      if (error instanceof DependencyUnavailableError) return unavailableResponse(set, error)
       logger.auth.warn('Admin guard rejected token (invalid)', {
         path: pathname,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -52,6 +54,7 @@ export const adminAuthGuard = new Elysia({ name: 'admin-auth-guard' })
     try {
       await validateAdminToken(token, requestedAccess(request.method, pathname))
     } catch (error) {
+      if (error instanceof DependencyUnavailableError) return unavailableResponse(set, error)
       if (error instanceof AuthorizationError) {
         logger.auth.warn('Admin guard rejected token (insufficient roles)', {
           path: pathname,

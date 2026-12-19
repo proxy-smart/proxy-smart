@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from 'fs'
 import { securityEnvErrors } from './lib/enforcement-mode'
 import { registerMarketplaceUsage } from './lib/marketplace-metering'
 import { loadExtensions, startExtensions } from './lib/extensions'
+import { shutdownTracing, startTracing } from './lib/tracing/provider'
 
 // Security guard: refuse to start with dev auth bypass in production
 if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEV_AUTH_BYPASS === 'true') {
@@ -53,6 +54,7 @@ if (marketplaceProduct) {
   }
 }
 
+startTracing()
 const app = createApp()
 
 // Export the app instance for type generation
@@ -177,6 +179,6 @@ prepareStartup({ ensureDatabase: ensureApplicationDatabase, loadExtensions: () =
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {
     logger.server.info(`${signal} received — shutting down gracefully`)
-    void app.stop().finally(() => process.exit(0))
+    void app.stop().finally(() => shutdownTracing()).finally(() => process.exit(0))
   })
 }

@@ -10,6 +10,8 @@ import { config } from '@/config'
 import { TokenCache, fetchedTokenFrom, type FetchedToken } from '@/lib/cache/token-cache'
 import { type AdminApiHealth, adminApiHealth, adminApiStateOf } from '@/lib/keycloak-admin-health'
 import { errorResponseStatus } from '@/lib/type-guards'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
+import { tracedCall } from '@/lib/tracing/client-spans'
 
 /** The adapter's connection, narrowed to the case where credentials are present. */
 export type AdminConnection =
@@ -33,7 +35,7 @@ const identityOf = (connection: AdminConnection): string =>
 
 async function requestToken(connection: AdminConnection): Promise<FetchedToken> {
   const tokenUrl = `${connection.baseUrl}/realms/${connection.realm}/protocol/openid-connect/token`
-  const res = await fetch(tokenUrl, {
+  const res = await keycloakFetch(tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -72,19 +74,19 @@ export class AdminApiResponseError extends Error {
 /** Runs every promise-returning resource method through `run`; resource methods need their own `this`. */
 function routeResourceCalls(client: KcAdminClient, run: <T>(call: () => Promise<T>) => Promise<T>): KcAdminClient {
   const resources = new WeakMap<object, object>()
-  const routed = (resource: object): object => {
+  const routed = (resource: object, name: string): object => {
     const existing = resources.get(resource)
     if (existing) return existing
     const proxy = new Proxy(resource, {
       get(target, prop) {
         const value: unknown = Reflect.get(target, prop, target)
         if (typeof value !== 'function') return value
-        return (...args: unknown[]) => {
+        return (...args: unknown[]) => tracedCall('keycloak-admin', `${name}.${String(prop)}`, () => {
           const first: unknown = Reflect.apply(value, target, args)
           if (!(first instanceof Promise)) return first
           let attempt = 0
           return run(() => (attempt++ === 0 ? first : Promise.resolve(Reflect.apply(value, target, args))))
-        }
+        })
       },
     })
     resources.set(resource, proxy)
@@ -98,7 +100,7 @@ function routeResourceCalls(client: KcAdminClient, run: <T>(call: () => Promise<
         const bound: unknown = value.bind(target)
         return bound
       }
-      return value !== null && typeof value === 'object' ? routed(value) : value
+      return value !== null && typeof value === 'object' ? routed(value, String(prop)) : value
     },
   })
 }
@@ -164,6 +166,7 @@ export function createAdminClientFactory(readConnection: AdminConnectionSource, 
       const client = new KcAdminClient({
         baseUrl: connection.baseUrl,
         realmName: connection.realm,
+        timeout: config.keycloak.requestTimeoutMs,
       })
       client.registerTokenProvider({ getAccessToken: () => tokenFor(connection) })
       const routedClient = routeResourceCalls(client, (call) => withFreshTokenRetry(identity, call))
@@ -180,7 +183,7 @@ export function createAdminClientFactory(readConnection: AdminConnectionSource, 
       return withFreshTokenRetry(identityOf(connection), async () => {
         const headers = new Headers(init.headers)
         headers.set('Authorization', `Bearer ${await tokenFor(connection)}`)
-        const res = await fetch(url, { ...init, headers })
+        const res = await keycloakFetch(url, { ...init, headers })
         if (!res.ok) throw new AdminApiResponseError(res)
         return res
       })

@@ -11,6 +11,7 @@ import { logger } from './logger'
 import { isAudienceAccepted, getMcpResourceAudience } from './token-audience'
 import { hasAdminAccess, type AdminAccess } from './admin-roles'
 import { readKeycloakClaims } from './jwt-claims'
+import { AuthServerUnavailableError } from './resilience/unavailable'
 
 export interface ValidateTokenOptions {
   /** Expected aud/azp; omitted means the config-derived default set. */
@@ -87,7 +88,7 @@ export async function validateToken(token: string, options?: ValidateTokenOption
       throw new AuthenticationError('Token not yet valid')
     } else if (error instanceof joseErrors.JOSEError) {
       throw new AuthenticationError(`Invalid token: ${error.message}`)
-    } else if (error instanceof AuthenticationError) {
+    } else if (error instanceof AuthenticationError || error instanceof AuthServerUnavailableError) {
       throw error
     } else {
       throw new AuthenticationError(`Token validation failed: ${error instanceof Error ? error.message : 'Unknown error'}`)

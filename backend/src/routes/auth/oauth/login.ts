@@ -15,6 +15,7 @@ import { isRedirectUriRegistered, resolvePostLogoutUri } from '@proxy-smart/auth
 import { LogoutQuery, PublicIdentityProvidersResponse } from '@/schemas'
 import { loginIdentityProviders } from '@/lib/idp-login-options'
 import { SIGNED_OUT_ROUTE, signedOutDestination, upstreamSignOutUrl } from '@/lib/upstream-sign-out'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 /** A JWT-shaped id_token_hint. Anything else is not worth a Keycloak round trip. */
 function isUsableIdTokenHint(hint: unknown): hint is string {
@@ -100,7 +101,7 @@ export const loginRoutes = new Elysia({ tags: ['authentication'] })
         addReturnAddress(kcLogoutUrl)
         if (query.client_id) kcLogoutUrl.searchParams.set('client_id', query.client_id)
 
-        const resp = await fetch(kcLogoutUrl.href, { redirect: 'manual' })
+        const resp = await keycloakFetch(kcLogoutUrl.href, { redirect: 'manual' })
 
         if (resp.status >= 200 && resp.status < 400) {
           ended = true

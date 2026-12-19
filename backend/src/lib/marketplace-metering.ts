@@ -3,6 +3,7 @@
 
 import { MarketplaceMeteringClient, RegisterUsageCommand } from '@aws-sdk/client-marketplace-metering'
 import { config } from '../config'
+import { retryAsync } from './resilience/retry'
 
 /** The call RegisterUsage needs; the default sends it with the task role in the task's region. */
 export type RegisterUsage = (productCode: string) => Promise<unknown>
@@ -12,6 +13,7 @@ export interface RegisterUsageOptions {
   /** Attempts when AWS throttles; any other error ends the attempt at once. */
   attempts?: number
   sleep?: (ms: number) => Promise<void>
+  random?: () => number
 }
 
 export const meteringClient = (): MarketplaceMeteringClient =>
@@ -29,15 +31,12 @@ const isThrottling = (error: unknown): boolean => error instanceof Error && erro
  */
 export async function registerMarketplaceUsage(productCode: string, options: RegisterUsageOptions = {}): Promise<void> {
   const send = options.send ?? defaultSend
-  const attempts = options.attempts ?? 5
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await send(productCode)
-      return
-    } catch (error) {
-      if (!isThrottling(error) || attempt >= attempts) throw error
-      await sleep(250 * 2 ** (attempt - 1))
-    }
-  }
+  await retryAsync(() => send(productCode), {
+    attempts: options.attempts ?? 5,
+    baseDelayMs: 250,
+    maxDelayMs: 4_000,
+    shouldRetry: isThrottling,
+    ...(options.sleep ? { sleep: options.sleep } : {}),
+    ...(options.random ? { random: options.random } : {}),
+  })
 }

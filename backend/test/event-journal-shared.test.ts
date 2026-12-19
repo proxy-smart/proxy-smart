@@ -164,12 +164,14 @@ describe('an event journal whose Postgres is down', () => {
     let reachable = false
     const flaky: SqlClient = { query: (text, values) => reachable ? client().query(text, values) : down.query(text, values) }
     const name = `outage${randomSuffix()}`
-    const node = sharedJournal(name, { postgres: { client: () => flaky, purgeIntervalMs: 0 } })
+    let now = Date.now()
+    const node = sharedJournal(name, { postgres: { client: () => flaky, purgeIntervalMs: 0, outage: { cooldownMs: 5_000, now: () => now } } })
     const other = sharedJournal(name)
     try {
       await node.initialize()
       await node.write({ kind: 'held', ok: true })
       reachable = true
+      now += 5_000
       await node.sync()
       await other.initialize()
 

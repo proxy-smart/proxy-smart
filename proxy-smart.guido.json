@@ -89,6 +89,51 @@
       "checked": false
     },
     {
+      "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "value": "",
+      "info": "Base URL of an OpenTelemetry collector that accepts OTLP over HTTP. Set, the backend traces requests and exports the spans as OTLP/HTTP JSON to its /v1/traces path; unset, no tracing runs, nothing is exported and no traceparent header is added. The exporter also honours the standard OTEL_EXPORTER_OTLP_HEADERS, OTEL_EXPORTER_OTLP_TIMEOUT and OTEL_EXPORTER_OTLP_COMPRESSION variables. When unset: tracing is off.",
+      "example": "http://localhost:4318",
+      "range": "url",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
+      "name": "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      "value": "",
+      "info": "Full OTLP/HTTP traces URL, used as is and taking precedence over OTEL_EXPORTER_OTLP_ENDPOINT; either one turns tracing on. When unset: OTEL_EXPORTER_OTLP_ENDPOINT plus /v1/traces.",
+      "example": "http://localhost:4318/v1/traces",
+      "range": "url",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
+      "name": "OTEL_SERVICE_NAME",
+      "value": "proxy-smart-backend",
+      "info": "The service.name every exported span carries.",
+      "example": "proxy-smart-backend",
+      "range": "string",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
+      "name": "OTEL_TRACES_SAMPLER",
+      "value": "parentbased_traceidratio",
+      "info": "Which requests are traced. The parentbased_ samplers follow the sampling decision of an incoming traceparent and apply the rest to requests that start a trace. An unrecognised value falls back to the default.",
+      "example": "parentbased_traceidratio",
+      "range": "always_on||always_off||traceidratio||parentbased_always_on||parentbased_always_off||parentbased_traceidratio",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
+      "name": "OTEL_TRACES_SAMPLER_ARG",
+      "value": "0.1",
+      "info": "Share of traces sampled by traceidratio and parentbased_traceidratio, from 0 to 1. A value outside that range falls back to the default.",
+      "example": "0.1",
+      "range": "^(0(\\.[0-9]+)?|1(\\.0+)?)$",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
       "name": "KEYCLOAK_ADMIN_CLIENT_ID",
       "value": "",
       "info": "Client id of the confidential Keycloak service account the backend uses for the Keycloak admin REST API, token introspection and dynamic client registration. Set it to the service-account client in your realm, usually admin-service. When unset: Unset is treated as unconfigured by the admin API factory, token introspection, CORS origin discovery, the event loggers and backend-services token calls. Only the service-account helper used by dynamic client registration and the DCR reaper, and the consent notification route, fall back to 'admin-service'.",
@@ -176,6 +221,42 @@
       "info": "Name of the Keycloak realm that holds the SMART clients, users and scopes. Required together with KEYCLOAK_BASE_URL for authentication and the admin API to work. When unset: No default in config.ts; the system status page alone displays 'smart-on-fhir' when unset.",
       "example": "proxy-smart",
       "range": "string",
+      "link": "docs/environment-variables.md#keycloak",
+      "checked": false
+    },
+    {
+      "name": "KEYCLOAK_REQUEST_TIMEOUT_MS",
+      "value": 10000,
+      "info": "Longest wait in milliseconds for any single call the backend makes to Keycloak: token, introspection, revocation, device and logout requests, discovery, the Admin API and service-account tokens. A call that times out or cannot connect makes the OAuth endpoints answer 503 temporarily_unavailable with Retry-After, and admin endpoints 503.",
+      "example": "10000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#keycloak",
+      "checked": false
+    },
+    {
+      "name": "KEYCLOAK_ADMIN_BULK_TIMEOUT_MS",
+      "value": 600000,
+      "info": "Longest wait in milliseconds for Admin API operations that walk a whole user directory: syncing, removing imported users from and unlinking an LDAP user federation provider. Every other Keycloak call keeps KEYCLOAK_REQUEST_TIMEOUT_MS.",
+      "example": "600000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#keycloak",
+      "checked": false
+    },
+    {
+      "name": "KEYCLOAK_JWKS_MAX_STALE_MS",
+      "value": 3600000,
+      "info": "How old, in milliseconds, the realm signing keys last fetched from Keycloak may be while Keycloak cannot be reached. Within this window tokens keep verifying against those keys; past it, requests that need a token are answered 503 with Retry-After instead of 401.",
+      "example": "3600000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#keycloak",
+      "checked": false
+    },
+    {
+      "name": "CLIENT_CONFIG_MAX_STALE_MS",
+      "value": 3600000,
+      "info": "How long in milliseconds the last client registration read from Keycloak (redirect URIs, server access, user restrictions, App State codes) keeps being used while Keycloak cannot be asked. Past it, requests that need the registration fail as unavailable. A fresh read is cached for 5 minutes either way.",
+      "example": "3600000",
+      "range": "integer(1..2147483647)",
       "link": "docs/environment-variables.md#keycloak",
       "checked": false
     },
@@ -308,6 +389,42 @@
       "checked": false
     },
     {
+      "name": "PG_CONNECT_TIMEOUT_MS",
+      "value": 3000,
+      "info": "Longest wait in milliseconds for a new PostgreSQL connection or for a free slot in the pool of 10. A store whose call fails this way answers from the node's memory until the database is reachable again.",
+      "example": "3000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
+      "name": "PG_STATEMENT_TIMEOUT_MS",
+      "value": 5000,
+      "info": "Longest a PostgreSQL statement on the request path may run, in milliseconds; PostgreSQL cancels it (statement_timeout) and the client gives up one second later on a connection that no longer answers. Schema setup at startup uses PG_SCHEMA_TIMEOUT_MS instead.",
+      "example": "5000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
+      "name": "PG_SCHEMA_TIMEOUT_MS",
+      "value": 120000,
+      "info": "Longest a store's schema setup may run, in milliseconds: waiting for another node's schema lock, creating tables and building indexes on existing data. Also bounds creating the application database at startup.",
+      "example": "120000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
+      "name": "PG_OUTAGE_COOLDOWN_MS",
+      "value": 5000,
+      "info": "After a shared PostgreSQL store fails, how long in milliseconds it answers from this node's memory without calling the database, before exactly one call probes it again. Requests then skip the connect and statement deadlines while the database is down. 0 probes on every call.",
+      "example": "5000",
+      "range": "integer(0..2147483647)",
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
       "name": "AUTH_RATE_LIMIT_PER_MINUTE",
       "value": 0,
       "info": "Requests per minute per client address on each OAuth credential endpoint (token, device, introspect, revoke, register); excess requests get 429 with Retry-After. 0 turns the limiter off, and the count is kept per backend node.",
@@ -367,6 +484,24 @@
       "value": 55000,
       "info": "Longest wait in milliseconds for an answer from an upstream FHIR server; the proxy then answers 504 with an OperationOutcome. Keep it below the idle timeout of the load balancer in front of the proxy (60 s on AWS). DICOMweb requests keep DICOMWEB_TIMEOUT_MS.",
       "example": "55000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#fhir",
+      "checked": false
+    },
+    {
+      "name": "UPSTREAM_CIRCUIT_FAILURES",
+      "value": 5,
+      "info": "Consecutive timeouts or connection failures after which an upstream FHIR or DICOMweb server (by origin) is refused without a request: the proxy answers 503 with Retry-After at once, and the system status reports the server as degraded. Any answer from the server, error statuses included, resets the count.",
+      "example": "5",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#fhir",
+      "checked": false
+    },
+    {
+      "name": "UPSTREAM_CIRCUIT_COOLDOWN_MS",
+      "value": 30000,
+      "info": "How long in milliseconds an upstream server refused after UPSTREAM_CIRCUIT_FAILURES failures stays refused before exactly one request probes it again; also the Retry-After sent with a 504 upstream timeout.",
+      "example": "30000",
       "range": "integer(1..2147483647)",
       "link": "docs/environment-variables.md#fhir",
       "checked": false

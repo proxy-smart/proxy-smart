@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'bun:test'
 import { AdminApiHealth } from '../src/lib/keycloak-admin-health'
-import { ADMIN_API_OUTCOME_FRESH_MS, adminApiStatus, deriveOverall, keycloakStatusFrom } from '../src/lib/system-status'
+import { ADMIN_API_OUTCOME_FRESH_MS, adminApiStatus, circuitsAmong, deriveOverall, keycloakStatusFrom } from '../src/lib/system-status'
 
 describe('deriveOverall', () => {
   it('is unhealthy when Keycloak is, since sign-in cannot work', () => {
@@ -20,6 +20,21 @@ describe('deriveOverall', () => {
   it('is healthy when every configured subsystem is', () => {
     expect(deriveOverall('healthy', 'healthy')).toBe('healthy')
     expect(deriveOverall('not_configured', 'not_configured')).toBe('healthy')
+  })
+
+  it('is degraded while an upstream circuit is open', () => {
+    expect(deriveOverall('healthy', 'healthy', 1)).toBe('degraded')
+    expect(deriveOverall('healthy', 'unhealthy', 1)).toBe('unhealthy')
+  })
+})
+
+describe('circuitsAmong', () => {
+  const open = [{ origin: 'https://pacs.example.org', retryAfterSeconds: 12 }, { origin: 'https://other-tenant.example.org', retryAfterSeconds: 3 }]
+
+  it("names only the open circuits of this host's own upstreams", () => {
+    expect(circuitsAmong(['https://pacs.example.org/dicom-web', 'https://fhir.example.org/fhir'], open))
+      .toEqual([{ origin: 'https://pacs.example.org', retryAfterSeconds: 12 }])
+    expect(circuitsAmong(['not a url'], open)).toEqual([])
   })
 })
 

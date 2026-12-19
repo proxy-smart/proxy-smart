@@ -16,7 +16,8 @@ import { authorizeDicomRead, authorizeDicomStore, readableStudies } from '../lib
 import { measureStudyStorage } from '../lib/dicom-storage'
 import { admitDicomUpload, uploadRefusalBody, UPLOAD_ADMISSION_UNAVAILABLE } from '../lib/dicom-upload-admission'
 import { dicomAccessDeps, dicomUploadAdmissionDeps } from './dicomweb-access-deps'
-import { isUpstreamTimeout, upstreamFetch } from '../lib/upstream-fetch'
+import { upstreamFetch, upstreamRetryAfterSeconds } from '../lib/upstream-fetch'
+import { DependencyUnavailableError, isUpstreamTimeout, retryLater } from '../lib/resilience/unavailable'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 
 /**
@@ -176,9 +177,13 @@ async function proxyDicomWeb(request: Request, subPath: string, set: Context['se
       headers: responseHeaders,
     })
   } catch (err) {
+    if (err instanceof DependencyUnavailableError) {
+      retryLater(set, err.retryAfterSeconds)
+      return { error: 'PACS server is not reachable', message: err.message }
+    }
     if (isUpstreamTimeout(err)) {
       logger.fhir.error('DICOMweb upstream timeout', { target, timeoutMs })
-      set.status = 504
+      retryLater(set, upstreamRetryAfterSeconds(), 504)
       return { error: 'DICOMweb upstream timeout' }
     }
     const errMsg = err instanceof Error ? err.message : 'Unknown error'
@@ -276,9 +281,13 @@ async function proxyDicomWebPost(request: Request, subPath: string, set: Context
       set.status = 413
       return uploadRefusalBody(overrun)
     }
+    if (err instanceof DependencyUnavailableError) {
+      retryLater(set, err.retryAfterSeconds)
+      return { error: 'PACS server is not reachable', message: err.message }
+    }
     if (isUpstreamTimeout(err)) {
       logger.fhir.error('DICOMweb STOW-RS timeout', { target })
-      set.status = 504
+      retryLater(set, upstreamRetryAfterSeconds(), 504)
       return { error: 'DICOMweb upstream timeout (STOW-RS)' }
     }
     const errMsg = err instanceof Error ? err.message : 'Unknown error'
