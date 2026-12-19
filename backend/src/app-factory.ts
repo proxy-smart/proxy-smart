@@ -39,6 +39,7 @@ import { setDispatchApp } from './lib/ai/tool-registry'
 import { adminUiRedirect, assetMounts as routedAssetMounts, hashedAssetRoutes, publicStaticPlugin, serveSpaIndex } from './web/static-assets'
 import { PUBLIC_APPS_DIR, PUBLIC_ROOT } from './lib/paths'
 import { tenantContextPlugin, tlsAskRoutes } from './lib/tenant-resolver'
+import { tracingPlugin } from './lib/tracing/server-span'
 import { platformRoutes } from './lib/extensions'
 import { DependencyUnavailableError, unavailableResponse } from './lib/resilience/unavailable'
 
@@ -89,6 +90,7 @@ export function createApp() {
     const assetMounts = routedAssetMounts()
     const app = new Elysia({ ...ELYSIA_OPTIONS })
         .use(tenantContextPlugin)
+        .use(tracingPlugin())
         .use(tlsAskRoutes)
         .use(platformRoutes)
         .use(cors({
