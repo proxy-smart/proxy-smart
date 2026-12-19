@@ -26,9 +26,10 @@ describe('registerMarketplaceUsage', () => {
     await registerMarketplaceUsage('prod-abc123', {
       send: async () => { if (++tries < 3) throw named('ThrottlingException') },
       sleep: async (ms) => { waits.push(ms) },
+      random: () => 0.5,
     })
     expect(tries).toBe(3)
-    expect(waits).toEqual([250, 500])
+    expect(waits).toEqual([125, 250])
   })
 
   it.serial('gives up after the last attempt while still throttled', async () => {

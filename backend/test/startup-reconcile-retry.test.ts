@@ -17,6 +17,7 @@ describe('initializeServer', () => {
         return ok
       },
       sleep: (ms) => new Promise<void>((resolve) => { waits.push(ms); pending.push(resolve) }),
+      random: () => 0.5,
     })
     expect(calls).toBe(1)
 
@@ -25,7 +26,7 @@ describe('initializeServer', () => {
       pending.shift()?.()
     }
     await done
-    expect(waits).toEqual([15_000, 30_000])
+    expect(waits).toEqual([7_500, 15_000])
   })
 
   it('does not retry once the first attempt succeeds', async () => {

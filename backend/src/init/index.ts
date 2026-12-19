@@ -35,6 +35,7 @@ import {
 } from './clients'
 import { currentTenant } from '../lib/tenant-context'
 import { startMonitoringJournals } from '../lib/monitoring-journals'
+import { retryAsync } from '../lib/resilience/retry'
 
 export { isKeycloakAccessible, checkKeycloakConnection } from './keycloak-connection'
 export { initializeFhirServers, displayServerEndpoints } from './fhir-servers'
@@ -131,33 +132,39 @@ export async function reconcileRealm(): Promise<boolean> {
   }
 }
 
-const RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 120_000, 300_000]
+const RETRY_BASE_DELAY_MS = 15_000
+const RETRY_MAX_DELAY_MS = 300_000
 
 export interface InitializeServerOptions {
   attempt?: () => Promise<boolean>
   sleep?: (ms: number) => Promise<void>
-}
-
-/** Every step is idempotent, so a reconcile Keycloak was not ready for is retried until it lands. */
-async function retryInBackground(attempt: () => Promise<boolean>, sleep: (ms: number) => Promise<void>): Promise<void> {
-  for (let retry = 0; ; retry++) {
-    await sleep(RETRY_DELAYS_MS[Math.min(retry, RETRY_DELAYS_MS.length - 1)])
-    logger.server.info('Retrying startup reconciliation', { attempt: retry + 2 })
-    if (await attempt()) {
-      logger.server.info('Startup reconciliation completed', { attempts: retry + 2 })
-      return
-    }
-  }
+  random?: () => number
 }
 
 /**
- * Initialize all server components (Keycloak + FHIR servers). Returns after the first
- * attempt; a failed one keeps retrying in the background, since Keycloak may still be starting.
+ * Initialize all server components (Keycloak + FHIR servers). Returns after the first attempt; every step is
+ * idempotent, so a failed one keeps retrying in the background with jittered backoff, since Keycloak may still be starting.
  */
 export async function initializeServer(options: InitializeServerOptions = {}): Promise<void> {
   logger.server.info('Starting Proxy Smart...')
   const attempt = options.attempt ?? reconcileRealm
-  if (await attempt()) return
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref()))
-  void retryInBackground(attempt, sleep)
+  let firstDone = (): void => {}
+  const first = new Promise<void>((resolve) => { firstDone = resolve })
+  const reconciled = retryAsync(async (n) => {
+    try {
+      if (!(await attempt())) throw new Error('Startup reconciliation incomplete')
+      if (n > 1) logger.server.info('Startup reconciliation completed', { attempts: n })
+    } finally {
+      firstDone()
+    }
+  }, {
+    attempts: Infinity,
+    baseDelayMs: RETRY_BASE_DELAY_MS,
+    maxDelayMs: RETRY_MAX_DELAY_MS,
+    sleep: options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref())),
+    ...(options.random ? { random: options.random } : {}),
+    onRetry: (_error, n, delayMs) => logger.server.info('Retrying startup reconciliation', { attempt: n + 1, delayMs }),
+  })
+  void reconciled.catch(() => undefined)
+  await first
 }

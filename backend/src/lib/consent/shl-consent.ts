@@ -25,6 +25,7 @@ import { bundleResources } from '@/lib/fhir-bundle'
 import { logger } from '@/lib/logger'
 import { isRecord, optionalString } from '@/lib/type-guards'
 import { upstreamFetch } from '@/lib/upstream-fetch'
+import { retryAsync } from '@/lib/resilience/retry'
 import { TenantMap } from '../cache/tenant-map'
 import { forEachTenant } from '../tenant-resolver'
 
@@ -130,6 +131,8 @@ export async function shareConsentStatus(
 }
 
 const MIRROR_MAX_ATTEMPTS = 3
+const MIRROR_BASE_DELAY_MS = 200
+const MIRROR_MAX_DELAY_MS = 2_000
 
 /** One POST attempt. Returns the created id, or throws so the retry loop can back off. */
 async function writeShareConsent(shlId: string, consent: MaxHealthShareConsent, fhirServerUrl: string): Promise<string | null> {
@@ -168,25 +171,29 @@ export async function emitShareConsent(shlId: string, session: ShlSession): Prom
     return null
   }
 
-  for (let attempt = 1; attempt <= MIRROR_MAX_ATTEMPTS; attempt++) {
-    try {
-      const consentId = await writeShareConsent(shlId, consent, fhirServerUrl)
-      await shlSessionStore.markConsentMirrored(shlId)
-      await invalidateConsent(session.patientId)
-      logger.consent.info('SHL mirrored to Consent', { shlId, consentId, patientId: session.patientId })
-      return consentId
-    } catch (error) {
-      const last = attempt === MIRROR_MAX_ATTEMPTS
-      logger.consent[last ? 'warn' : 'debug'](`SHL share consent write attempt ${attempt} failed`, {
+  try {
+    const consentId = await retryAsync(() => writeShareConsent(shlId, consent, fhirServerUrl), {
+      attempts: MIRROR_MAX_ATTEMPTS,
+      baseDelayMs: MIRROR_BASE_DELAY_MS,
+      maxDelayMs: MIRROR_MAX_DELAY_MS,
+      onRetry: (error, attempt) => logger.consent.debug(`SHL share consent write attempt ${attempt} failed`, {
         shlId,
         error: error instanceof Error ? error.message : String(error),
-        willRetry: !last,
-      })
-      if (last) return null
-      await new Promise((r) => setTimeout(r, 200 * attempt)) // linear backoff
-    }
+        willRetry: true,
+      }),
+    })
+    await shlSessionStore.markConsentMirrored(shlId)
+    await invalidateConsent(session.patientId)
+    logger.consent.info('SHL mirrored to Consent', { shlId, consentId, patientId: session.patientId })
+    return consentId
+  } catch (error) {
+    logger.consent.warn('SHL share consent write failed', {
+      shlId,
+      error: error instanceof Error ? error.message : String(error),
+      willRetry: false,
+    })
+    return null
   }
-  return null
 }
 
 /** Mirror active SHL sessions whose Consent never landed. Idempotent; safe on a timer. */
