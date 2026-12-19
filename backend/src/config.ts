@@ -237,6 +237,10 @@ export const config = {
     get statementTimeoutMs(): number {
       return positiveIntEnv('PG_STATEMENT_TIMEOUT_MS', 5_000)
     },
+    /** How long a shared store that failed answers from this node's memory before one call probes PostgreSQL again; 0 probes on every call. */
+    get outageCooldownMs(): number {
+      return nonNegativeInt(process.env.PG_OUTAGE_COOLDOWN_MS, 5_000)
+    },
     /** Longest a store's schema setup (advisory lock wait, DDL, index builds) or database creation may run. */
     get schemaTimeoutMs(): number {
       return positiveIntEnv('PG_SCHEMA_TIMEOUT_MS', 120_000)

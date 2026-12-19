@@ -344,6 +344,15 @@
       "checked": false
     },
     {
+      "name": "PG_OUTAGE_COOLDOWN_MS",
+      "value": 5000,
+      "info": "After a shared PostgreSQL store fails, how long in milliseconds it answers from this node's memory without calling the database, before exactly one call probes it again. Requests then skip the connect and statement deadlines while the database is down. 0 probes on every call.",
+      "example": "5000",
+      "range": "integer(0..2147483647)",
+      "link": "docs/environment-variables.md#database-and-multi-node-state",
+      "checked": false
+    },
+    {
       "name": "AUTH_RATE_LIMIT_PER_MINUTE",
       "value": 0,
       "info": "Requests per minute per client address on each OAuth credential endpoint (token, device, introspect, revoke, register); excess requests get 429 with Retry-After. 0 turns the limiter off, and the count is kept per backend node.",

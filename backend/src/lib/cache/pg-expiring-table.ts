@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import { config } from '../../config'
 import { logger } from '../logger'
 import { getSharedPool, schemaOnce } from '../pg-pool'
+import { CircuitBreaker } from '../resilience/circuit-breaker'
 
 export interface SqlResult {
   rows: Array<Record<string, unknown>>
@@ -19,6 +21,13 @@ export interface PgTableOptions {
   client?: () => SqlClient
   /** How often expired rows are deleted. 0 leaves purging to the caller. */
   purgeIntervalMs?: number
+  outage?: OutageNoticeOptions
+}
+
+export interface OutageNoticeOptions {
+  /** How long a failed store is skipped before one call probes it; PG_OUTAGE_COOLDOWN_MS by default. */
+  cooldownMs?: number
+  now?: () => number
 }
 
 export interface PgExpiringTableOptions extends PgTableOptions {
@@ -45,13 +54,23 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** Logs the first failure of an outage and the recovery, not every failed call in between. */
+/**
+ * Logs the first failure of an outage and the recovery, not every failed call in between.
+ * While down, calls skip the database and answer their fallback until a cooldown passes, then one call probes it.
+ */
 export class OutageNotice {
   private down = false
+  private readonly breaker: CircuitBreaker
 
-  constructor(private readonly store: string) {}
+  constructor(private readonly store: string, options: OutageNoticeOptions = {}) {
+    this.breaker = new CircuitBreaker({
+      cooldownMs: () => options.cooldownMs ?? config.database.outageCooldownMs,
+      ...(options.now ? { now: options.now } : {}),
+    })
+  }
 
   failed(operation: string, error: unknown): void {
+    this.breaker.failed()
     if (this.down) return
     this.down = true
     logger.security.warn(`${this.store}: shared Postgres store unavailable, serving this node's memory only`, {
@@ -61,6 +80,7 @@ export class OutageNotice {
   }
 
   recovered(): void {
+    this.breaker.succeeded()
     if (!this.down) return
     this.down = false
     logger.security.info(`${this.store}: shared Postgres store reachable again`)
@@ -73,6 +93,7 @@ export class OutageNotice {
 
   /** Like attempt, with the fallback computed only when the store is down. */
   async attemptOr<T>(operation: string, run: () => Promise<T>, fallback: () => T | Promise<T>): Promise<T> {
+    if (!this.breaker.allow()) return fallback()
     try {
       const result = await run()
       this.recovered()
@@ -94,7 +115,7 @@ export class PgExpiringTable {
 
   constructor(private readonly options: PgExpiringTableOptions) {
     this.name = options.name
-    this.outage = new OutageNotice(options.name)
+    this.outage = new OutageNotice(options.name, options.outage)
     this.ensureCreated = schemaOnce(() => this.client(), this.name, [
       `CREATE TABLE IF NOT EXISTS ${this.name} (${options.columns}, expires_at BIGINT NOT NULL)`,
       `CREATE INDEX IF NOT EXISTS ${this.name}_expires_at_idx ON ${this.name} (expires_at)`,

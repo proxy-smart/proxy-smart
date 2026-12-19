@@ -59,6 +59,7 @@ Every environment variable the Proxy Smart backend reads. The tables are generat
 | `PG_CONNECT_TIMEOUT_MS` | Longest wait in milliseconds for a new PostgreSQL connection or for a free slot in the pool of 10. A store whose call fails this way answers from the node's memory until the database is reachable again. | `3000` |
 | `PG_STATEMENT_TIMEOUT_MS` | Longest a PostgreSQL statement on the request path may run, in milliseconds; PostgreSQL cancels it (statement_timeout) and the client gives up one second later on a connection that no longer answers. Schema setup at startup uses PG_SCHEMA_TIMEOUT_MS instead. | `5000` |
 | `PG_SCHEMA_TIMEOUT_MS` | Longest a store's schema setup may run, in milliseconds: waiting for another node's schema lock, creating tables and building indexes on existing data. Also bounds creating the application database at startup. | `120000` |
+| `PG_OUTAGE_COOLDOWN_MS` | After a shared PostgreSQL store fails, how long in milliseconds it answers from this node's memory without calling the database, before exactly one call probes it again. Requests then skip the connect and statement deadlines while the database is down. 0 probes on every call. | `5000` |
 <!-- /guido:fields -->
 
 With a database configured, the backend creates and uses these tables in addition to the admin
