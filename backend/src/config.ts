@@ -206,6 +206,11 @@ export const config = {
       return this.baseUrl.replace(/\/\/([^:/]+)(:[0-9]+)?/, `//${domain}$2`)
     },
     
+    /** How long a client's last known registration is served while Keycloak cannot be asked for it. */
+    get clientConfigMaxStaleMs(): number {
+      return positiveIntEnv('CLIENT_CONFIG_MAX_STALE_MS', 3_600_000)
+    },
+
     /** How old the last fetched realm signing keys may get while Keycloak is unreachable before tokens get 503. */
     get jwksMaxStaleMs(): number {
       return positiveIntEnv('KEYCLOAK_JWKS_MAX_STALE_MS', 3_600_000)

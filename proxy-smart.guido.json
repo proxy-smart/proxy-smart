@@ -189,6 +189,15 @@
       "checked": false
     },
     {
+      "name": "CLIENT_CONFIG_MAX_STALE_MS",
+      "value": 3600000,
+      "info": "How long in milliseconds the last client registration read from Keycloak (redirect URIs, server access, user restrictions, App State codes) keeps being used while Keycloak cannot be asked. Past it, requests that need the registration fail as unavailable. A fresh read is cached for 5 minutes either way.",
+      "example": "3600000",
+      "range": "integer(1..2147483647)",
+      "link": "docs/environment-variables.md#keycloak",
+      "checked": false
+    },
+    {
       "name": "UPSTREAM_ACR_VALUES",
       "value": "",
       "info": "Comma-separated acr values an upstream identity provider may report, advertised in the realm's acr_values_supported. Keycloak forwards an app's acr_values to the brokered provider, and the acr that provider reports reaches the app's tokens as the upstream_acr claim; an app with a required ACR only gets tokens whose upstream_acr matches. Each value maps to a level of authentication no local flow reaches, so Keycloak's own acr claim never asserts it. When unset: none is advertised, and the upstream_acr claim is still emitted.",
