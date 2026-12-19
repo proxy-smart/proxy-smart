@@ -32,6 +32,7 @@ import {
   isOperationSupported, isPatchFormatSupported, parseFhirPath, type FhirRequestContext, type ServerCapabilities,
 } from './fhir-capabilities'
 import { upstreamFetch, type UpstreamFetch } from './upstream-fetch'
+import { traceFhirResourceType } from './tracing/server-span'
 import { proxyBaseUrl } from './fhir-proxy-base'
 import { withProxyDicomEndpoints } from './imaging/endpoints'
 import { getRuntimeDicomServers } from './dicom-server-config'
@@ -237,6 +238,7 @@ export async function forwardToUpstream(
 ): Promise<FhirProxyResult> {
   const serverUrl = target.serverInfo.url
   const upstreamUrl = `${serverUrl}${req.resourcePath ? `/${req.resourcePath}` : ''}${req.queryString}`
+  traceFhirResourceType(extra.resourceType)
   const fetchStart = performance.now()
   const resp = await target.upstreamFetch(upstreamUrl, {
     method: req.method,

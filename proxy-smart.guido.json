@@ -89,6 +89,51 @@
       "checked": false
     },
     {
+      "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "value": "",
+      "info": "Base URL of an OpenTelemetry collector that accepts OTLP over HTTP. Set, the backend traces requests and exports the spans as OTLP/HTTP JSON to its /v1/traces path; unset, no tracing runs, nothing is exported and no traceparent header is added. The exporter also honours the standard OTEL_EXPORTER_OTLP_HEADERS, OTEL_EXPORTER_OTLP_TIMEOUT and OTEL_EXPORTER_OTLP_COMPRESSION variables. When unset: tracing is off.",
+      "example": "http://localhost:4318",
+      "range": "url",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
+      "name": "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      "value": "",
+      "info": "Full OTLP/HTTP traces URL, used as is and taking precedence over OTEL_EXPORTER_OTLP_ENDPOINT; either one turns tracing on. When unset: OTEL_EXPORTER_OTLP_ENDPOINT plus /v1/traces.",
+      "example": "http://localhost:4318/v1/traces",
+      "range": "url",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
+      "name": "OTEL_SERVICE_NAME",
+      "value": "proxy-smart-backend",
+      "info": "The service.name every exported span carries.",
+      "example": "proxy-smart-backend",
+      "range": "string",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
+      "name": "OTEL_TRACES_SAMPLER",
+      "value": "parentbased_traceidratio",
+      "info": "Which requests are traced. The parentbased_ samplers follow the sampling decision of an incoming traceparent and apply the rest to requests that start a trace. An unrecognised value falls back to the default.",
+      "example": "parentbased_traceidratio",
+      "range": "always_on||always_off||traceidratio||parentbased_always_on||parentbased_always_off||parentbased_traceidratio",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
+      "name": "OTEL_TRACES_SAMPLER_ARG",
+      "value": "0.1",
+      "info": "Share of traces sampled by traceidratio and parentbased_traceidratio, from 0 to 1. A value outside that range falls back to the default.",
+      "example": "0.1",
+      "range": "^(0(\\.[0-9]+)?|1(\\.0+)?)$",
+      "link": "docs/environment-variables.md#tracing",
+      "checked": false
+    },
+    {
       "name": "KEYCLOAK_ADMIN_CLIENT_ID",
       "value": "",
       "info": "Client id of the confidential Keycloak service account the backend uses for the Keycloak admin REST API, token introspection and dynamic client registration. Set it to the service-account client in your realm, usually admin-service. When unset: Unset is treated as unconfigured by the admin API factory, token introspection, CORS origin discovery, the event loggers and backend-services token calls. Only the service-account helper used by dynamic client registration and the DCR reaper, and the consent notification route, fall back to 'admin-service'.",

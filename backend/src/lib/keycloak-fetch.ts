@@ -3,6 +3,7 @@
 
 import { config } from '@/config'
 import { DependencyUnavailableError, isUnreachable } from './resilience/unavailable'
+import { tracedFetch } from './tracing/client-spans'
 
 /** What a client is told to wait before retrying a request Keycloak could not serve. */
 export const KEYCLOAK_RETRY_AFTER_SECONDS = 5
@@ -24,7 +25,7 @@ export function keycloakSignal(signal?: AbortSignal | null): AbortSignal {
 /** fetch for every Keycloak call: bounded by the deadline, a timeout or connection failure surfacing as KeycloakUnavailableError. */
 export async function keycloakFetch(url: string | URL, init: RequestInit = {}): Promise<Response> {
   try {
-    return await fetch(url, { ...init, signal: keycloakSignal(init.signal) })
+    return await tracedFetch('keycloak', url, init, (traced) => fetch(url, { ...traced, signal: keycloakSignal(init.signal) }))
   } catch (error) {
     if (isUnreachable(error)) throw new KeycloakUnavailableError({ cause: error })
     throw error

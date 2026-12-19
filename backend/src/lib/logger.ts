@@ -8,6 +8,8 @@
  * Provides structured logging with different levels and formatting.
  */
 
+import { activeTraceIds } from './tracing/active-trace';
+
 export enum LogLevel {
   ERROR = 0,
   WARN = 1,
@@ -21,6 +23,8 @@ export interface LogEntry {
   level: string;
   category: string;
   message: string;
+  traceId?: string;
+  spanId?: string;
   data?: Record<string, unknown>;
   error?: Error;
 }
@@ -108,7 +112,8 @@ class Logger {
     const level = this.config.enableColors ? this.colorizeLevel(entry.level) : entry.level;
     const category = this.config.enableColors ? `\x1b[36m${entry.category}\x1b[0m` : entry.category;
     
-    let message = `${timestamp}${level} [${category}] ${entry.message}`;
+    const trace = entry.traceId ? ` trace=${entry.traceId}` : '';
+    let message = `${timestamp}${level} [${category}]${trace} ${entry.message}`;
     
     if (entry.data) {
       message += `\n${JSON.stringify(entry.data, errorReplacer, 2)}`;
@@ -142,6 +147,7 @@ class Logger {
       level: LogLevel[level].toLowerCase(),
       category,
       message,
+      ...activeTraceIds(),
       data,
       error: asError(error)
     };

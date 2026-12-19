@@ -5,6 +5,7 @@ import { readFileSync } from 'fs'
 import { Client, DatabaseError, Pool, type PoolClient, type PoolConfig, type QueryConfig } from 'pg'
 import { config } from '../config'
 import { logger } from './logger'
+import { traceQueries } from './tracing/sql-spans'
 
 let pool: Pool | null = null
 
@@ -85,6 +86,7 @@ export function getSharedPool(): Pool {
   }
   const settings = sharedPoolConfig(connectionString)
   pool = new Pool(settings)
+  traceQueries(pool)
   logger.security.info('Postgres pool created', {
     tls: settings.ssl ? (process.env.PGSSLROOTCERT ? 'verified' : 'unverified') : 'disabled',
   })

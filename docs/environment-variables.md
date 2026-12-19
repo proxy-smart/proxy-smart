@@ -283,6 +283,20 @@ to get the old behaviour back on an internal deployment.
 | `PROXY_SIGNING_KEY_PEM` | The proxy signing RSA private key as inline PEM, for platforms that inject secrets as environment variables. Use PROXY_SIGNING_KEY_FILE instead when you can mount a file. | *secret* |
 <!-- /guido:fields -->
 
+## Tracing
+
+OpenTelemetry tracing is off until an OTLP endpoint is set. Each request then gets a server span named by its route template, with client spans for the calls it makes to FHIR and DICOMweb servers, Keycloak and PostgreSQL; outbound HTTP calls carry a W3C `traceparent`, and log lines written during a traced request carry its `traceId`. Spans hold methods, route templates, status codes, dependency hosts, FHIR resource types and SQL verbs and table names, never tokens, headers, query strings, resource ids, SQL text or bodies.
+
+<!-- guido:fields #tracing -->
+| Variable | Description | Default |
+|---|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Base URL of an OpenTelemetry collector that accepts OTLP over HTTP. Set, the backend traces requests and exports the spans as OTLP/HTTP JSON to its /v1/traces path; unset, no tracing runs, nothing is exported and no traceparent header is added. The exporter also honours the standard OTEL_EXPORTER_OTLP_HEADERS, OTEL_EXPORTER_OTLP_TIMEOUT and OTEL_EXPORTER_OTLP_COMPRESSION variables. When unset: tracing is off. | -- |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Full OTLP/HTTP traces URL, used as is and taking precedence over OTEL_EXPORTER_OTLP_ENDPOINT; either one turns tracing on. When unset: OTEL_EXPORTER_OTLP_ENDPOINT plus /v1/traces. | -- |
+| `OTEL_SERVICE_NAME` | The service.name every exported span carries. | `proxy-smart-backend` |
+| `OTEL_TRACES_SAMPLER` | Which requests are traced. The parentbased_ samplers follow the sampling decision of an incoming traceparent and apply the rest to requests that start a trace. An unrecognised value falls back to the default. | `parentbased_traceidratio` |
+| `OTEL_TRACES_SAMPLER_ARG` | Share of traces sampled by traceidratio and parentbased_traceidratio, from 0 to 1. A value outside that range falls back to the default. | `0.1` |
+<!-- /guido:fields -->
+
 ## TLS
 
 <!-- guido:fields #tls -->
