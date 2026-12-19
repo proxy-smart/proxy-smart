@@ -32,7 +32,7 @@ import { discoverApps } from './lib/app-discovery'
 import { DOCS_ROOT, serveDocs } from './lib/docs-files'
 import { docsStageDecorator } from './web/deployment-stage'
 import { adminUiAbsentPage, notFoundDocument } from './web/status-pages'
-import { acceptsHtml } from './web/render'
+import { acceptsHtml, PAGE_SECURITY_HEADERS } from './web/render'
 import { instanceResponse } from './web/instance-page'
 import { appStoreResponse, type AppStoreQuery } from './web/app-store-page'
 import { setDispatchApp } from './lib/ai/tool-registry'
@@ -200,6 +200,7 @@ export function createApp() {
                 }
                 // Return a styled HTML 404 page for browsers
                 set.status = 404
+                Object.assign(set.headers, PAGE_SECURITY_HEADERS)
                 set.headers['content-type'] = 'text/html; charset=utf-8'
                 return notFoundDocument(new URL(request.url).pathname)
             }

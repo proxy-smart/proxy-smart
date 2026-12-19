@@ -3,7 +3,7 @@
 
 import { isLoopbackUri } from '@proxy-smart/auth'
 import { StatusPage } from './status-pages'
-import { htmlResponse } from './render'
+import { contentSecurityPolicy, htmlResponse } from './render'
 
 export interface ConsentPageProps {
   /** The client's name with the host that vouches for it. */
@@ -22,10 +22,9 @@ export interface ConsentPageProps {
 /** Never framed (clickjacking), never cached (it carries a live code). */
 const CONSENT_HEADERS = {
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "frame-ancestors 'none'",
+  'Content-Security-Policy': contentSecurityPolicy("'none'"),
   'Cache-Control': 'no-store',
   'Referrer-Policy': 'no-referrer',
-  'X-Content-Type-Options': 'nosniff',
 }
 
 /** MCP 2025-11-25: a loopback redirect deserves a warning, since a client ID document cannot stop local impersonation. */

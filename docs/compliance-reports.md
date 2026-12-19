@@ -119,7 +119,41 @@ and the nodes on `58445` and `58446`; `ADVERSARIAL_PG_PORT`,
 move them. Without the `ADVERSARIAL_*` variables, `bun run test:backend` skips
 these suites.
 
+## Dynamic web scan
+
+The [Dynamic Security Scan][dast] workflow runs the
+[OWASP ZAP](https://www.zaproxy.org/) baseline scan against the public beta
+after every beta deployment, once a week, and on demand. It is a passive scan:
+ZAP crawls the beta for one minute without submitting forms and inspects every
+response for missing security headers, cookie flags, information leaks,
+insecure CORS and vulnerable JavaScript libraries. It sends no attack payloads
+and writes nothing, because the beta is shared and its data belongs to the
+people trying it. The adversarial suite above is where the proxy is attacked,
+on a stack that exists only for the run. Production is never scanned.
+
+[`.zap/rules.tsv`](https://github.com/proxy-smart/proxy-smart/blob/develop/.zap/rules.tsv)
+decides what each ZAP rule does:
+
+| Level | Effect |
+| --- | --- |
+| `FAIL` | The scan job fails, and with it the beta release run |
+| `WARN` | Reported for triage; the job passes |
+| `IGNORE` | Not reported; each one states why on its own line |
+| `OUTOFSCOPE` | One rule's alerts on matching URLs are dropped, with the reason in a comment above |
+
+Each run uploads a `zap-baseline-report` artifact with the HTML, Markdown and
+JSON reports and writes the Markdown report to the job summary.
+
+A failing scan is triaged like a failing test. A genuine finding is fixed in
+the code and the scan passes again on the next beta deployment. A finding that
+is correct by design, such as the any-origin CORS SMART App Launch requires on
+discovery documents, is narrowed to the URLs concerned with `OUTOFSCOPE` and a
+reason, so the rule still applies to the rest of the site. A `WARN` that turns out to be
+genuine is fixed the same way and its rule raised to `FAIL`.
+
 [adversarial]: https://github.com/proxy-smart/proxy-smart/actions/workflows/adversarial-multinode.yml
+
+[dast]: https://github.com/proxy-smart/proxy-smart/actions/workflows/dast.yml
 
 [workflow]: https://github.com/proxy-smart/proxy-smart/actions/workflows/smart-compliance-tests.yml
 [pr954]: https://github.com/proxy-smart/proxy-smart/pull/954

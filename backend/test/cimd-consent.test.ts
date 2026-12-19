@@ -210,7 +210,7 @@ describe('the consent page', () => {
   it('can never be framed or cached', () => {
     const { headers } = page()
     expect(headers.get('X-Frame-Options')).toBe('DENY')
-    expect(headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'")
+    expect(headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'")
     expect(headers.get('Cache-Control')).toBe('no-store')
     expect(headers.get('X-Content-Type-Options')).toBe('nosniff')
   })

@@ -28,3 +28,7 @@ Fixes ship in the next release on each channel (`alpha`, `beta`, production). Ol
 ## Testing
 
 Test against a deployment you run yourself. The repository's [Quick Start](README.md#quick-start) starts a local stack. Do not test against deployments you do not own, and do not run destructive tests against the shared public beta, which other people use.
+
+## Automated security testing
+
+Every beta deployment is scanned with the OWASP ZAP baseline scan, and a separate suite attacks the authorization model on a disposable two-node stack. Both run in GitHub Actions; [Compliance Reports](docs/compliance-reports.md#dynamic-web-scan) describes what they cover and how findings are triaged.

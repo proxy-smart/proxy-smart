@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: Max Health Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+# ZAP baseline rules for Proxy Smart. Columns are tab separated: rule id, FAIL / WARN / IGNORE, (rule name), reason.
+# FAIL breaks the scan job, WARN is reported for triage, IGNORE needs a reason. OUTOFSCOPE drops one rule's alerts on matching URLs.
+10003	FAIL	(Vulnerable JS Library (Powered by Retire.js))
+10009	WARN	(In Page Banner Information Leak)
+10010	FAIL	(Cookie No HttpOnly Flag)
+10011	FAIL	(Cookie Without Secure Flag)
+10015	WARN	(Re-examine Cache-control Directives)
+10017	WARN	(Cross-Domain JavaScript Source File Inclusion)
+10019	WARN	(Content-Type Header Missing)
+10020	FAIL	(Anti-clickjacking Header)
+10021	FAIL	(X-Content-Type-Options Header Missing)
+10023	FAIL	(Information Disclosure - Debug Error Messages)
+10024	WARN	(Information Disclosure - Sensitive Information in URL)
+10025	WARN	(Information Disclosure - Sensitive Information in HTTP Referrer Header)
+10026	WARN	(HTTP Parameter Override)
+10027	WARN	(Information Disclosure - Suspicious Comments)
+10028	WARN	(Off-site Redirect)
+10029	WARN	(Cookie Poisoning)
+10030	WARN	(User Controllable Charset)
+10031	WARN	(User Controllable HTML Element Attribute (Potential XSS))
+10032	WARN	(Viewstate)
+10033	FAIL	(Directory Browsing)
+10034	FAIL	(Heartbleed OpenSSL Vulnerability (Indicative))
+10035	FAIL	(Strict-Transport-Security Header)
+10036	FAIL	(HTTP Server Response Header)
+10037	FAIL	(Server Leaks Information via "X-Powered-By" HTTP Response Header Field(s))
+10038	WARN	(Content Security Policy (CSP) Header Not Set)
+10039	FAIL	(X-Backend-Server Header Information Leak)
+10040	FAIL	(Secure Pages Include Mixed Content)
+10041	FAIL	(HTTP to HTTPS Insecure Transition in Form Post)
+10042	FAIL	(HTTPS to HTTP Insecure Transition in Form Post)
+10043	WARN	(User Controllable JavaScript Event (XSS))
+10044	WARN	(Big Redirect Detected (Potential Sensitive Information Leak))
+10049	IGNORE	(Content Cacheability)	Informational: lists cacheable responses, not a weakness
+10050	WARN	(Retrieved from Cache)
+10052	FAIL	(X-ChromeLogger-Data (XCOLD) Header Information Leak)
+10054	FAIL	(Cookie without SameSite Attribute)
+10055	WARN	(CSP)
+10056	FAIL	(X-Debug-Token Information Leak)
+10057	WARN	(Username Hash Found)
+10061	FAIL	(X-AspNet-Version Response Header)
+10062	WARN	(PII Disclosure)
+10063	FAIL	(Permissions Policy Header Not Set)
+10096	WARN	(Timestamp Disclosure)
+10097	WARN	(Hash Disclosure)
+10098	FAIL	(Cross-Domain Misconfiguration)
+10099	WARN	(Source Code Disclosure)
+10105	FAIL	(Weak Authentication Method)
+10108	WARN	(Reverse Tabnabbing)
+10109	IGNORE	(Modern Web Application)	Informational: suggests the AJAX spider, reports no weakness
+10110	WARN	(Dangerous JS Functions)
+10111	IGNORE	(Authentication Request Identified)	Informational: marks login requests for authenticated scans
+10112	IGNORE	(Session Management Response Identified)	Informational: marks session cookies for authenticated scans
+10113	IGNORE	(Verification Request Identified)	Informational: marks login checks for authenticated scans
+10115	FAIL	(Script Served From Malicious Domain (polyfill))
+10116	WARN	(ZAP is Out of Date)
+10202	WARN	(Absence of Anti-CSRF Tokens)
+2	FAIL	(Private IP Disclosure)
+20020	FAIL	(Server Side Technology Version with Known Vulnerabilities)
+3	FAIL	(Session ID in URL Rewrite)
+50001	WARN	(Script Passive Scan Rules)
+90001	FAIL	(Insecure JSF ViewState)
+90002	FAIL	(Java Serialization Object)
+90003	WARN	(Sub Resource Integrity Attribute Missing)
+90004	IGNORE	(Insufficient Site Isolation Against Spectre Vulnerability)	COOP/COEP would block cross-origin app logos and launch popups; no page uses SharedArrayBuffer
+90011	WARN	(Charset Mismatch)
+90022	FAIL	(Application Error Disclosure)
+90030	WARN	(WSDL File Detection)
+90033	FAIL	(Loosely Scoped Cookie)
+# SMART App Launch requires any-origin CORS on discovery; DICOMweb takes bearer tokens only (see cors-origins.ts).
+10098	OUTOFSCOPE	https://[^/]+/((auth/)?\.well-known/|dicomweb/|branding\.json|app-state/metadata|[^/]+/[^/]+/[^/]+/(\.well-known/smart-configuration|metadata)(\?|$)).*
+# Keycloak sets AUTH_SESSION_ID SameSite=None (Secure, HttpOnly) for cross-site OIDC flows.
+10054	OUTOFSCOPE	https://[^/]+/auth/realms/.*
+# Keycloak forms carry their own session_code and tab_id, which ZAP does not know as anti-CSRF tokens.
+10202	OUTOFSCOPE	https://[^/]+/auth/realms/.*
+# SQL statements in the documentation are examples.
+10099	OUTOFSCOPE	https://[^/]+/docs(/.*)?

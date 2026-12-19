@@ -172,7 +172,7 @@ The admin dashboard is a separate product from its own repository (`proxy-smart/
 | **Backend** | Bun, Elysia, TypeScript |
 | **Frontend** | React 19, Vite, Tailwind CSS |
 | **Identity** | Keycloak + PostgreSQL |
-| **Testing** | `bun test`, Playwright, Inferno, and a [security test suite](docs/compliance-reports.md#adversarial-multi-node-suite) that attacks the authorization model on two backend nodes |
+| **Testing** | `bun test`, Playwright, Inferno, a [security test suite](docs/compliance-reports.md#adversarial-multi-node-suite) that attacks the authorization model on two backend nodes, and a [ZAP baseline scan](docs/compliance-reports.md#dynamic-web-scan) of every beta deployment |
 | **Infra** | Docker Compose, Caddy |
 
 > PostgreSQL only stores user/config data. Clinical data stays on your FHIR servers.
