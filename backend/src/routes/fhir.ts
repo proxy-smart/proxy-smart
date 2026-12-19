@@ -13,8 +13,9 @@ import { smartConfigService, SmartConfigurationUnavailableError } from '../lib/s
 import { withImagingAccess } from '../lib/imaging/discovery'
 import { withSmartSecurity } from '../lib/capability-security'
 import { logger } from '../lib/logger'
-import { isUpstreamTimeout, upstreamFetch } from '@/lib/upstream-fetch'
+import { upstreamFetch, upstreamRetryAfterSeconds } from '@/lib/upstream-fetch'
 import { operationOutcome } from '../lib/fhir-operation-outcome'
+import { DependencyUnavailableError, isUpstreamTimeout, retryLater } from '../lib/resilience/unavailable'
 import {
   authorizeFhirRequest, createFhirTarget, executeFhirPage, executeFhirRequest, forwardableHeaders, forwardToUpstream,
 } from '../lib/fhir-request-pipeline'
@@ -181,9 +182,14 @@ export async function proxyFHIR({ params, request, set }: FhirProxyContext) {
       set.status = 503
       return { error: 'Service configuration error', details: { message: error.message } }
     }
+    if (error instanceof DependencyUnavailableError) {
+      logger.fhir.warn('FHIR request refused while a dependency is unavailable', { server: params.server_name, error: error.message })
+      retryLater(set, error.retryAfterSeconds)
+      return operationOutcome('transient', error.message)
+    }
     if (isUpstreamTimeout(error)) {
       logger.fhir.error('FHIR upstream timeout', { server: params.server_name, timeoutMs: config.fhir.upstreamTimeoutMs })
-      set.status = 504
+      retryLater(set, upstreamRetryAfterSeconds(), 504)
       return operationOutcome('timeout', 'The FHIR server did not answer in time')
     }
     logger.fhir.error('FHIR proxy error', { server: params.server_name, error })

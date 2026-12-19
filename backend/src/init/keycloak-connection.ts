@@ -13,6 +13,7 @@ import { config } from '../config'
 import { logger } from '../lib/logger'
 import { isJwks } from '../lib/client-jwks'
 import { isRecord, optionalString } from '../lib/type-guards'
+import { retryAsync } from '../lib/resilience/retry'
 
 const DEFAULT_RETRIES = 3
 const DEFAULT_RETRY_INTERVAL_MS = 5000
@@ -132,34 +133,30 @@ export async function checkKeycloakConnection(retries?: number, interval?: numbe
   const maxRetries = retries ?? DEFAULT_RETRIES
   const retryInterval = interval ?? DEFAULT_RETRY_INTERVAL_MS
 
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
+  try {
+    await retryAsync(async (attempt) => {
       logger.keycloak.info(`Checking Keycloak connection (attempt ${attempt}/${maxRetries})...`)
-
       await probeCriticalEndpoints()
       await probeOpenIdConfiguration()
+    }, {
+      attempts: maxRetries,
+      baseDelayMs: retryInterval,
+      maxDelayMs: retryInterval * 4,
+      onRetry: (error, attempt, delayMs) => {
+        logger.keycloak.warn(`Keycloak connection attempt ${attempt} failed`, { error: error instanceof Error ? error.message : String(error) })
+        logger.keycloak.info(`Retrying in ${Math.round(delayMs / 1000)} seconds...`)
+      },
+    })
+    keycloakAccessible = true
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error)
+    logger.keycloak.error('Keycloak connection check failed after all retry attempts', { error: errorMessage })
+    logProbableCauses(errorMessage)
 
-      keycloakAccessible = true
-      return
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error)
-
-      if (attempt < maxRetries) {
-        logger.keycloak.warn(`Keycloak connection attempt ${attempt} failed`, { error: errorMessage })
-        logger.keycloak.info(`Retrying in ${retryInterval / 1000} seconds...`)
-        await new Promise(resolve => setTimeout(resolve, retryInterval))
-        continue
-      }
-
-      logger.keycloak.error('Keycloak connection check failed after all retry attempts', { error: errorMessage })
-      logProbableCauses(errorMessage)
-
-      if (errorMessage.includes('JWKS') || errorMessage.includes('Realm info')) {
-        throw new Error('Keycloak connection verification failed after all retry attempts', { cause: error })
-      }
-
-      logger.keycloak.warn('Some Keycloak endpoints are not accessible, but critical authentication components are working')
-      return
+    if (errorMessage.includes('JWKS') || errorMessage.includes('Realm info')) {
+      throw new Error('Keycloak connection verification failed after all retry attempts', { cause: error })
     }
+
+    logger.keycloak.warn('Some Keycloak endpoints are not accessible, but critical authentication components are working')
   }
 }

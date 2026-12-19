@@ -10,6 +10,8 @@ import { PREFERRED_IDP_ATTRIBUTE, parsePatientFacing, parseServerAccess, parseUs
 import { logger } from '@/lib/logger'
 import { smartLogger } from '@/lib/smart-logger'
 import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
+import { tenantKey } from '@/lib/tenant-context'
+import { config as appConfig } from '@/config'
 import { outboundUrlPolicy } from '@/lib/url-validation'
 import { NO_APP_STATE, parseAppStateRegistration, type AppStateRegistration } from '@/lib/app-state/registration'
 
@@ -48,26 +50,54 @@ const EMPTY_CONFIG: SmartClientConfig = { redirectUris: [] }
 
 export const NO_USER_RESTRICTIONS: UserRestrictions = { allowedFhirUserTypes: [], requiredRoles: [] }
 
+const MAX_LAST_KNOWN = 10_000
+
 /** Exported for tests: bun's `mock.module` is process-global, so a sibling suite may mock this module. */
 export function createClientConfigCache(source: ClientLookupSource) {
   const cache = new TenantTtlCache<SmartClientConfig>({ ttlMs: DEFAULT_TTL_MS })
+  /** The last config Keycloak returned, served while it cannot be asked, up to CLIENT_CONFIG_MAX_STALE_MS old. */
+  const lastKnown = new TenantTtlCache<SmartClientConfig>({ ttlMs: DEFAULT_TTL_MS, maxEntries: MAX_LAST_KNOWN })
+  const servingStale = new Set<string>()
+  const inFlight = new Map<string, Promise<ClientLookup>>()
 
-  /** A failed lookup is NEVER cached — that would stretch one hiccup across the whole TTL. */
+  /** A failed lookup is never cached; it falls back to the last known config, else stays unavailable. */
+  async function ask(clientId: string): Promise<ClientLookup> {
+    const result = await source(clientId)
+    const key = tenantKey(clientId)
+
+    if (result.status === 'found') {
+      cache.set(clientId, result.config)
+      lastKnown.set(clientId, result.config, appConfig.keycloak.clientConfigMaxStaleMs)
+      servingStale.delete(key)
+    } else if (result.status === 'absent') {
+      cache.set(clientId, EMPTY_CONFIG, ABSENT_TTL_MS)
+      lastKnown.delete(clientId)
+      servingStale.delete(key)
+    } else {
+      const stale = lastKnown.get(clientId)
+      if (stale) {
+        if (!servingStale.has(key)) {
+          servingStale.add(key)
+          logger.auth.warn('Keycloak unavailable, serving the last known client config', { clientId, reason: result.reason })
+        }
+        return { status: 'found', config: stale }
+      }
+    }
+
+    return result
+  }
+
   async function lookup(clientId: string): Promise<ClientLookup> {
     const cached = cache.get(clientId)
     if (cached) {
       return { status: 'found', config: cached }
     }
-
-    const result = await source(clientId)
-
-    if (result.status === 'found') {
-      cache.set(clientId, result.config)
-    } else if (result.status === 'absent') {
-      cache.set(clientId, EMPTY_CONFIG, ABSENT_TTL_MS)
-    }
-
-    return result
+    const key = tenantKey(clientId)
+    const pending = inFlight.get(key)
+    if (pending) return pending
+    const asking = ask(clientId).finally(() => inFlight.delete(key))
+    inFlight.set(key, asking)
+    return asking
   }
 
   /** Lenient reader: see getSmartClientConfig. */
@@ -146,8 +176,14 @@ export function createClientConfigCache(source: ClientLookupSource) {
     getUserRestrictions,
     getRegisteredRedirectUris,
     getClientHomeUrl,
-    invalidate: (clientId: string) => cache.delete(clientId),
-    clear: () => cache.clear(),
+    invalidate: (clientId: string) => {
+      lastKnown.delete(clientId)
+      return cache.delete(clientId)
+    },
+    clear: () => {
+      lastKnown.clear()
+      cache.clear()
+    },
   }
 }
 

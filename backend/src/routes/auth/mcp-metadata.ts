@@ -9,6 +9,7 @@ import { discoveryHandler, issuerDiscoveryHandler } from './discovery-handlers'
 import { MCP_SCOPES_SUPPORTED } from '@/lib/oauth-scopes'
 import { ProtectedResourceMetadata, JWKSResponse } from '@/schemas'
 import { Value } from '@sinclair/typebox/value'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 /** MCP authorization discovery: RFC 9728 protected resource metadata and RFC 8414 AS metadata. */
 export const mcpMetadataRoutes = new Elysia({ prefix: '/.well-known', tags: ['mcp-authorization'] })
@@ -115,7 +116,7 @@ export const mcpMetadataRoutes = new Elysia({ prefix: '/.well-known', tags: ['mc
       const realm = config.keycloak.realm
       const jwksUrl = `${keycloakBase}/realms/${realm}/protocol/openid-connect/certs`
       
-      const response = await fetch(jwksUrl)
+      const response = await keycloakFetch(jwksUrl)
       
       if (!response.ok) {
         logger.auth.warn('Failed to fetch JWKS from Keycloak, serving proxy keys only', {

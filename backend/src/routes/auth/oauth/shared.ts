@@ -21,6 +21,7 @@ import {
   type LaunchSession,
 } from '@proxy-smart/auth'
 import { hostMatchesDomain, trimTrailingSlashes } from '@proxy-smart/guards'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 export interface AuthorizationDetail {
   type: string
@@ -49,7 +50,7 @@ export async function isKeycloakReachable(): Promise<boolean> {
   if (!config.keycloak.baseUrl || !config.keycloak.realm) return true
   try {
     const url = `${config.keycloak.baseUrl}/realms/${config.keycloak.realm}`
-    const resp = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(3000) })
+    const resp = await keycloakFetch(url, { method: 'GET', signal: AbortSignal.timeout(3000) })
     return resp.ok
   } catch {
     return false

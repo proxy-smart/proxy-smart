@@ -40,6 +40,7 @@ import { adminUiRedirect, assetMounts as routedAssetMounts, hashedAssetRoutes, p
 import { PUBLIC_APPS_DIR, PUBLIC_ROOT } from './lib/paths'
 import { tenantContextPlugin, tlsAskRoutes } from './lib/tenant-resolver'
 import { platformRoutes } from './lib/extensions'
+import { DependencyUnavailableError, unavailableResponse } from './lib/resilience/unavailable'
 
 const APP_STORE_QUERY = t.Object({
     size: t.Optional(t.String()),
@@ -188,7 +189,8 @@ export function createApp() {
         .use(dicomwebRoutes)
         .use(appStateRoutes)
         .use(fhirRoutes)
-        .onError(({ code, set, request }) => {
+        .onError(({ code, error, set, request }) => {
+            if (error instanceof DependencyUnavailableError) return unavailableResponse(set, error)
             if (code === 'NOT_FOUND') {
                 if ((request.headers.get('accept') ?? '').includes('application/json') && !acceptsHtml(request)) {
                     set.status = 404

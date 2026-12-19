@@ -54,6 +54,7 @@ import {
   type ExchangeContext,
   type TokenResponseBody,
 } from './token-launch-context'
+import { keycloakFetch } from '@/lib/keycloak-fetch'
 
 type TokenRequestBody = Record<string, string | undefined>
 
@@ -224,7 +225,7 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
       : null
     if (further) delete bodyObj.resource
 
-    const requestToken = (resource: string | undefined) => fetch(kcUrl, {
+    const requestToken = (resource: string | undefined) => keycloakFetch(kcUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -344,7 +345,7 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
       if (value !== undefined && value !== '') formData.append(key, value)
     }
 
-    const resp = await fetch(deviceUrl, {
+    const resp = await keycloakFetch(deviceUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formData.toString(),

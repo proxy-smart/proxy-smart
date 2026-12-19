@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { readFileSync } from 'fs'
-import { DatabaseError, Pool, type PoolClient, type PoolConfig } from 'pg'
+import { Client, DatabaseError, Pool, type PoolClient, type PoolConfig, type QueryConfig } from 'pg'
+import { config } from '../config'
 import { logger } from './logger'
 
 let pool: Pool | null = null
@@ -57,6 +58,24 @@ export function hasDatabaseUrl(): boolean {
   return resolveDatabaseUrl() !== null
 }
 
+/** The client gives up this long after the server should have cancelled a statement, so a dead connection still fails. */
+const CLIENT_TIMEOUT_GRACE_MS = 1_000
+
+/** Deadlines for every connection: connect or pool-slot wait, server-side statement cancel, client-side read limit. */
+function deadlines(statementTimeoutMs: number): PoolConfig {
+  return {
+    connectionTimeoutMillis: config.database.connectTimeoutMs,
+    statement_timeout: statementTimeoutMs,
+    query_timeout: statementTimeoutMs + CLIENT_TIMEOUT_GRACE_MS,
+  }
+}
+
+/** The shared pool's settings; the explicit cap keeps the shared-Postgres connection budget deterministic. */
+export function sharedPoolConfig(connectionString: string): PoolConfig {
+  const ssl = resolveSslConfig()
+  return { connectionString, max: 10, ...deadlines(config.database.statementTimeoutMs), ...(ssl ? { ssl } : {}) }
+}
+
 /** Throws without a database; gate on {@link hasDatabaseUrl}. */
 export function getSharedPool(): Pool {
   if (pool) return pool
@@ -64,11 +83,10 @@ export function getSharedPool(): Pool {
   if (!connectionString) {
     throw new Error('getSharedPool() called without a database configured')
   }
-  // Explicit cap keeps the shared-Postgres connection budget deterministic.
-  const ssl = resolveSslConfig()
-  pool = new Pool({ connectionString, max: 10, ...(ssl ? { ssl } : {}) })
+  const settings = sharedPoolConfig(connectionString)
+  pool = new Pool(settings)
   logger.security.info('Postgres pool created', {
-    tls: ssl ? (process.env.PGSSLROOTCERT ? 'verified' : 'unverified') : 'disabled',
+    tls: settings.ssl ? (process.env.PGSSLROOTCERT ? 'verified' : 'unverified') : 'disabled',
   })
   return pool
 }
@@ -95,6 +113,7 @@ export async function ensureApplicationDatabase(): Promise<void> {
   const client = new Pool({
     connectionString: `postgresql://${enc(user)}:${enc(password)}@${host}:${port}/${enc(maintenance)}`,
     max: 1,
+    ...deadlines(config.database.schemaTimeoutMs),
     ...(ssl ? { ssl } : {}),
   })
 
@@ -128,14 +147,27 @@ function assertSchemaName(name: string): void {
   if (!SCHEMA_LOCK_NAME.test(name)) throw new Error(`Invalid schema name: ${name}`)
 }
 
+interface TimedQuery extends QueryConfig {
+  query_timeout: number
+}
+
 /**
  * Runs a store's DDL as one implicit transaction that holds an advisory lock, so nodes starting together
  * create it one after another instead of racing `CREATE ... IF NOT EXISTS` into duplicate_object errors.
+ * Waiting for the lock and building indexes may outlast the request-path deadline, so it gets PG_SCHEMA_TIMEOUT_MS.
  */
 export async function createSchema(client: SchemaClient, name: string, statements: readonly string[]): Promise<void> {
   assertSchemaName(name)
+  const timeoutMs = config.database.schemaTimeoutMs
+  const limit = `SET LOCAL statement_timeout = ${timeoutMs}`
   const lock = `SELECT pg_advisory_xact_lock(hashtext('proxy-smart:schema:${name}'))`
-  await client.query([lock, ...statements].map((statement) => statement.trim().replace(/;$/, '')).join(';\n'))
+  const text = [limit, lock, ...statements].map((statement) => statement.trim().replace(/;$/, '')).join(';\n')
+  if (client instanceof Pool || client instanceof Client) {
+    const query: TimedQuery = { text, query_timeout: timeoutMs + CLIENT_TIMEOUT_GRACE_MS }
+    await client.query(query)
+    return
+  }
+  await client.query(text)
 }
 
 /** Creates a store's schema on first use; callers racing share one run, and a failed run is retried on the next call. */
