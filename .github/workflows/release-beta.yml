@@ -67,6 +67,15 @@ jobs:
       app_version: ${{ needs.beta-release.outputs.version }}
     secrets: inherit
 
+  scan-beta-deployment:
+    name: Scan Beta Deployment
+    needs: [beta-release, deploy-beta]
+    if: needs.deploy-beta.outputs.deployment_status == 'success'
+    uses: ./.github/workflows/dast.yml
+    with:
+      target: ${{ needs.deploy-beta.outputs.app_url }}
+      ref: ${{ needs.beta-release.outputs.commit }}
+
   # After beta version bump on test, absorb into develop so the next
   # develop→test PR is conflict-free on package.json version fields.
   absorb-version-into-develop:
