@@ -4,7 +4,7 @@
 import * as forge from 'node-forge'
 import * as crypto from 'crypto'
 import { logger } from './logger'
-import { mtlsStore, type MtlsConfig as StoredMtlsConfig } from './mtls-store'
+import { mtlsStore, type MtlsConfig as StoredMtlsConfig, type MtlsStore } from './mtls-store'
 import { TenantTtlCache } from './cache/tenant-ttl-cache'
 import type { MtlsConfig } from '@/schemas'
 
@@ -81,8 +81,8 @@ function decode(serverId: string, mtlsConfig: StoredMtlsConfig): BunFetchRequest
 }
 
 /** The client certificate an admin configured for one FHIR server, as fetch TLS options. */
-export async function serverTls(serverId: string): Promise<BunFetchRequestInitTLS | undefined> {
-  const mtlsConfig = await mtlsStore.getConfig(serverId)
+export async function serverTls(serverId: string, store: MtlsStore = mtlsStore): Promise<BunFetchRequestInitTLS | undefined> {
+  const mtlsConfig = await store.getConfig(serverId)
   if (!mtlsConfig?.enabled || !mtlsConfig.clientCert || !mtlsConfig.clientKey) return undefined
   return decode(serverId, mtlsConfig)
 }
