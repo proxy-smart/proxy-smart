@@ -10,6 +10,9 @@ import type { FhirServerInfoType, SystemStatusResponseType } from '../schemas/co
 import { getAdminClient } from './kc-admin-factory';
 import { currentTenant } from './tenant-context';
 import { TenantTtlCache } from './cache/tenant-ttl-cache';
+import { keycloakFetch } from './keycloak-fetch';
+import { openUpstreamCircuits } from './upstream-fetch';
+import { getRuntimeDicomServers } from './dicom-server-config';
 
 export type SystemStatus = SystemStatusResponseType;
 export type OverallStatus = SystemStatus['overall'];
@@ -22,15 +25,44 @@ const statusCache = new TenantTtlCache<SystemStatus>({ ttlMs: STATUS_TTL_MS });
  * /health always answers 200 (Caddy and the ALB route on the status code alone); the body carries this.
  * unhealthy: sign-in cannot work, i.e. Keycloak is unusable for the backend. degraded: anything less.
  */
-export function deriveOverall(fhirStatus: string, keycloakStatus: string): OverallStatus {
+export function deriveOverall(fhirStatus: string, keycloakStatus: string, openCircuits = 0): OverallStatus {
   if (keycloakStatus === 'unhealthy') return 'unhealthy';
+  if (openCircuits > 0) return 'degraded';
   const statuses = [fhirStatus, keycloakStatus].filter(s => s !== 'not_configured');
   return statuses.every(s => s === 'healthy') ? 'healthy' : 'degraded';
+}
+
+type OpenCircuit = NonNullable<SystemStatus['openCircuits']>[number];
+
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** The open circuits among these upstream URLs, so a tenant sees only its own servers. */
+export function circuitsAmong(urls: readonly string[], open: readonly OpenCircuit[] = openUpstreamCircuits()): OpenCircuit[] {
+  const origins = new Set(urls.map(originOf));
+  return open.filter((circuit) => origins.has(circuit.origin));
 }
 
 async function collectFhirStatus(): Promise<SystemStatus['fhir']> {
   const servers: FhirServerInfoType[] = [];
   for (const { identifier: name, url: base } of await getAllServers()) {
+    const [refused] = circuitsAmong([base]);
+    if (refused) {
+      servers.push({
+        name,
+        url: base,
+        status: 'unhealthy',
+        accessible: false,
+        version: 'unknown',
+        error: `Not answering; requests are refused for ${refused.retryAfterSeconds} s before the next probe`,
+      });
+      continue;
+    }
     try {
       const info = await getFHIRServerInfo(base);
       servers.push({
@@ -100,7 +132,7 @@ async function collectKeycloakStatus(): Promise<SystemStatus['keycloak']> {
 
   try {
     const kcUrl = `${base}/realms/${realm}/.well-known/openid-configuration`;
-    const resp = await fetch(kcUrl, { method: 'GET', signal: AbortSignal.timeout(4000) });
+    const resp = await keycloakFetch(kcUrl, { method: 'GET', signal: AbortSignal.timeout(4000) });
     const responseTime = Math.round(performance.now() - startTime);
 
     if (resp.ok) {
@@ -133,12 +165,14 @@ async function probeSystemStatus(): Promise<SystemStatus> {
     collectFhirStatus(),
     collectKeycloakStatus()
   ]);
+  const openCircuits = circuitsAmong([...fhir.servers.map((server) => server.url), ...getRuntimeDicomServers().map((server) => server.baseUrl)]);
   const memoryUsage = process.memoryUsage();
   return {
     version: config.version,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
-    overall: deriveOverall(fhir.status, keycloak.status),
+    overall: deriveOverall(fhir.status, keycloak.status, openCircuits.length),
+    ...(openCircuits.length > 0 && { openCircuits }),
     operatorControls: !currentTenant(),
     fhir,
     keycloak,

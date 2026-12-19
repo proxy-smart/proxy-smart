@@ -3,6 +3,7 @@
 
 import { Elysia, t } from 'elysia'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
+import { config } from '@/config'
 import { keycloakPlugin } from '@/lib/keycloak-plugin'
 import {
   CommonErrorResponses,
@@ -46,6 +47,12 @@ const normalizeProvider = (component: ComponentRepresentation): UserFederationPr
   parentId: component.parentId,
   config: maskSecretFields(fromKeycloakConfig(component.config), ['bindCredential']),
 })
+
+/** The client is built per request, so raising its deadline reaches only this directory-wide call. */
+function withBulkDeadline(admin: KcAdminClient): KcAdminClient {
+  admin.timeout = config.keycloak.adminBulkTimeoutMs
+  return admin
+}
 
 type LdapTestAction = 'testConnection' | 'testAuthentication'
 
@@ -264,7 +271,7 @@ export const userFederationRoutes = new Elysia({ prefix: '/user-federation' })
         set.status = 404
         return PROVIDER_NOT_FOUND
       }
-      const result = await admin.userStorageProvider.sync({ id: params.id, action: body.action })
+      const result = await withBulkDeadline(admin).userStorageProvider.sync({ id: params.id, action: body.action })
       return {
         added: result.added,
         updated: result.updated,
@@ -297,7 +304,7 @@ export const userFederationRoutes = new Elysia({ prefix: '/user-federation' })
         set.status = 404
         return PROVIDER_NOT_FOUND
       }
-      await admin.userStorageProvider.removeImportedUsers({ id: params.id })
+      await withBulkDeadline(admin).userStorageProvider.removeImportedUsers({ id: params.id })
       return { success: true }
     } catch (error) {
       return handleAdminError(error, set)
@@ -322,7 +329,7 @@ export const userFederationRoutes = new Elysia({ prefix: '/user-federation' })
         set.status = 404
         return PROVIDER_NOT_FOUND
       }
-      await admin.userStorageProvider.unlinkUsers({ id: params.id })
+      await withBulkDeadline(admin).userStorageProvider.unlinkUsers({ id: params.id })
       return { success: true }
     } catch (error) {
       return handleAdminError(error, set)

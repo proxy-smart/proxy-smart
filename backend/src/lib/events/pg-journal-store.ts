@@ -33,6 +33,7 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
   constructor(private readonly options: PostgresJournalOptions<TEvent>) {
     this.table = new PgExpiringTable({
       client: options.client,
+      outage: options.outage,
       purgeIntervalMs: options.purgeIntervalMs ?? PURGE_INTERVAL_MS,
       name: TABLE,
       columns: 'seq BIGSERIAL, journal TEXT NOT NULL, id TEXT NOT NULL, at BIGINT NOT NULL, event JSONB NOT NULL, PRIMARY KEY (journal, id)',

@@ -73,6 +73,7 @@ export async function createAdminClient(userToken: string, access: AdminAccess =
       const kcAdminClient = new KcAdminClient({
         baseUrl,
         realmName: realm,
+        timeout: config.keycloak.requestTimeoutMs,
       })
       kcAdminClient.setAccessToken(await adminApiTokenFor(userToken, verified))
 

@@ -6,6 +6,7 @@ import { Value } from '@sinclair/typebox/value'
 import { logger } from './logger'
 import { getSharedPool, hasDatabaseUrl, schemaOnce } from './pg-pool'
 import { TenantTtlCache } from './cache/tenant-ttl-cache'
+import { TenantMap } from './cache/tenant-map'
 import { fromTenantStorageKey, tenantStorageKey } from './tenant-context'
 
 export interface MtlsConfig {
@@ -242,13 +243,18 @@ class TenantScopedMtlsStorage implements MtlsStorageBackend {
   }
 }
 
-class MtlsStore {
+export class MtlsStore {
   private storage: MtlsStorageBackend
   private certificateExpiryWarningDays = 30
   private readonly configs = new TenantTtlCache<MtlsConfig | null>({ ttlMs: 30_000, maxEntries: 100 })
+  /** The last settings read per server, presented while the database cannot be read. */
+  private readonly lastKnown = new TenantMap<MtlsConfig | null>()
+  private servingStale = false
 
-  constructor() {
-    if (hasDatabaseUrl()) {
+  constructor(storage?: MtlsStorageBackend) {
+    if (storage) {
+      this.storage = storage
+    } else if (hasDatabaseUrl()) {
       this.storage = new TenantScopedMtlsStorage(new PostgresMtlsStorage())
       logger.info('security', 'mTLS store initialized with PostgreSQL backend')
     } else {
@@ -258,7 +264,27 @@ class MtlsStore {
   }
 
   async getConfig(serverId: string): Promise<MtlsConfig | null> {
-    return this.configs.getOrLoad(serverId, () => this.storage.get(serverId))
+    return this.configs.getOrLoad(serverId, () => this.readConfig(serverId))
+  }
+
+  private async readConfig(serverId: string): Promise<MtlsConfig | null> {
+    try {
+      const stored = await this.storage.get(serverId)
+      this.lastKnown.set(serverId, stored)
+      if (this.servingStale) logger.info('security', 'mTLS settings readable again')
+      this.servingStale = false
+      return stored
+    } catch (error) {
+      if (!this.lastKnown.has(serverId)) throw error
+      if (!this.servingStale) {
+        this.servingStale = true
+        logger.warn('security', 'mTLS settings unreadable, presenting the last known ones', {
+          serverId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+      return this.lastKnown.get(serverId) ?? null
+    }
   }
 
   async getOrCreateConfig(serverId: string): Promise<MtlsConfig> {
@@ -286,6 +312,7 @@ class MtlsStore {
     }
     await this.storage.set(serverId, updated)
     this.configs.delete(serverId)
+    this.lastKnown.set(serverId, updated)
 
     logger.info('security', 'mTLS configuration updated', { serverId, enabled: updated.enabled })
     return updated
@@ -323,6 +350,7 @@ class MtlsStore {
   async deleteConfig(serverId: string): Promise<boolean> {
     const deleted = await this.storage.delete(serverId)
     this.configs.delete(serverId)
+    this.lastKnown.delete(serverId)
     if (deleted) {
       logger.info('security', 'mTLS configuration deleted', { serverId })
     }

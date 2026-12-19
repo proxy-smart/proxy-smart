@@ -25,6 +25,7 @@ import { bundleResources } from '@/lib/fhir-bundle'
 import { logger } from '@/lib/logger'
 import { isRecord, optionalString } from '@/lib/type-guards'
 import { upstreamFetch } from '@/lib/upstream-fetch'
+import { retryAsync } from '@/lib/resilience/retry'
 import { TenantMap } from '../cache/tenant-map'
 import { forEachTenant } from '../tenant-resolver'
 
@@ -130,6 +131,8 @@ export async function shareConsentStatus(
 }
 
 const MIRROR_MAX_ATTEMPTS = 3
+const MIRROR_BASE_DELAY_MS = 200
+const MIRROR_MAX_DELAY_MS = 2_000
 
 /** One POST attempt. Returns the created id, or throws so the retry loop can back off. */
 async function writeShareConsent(shlId: string, consent: MaxHealthShareConsent, fhirServerUrl: string): Promise<string | null> {
@@ -150,8 +153,8 @@ async function writeShareConsent(shlId: string, consent: MaxHealthShareConsent, 
   return isRecord(created) ? optionalString(created.id) ?? null : null
 }
 
-/** Mirror a minted SHL into a Consent with retries; never throws, returns the id or null for the sweep to retry. */
-export async function emitShareConsent(shlId: string, session: ShlSession): Promise<string | null> {
+/** Mirror a minted SHL into a Consent, by default with retries; never throws, returns the id or null for the sweep to retry. */
+export async function emitShareConsent(shlId: string, session: ShlSession, attempts = MIRROR_MAX_ATTEMPTS): Promise<string | null> {
   const consent = buildShareConsent(shlId, session)
 
   // Runtime validation too, so profile drift surfaces as a warning.
@@ -168,35 +171,52 @@ export async function emitShareConsent(shlId: string, session: ShlSession): Prom
     return null
   }
 
-  for (let attempt = 1; attempt <= MIRROR_MAX_ATTEMPTS; attempt++) {
-    try {
-      const consentId = await writeShareConsent(shlId, consent, fhirServerUrl)
-      await shlSessionStore.markConsentMirrored(shlId)
-      await invalidateConsent(session.patientId)
-      logger.consent.info('SHL mirrored to Consent', { shlId, consentId, patientId: session.patientId })
-      return consentId
-    } catch (error) {
-      const last = attempt === MIRROR_MAX_ATTEMPTS
-      logger.consent[last ? 'warn' : 'debug'](`SHL share consent write attempt ${attempt} failed`, {
+  try {
+    const consentId = await retryAsync(() => writeShareConsent(shlId, consent, fhirServerUrl), {
+      attempts,
+      baseDelayMs: MIRROR_BASE_DELAY_MS,
+      maxDelayMs: MIRROR_MAX_DELAY_MS,
+      onRetry: (error, attempt) => logger.consent.debug(`SHL share consent write attempt ${attempt} failed`, {
         shlId,
         error: error instanceof Error ? error.message : String(error),
-        willRetry: !last,
-      })
-      if (last) return null
-      await new Promise((r) => setTimeout(r, 200 * attempt)) // linear backoff
-    }
+        willRetry: true,
+      }),
+    })
+    await shlSessionStore.markConsentMirrored(shlId)
+    await invalidateConsent(session.patientId)
+    logger.consent.info('SHL mirrored to Consent', { shlId, consentId, patientId: session.patientId })
+    return consentId
+  } catch (error) {
+    logger.consent.warn('SHL share consent write failed', {
+      shlId,
+      error: error instanceof Error ? error.message : String(error),
+      willRetry: false,
+    })
+    return null
   }
-  return null
 }
 
-/** Mirror active SHL sessions whose Consent never landed. Idempotent; safe on a timer. */
+/** Mirror active SHL sessions whose Consent never landed, one attempt each: the next sweep is the retry. Idempotent. */
 export async function reconcileShareConsents(): Promise<void> {
   const pending = await shlSessionStore.listUnmirroredActive(50)
   if (!pending.length) return
   logger.consent.info('SHL consent reconciliation: mirroring pending shares', { count: pending.length })
   for (const { id, session } of pending) {
-    await emitShareConsent(id, session)
+    await emitShareConsent(id, session, 1)
   }
+}
+
+let sweeping: Promise<void> | null = null
+
+/** One reconciliation tick over the deployment's realm and every tenant; skipped while the previous one still runs. */
+export function sweepShareConsents(): Promise<void> {
+  if (sweeping) {
+    logger.consent.debug('SHL consent reconciliation still running, skipping this tick')
+    return Promise.resolve()
+  }
+  const run = forEachTenant(reconcileShareConsents).finally(() => { sweeping = null })
+  sweeping = run
+  return run
 }
 
 let reconcilerTimer: ReturnType<typeof setInterval> | null = null
@@ -205,7 +225,7 @@ let reconcilerTimer: ReturnType<typeof setInterval> | null = null
 export function startShareConsentReconciler(intervalMs = 5 * 60_000): void {
   if (reconcilerTimer) return
   reconcilerTimer = setInterval(() => {
-    forEachTenant(reconcileShareConsents).catch((error) =>
+    sweepShareConsents().catch((error) =>
       logger.consent.debug('SHL consent reconciliation error', { error: error instanceof Error ? error.message : String(error) }),
     )
   }, intervalMs)

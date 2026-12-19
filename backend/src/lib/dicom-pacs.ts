@@ -7,7 +7,8 @@ import { upstreamAuthHeader } from '@/lib/http-auth'
 import { isErrnoException } from '@/lib/type-guards'
 import { getDefaultDicomServer } from '@/lib/dicom-server-config'
 import type { DicomServerConfigType, PacsStatusType } from '@/schemas'
-import { isUpstreamTimeout, upstreamFetch } from '@/lib/upstream-fetch'
+import { upstreamFetch } from '@/lib/upstream-fetch'
+import { isUpstreamTimeout } from '@/lib/resilience/unavailable'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 
 const PROBE_TIMEOUT_MS = 5_000

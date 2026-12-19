@@ -206,6 +206,26 @@ export const config = {
       return this.baseUrl.replace(/\/\/([^:/]+)(:[0-9]+)?/, `//${domain}$2`)
     },
     
+    /** Longest wait for any single call the backend makes to Keycloak. */
+    get requestTimeoutMs(): number {
+      return positiveIntEnv('KEYCLOAK_REQUEST_TIMEOUT_MS', 10_000)
+    },
+
+    /** Longest wait for an Admin API operation that walks a whole user directory, such as an LDAP sync. */
+    get adminBulkTimeoutMs(): number {
+      return positiveIntEnv('KEYCLOAK_ADMIN_BULK_TIMEOUT_MS', 600_000)
+    },
+
+    /** How long a client's last known registration is served while Keycloak cannot be asked for it. */
+    get clientConfigMaxStaleMs(): number {
+      return positiveIntEnv('CLIENT_CONFIG_MAX_STALE_MS', 3_600_000)
+    },
+
+    /** How old the last fetched realm signing keys may get while Keycloak is unreachable before tokens get 503. */
+    get jwksMaxStaleMs(): number {
+      return positiveIntEnv('KEYCLOAK_JWKS_MAX_STALE_MS', 3_600_000)
+    },
+
     get jwksUri() {
       if (!this.baseUrl || !this.realm) return null
       return `${this.baseUrl}/realms/${this.realm}/protocol/openid-connect/certs`
@@ -220,6 +240,25 @@ export const config = {
     get accountApplicationsUrl() {
       const realmUrl = this.expectedIssuer
       return realmUrl ? `${realmUrl}/account/applications` : null
+    },
+  },
+
+  database: {
+    /** Longest wait for a new PostgreSQL connection or a free pool slot. */
+    get connectTimeoutMs(): number {
+      return positiveIntEnv('PG_CONNECT_TIMEOUT_MS', 3_000)
+    },
+    /** Longest a request-path statement may run before PostgreSQL cancels it. */
+    get statementTimeoutMs(): number {
+      return positiveIntEnv('PG_STATEMENT_TIMEOUT_MS', 5_000)
+    },
+    /** How long a shared store that failed answers from this node's memory before one call probes PostgreSQL again; 0 probes on every call. */
+    get outageCooldownMs(): number {
+      return nonNegativeInt(process.env.PG_OUTAGE_COOLDOWN_MS, 5_000)
+    },
+    /** Longest a store's schema setup (advisory lock wait, DDL, index builds) or database creation may run. */
+    get schemaTimeoutMs(): number {
+      return positiveIntEnv('PG_SCHEMA_TIMEOUT_MS', 120_000)
     },
   },
 
@@ -527,6 +566,16 @@ export const config = {
   },
 
   // Client identity the proxy presents to its own FHIR and DICOMweb upstreams; an admin's per-server mTLS wins.
+  upstreamCircuit: {
+    /** Consecutive timeouts or connection failures after which an upstream FHIR or DICOMweb origin is refused for a cooldown. */
+    get failureThreshold(): number {
+      return positiveIntEnv('UPSTREAM_CIRCUIT_FAILURES', 5)
+    },
+    get cooldownMs(): number {
+      return positiveIntEnv('UPSTREAM_CIRCUIT_COOLDOWN_MS', 30_000)
+    },
+  },
+
   upstreamTls: {
     get cert() { return pemEnv('UPSTREAM_MTLS_CERT_FILE', 'UPSTREAM_MTLS_CERT_PEM') },
     get key() { return pemEnv('UPSTREAM_MTLS_KEY_FILE', 'UPSTREAM_MTLS_KEY_PEM') },

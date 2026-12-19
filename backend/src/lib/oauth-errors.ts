@@ -9,6 +9,8 @@
 
 import { Elysia, ValidationError } from 'elysia'
 import { logger } from './logger'
+import { KEYCLOAK_RETRY_AFTER_SECONDS } from './keycloak-fetch'
+import { DependencyUnavailableError, isUnreachable, retryLater } from './resilience/unavailable'
 
 export interface OAuthErrorBody {
   error: string
@@ -59,6 +61,14 @@ export const oauthErrorBoundary = new Elysia({ name: 'oauth-error-boundary' })
     }
     if (code === 'PARSE') {
       return oauthError(set, 400, REQUEST_ERROR_BY_ENDPOINT[endpoint] ?? 'invalid_request', 'The request body could not be parsed')
+    }
+    if (error instanceof DependencyUnavailableError || isUnreachable(error)) {
+      logger.auth.warn('OAuth endpoint could not reach a dependency', {
+        endpoint,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      retryLater(set, error instanceof DependencyUnavailableError ? error.retryAfterSeconds : KEYCLOAK_RETRY_AFTER_SECONDS)
+      return oauthError(set, 503, 'temporarily_unavailable', 'The authorization server is temporarily unavailable')
     }
     if (code === 'VALIDATION' || code === 'UNKNOWN' || code === 'INTERNAL_SERVER_ERROR') {
       logger.auth.error('OAuth endpoint failed', {

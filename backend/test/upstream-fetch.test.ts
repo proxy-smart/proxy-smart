@@ -8,7 +8,8 @@ import { join } from 'path'
 import * as forge from 'node-forge'
 import * as mtls from '../src/lib/mtls'
 import { currentFhirServerStore } from '../src/lib/fhir-server-store'
-import { isUpstreamTimeout, presentedIdentity, upstreamFetch, upstreamTls } from '../src/lib/upstream-fetch'
+import { presentedIdentity, upstreamFetch, upstreamTls } from '../src/lib/upstream-fetch'
+import { isUpstreamTimeout } from '../src/lib/resilience/unavailable'
 
 interface Issued { cert: string; key: string }
 
