@@ -128,3 +128,42 @@ describe('service environment for the canary', () => {
     expect(multiline.stderr).not.toContain('secret-line2')
   })
 })
+
+describe('beta deploy target', () => {
+  const target = (requested: string, configured: string) => run(`beta_deploy_target '${requested}' '${configured}'`)
+
+  it('stays on the VPS until a target is configured or asked for', () => {
+    expect(target('', '').stdout).toBe('vps')
+    expect(target('', 'aws').stdout).toBe('aws')
+    expect(target('vps', 'aws').stdout).toBe('vps')
+    expect(target('aws', '').stdout).toBe('aws')
+  })
+
+  it('refuses a target it does not know', () => {
+    const result = target('', 'kubernetes')
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain("'kubernetes' is neither vps nor aws")
+  })
+})
+
+describe('remote workflow run', () => {
+  const gh = (runsAfterPolls: number) => [
+    'polls=0; sleep() { polls=$((polls + 1)); }',
+    'gh() { case "$1 $2" in',
+    '  "workflow run") echo "dispatched $*" >&2 ;;',
+    `  "run list") [ "$polls" -ge ${runsAfterPolls} ] && printf '%s\\n' 42 ;;`,
+    'esac; }',
+  ].join('\n')
+
+  it('finds the run its request started, once the run shows up', () => {
+    const result = run(`${gh(2)}\nremote_workflow_start owner/infra deploy.yml main req-1 -f app_version=1.2.3; echo "polls=$polls"`, { WAIT_SECONDS: '60', POLL_SECONDS: '10' })
+    expect(result.stdout).toBe('42\npolls=2')
+    expect(result.stderr).toContain('--ref main -f request_id=req-1 -f app_version=1.2.3')
+  })
+
+  it('gives up when no run carries the request', () => {
+    const result = run(`${gh(99)}\nremote_workflow_start owner/infra deploy.yml main req-2`, { WAIT_SECONDS: '30', POLL_SECONDS: '10' })
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('No deploy.yml run in owner/infra carries request req-2 after 30s')
+  })
+})

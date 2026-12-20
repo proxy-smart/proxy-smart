@@ -209,7 +209,7 @@ Beta releases are created when code merges from `develop` into `test`:
 2. **Workflow**: `release-beta.yml` → `release-orchestrator.yml` → `version-operations.yml`
 3. **Version Logic**: Current base version + beta suffix with build number + short SHA
 4. **Format**: `X.Y.Z-beta.YYYYMMDDHHMM.SHA`
-5. **Deploy**: Beta releases trigger deployment to the staging VPS via `deploy-beta.yml`
+5. **Deploy**: Beta releases trigger `deploy-beta.yml`, which deploys to the staging VPS with Docker Compose, or, when the repository variable `BETA_DEPLOY_TARGET` is `aws`, copies the images to the beta AWS account and starts the infrastructure repository's `Deploy beta` workflow (`deploy-beta-aws.yml`)
 
 ### Production Releases (main)
 
@@ -285,7 +285,7 @@ Let the pre-push hook do the synchronizing, and use `bun run version:check` to c
 
 `bun run version:set` exists for hotfixes and for pinning a specific version. Because it bypasses the normal bump, run `version:check` afterwards and say in the commit message why the version was set by hand.
 
-Versions flow through the branches automatically. Feature branches merge into `develop`, which produces alpha versions; an auto-PR promotes `develop` to `test`, which auto-merges and produces beta versions deployed to the VPS; a reviewed PR promotes `test` to `main` for production versions. Hotfixes go straight to `main` and are the one case where the version bump is manual. Set the hotfix's version on its branch before it merges, because the Production Release refuses a version that is already released.
+Versions flow through the branches automatically. Feature branches merge into `develop`, which produces alpha versions; an auto-PR promotes `develop` to `test`, which auto-merges and produces beta versions deployed to the beta environment; a reviewed PR promotes `test` to `main` for production versions. Hotfixes go straight to `main` and are the one case where the version bump is manual. Set the hotfix's version on its branch before it merges, because the Production Release refuses a version that is already released.
 
 ## Troubleshooting
 
@@ -364,6 +364,6 @@ The version management system is deeply integrated with the CI/CD pipeline:
 5. **Auto-Merge**: `develop` → `test` PRs merge automatically after checks pass
 6. **Changelog**: AI-powered changelog generation from commit history (OpenAI)
 7. **Compliance**: SMART Inferno compliance tests run on real code merges
-8. **Deploy**: Beta releases deploy to the staging VPS automatically
+8. **Deploy**: Beta releases deploy to the beta environment automatically
 
 The point of all this is that no package version is ever set by hand in normal operation. The pre-push hook keeps the monorepo synchronized, CI validation catches the cases it cannot, and the branch a commit lands on determines the release type. What is left to decide is the size of the bump.

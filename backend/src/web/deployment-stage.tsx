@@ -38,6 +38,13 @@ function insertAtBodyStart(html: string, fragment: string): string {
   return html.slice(0, at) + fragment + html.slice(at)
 }
 
+/** What a test deployment tells crawlers about every response, whichever proxy fronts it. */
+export const TEST_STAGE_ROBOTS = 'noindex, nofollow'
+
+export function stageRobotsHeader(stage: DeploymentStage): Record<string, string> {
+  return isTestStage(stage) ? { 'x-robots-tag': TEST_STAGE_ROBOTS } : {}
+}
+
 export function stageMetaTag(stage: DeploymentStage): string {
   return isTestStage(stage) ? renderToString(<meta name={DEPLOYMENT_STAGE_META} content={stage} />) : ''
 }
