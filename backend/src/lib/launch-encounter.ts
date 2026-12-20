@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { bareId } from './caller-identity'
-import { isFhirId } from './fhir-reference'
+import { isFhirId } from '@proxy-smart/guards'
 import { contextReference } from './launch-task-profile'
 import { isRecord } from './type-guards'
 

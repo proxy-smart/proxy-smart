@@ -7,7 +7,7 @@ import { getRuntimeConsentConfig } from '../runtime-config'
 import { PostgresFeedBackend, SharedFeed } from '../cache/shared-feed'
 import { SHARED_SYNC_INTERVAL_MS } from '../cache/pg-expiring-table'
 import { hasDatabaseUrl } from '../pg-pool'
-import { referenceTarget } from '../fhir-reference'
+import { referenceTarget } from '@proxy-smart/guards'
 import { isRecord, optionalString, parseJson } from '../type-guards'
 
 const EVERY_PATIENT = '*'

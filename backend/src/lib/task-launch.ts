@@ -5,7 +5,7 @@ import type { TaskLaunchResponseType } from '@/schemas/auth/task-launch'
 import type { RegisteredAppLookup } from './client-launch-url'
 import type { LaunchMintContext, LaunchMintOutcome } from './launch-authorization'
 import { contextReference, readLaunchTask, type LaunchTaskRequest } from './launch-task-profile'
-import { isFhirId } from './fhir-reference'
+import { isFhirId } from '@proxy-smart/guards'
 
 export type { LaunchMintContext } from './launch-authorization'
 

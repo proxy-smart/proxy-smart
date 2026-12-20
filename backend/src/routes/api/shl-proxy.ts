@@ -26,9 +26,8 @@ import {
 import { confineToSharedPatient, screenSharedPatientAnswer, type SharedPatient } from '@/lib/shl/patient-scope'
 import { sharedStudyUids } from '@/lib/shl/shared-studies'
 import { dicomwebPathRefusal } from '@/lib/dicomweb-access'
-import { isPlainFhirPath } from '@/lib/fhir-reference'
 import { upstreamFetch } from '@/lib/upstream-fetch'
-import { parseJson, trimTrailingSlashes } from '@proxy-smart/guards'
+import { parseJson, trimTrailingSlashes, isPlainFhirPath } from '@proxy-smart/guards'
 
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS'])
 

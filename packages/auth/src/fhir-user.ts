@@ -1,27 +1,19 @@
-/**
- * @proxy-smart/auth — FHIR User Utilities
- *
- * Helpers for working with fhirUser references:
- *   - Extract patient ID from a fhirUser reference
- *   - Convert relative references to absolute URLs
- *   - Detect resource type from a fhirUser string
- */
+/** Helpers for a SMART fhirUser: its type, its Patient id, and its absolute form. */
 
-/** Extract patient ID from a fhirUser reference (e.g., "Patient/123" → "123") */
+import { parseFhirReference } from '@proxy-smart/guards'
+
+const FHIR_USER_TYPES: ReadonlySet<string> = new Set(['Patient', 'Practitioner', 'PractitionerRole', 'RelatedPerson', 'Person'])
+
+/** The id of a fhirUser that is a Patient (`Patient/123` or an absolute URL), else null. */
 export function extractPatientFromFhirUser(fhirUser: string): string | null {
-  const match = fhirUser.match(/Patient\/([^/]+)$/)
-  return match ? match[1] : null
+  const target = parseFhirReference(fhirUser)
+  return target?.type === 'Patient' ? target.id : null
 }
 
-/** Extract the resource type from a fhirUser reference */
+/** The resource type of a fhirUser, when it is one SMART allows a user to be. */
 export function getFhirUserResourceType(fhirUser: string): string | null {
-  // Handle absolute URLs: https://fhir.example.com/Patient/123
-  const absoluteMatch = fhirUser.match(/\/(Patient|PractitionerRole|Practitioner|RelatedPerson|Person)\/[^/]+$/)
-  if (absoluteMatch) return absoluteMatch[1]
-
-  // Handle relative references: Patient/123
-  const relativeMatch = fhirUser.match(/^(Patient|PractitionerRole|Practitioner|RelatedPerson|Person)\//)
-  return relativeMatch ? relativeMatch[1] : null
+  const type = parseFhirReference(fhirUser)?.type
+  return type !== undefined && FHIR_USER_TYPES.has(type) ? type : null
 }
 
 /** Check if a fhirUser reference is already an absolute URL */

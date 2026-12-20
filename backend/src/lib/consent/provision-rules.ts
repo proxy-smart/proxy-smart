@@ -5,7 +5,7 @@ import type { ConsentProvision, ConsentProvisionActor, Period } from 'fhir/r4'
 import { isValidConsentAddActionVSCode } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ConsentAddActionVS'
 import { isValidConsentChangeActionVSCode } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ConsentChangeActionVS'
 import { isValidConsentReadActionVSCode } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ConsentReadActionVS'
-import { literalReferenceTarget } from '../fhir-reference'
+import { literalReferenceTarget } from '@proxy-smart/guards'
 import { normalizeFhirUser } from '../patient-context'
 import type { ConsentDecision, ConsentR4, FhirConsent } from './types'
 

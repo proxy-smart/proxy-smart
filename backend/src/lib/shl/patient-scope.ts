@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { PAGE_CONTINUATION_PARAMS, isPageContinuation, parseFhirPath } from '../fhir-capabilities'
-import { literalReferenceTarget } from '../fhir-reference'
+import { literalReferenceTarget } from '@proxy-smart/guards'
 import {
   PATIENT_COMPARTMENT, compartmentSearchParam, confinedBySecurityContext, patientCompartmentVerdict,
 } from '../patient-compartment/definition'
