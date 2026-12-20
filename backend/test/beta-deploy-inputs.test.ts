@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { describe, it, expect } from 'bun:test'
+import { describe, it, expect , setDefaultTimeout } from 'bun:test'
+
+// Each case starts bash several times, which takes seconds on Windows.
+setDefaultTimeout(30_000)
 import { join } from 'path'
 
 const library = join(import.meta.dir, '../../.github/scripts/deploy-inputs.sh').replace(/\\/g, '/')
