@@ -9,7 +9,7 @@ import { TtlCache } from './cache/ttl-cache'
 import { OutageNotice } from './cache/pg-expiring-table'
 import { PostgresTokenContextBackend } from './cache/pg-token-context'
 import { FhirContextItem, type FhirContextItemType } from '../schemas/auth/oauth'
-import { FHIR_ID_PATTERN } from './fhir-reference'
+import { FHIR_ID_PATTERN } from '@proxy-smart/guards'
 
 // jti -> SMART launch context, so introspection repeats it (SMART 2.2 §5.2). Sanitised on write and
 // on read from the shared Postgres backend, and bound to the client the token was issued to.

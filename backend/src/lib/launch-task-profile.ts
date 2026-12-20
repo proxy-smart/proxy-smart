@@ -3,9 +3,8 @@
 
 import { Value } from '@sinclair/typebox/value'
 import { LaunchTask, type LaunchTaskType } from '@/schemas/auth/task-launch'
-import { isFhirId } from './fhir-reference'
 import { isHttpUrl } from './type-guards'
-import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { isAbsoluteUri, parseFhirReference, trimTrailingSlashes } from '@proxy-smart/guards'
 
 export const SMART_CODES_SYSTEM = 'http://hl7.org/fhir/smart-app-launch/CodeSystem/smart-codes'
 
@@ -95,11 +94,11 @@ export function contextReference(element: string, ref: Reference, type: string, 
 
   const base = bases.find((b) => literal.startsWith(`${trimTrailingSlashes(b)}/`))
   const relative = base ? literal.slice(trimTrailingSlashes(base).length + 1) : literal
-  if (!base && /^[a-z][a-z0-9+.-]*:/i.test(literal)) return { ok: false, issue: `${element} references a resource on another server` }
+  if (!base && isAbsoluteUri(literal)) return { ok: false, issue: `${element} references a resource on another server` }
 
-  const [resourceType, id, history] = relative.split('/')
-  if (resourceType !== type || !isFhirId(id) || (history !== undefined && history !== '_history')) {
+  const target = parseFhirReference(relative)
+  if (!target || target.base !== undefined || target.type !== type) {
     return { ok: false, issue: `${element} must reference a ${type}` }
   }
-  return { ok: true, reference: `${type}/${id}` }
+  return { ok: true, reference: `${type}/${target.id}` }
 }

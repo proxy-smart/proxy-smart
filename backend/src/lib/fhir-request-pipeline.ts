@@ -25,7 +25,7 @@ import { fhirProxyMetricsLogger } from './fhir-proxy-metrics-logger'
 import { tokenActorChain } from './token-context-store'
 import { operationOutcome } from './fhir-operation-outcome'
 import { optionalString } from './type-guards'
-import { isPlainFhirPath } from './fhir-reference'
+import { isPlainFhirPath } from '@proxy-smart/guards'
 import { tokenClientId } from './jwt-claims'
 import {
   getServerCapabilities, normalizeSearchParams, isInteractionSupported, isHistorySupported,

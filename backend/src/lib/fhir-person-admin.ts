@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { Value } from '@sinclair/typebox/value'
-import { trimTrailingSlashes } from '@proxy-smart/guards'
+import { trimTrailingSlashes, isFhirId, referenceTarget } from '@proxy-smart/guards'
 import {
   AdminFhirPerson,
   PersonLinkTarget,
@@ -13,7 +13,6 @@ import {
 } from '@/schemas/admin/users'
 import { getServerInfoByName } from './fhir-server-store'
 import { bundleResources, nextPageUrl } from './fhir-bundle'
-import { isFhirId, referenceTarget } from './fhir-reference'
 import { serviceAccountFhirHeaders, SHL_READ_SCOPE, SHL_WRITE_SCOPE } from './service-account'
 import { isRecord } from './type-guards'
 import { upstreamFetch } from './upstream-fetch'

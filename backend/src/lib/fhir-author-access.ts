@@ -4,6 +4,7 @@
 import { isDeepStrictEqual } from 'util'
 import type { Reference } from 'fhir/r4'
 import { parseTokenScopes } from '@proxy-smart/auth'
+import { parseFhirReference } from '@proxy-smart/guards'
 import { addedByRequester } from './consent/added-by-requester'
 import { getConsentConfig, logAuditEntry, tokenIdentity } from './consent/consent-service'
 import { parseFhirPath } from './fhir-capabilities'
@@ -149,7 +150,7 @@ async function provenanceAddedBy(ctx: AuthoredLookupContext, agent: string): Pro
 
 function creationOfProvenance(provenance: FhirResource): string | undefined {
   const targets: unknown[] = Array.isArray(provenance.target) ? provenance.target : []
-  const creation = targets.find((t) => isRecord(t) && typeof t.reference === 'string' && t.reference.includes('/_history/'))
+  const creation = targets.find((t) => isRecord(t) && typeof t.reference === 'string' && parseFhirReference(t.reference)?.version !== undefined)
   return isRecord(creation) && typeof creation.reference === 'string' ? creation.reference : undefined
 }
 

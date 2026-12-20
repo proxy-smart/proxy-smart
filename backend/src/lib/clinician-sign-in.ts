@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import { getFhirUserResourceType } from '@proxy-smart/auth'
 import { issuedFhirUser, normalizeFhirUser } from './patient-context'
 import { optionalString } from './type-guards'
 
@@ -11,5 +12,5 @@ export async function signsInAsClinician(tokenPayload: Record<string, unknown>):
   const claim = optionalString(tokenPayload.fhirUser)
   if (!claim || !normalizeFhirUser(claim).startsWith('Person/')) return false
   const issued = await issuedFhirUser(tokenPayload)
-  return issued !== undefined && CLINICIAN_TYPES.has(normalizeFhirUser(issued).split('/')[0] ?? '')
+  return issued !== undefined && CLINICIAN_TYPES.has(getFhirUserResourceType(issued) ?? '')
 }

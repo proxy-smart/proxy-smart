@@ -5,6 +5,7 @@ import { createPrivateKey, createPublicKey } from 'crypto'
 import type { Reference } from 'fhir/r4'
 import { importPKCS8, importSPKI, jwtVerify, SignJWT, type CryptoKey } from 'jose'
 import { getFhirUserResourceType } from '@proxy-smart/auth'
+import { parseFhirReference, referenceTarget } from '@proxy-smart/guards'
 import { AddedByProvenanceClass, NamingSystemRegistry } from '@proxy-smart/consent-fhir'
 import { getAddedByActivityVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-AddedByActivityVS'
 import { getAddedByAgentTypeVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-AddedByAgentTypeVS'
@@ -28,7 +29,6 @@ export type LinkedIdentity = (person: string) => Promise<string | undefined>
 
 const UNTRACKED_TYPES: ReadonlySet<string> = new Set(['Provenance', 'AuditEvent'])
 const CHART_FIELDS = ['subject', 'patient', 'beneficiary'] as const
-const CREATED_RE = /([A-Z][A-Za-z]+)\/([A-Za-z0-9\-.]{1,64})\/_history\/([A-Za-z0-9\-.]{1,64})$/
 
 export type FhirResource = Record<string, unknown>
 
@@ -73,8 +73,8 @@ export function creationReference(record: Pick<CreatedRecord, 'type' | 'id' | 'v
 export function chartPatientOf(resource: FhirResource): string | undefined {
   for (const field of CHART_FIELDS) {
     const ref = resource[field]
-    const match = isRecord(ref) && typeof ref.reference === 'string' ? /(?:^|\/)Patient\/([^/]+)$/.exec(ref.reference) : null
-    if (match) return `Patient/${match[1]}`
+    const target = isRecord(ref) && typeof ref.reference === 'string' ? referenceTarget(ref.reference) : null
+    if (target?.type === 'Patient') return `Patient/${target.id}`
   }
   return undefined
 }
@@ -84,7 +84,8 @@ export function actorOf(tokenPayload: Record<string, unknown>): string | undefin
   const fhirUser = tokenPayload.fhirUser
   if (typeof fhirUser !== 'string') return undefined
   const actor = normalizeFhirUser(fhirUser)
-  return /^[A-Z][A-Za-z]+\/[^/]+$/.test(actor) ? actor : undefined
+  const target = parseFhirReference(actor)
+  return target && target.base === undefined && target.version === undefined ? actor : undefined
 }
 
 function fromResource(resource: unknown): CreatedRecord | undefined {
@@ -96,8 +97,8 @@ function fromResource(resource: unknown): CreatedRecord | undefined {
 
 function fromLocation(location: unknown): CreatedRecord | undefined {
   if (typeof location !== 'string') return undefined
-  const match = CREATED_RE.exec(location.split('?')[0])
-  return match ? { type: match[1], id: match[2], version: match[3] } : undefined
+  const target = parseFhirReference(location.split('?')[0])
+  return target?.version === undefined ? undefined : { type: target.type, id: target.id, version: target.version }
 }
 
 /** What an upstream answer created: one record for a 201, or every `201` entry of a transaction or batch. */

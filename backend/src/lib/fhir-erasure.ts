@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import { referenceTarget } from '@proxy-smart/guards'
 import { actorOf, ADDED_BY_POLICY, chartPatientOf, creationOf, recordAdder, type FhirResource } from './fhir-authorship'
 import type { StudyImageErasure } from './dicom-storage'
 import { dicomStudyIdentifierQuery, dicomStudyUidsOf } from './dicomweb-access'
@@ -61,11 +62,6 @@ function asArray(value: unknown): unknown[] {
 
 function outcome(severity: 'information' | 'error', code: string, diagnostics: string): FhirResource {
   return { resourceType: 'OperationOutcome', issue: [{ severity, code, diagnostics }] }
-}
-
-function referenceTarget(reference: string): { type: string; id: string } | null {
-  const match = reference.match(/(?:^|\/)([A-Z][A-Za-z]+)\/([^/]+?)(?:\/_history\/[^/]+)?$/)
-  return match ? { type: match[1], id: match[2] } : null
 }
 
 function refersTo(reference: unknown, type: string, id: string): boolean {

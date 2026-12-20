@@ -6,6 +6,7 @@ import type { LaunchStepDeps } from './encounter-selection'
 import { authorizationErrorRedirect, type AuthorizationError } from './authorization-response'
 import { pickerRedirectUrl } from './launch-redirects'
 import { parseScopes } from './smart-scopes'
+import { getFhirUserResourceType } from './fhir-user'
 
 export const DEFAULT_PATIENT_PICKER_PATH = '/patient-picker/'
 
@@ -16,8 +17,7 @@ export const PATIENT_NEEDS_INTERACTION_MESSAGE = 'A patient has to be chosen for
 
 /** The picker lists every patient, so only a positively identified clinician may use it. */
 export function isPractitioner(fhirUser: string | undefined): boolean {
-  if (!fhirUser) return false
-  const type = fhirUser.split('/').filter(Boolean).slice(-2)[0]
+  const type = fhirUser ? getFhirUserResourceType(fhirUser) : null
   return type === 'Practitioner' || type === 'PractitionerRole'
 }
 

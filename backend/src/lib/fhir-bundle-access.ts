@@ -13,7 +13,7 @@ import { parseFhirPath } from './fhir-capabilities'
 import { issueCodeForStatus, operationOutcome, refusalDiagnostics, toOperationOutcome } from './fhir-operation-outcome'
 import type { FhirAuthorization, FhirProxyResult, FhirRequestInput } from './fhir-request-pipeline'
 import { isRecord } from './type-guards'
-import { isPlainFhirPath } from './fhir-reference'
+import { isAbsoluteUri, isPlainFhirPath } from '@proxy-smart/guards'
 
 const BundleEntryRequest = Type.Object({
   method: Type.Union(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => Type.Literal(m))),
@@ -69,7 +69,7 @@ function statusLine(status: number): string {
 /** Resolve an entry's request.url to a path and query relative to the server base. */
 export function resolveEntryUrl(url: string, proxyBase: string): { resourcePath: string; queryString: string } | null {
   let relative = url
-  if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+  if (isAbsoluteUri(url)) {
     if (!url.startsWith(`${proxyBase}/`)) return null
     relative = url.slice(proxyBase.length + 1)
   }

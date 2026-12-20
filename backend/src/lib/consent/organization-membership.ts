@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import { getFhirUserResourceType } from '@proxy-smart/auth'
 import { TenantTtlCache } from '../cache/tenant-ttl-cache'
 import { getAdminClient } from '../kc-admin-factory'
 import { logger } from '../logger'
@@ -44,7 +45,7 @@ export async function actingPractitioner(
   if (!fhirUser) return null
   const resolved = await resolvePractitioner(fhirUser)
   const reference = resolved ? normalizeFhirUser(resolved) : undefined
-  return reference && PRACTITIONER_TYPES.has(reference.split('/')[0] ?? '') ? reference : null
+  return reference && PRACTITIONER_TYPES.has(getFhirUserResourceType(reference) ?? '') ? reference : null
 }
 
 /** The client's service-account user; none when it has none or Keycloak cannot say, which is kept as briefly as an answer. */
