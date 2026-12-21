@@ -24,7 +24,7 @@ import { resolveFhirUserForClient } from './person-resolver'
 import { logger } from '../logger'
 import { getRuntimeConsentConfig } from '../runtime-config'
 import { consentMetricsLogger, type ConsentDecisionEvent } from '../consent-metrics-logger'
-import { normalizeFhirUser, resolveTokenPatientId } from '../patient-context'
+import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
 import { isRecord, optionalString } from '../type-guards'
 import { PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { upstreamFetch } from '../upstream-fetch'
@@ -83,7 +83,7 @@ export async function buildConsentContext(
     resourcePath,
     serverName,
     scopes: [...parseTokenScopes(tokenPayload)],
-    fhirUser: tokenPayload.fhirUser || null,
+    fhirUser: await fhirUserOfToken(tokenPayload) || null,
     userId: tokenIdentity(tokenPayload).userId,
   }
 }
@@ -225,12 +225,7 @@ async function planConsentCheck(
 // Per request, not per client: the same app used by a practitioner is still a disclosure.
 async function isSelfAccess(context: ConsentCheckContext, ownPatientOf: OwnPatientResolver): Promise<boolean> {
   if (!context.fhirUser || !context.patientId) return false
-  const user = normalizeFhirUser(context.fhirUser)
-  if (user.startsWith('Patient/')) return user.slice('Patient/'.length) === context.patientId
-  if (!user.startsWith('Person/')) return false
-  const linked = await ownPatientOf(context.fhirUser)
-  if (!linked) return false
-  return normalizeFhirUser(linked).replace(/^Patient\//, '') === context.patientId
+  return await ownPatientIdOf(context.fhirUser, ownPatientOf) === context.patientId
 }
 
 /** The Patient a Person fhirUser links to, as a reference, or undefined. */

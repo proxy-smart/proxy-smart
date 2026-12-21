@@ -149,6 +149,8 @@ Among a patient's Consents, any applicable deny wins over any permit, whatever t
 
 A patient reaching their own record is not a disclosure, so no Consent is required and the check is skipped. This is decided **per request**, by comparing the token's `fhirUser` to the patient the request is about -- not per client. A client serving both patients and practitioners is therefore skipped for the patient and still enforced for the practitioner, which `CONSENT_EXEMPT_CLIENTS` cannot express.
 
+The proxy recognises the signed-in identity whether or not the app requested the `fhirUser` scope: a token without the claim is compared using the identity the proxy recorded when it issued the token, and the app still receives `fhirUser` only when it was granted.
+
 Self-access answers only *whether the patient consented*. It does not decide *which* record may be read -- see Role-Based Data Isolation below, which must be enforcing for that.
 
 #### Closed records
