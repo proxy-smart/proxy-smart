@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import type { ConsentCheckResultWithIal, ConsentConfig } from '../../src/lib/consent/types'
+import { DEFAULT_SHARE_POLICY_URI, type ConsentCheckResultWithIal, type ConsentConfig } from '../../src/lib/consent/types'
 
 export function makeConsentConfig(overrides: Partial<ConsentConfig> = {}): ConsentConfig {
   return {
@@ -13,6 +13,7 @@ export function makeConsentConfig(overrides: Partial<ConsentConfig> = {}): Conse
     exemptResourceTypes: [],
     appUrl: null,
     appClientId: null,
+    sharePolicyUri: DEFAULT_SHARE_POLICY_URI,
     ...overrides,
   }
 }

@@ -15,6 +15,7 @@ import {
   saveIalConfig,
 } from '../src/lib/runtime-config'
 import { BASE_TEST_ENV, useTestEnv } from './helpers/test-env'
+import { DEFAULT_SHARE_POLICY_URI } from '../src/lib/consent/types'
 
 function fakeRealmAdmin(attributes: Record<string, string>) {
   const realm = { attributes: { ...attributes } }
@@ -72,6 +73,21 @@ describe('the consent app as a SMART app', () => {
 
     expect(realm.attributes['consent_settings.app_client_id']).toBe('consent-app')
     expect(getRuntimeConsentConfig().appClientId).toBe('consent-app')
+  })
+})
+
+describe('the share policy', () => {
+  useTestEnv()
+
+  it.serial('is saved per realm and dropped once set back to the default', async () => {
+    const { admin, realm } = fakeRealmAdmin({})
+    await saveConsentConfig(admin, { ...getRuntimeConsentConfig(), sharePolicyUri: 'https://clinic.example/policy/sharing' })
+    expect(realm.attributes['consent_settings.share_policy_uri']).toBe('https://clinic.example/policy/sharing')
+    expect(getRuntimeConsentConfig().sharePolicyUri).toBe('https://clinic.example/policy/sharing')
+
+    await saveConsentConfig(admin, { ...getRuntimeConsentConfig(), sharePolicyUri: DEFAULT_SHARE_POLICY_URI })
+    expect(realm.attributes['consent_settings.share_policy_uri']).toBeUndefined()
+    expect(getRuntimeConsentConfig().sharePolicyUri).toBe(DEFAULT_SHARE_POLICY_URI)
   })
 })
 

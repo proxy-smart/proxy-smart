@@ -156,6 +156,8 @@ The Consent IG (`@proxy-smart/consent-fhir` 0.8.0 and later) builds on IHE ITI P
 
 Such a base deny, scoped to its recipients and carrying exceptions, only bounds its own grant: what its exceptions do not permit, that Consent grants nothing, and it does not overrule another Consent's permit to the same recipient. A base deny with no exceptions is a refusal of its recipients, and a base deny with no actor, as in PCF's opt-out, refuses everyone; both overrule any permit. A nested deny overrules any permit too.
 
+The Consent the proxy writes for each SMART Health Link share (`MaxHealthShareConsent`) takes this shape: a base deny to whoever holds the link, until it expires, and one nested permit for `access`, with `collect` when the link takes uploads and `class` `ImagingStudy` when it shares one study. Its `organization` is the deployment as its branding identifies it (the brand identifier and name), its `sourceAttachment` is titled with the share's label, and its `policy.uri` is the `sharePolicyUri` consent setting (`CONSENT_SHARE_POLICY_URI`). Revocation still finds it by its SHL session identifier.
+
 Consents written before PCF, with an untyped base rule carrying `actor`, `action` and `class` above a nested permit, are still read as before and decide the same way.
 
 #### Supported provision elements

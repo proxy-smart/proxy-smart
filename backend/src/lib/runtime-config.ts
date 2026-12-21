@@ -117,6 +117,7 @@ function parseConsentFromAttributes(attrs: Record<string, string>): Partial<Cons
     result.appUrl = get('app_url') || null
   }
   if (get('app_client_id') !== undefined) result.appClientId = get('app_client_id') || null
+  if (get('share_policy_uri')) result.sharePolicyUri = get('share_policy_uri')
 
   return result
 }
@@ -131,6 +132,7 @@ function consentToAttributes(settings: Partial<ConsentConfig>): Record<string, s
     exempt_resource_types: settings.exemptResourceTypes?.join(','),
     app_url: 'appUrl' in settings ? settings.appUrl || '' : undefined,
     app_client_id: 'appClientId' in settings ? settings.appClientId || '' : undefined,
+    share_policy_uri: settings.sharePolicyUri,
   })
 }
 
@@ -268,10 +270,11 @@ function consentDefaults(): ConsentConfig {
     exemptResourceTypes: config.consent.exemptResourceTypes,
     appUrl: config.consent.appUrl,
     appClientId: servedAppOfCategory('consent')?.client_id ?? null,
+    sharePolicyUri: config.consent.sharePolicyUri,
   }
 }
 
-const CONSENT_KEYS = ['enabled', 'mode', 'cacheTtl', 'exemptClients', 'requiredForResourceTypes', 'exemptResourceTypes', 'appUrl', 'appClientId'] as const
+const CONSENT_KEYS = ['enabled', 'mode', 'cacheTtl', 'exemptClients', 'requiredForResourceTypes', 'exemptResourceTypes', 'appUrl', 'appClientId', 'sharePolicyUri'] as const
 
 /** Effective consent config: saved overrides over the defaults (access-posture.json, then env). */
 export function getRuntimeConsentConfig(): ConsentConfig {

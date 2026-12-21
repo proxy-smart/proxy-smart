@@ -53,6 +53,10 @@ export const ConsentConfig = t.Object({
   appUrl: t.Union([t.String(), t.Null()], { description: 'URL to the consent management app (shown in 403 responses when consent is denied)' }),
   appClientId: t.Optional(t.Union([t.String(), t.Null()], {
     description: 'Client ID of the SMART app serving as the consent app. Its URL wins over appUrl, which stays the fallback. Omitted on update keeps the saved value.'
+  })),
+  sharePolicyUri: t.Optional(t.String({
+    format: 'uri',
+    description: 'Consent.policy.uri of the Consent mirroring each SMART Health Link share: the policy the patient shares under. Omitted on update keeps the saved value. Defaults to CONSENT_SHARE_POLICY_URI.'
   }))
 }, { title: 'ConsentConfig' })
 

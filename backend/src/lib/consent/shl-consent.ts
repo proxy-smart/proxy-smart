@@ -12,12 +12,14 @@ import { getMaxHealthConsentCategoryVSConcept } from '@proxy-smart/consent-fhir/
 import { getShareConsentActionVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentActionVS'
 import { getShareConsentActorRoleVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentActorRoleVS'
 import { getShareConsentDocumentCategoryVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentDocumentCategoryVS'
-import { getShareConsentPolicyRuleVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentPolicyRuleVS'
 import { getShareConsentScopeVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentScopeVS'
 import { ValueSetRegistry } from '@max-health-inc/fhir-smart'
+import type { Reference } from 'fhir/r4'
 import { shlSessionStore, type ShlSession } from '@/lib/shl/session-store'
 import { getServiceAccountToken, serviceAccountFhirHeaders, SHL_WRITE_SCOPE } from '@/lib/service-account'
 import { getDefaultFhirServerUrl } from '@/lib/fhir-server-store'
+import { deploymentIdentity } from '@/lib/capability-identity'
+import { getRuntimeBrandConfig, getRuntimeConsentConfig } from '@/lib/runtime-config'
 import { invalidateConsent } from '@/lib/consent/consent-invalidation'
 import { accessLookupHeaders } from '@/lib/fhir-upstream-query'
 import { isFhirConsent } from '@/lib/consent/types'
@@ -48,19 +50,29 @@ function sharedClasses(session: ShlSession): { system: string; code: string }[] 
   return [{ ...ValueSetRegistry.ResourceTypes.getResourceTypesConcept('ImagingStudy') }]
 }
 
+/** Who a share Consent is made with and under what policy: the deployment's organization, as its branding names it. */
+export interface ShareConsentIssuer {
+  organization: Reference
+  policyUri: string
+}
+
+export function shareConsentIssuer(): ShareConsentIssuer {
+  return { organization: deploymentIdentity(getRuntimeBrandConfig()).custodian, policyUri: getRuntimeConsentConfig().sharePolicyUri }
+}
+
 /**
- * Build a `MaxHealthShareConsent` resource representing an SHL.
- * Pure: no I/O, no clock reads beyond the timestamps passed in via the session.
+ * The PCF-shaped `MaxHealthShareConsent` mirroring an SHL: a base deny to whoever holds the link, until it expires,
+ * with one nested permit stating what the link allows. No I/O and no clock reads beyond the session's timestamps.
  */
-export function buildShareConsent(shlId: string, session: ShlSession): MaxHealthShareConsent {
+export function buildShareConsent(shlId: string, session: ShlSession, issuer: ShareConsentIssuer = shareConsentIssuer()): MaxHealthShareConsent {
   const nowIso = new Date().toISOString()
   const patientRef = `Patient/${session.patientId}`
   const label = session.shl.label?.trim()
-  // Still a bearer link: the display names the intended recipient and that any holder can act.
   const intended = session.recipientName?.trim()
   const holder = label ? `Any holder of the share link (${label})` : 'Any holder of the share link'
   const recipientDisplay = intended ? `${intended} — ${holder.toLowerCase()}` : holder
   const classes = sharedClasses(session)
+  const period = { start: nowIso, end: new Date(session.expiresAt).toISOString() }
 
   return {
     resourceType: 'Consent',
@@ -74,24 +86,22 @@ export function buildShareConsent(shlId: string, session: ShlSession): MaxHealth
     patient: { reference: patientRef },
     dateTime: nowIso,
     performer: [{ reference: patientRef }],
-    // ppc-1 requires a policy or policyRule; a patient-initiated share is an opt-in directive.
-    policyRule: { coding: [{ ...getShareConsentPolicyRuleVSConcept('OPTIN') }] },
+    organization: [issuer.organization],
+    sourceAttachment: { title: label || SHARE_CATEGORY_CONCEPT.display, creation: nowIso },
+    policy: [{ uri: issuer.policyUri }],
     provision: {
-      period: { start: nowIso, end: new Date(session.expiresAt).toISOString() },
-      actor: [
-        {
-          role: { coding: [{ ...getShareConsentActorRoleVSConcept('IRCP') }] },
-          // R4 requires actor.reference; a share has no Practitioner, so the identity is a display.
-          reference: { display: recipientDisplay },
-        },
-      ],
-      // `collect` too when the link permits uploads, so the portal does not understate the grant.
-      action: [
-        { coding: [{ ...getShareConsentActionVSConcept('access') }] },
-        ...(session.writeScope?.dicom ? [{ coding: [{ ...getShareConsentActionVSConcept('collect') }] }] : []),
-      ],
-      ...(classes ? { class: classes } : {}),
-      provision: [{ type: 'permit' }],
+      type: 'deny',
+      period,
+      actor: [{ role: { coding: [{ ...getShareConsentActorRoleVSConcept('IRCP') }] }, reference: { display: recipientDisplay } }],
+      provision: [{
+        type: 'permit',
+        period,
+        action: [
+          { coding: [{ ...getShareConsentActionVSConcept('access') }] },
+          ...(session.writeScope?.dicom ? [{ coding: [{ ...getShareConsentActionVSConcept('collect') }] }] : []),
+        ],
+        ...(classes ? { class: classes } : {}),
+      }],
     },
   }
 }
