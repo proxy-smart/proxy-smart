@@ -1,7 +1,7 @@
 {
   "name": "proxy-smart-backend",
   "displayName": "Proxy Smart Backend",
-  "version": "0.9.22-alpha.202612211635.22cb4a2d2",
+  "version": "0.9.22-alpha.202612211640.02034626a",
   "private": true,
   "type": "module",
   "scripts": {
