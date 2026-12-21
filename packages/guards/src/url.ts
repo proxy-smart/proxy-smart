@@ -34,3 +34,8 @@ export function hostMatchesDomain(host: string, pattern: string): boolean {
   if (domain.startsWith('.')) return hostname === domain.slice(1) || hostname.endsWith(domain)
   return domain.length > 0 && hostname === domain
 }
+
+/** Whether `value` starts with a URI scheme (RFC 3986 §3.1), so it is absolute rather than a path. */
+export function isAbsoluteUri(value: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:/i.test(value)
+}

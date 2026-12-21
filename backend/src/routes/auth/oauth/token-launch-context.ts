@@ -132,6 +132,8 @@ export interface LaunchContextInput {
   resources?: string[]
   /** The RFC 8707 resource the grant is bound to, carried from refresh to refresh. */
   resource?: string
+  /** The access token the response hands out when it is not the one Keycloak issued, such as a further resource's. */
+  deliveredToken?: string
 }
 
 /**
@@ -160,7 +162,7 @@ async function addLaunchContext(data: TokenResponseBody, input: LaunchContextInp
     void recordLastLogin(tokenPayload.sub)
   }
 
-  const enrichment = await enrichTokenResponse(
+  const { issuedFhirUser, ...enrichment } = await enrichTokenResponse(
     { tokenPayload, clientId, redirectUri, code, grantedScope },
     { config: smartProxyConfig, store: smartStore, logger: smartLogger },
   )
@@ -171,10 +173,12 @@ async function addLaunchContext(data: TokenResponseBody, input: LaunchContextInp
   if (!data.patient && exchange?.patient) data.patient = exchange.patient
   if (!data.fhirUser && exchange?.fhirUser && canReturnFhirUser(granted)) data.fhirUser = exchange.fhirUser
 
-  if (typeof data.fhirUser === 'string' && !isAbsoluteUrl(data.fhirUser)) {
+  const absolute = async (fhirUser: string) => {
+    if (isAbsoluteUrl(fhirUser)) return fhirUser
     const { fhirBaseUrl } = await fhirUserResolver(input.sessionAud, accessToken)
-    if (fhirBaseUrl) data.fhirUser = toAbsoluteFhirUser(data.fhirUser, fhirBaseUrl)
+    return fhirBaseUrl ? toAbsoluteFhirUser(fhirUser, fhirBaseUrl) : fhirUser
   }
+  if (typeof data.fhirUser === 'string') data.fhirUser = await absolute(data.fhirUser)
 
   if (!data.fhirUser && tokenPayload.fhirUser && canReturnFhirUser(granted)) {
     const { fhirBaseUrl, resolve } = await fhirUserResolver(input.sessionAud, accessToken)
@@ -189,13 +193,18 @@ async function addLaunchContext(data: TokenResponseBody, input: LaunchContextInp
     if (patient) data.patient = patient
   }
 
-  const generatedDetails = await generateAuthorizationDetails()
+  const delivered = input.deliveredToken ? readUnverifiedClaims(input.deliveredToken) : tokenPayload
+  const generatedDetails = await generateAuthorizationDetails({
+    aud: delivered?.aud,
+    patient: stringClaim(data, 'patient'),
+    resource: input.resource ?? input.sessionAud,
+  })
   if (generatedDetails) data.authorization_details = generatedDetails
 
   await persistLaunchContext(data, tokenPayload, {
     clientId,
     act: exchange?.act ?? carried?.act,
-    fhirUser: exchange?.fhirUser,
+    fhirUser: exchange?.fhirUser ?? (issuedFhirUser ? await absolute(issuedFhirUser) : undefined) ?? carried?.fhirUser,
     resources: input.resources?.length ? input.resources : carried?.resources,
     resource: input.resource,
   })

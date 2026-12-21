@@ -15,6 +15,8 @@ export function mockCorsOriginsModule(allowed: string = ALLOWED_TEST_ORIGIN) {
     },
     getAllowedOrigins: () => [allowed],
     isPublicDiscoveryPath: () => false,
+    answersAnyOrigin: () => false,
+    admitRedirectUriOrigins: () => {},
     refreshIfStale: () => {},
     refreshCorsOrigins: async () => {},
   }))

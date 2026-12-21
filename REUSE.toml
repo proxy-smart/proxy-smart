@@ -27,3 +27,10 @@ path = ["packages/patient-picker/src/lib/api-client.ts"]
 precedence = "override"
 SPDX-FileCopyrightText = "Max Health Inc."
 SPDX-License-Identifier = "AGPL-3.0-or-later OR LicenseRef-Commercial"
+
+# Seed records taken from the SMART Imaging Access connectathon dataset (scripts/seed/NOTICE).
+[[annotations]]
+path = ["scripts/seed/fhir-seed-bundle.json"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["Max Health Inc.", "jmandel/smart-imaging-proxy contributors"]
+SPDX-License-Identifier = "(AGPL-3.0-or-later OR LicenseRef-Commercial) AND Apache-2.0"

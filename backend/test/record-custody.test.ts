@@ -8,6 +8,7 @@ import {
   CUSTODIAN_ROLE, enforceRecordCustody, invalidateRecordCustody, isRecordClosed, refusesNewData, screenClosedRecords,
 } from '../src/lib/consent/record-custody'
 import type { AccessControlContext } from '../src/lib/smart-access-control'
+import { tokenContextStore } from '../src/lib/token-context-store'
 
 const BASE = 'http://fhir.test/fhir'
 type Res = Record<string, unknown>
@@ -87,6 +88,14 @@ describe('enforceRecordCustody', () => {
     expect((await enforceRecordCustody(ctx(u, 'POST', 'Observation/o1/$erase', member))).allowed).toBe(true)
     expect(await enforceRecordCustody(ctx(u, 'POST', 'Observation', member), observation('closed'))).toMatchObject({ allowed: false, status: 403, error: 'record_closed' })
     expect((await enforceRecordCustody(ctx(u, 'PUT', 'Observation/o1', member), observation('closed'))).allowed).toBe(false)
+  })
+
+  it('lets the member read their closed record when the app did not ask for fhirUser', async () => {
+    await tokenContextStore.set('custody-own', { fhirUser: 'Patient/closed', patient: 'closed', clientId: 'viewer' })
+    await tokenContextStore.set('custody-anonymous', { patient: 'closed', clientId: 'viewer' })
+    const unnamed = (jti: string) => ({ sub: 'm', azp: 'viewer', jti, scope: 'launch/patient patient/*.rs' })
+    expect(await enforceRecordCustody(ctx(upstream(), 'GET', 'Observation', unnamed('custody-own')))).toEqual({ allowed: true, screenReads: false })
+    expect((await enforceRecordCustody(ctx(upstream(), 'GET', 'Observation', unnamed('custody-anonymous')))).allowed).toBe(false)
   })
 
   it('keeps consent manageable, so the record can be opened again', async () => {

@@ -1,15 +1,34 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import type { ConsentProvision, ConsentProvisionActor, Period } from 'fhir/r4'
+import type { ConsentProvision, ConsentProvisionActor, ConsentProvisionData, Period } from 'fhir/r4'
 import { isValidConsentAddActionVSCode } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ConsentAddActionVS'
 import { isValidConsentChangeActionVSCode } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ConsentChangeActionVS'
 import { isValidConsentReadActionVSCode } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ConsentReadActionVS'
-import { literalReferenceTarget } from '../fhir-reference'
+import { literalReferenceTarget } from '@proxy-smart/guards'
 import { normalizeFhirUser } from '../patient-context'
 import type { ConsentDecision, ConsentR4, FhirConsent } from './types'
 
 export type ConsentOperation = 'read' | 'add' | 'change'
+
+/** A ruling that holds for some records only, so it can be settled only record by record. */
+export type ConsentRuling = ConsentDecision | 'per-record'
+
+export interface Span {
+  start: number
+  end: number
+}
+
+/** What a rule narrowed by `data` or `dataPeriod` is evaluated against: one record, its references and its author. */
+export interface ConsentRecord {
+  reference: string
+  /** When the record was authored, or null when its type has no single date for that. */
+  authored: Span | null
+  /** Every local `Type/id` the record refers to. */
+  related: ReadonlySet<string>
+  /** Who added it, as the signed added-by Provenance shows; null when that is not known. */
+  author: string | null
+}
 
 export interface ConsentRequest {
   clientId: string
@@ -21,6 +40,8 @@ export interface ConsentRequest {
   resourceType: string | null
   operation: ConsentOperation
   serverUrl: string
+  /** The record a read returned, once known; until then a rule narrowed by data or dataPeriod can only rule per record. */
+  record?: ConsentRecord
 }
 
 export type PeriodState = 'covers' | 'outside' | 'invalid'
@@ -45,13 +66,19 @@ function boundInstant(value: string, edge: 'start' | 'end'): number {
   return edge === 'start' ? Date.UTC(year, month - 1, day) : Date.UTC(year, month - 1, day, 23, 59, 59, 999)
 }
 
+/** The instants a period spans, an open bound as infinity; null when a bound is not a valid FHIR date. */
+export function periodSpan(period: Period): Span | null {
+  const start = period.start === undefined ? -Infinity : boundInstant(period.start, 'start')
+  const end = period.end === undefined ? Infinity : boundInstant(period.end, 'end')
+  return Number.isNaN(start) || Number.isNaN(end) ? null : { start, end }
+}
+
 /** A date-only or partial bound spans its whole day, month or year, as the consent portal writes it. */
 export function periodCovers(period: Period | undefined, now: number = Date.now()): PeriodState {
   if (!period) return 'covers'
-  const start = period.start === undefined ? -Infinity : boundInstant(period.start, 'start')
-  const end = period.end === undefined ? Infinity : boundInstant(period.end, 'end')
-  if (Number.isNaN(start) || Number.isNaN(end)) return 'invalid'
-  return now >= start && now <= end ? 'covers' : 'outside'
+  const span = periodSpan(period)
+  if (!span) return 'invalid'
+  return now >= span.start && now <= span.end ? 'covers' : 'outside'
 }
 
 /** Searches and operations read; a POST adds a record, and PUT, PATCH and DELETE change one. */
@@ -88,45 +115,115 @@ function coversAction(rule: ConsentProvision, operation: ConsentOperation): bool
     coding.code !== undefined && covers(coding.code, coding.system || undefined)))
 }
 
+const UNEVALUATED_RESTRICTIONS = ['purpose', 'securityLabel', 'code'] as const
+
+interface RecordFit {
+  misses: boolean
+  unevaluable: boolean
+  needsRecord: boolean
+}
+
+interface RulePath {
+  named: boolean
+  narrowed: boolean
+  perRecord: boolean
+}
+
+type DataFit = 'fits' | 'misses' | 'unknown'
+
+/** Whether a rule narrows itself by an element the engine does not evaluate, so a permit there cannot be honoured as written. */
+export function narrowsUnevaluated(rule: ConsentProvision): boolean {
+  return UNEVALUATED_RESTRICTIONS.some((element) => (rule[element] ?? []).length > 0)
+}
+
+/** A permit holds for records authored wholly inside its window; a deny reaches any record that overlaps it. */
+function dataPeriodFit(window: Period, record: ConsentRecord, effective: ConsentDecision | undefined): DataFit {
+  const span = periodSpan(window)
+  if (!span || !record.authored) return 'unknown'
+  const { start, end } = record.authored
+  const fits = effective === 'deny' ? start <= span.end && end >= span.start : start >= span.start && end <= span.end
+  return fits ? 'fits' : 'misses'
+}
+
+function dataFit(data: ConsentProvisionData, record: ConsentRecord, serverUrl: string): DataFit {
+  const target = data.reference.reference ? literalReferenceTarget(data.reference.reference, serverUrl) : null
+  if (!target?.local) return 'unknown'
+  const named = `${target.type}/${target.id}`
+  switch (data.meaning) {
+    case 'instance': return record.reference === named ? 'fits' : 'misses'
+    case 'related': return record.related.has(named) ? 'fits' : 'misses'
+    case 'authoredby': return record.author === null ? 'unknown' : record.author === named ? 'fits' : 'misses'
+    default: return 'unknown'
+  }
+}
+
+function anyFit(fits: readonly DataFit[]): DataFit {
+  if (fits.includes('fits')) return 'fits'
+  return fits.includes('unknown') ? 'unknown' : 'misses'
+}
+
+function recordFit(rule: ConsentProvision, request: ConsentRequest, effective: ConsentDecision | undefined): RecordFit {
+  const data = rule.data ?? []
+  const unevaluable = narrowsUnevaluated(rule)
+  if (!rule.dataPeriod && data.length === 0) return { misses: false, unevaluable, needsRecord: false }
+  const { record } = request
+  if (!record) return { misses: false, unevaluable, needsRecord: true }
+  const fits = [
+    ...(rule.dataPeriod ? [dataPeriodFit(rule.dataPeriod, record, effective)] : []),
+    ...(data.length > 0 ? [anyFit(data.map((entry) => dataFit(entry, record, request.serverUrl)))] : []),
+  ]
+  return { misses: fits.includes('misses'), unevaluable: unevaluable || fits.includes('unknown'), needsRecord: false }
+}
+
 function ruleOutcome(
   rule: ConsentProvision,
   request: ConsentRequest,
   now: number,
   inherited: ConsentDecision | undefined,
-  named: boolean,
-): ConsentDecision | null {
+  path: RulePath,
+): ConsentRuling | null {
   const period = periodCovers(rule.period, now)
   if (period === 'invalid') return 'deny'
   const effective = rule.type ?? inherited
   if (period === 'outside' || !coversClass(rule, request.resourceType, effective) || !coversAction(rule, request.operation)) return null
+  const fit = recordFit(rule, request, effective)
+  if (fit.misses) return null
   const actors = rule.actor ?? []
   if (actors.length > 0 && !actors.some((actor) => namesRequester(actor, request))) return null
-  const isNamed = named || actors.length > 0
-  const nested = (rule.provision ?? []).map((child) => ruleOutcome(child, request, now, effective, isNamed))
+  const here: RulePath = {
+    named: path.named || actors.length > 0,
+    narrowed: path.narrowed || fit.unevaluable,
+    perRecord: path.perRecord || fit.needsRecord,
+  }
+  const nested = (rule.provision ?? []).map((child) => ruleOutcome(child, request, now, effective, here))
   if (nested.includes('deny')) return 'deny'
+  if (nested.includes('per-record')) return 'per-record'
   if (nested.includes('permit')) return 'permit'
-  if (effective === 'permit' && !isNamed) return null
-  return effective ?? null
+  if (effective === 'permit') return !here.named || here.narrowed ? null : here.perRecord ? 'per-record' : 'permit'
+  if (effective === 'deny') return here.perRecord ? 'per-record' : 'deny'
+  return null
 }
 
 export function isR4Consent(consent: FhirConsent): consent is ConsentR4 {
   return !('decision' in consent) && !('except' in consent) && !('provision' in consent && Array.isArray(consent.provision))
 }
 
-/** What one Consent says about this request: a deny anywhere on the matching path wins, and a permit needs an actor naming the requester. */
-export function consentRuling(consent: FhirConsent, request: ConsentRequest, now: number = Date.now()): ConsentDecision | null {
+/**
+ * What one Consent says about this request: a deny anywhere on the matching path wins, a permit needs an actor naming
+ * the requester, a permit on a path narrowed by an element the engine does not evaluate grants nothing, and a rule
+ * narrowed by data or dataPeriod rules per record until the request carries one.
+ */
+export function consentRuling(consent: FhirConsent, request: ConsentRequest, now: number = Date.now()): ConsentRuling | null {
   if (consent.status !== 'active') return null
   if (!isR4Consent(consent)) return 'deny'
   if (!consent.provision) return null
-  return ruleOutcome(consent.provision, request, now, undefined, false)
+  return ruleOutcome(consent.provision, request, now, undefined, { named: false, narrowed: false, perRecord: false })
 }
 
-function provisionNamesOrganization(rule: ConsentProvision, serverUrl: string, clientId: string): boolean {
-  const named = (rule.actor ?? []).some((actor) => {
-    const target = actor.reference.reference ? literalReferenceTarget(actor.reference.reference, serverUrl) : null
-    return target?.type === 'Organization' && target.local && target.id !== clientId
-  })
-  return named || (rule.provision ?? []).some((child) => provisionNamesOrganization(child, serverUrl, clientId))
+function someProvision(consents: readonly FhirConsent[], matches: (rule: ConsentProvision) => boolean): boolean {
+  const walk = (rule: ConsentProvision): boolean => matches(rule) || (rule.provision ?? []).some(walk)
+  return consents.some((consent) => consent.status === 'active' && isR4Consent(consent) && consent.provision !== undefined
+    && walk(consent.provision))
 }
 
 /**
@@ -134,6 +231,13 @@ function provisionNamesOrganization(rule: ConsentProvision, serverUrl: string, c
  * whom the requester acts for decides anything.
  */
 export function namesAnOrganization(consents: readonly FhirConsent[], serverUrl: string, clientId: string): boolean {
-  return consents.some((consent) => consent.status === 'active' && isR4Consent(consent) && consent.provision !== undefined
-    && provisionNamesOrganization(consent.provision, serverUrl, clientId))
+  return someProvision(consents, (rule) => (rule.actor ?? []).some((actor) => {
+    const target = actor.reference.reference ? literalReferenceTarget(actor.reference.reference, serverUrl) : null
+    return target?.type === 'Organization' && target.local && target.id !== clientId
+  }))
+}
+
+/** Whether an active consent narrows a rule to the records someone authored, the only case in which a record's author is looked up. */
+export function namesAnAuthor(consents: readonly FhirConsent[]): boolean {
+  return someProvision(consents, (rule) => (rule.data ?? []).some((data) => data.meaning === 'authoredby'))
 }

@@ -64,7 +64,7 @@ function* everyKey(value: unknown, path = '$'): Generator<{ key: string; path: s
 }
 
 /** Dev/CI-only seed accounts with plaintext passwords; the repo is public, so never in a deployed realm. */
-const DEV_SEED_USERNAMES = ['admin', 'doctor', 'testuser']
+const DEV_SEED_USERNAMES = ['admin', 'doctor', 'testuser', 'sam']
 
 const DEPLOY_EXPORTS = EXPORTS.filter((e) => !e.name.endsWith('keycloak/realm-export.json'))
 

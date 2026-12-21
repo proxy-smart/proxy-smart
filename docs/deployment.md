@@ -34,7 +34,7 @@ The development stack provides:
 - **Orthanc PACS** on port `8042` (HTTP and DICOMweb)
 - **Backend** on port `8445`, either from the compose `app` service or locally with `bun run dev`
 
-No FHIR server runs locally. `FHIR_SERVER_BASE` in the development compose points at the public `hapi.fhir.org` and `server.fire.ly` test servers; register your own through the admin UI to replace them.
+No FHIR server runs locally. `FHIR_SERVER_BASE` in the development compose points at the public `hapi.fhir.org` test server; register your own through the admin UI to replace it.
 
 ## Upgrading from before 0.9.16
 
@@ -72,7 +72,7 @@ export and compose mounts it into the import directory.
 
 To make one, start from `keycloak/realm-export.json` and then:
 
-- remove the seeded `admin`, `doctor` and `testuser` accounts, whose passwords
+- remove the seeded `admin`, `doctor`, `testuser` and `sam` accounts, whose passwords
   are published in this repository
 - replace the `admin-service` client secret, likewise published
 - keep the `default-roles-proxy-smart` composite declared in both

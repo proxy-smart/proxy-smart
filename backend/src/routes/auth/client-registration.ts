@@ -4,7 +4,7 @@
 import { Elysia } from 'elysia'
 import { logger } from '@/lib/logger'
 import { extractBearerToken } from '@/lib/admin-utils'
-import { refreshCorsOrigins } from '@/lib/cors-origins'
+import { admitRedirectUriOrigins } from '@/lib/cors-origins'
 import { getServiceAccountAdmin } from '@/lib/service-account-admin'
 import { authEndpointRateLimit } from '@/lib/rate-limit'
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation'
@@ -101,7 +101,8 @@ export const clientRegistrationRoutes = new Elysia({ tags: ['authentication'] })
         }
       }
       
-      const vetting = await vetRegistration(body, settings)
+      const clientId = `smart_app_${crypto.randomUUID()}`
+      const vetting = await vetRegistration(body, settings, clientId)
       if (!vetting.ok) {
         set.status = 400
         return { error: vetting.error, error_description: vetting.error_description }
@@ -110,7 +111,6 @@ export const clientRegistrationRoutes = new Elysia({ tags: ['authentication'] })
       const isConfidential = kind !== 'public'
       const isBackendService = kind === 'backend-service'
 
-      const clientId = `smart_app_${crypto.randomUUID()}`
       // RFC 7592 token, generated first so its hash goes in with the initial attributes.
       const registrationAccessToken = generateRegistrationAccessToken()
 
@@ -169,7 +169,7 @@ export const clientRegistrationRoutes = new Elysia({ tags: ['authentication'] })
         requiresApproval: settings.adminApprovalRequired 
       })
 
-      refreshCorsOrigins().catch(() => {})
+      admitRedirectUriOrigins(body.redirect_uris)
 
       // RFC 7591 3.2.1: strict clients such as oauth4webapi reject a 200.
       set.status = 201

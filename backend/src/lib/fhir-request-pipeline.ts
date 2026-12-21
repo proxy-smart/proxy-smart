@@ -6,6 +6,7 @@ import { config } from '../config'
 import type { FHIRServerInfo } from './fhir-server-store'
 import { logger } from './logger'
 import { checkConsentWithIal, getConsentConfig } from './consent'
+import { consentOperation } from './consent/provision-rules'
 import { enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
 import { forgetConsentWrite } from './consent/consent-invalidation'
 import { enforceRecordCustody, screenClosedRecords, writtenPatients, type CustodyContext } from './consent/record-custody'
@@ -25,7 +26,7 @@ import { fhirProxyMetricsLogger } from './fhir-proxy-metrics-logger'
 import { tokenActorChain } from './token-context-store'
 import { operationOutcome } from './fhir-operation-outcome'
 import { optionalString } from './type-guards'
-import { isPlainFhirPath } from './fhir-reference'
+import { isPlainFhirPath } from '@proxy-smart/guards'
 import { tokenClientId } from './jwt-claims'
 import {
   getServerCapabilities, normalizeSearchParams, isInteractionSupported, isHistorySupported,
@@ -37,7 +38,7 @@ import { proxyBaseUrl } from './fhir-proxy-base'
 import { withProxyDicomEndpoints } from './imaging/endpoints'
 import { getRuntimeDicomServers } from './dicom-server-config'
 import { enforceServerAudience, invalidTokenChallenge } from './fhir-audience-binding'
-import { pageCursorCache, pageCursorOwner } from './cache/page-cursor-cache'
+import { pageCursorCache, pageCursorOwner, type PageCursorGrant } from './cache/page-cursor-cache'
 import { resolveConsentAppUrl } from './runtime-config'
 
 /** One upstream FHIR server as the proxy reaches it. */
@@ -68,6 +69,7 @@ export interface FhirRequestInput {
 
 export type FhirAuthorization =
   /** `screenReads`: the answer may hold records whose patient closed them, which must come out. */
+  /** `screenConsent`: the answer is screened for patient consent, record by record where the consents ask for it. */
   | { allowed: true; queryString: string; tenantOrgId: string | null; screenReads: boolean; screenConsent?: boolean }
   | { allowed: false; status: number; body: Record<string, unknown>; headers?: Record<string, string> }
 
@@ -101,11 +103,13 @@ function denied(status: number | undefined, body: Record<string, unknown> | unde
   return { allowed: false, status: status ?? 403, body: body ?? { error: 'access_denied' } }
 }
 
-async function checkConsent(target: FhirTarget, caller: FhirCaller, req: FhirRequestInput): Promise<FhirAuthorization | null> {
+/** A consent refusal, or null; `perRecord` when the patient's consents decide the read's answer record by record. */
+async function checkConsent(target: FhirTarget, caller: FhirCaller, req: FhirRequestInput): Promise<FhirAuthorization | { perRecord: boolean }> {
   const consentResult = await checkConsentWithIal(
     caller.tokenPayload, target.serverName, target.serverInfo.url, req.resourcePath, req.method, caller.authHeader,
   )
-  if (consentResult.decision !== 'deny' || getConsentConfig().mode !== 'enforce') return null
+  const perRecord = consentResult.perRecord === true && consentOperation(req.method, req.resourcePath) === 'read'
+  if (consentResult.decision !== 'deny' || perRecord || getConsentConfig().mode !== 'enforce') return { perRecord }
   const consentAppUrl = await resolveConsentAppUrl()
   return denied(403, {
     error: consentResult.ialCheck && !consentResult.ialCheck.allowed ? 'ial_verification_failed' : 'consent_denied',
@@ -149,11 +153,13 @@ export async function authorizeFhirRequest(target: FhirTarget, caller: FhirCalle
     return { allowed: true, queryString: req.queryString, tenantOrgId: tenant.tenant.organizationId, screenReads: false }
   }
   let screenReads = false
+  let perRecord = false
   if (author?.kind === 'retraction') {
     logAuthorAccess(acCtx, author.patientId, author.reference.split('/')[0] ?? null, 'The clinician who added this record marked it entered-in-error')
   } else {
-    const consentDenial = await checkConsent(target, caller, req)
-    if (consentDenial) return consentDenial
+    const consent = await checkConsent(target, caller, req)
+    if ('allowed' in consent) return consent
+    perRecord = consent.perRecord
     const writeConsent = await enforceWriteConsent(consentScreenContext(target, caller, req.resourcePath, req.method), () => writtenPatients(acCtx, req.body))
     if (!writeConsent.allowed) return denied(writeConsent.status, { error: writeConsent.error, message: writeConsent.message })
     const custody = await enforceRecordCustody(acCtx, req.body)
@@ -163,7 +169,7 @@ export async function authorizeFhirRequest(target: FhirTarget, caller: FhirCalle
 
   const tenant = enforceTenantIsolation(target.serverInfo, caller.tokenPayload, req.resourcePath, req.method, req.queryString)
   if (!tenant.allowed) return denied(tenant.status, tenant.body)
-  const screenable = screenableQuery({ tokenPayload: caller.tokenPayload, resourcePath: req.resourcePath, method: req.method, body: req.body }, tenant.modifiedQueryString ?? req.queryString)
+  const screenable = screenableQuery({ tokenPayload: caller.tokenPayload, resourcePath: req.resourcePath, method: req.method, body: req.body, screenConsent: perRecord }, tenant.modifiedQueryString ?? req.queryString)
   if (!screenable.allowed) return denied(screenable.status, screenable.body)
   let queryString = screenable.queryString
 
@@ -185,7 +191,7 @@ export async function authorizeFhirRequest(target: FhirTarget, caller: FhirCalle
     queryString: role.modifiedQueryString ?? queryString,
     tenantOrgId: tenant.tenant.organizationId,
     screenReads,
-    screenConsent: screensConsent(caller.tokenPayload) && getConsentConfig().enabled && getConsentConfig().mode !== 'disabled',
+    screenConsent: (perRecord || screensConsent(caller.tokenPayload)) && getConsentConfig().enabled && getConsentConfig().mode !== 'disabled',
   }
 }
 
@@ -350,8 +356,10 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
     tenantOrgId: authorization.tenantOrgId,
   })
   const closedScreened = authorization.screenReads ? await screenClosedRecords(custodyContext(target, caller), result) : result
-  const screened = await screenUnconsentedRecords(consentScreenContext(target, caller, req.resourcePath, req.method), closedScreened)
-  await rememberPages(target, caller, screened.body, authorization.screenReads)
+  const screened = await screenUnconsentedRecords(
+    { ...consentScreenContext(target, caller, req.resourcePath, req.method), screenConsent: authorization.screenConsent }, closedScreened,
+  )
+  await rememberPages(target, caller, screened.body, { screenReads: authorization.screenReads, screenConsent: authorization.screenConsent === true })
   return { ...result, ...screened, headers: { ...responseHeaders, ...result.headers } }
 }
 
@@ -385,10 +393,10 @@ export function bundlePageCursors(body: unknown): string[] {
   return cursors
 }
 
-async function rememberPages(target: FhirTarget, caller: FhirCaller, body: unknown, screenReads: boolean): Promise<void> {
+async function rememberPages(target: FhirTarget, caller: FhirCaller, body: unknown, screening: Pick<PageCursorGrant, 'screenReads' | 'screenConsent'>): Promise<void> {
   const cursors = bundlePageCursors(body)
   if (cursors.length === 0) return
-  await pageCursorCache.remember(cursors, { owner: pageCursorOwner(caller.tokenPayload), server: target.serverName, screenReads })
+  await pageCursorCache.remember(cursors, { owner: pageCursorOwner(caller.tokenPayload), server: target.serverName, screenReads: screening.screenReads, screenConsent: screening.screenConsent })
 }
 
 export async function executeFhirPage(target: FhirTarget, caller: FhirCaller, queryString: string, headers: Headers): Promise<FhirProxyResult> {
@@ -403,7 +411,7 @@ export async function executeFhirPage(target: FhirTarget, caller: FhirCaller, qu
   }
   const result = await forwardToUpstream(target, caller, { method: 'GET', resourcePath: '', queryString, headers }, { resourceType: 'Bundle' })
   const closedScreened = grant.screenReads ? await screenClosedRecords(custodyContext(target, caller), result) : result
-  const screened = await screenUnconsentedRecords(consentScreenContext(target, caller, '', 'GET'), closedScreened)
-  await rememberPages(target, caller, screened.body, grant.screenReads)
+  const screened = await screenUnconsentedRecords({ ...consentScreenContext(target, caller, '', 'GET'), screenConsent: grant.screenConsent }, closedScreened)
+  await rememberPages(target, caller, screened.body, grant)
   return { ...result, ...screened }
 }

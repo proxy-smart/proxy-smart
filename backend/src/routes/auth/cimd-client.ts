@@ -15,7 +15,7 @@ import { ClientRegistrationRequest, type ClientRegistrationSettingsType } from '
 import { TtlCache } from '@/lib/cache/ttl-cache'
 import { isTrustedCimdHost, trustedCimdDomains } from '@/lib/cimd-policy'
 import { getServiceAccountAdmin } from '@/lib/service-account-admin'
-import { refreshCorsOrigins } from '@/lib/cors-origins'
+import { admitRedirectUriOrigins } from '@/lib/cors-origins'
 import { outboundUrlPolicy } from '@/lib/url-validation'
 import { smartLogger } from '@/lib/smart-logger'
 import { logger } from '@/lib/logger'
@@ -135,7 +135,7 @@ export function createCimdStandIn(deps: CimdStandInDeps): (clientId: string) => 
       return refuse('temporarily_unavailable', 'The authorization server cannot accept this client right now')
     }
 
-    const vetting = await vetRegistration(metadata, settings)
+    const vetting = await vetRegistration(metadata, settings, clientId)
     if (!vetting.ok) return refuse('invalid_request', `The client metadata document was refused: ${vetting.error_description}`)
 
     const { representation } = buildDcrClient({
@@ -159,7 +159,7 @@ export function createCimdStandIn(deps: CimdStandInDeps): (clientId: string) => 
     }
     if (standIn.enabled === false) return refuse('unauthorized_client', 'This client is awaiting approval by an administrator')
 
-    refreshCorsOrigins().catch(() => {})
+    admitRedirectUriOrigins(metadata.redirect_uris)
     ready.set(clientId, fingerprint)
     return null
   }

@@ -247,7 +247,9 @@ else
   ORTHANC_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{if .IPAddress}}{{.IPAddress}}{{end}}{{end}}' \
     proxy-smart-orthanc-beta 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | head -1)
   if [ -n "$ORTHANC_IP" ]; then
-    bash ./seed-dicom.sh "http://${ORTHANC_IP}:8042" ./dicom
+    ORTHANC_USERNAME="$(sed -n 's/^ORTHANC_USERNAME=//p' .env.beta | head -1)" \
+      ORTHANC_PASSWORD="$(sed -n 's/^ORTHANC_PASSWORD=//p' .env.beta | head -1)" \
+      bash ./seed-dicom.sh "http://${ORTHANC_IP}:8042" ./dicom
   else
     echo '  ⚠️ Could not resolve Orthanc IP — skipping DICOM seed'
   fi

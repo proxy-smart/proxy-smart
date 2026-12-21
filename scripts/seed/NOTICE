@@ -1,0 +1,19 @@
+Proxy Smart seed data
+
+The Sam Example records in fhir-seed-bundle.json (Patient/sam-example,
+ServiceRequest/order-synmr2025, ServiceRequest/order-synsam2025,
+ImagingStudy/syn-sam-mr-brain-2025-v2, ImagingStudy/syn-sam-chest-pa-2025,
+DiagnosticReport/sample-3 and DiagnosticReport/sample-4) and the DICOM
+instances the beta deploy downloads for them, as listed in dicom-datasets.json,
+come from the SMART Imaging Access connectathon synthetic dataset, version
+2027-01.1:
+
+  https://imaging.argo.run/dataset/
+  https://github.com/jmandel/smart-imaging-proxy/tree/8aeee824a623e15a09b4c3c50322532fa540c24b/data
+
+Licensed under the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt).
+Every image, patient and report in it is synthetic and depicts no real person.
+
+Changes: fullUrl values are relative, each ImagingStudy points at
+Endpoint/env-default instead of the dataset's placeholder Endpoint, and
+Consent/seed-consent-sam-example is added.

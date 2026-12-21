@@ -14,7 +14,7 @@ import {
   isIdentityAssuranceLevel,
 } from './types'
 import { getFhirUserResourceType } from '@proxy-smart/auth'
-import { referenceTarget } from '../fhir-reference'
+import { referenceTarget } from '@proxy-smart/guards'
 import { logger } from '../logger'
 import { isRecord } from '../type-guards'
 import { getRuntimeIalConfig } from '../runtime-config'

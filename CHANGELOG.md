@@ -6,6 +6,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21
+
+### 🐛 Bug Fixes
+
+- **beta**: give HAPI the base address the proxy knows
+
+
+## [0.9.22-alpha.202612211707.3fbd443ed] - 2026-12-21
+
+### ✨ Features
+
+- **seed**: add synthetic MR and chest X-ray studies for the imaging sandbox
+
+### 🐛 Bug Fixes
+
+- **consent**: a permit grants only what the engine can evaluate
+- **cors**: let browser clients reach dynamic registration from any origin
+
+### 🔧 Maintenance
+
+- **auth**: give the registration scope tests the shared test environment
+
+
+## [0.9.22-alpha.202612210152.d224fc394] - 2026-12-21
+
+### 📚 Documentation
+
+- point to the developer portal and drop the second public test server
+
+### 📦 Other Changes
+
+- Make the beta deploy target selectable: the VPS, or AWS through the infrastructure workflow
+
+
+## [0.9.22-beta.202612200139.bb5110b88] - 2026-12-21
+
+### 📦 Other Changes
+
+- Make the beta deploy target selectable: the VPS, or AWS through the infrastructure workflow
+
+
 ## [0.9.14-alpha.202612162102.97acab198] - 2026-12-16
 
 ### 🔧 Maintenance

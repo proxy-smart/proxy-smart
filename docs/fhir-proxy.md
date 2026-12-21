@@ -141,6 +141,24 @@ A rule applies when its `period`, `class` (resource type), `action` and `actor` 
 - A rule limited by `class` does not grant a request whose resource type cannot be determined, but a deny limited by `class` still applies to it.
 - Nested `provision.provision` rules are exceptions to their parent. The root rule should leave `type` out, as R4 intends, so the nested rules decide; the Consent IG's `mhc-provision-type` invariant requires it. A root that still carries a `type` is read as before.
 
+#### Supported provision elements
+
+The elements of IHE Privacy Consent on FHIR (PCF) Intermediate that narrow a rule to some records are evaluated record by record:
+
+- `dataPeriod` covers records authored inside it. A record is dated by the element its type uses for that, such as `Observation.issued` or `effective[x]`, `Condition.recordedDate` or `MedicationRequest.authoredOn`. A permit holds only for a record authored wholly inside the period; a deny reaches any record whose date overlaps it.
+- `data` with meaning `instance` covers the record it references, `related` covers records that reference it, and `authoredby` covers records whose signed added-by Provenance names it as the one who added them.
+
+A Consent narrowed this way cannot be settled before the answer is known. A read goes upstream and its answer is screened record by record, whatever the token's scopes, as described above for broad tokens. Further pages of the same search are screened the same way. A write that only such a rule would permit is refused.
+
+A permit is honoured only as far as the proxy can tell it applies, so these cases grant nothing while a deny in their place still applies:
+
+- `purpose`. The proxy has no purpose of use for a request yet, so a purpose-limited permit grants nothing.
+- `securityLabel` and `code` (PCF Advanced). Data is not labelled for them, so a permit limited by either grants nothing.
+- A record whose type has no authoring date, or whose date is missing or unreadable, under a `dataPeriod`.
+- `data` with meaning `dependents`, a reference to another server, or `authoredby` for a record without an added-by Provenance or one added by a `Person` sign-in.
+
+A permit nested beneath a rule narrowed by `purpose`, `securityLabel` or `code` grants nothing either.
+
 A permit needs an actor naming the requester somewhere on the path to it, so **a provision with no actor grants nothing.** An actor carrying only a `display` and no reference -- as an SHL mirror does -- likewise grants no FHIR access. A deny needs no actor: an actor-less deny applies to everyone.
 
 Among a patient's Consents, any applicable deny wins over any permit, whatever their order. A Consent in a shape other than R4 (a list of provisions, a top-level `decision`, or R3 `except`) denies.
@@ -148,6 +166,8 @@ Among a patient's Consents, any applicable deny wins over any permit, whatever t
 #### Self-access
 
 A patient reaching their own record is not a disclosure, so no Consent is required and the check is skipped. This is decided **per request**, by comparing the token's `fhirUser` to the patient the request is about -- not per client. A client serving both patients and practitioners is therefore skipped for the patient and still enforced for the practitioner, which `CONSENT_EXEMPT_CLIENTS` cannot express.
+
+The proxy recognises the signed-in identity whether or not the app requested the `fhirUser` scope: a token without the claim is compared using the identity the proxy recorded when it issued the token, and the app still receives `fhirUser` only when it was granted.
 
 Self-access answers only *whether the patient consented*. It does not decide *which* record may be read -- see Role-Based Data Isolation below, which must be enforcing for that.
 

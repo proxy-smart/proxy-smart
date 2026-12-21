@@ -3,7 +3,7 @@
 
 // FHIR R4 Patient CompartmentDefinition: https://hl7.org/fhir/R4/compartmentdefinition-patient.html
 
-import { literalReferenceTarget } from '../fhir-reference'
+import { literalReferenceTarget } from '@proxy-smart/guards'
 import { isRecord } from '../type-guards'
 
 const PATIENT = 'Patient'

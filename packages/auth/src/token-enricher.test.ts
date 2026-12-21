@@ -155,3 +155,36 @@ describe('the identity a Person sign-in chose', () => {
     expect((await enrichAs('Practitioner/2', FHIR_SCOPES, 'Patient/1')).fhirUser).toBeUndefined()
   })
 })
+
+describe('the identity a sign-in was issued for', () => {
+  const UNNAMED = 'launch/patient patient/ImagingStudy.rs'
+
+  async function issuedAs(overrides: Partial<LaunchSession>, tokenPayload: { sub: string; fhirUser?: string } = { sub: 'user-a' }) {
+    const store = new MemoryStore()
+    await store.set('k', session('code-a', { scope: UNNAMED, ...overrides }))
+    return enrichTokenResponse(
+      { tokenPayload, clientId: CLIENT_ID, redirectUri: REDIRECT, code: 'code-a', grantedScope: UNNAMED },
+      { config, store },
+    )
+  }
+
+  test('is kept for access control while fhirUser stays out of a response that did not grant it', async () => {
+    const enrichment = await issuedAs({ fhirUser: 'Patient/1005', userSub: 'user-a' })
+    expect(enrichment.issuedFhirUser).toBe('Patient/1005')
+    expect(enrichment.fhirUser).toBeUndefined()
+  })
+
+  test('comes from an EHR launch bound to the same user', async () => {
+    expect((await issuedAs({ fhirUser: 'Practitioner/7', launchSub: 'user-a' })).issuedFhirUser).toBe('Practitioner/7')
+  })
+
+  test('is never taken from a session that does not name the token\'s subject', async () => {
+    expect((await issuedAs({ fhirUser: 'Patient/1005', userSub: 'user-b' })).issuedFhirUser).toBeUndefined()
+    expect((await issuedAs({ fhirUser: 'Patient/1005' })).issuedFhirUser).toBeUndefined()
+  })
+
+  test('is the Person\'s chosen identity when the token names a Person', async () => {
+    const enrichment = await issuedAs({ fhirUser: 'Patient/1005' }, { sub: 'user-a', fhirUser: 'Person/9' })
+    expect(enrichment.issuedFhirUser).toBe('Patient/1005')
+  })
+})

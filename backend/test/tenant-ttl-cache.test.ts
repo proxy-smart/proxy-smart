@@ -56,4 +56,15 @@ describe('TenantMap', () => {
     expect(inTenant('acme', () => map.size)).toBe(0)
     expect(inTenant('globex', () => map.get('server-0|p1'))).toBe('globex')
   })
+
+  it('drops matching entries of every tenant for work outside a request, and keeps the rest', () => {
+    const map = new TenantMap<number>()
+    inTenant('acme', () => { map.set('server-0|p1', 1); map.set('server-1|p1', 2) })
+    inTenant('globex', () => map.set('server-0|p2', 3))
+
+    map.deleteInEveryTenant((key) => key.startsWith('server-0|'))
+
+    expect(inTenant('acme', () => map.keys())).toEqual(['server-1|p1'])
+    expect(inTenant('globex', () => map.size)).toBe(0)
+  })
 })

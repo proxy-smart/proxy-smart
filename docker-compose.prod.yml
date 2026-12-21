@@ -31,7 +31,7 @@ services:
       # Required: without it Keycloak starts with no realm at all, which is a
       # loud failure rather than a silent boot on someone else's configuration.
       # Start from keycloak/realm-export.json, then remove the seeded admin,
-      # doctor and testuser accounts and set your own admin-service secret —
+      # doctor, testuser and sam accounts and set your own admin-service secret —
       # every value in that file is published in this repository.
       - ${KEYCLOAK_REALM_FILE:?Set KEYCLOAK_REALM_FILE to your realm-export.json}:/opt/keycloak/data/import/realm-export.json:ro
     depends_on:
@@ -65,7 +65,7 @@ services:
       KEYCLOAK_REALM: proxy-smart
       KEYCLOAK_ADMIN_CLIENT_ID: admin-service
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?Set KEYCLOAK_ADMIN_CLIENT_SECRET}
-      FHIR_SERVER_BASE: https://hapi.fhir.org/baseR4,https://server.fire.ly # Multiple FHIR servers can be specified, separated by commas
+      FHIR_SERVER_BASE: https://hapi.fhir.org/baseR4 # Multiple FHIR servers can be specified, separated by commas
     ports:
       - "8445:8445"
     volumes:

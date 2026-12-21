@@ -13,7 +13,6 @@ import { hasSystemScope, isSystemScope, parseTokenScopes } from '@proxy-smart/au
 import { refusal, upstreamUnverifiable, type AccessDecision, type Refusal } from './access-decision'
 import { logger } from './logger'
 import type { CallerIdentity } from './caller-identity'
-import { isRecord } from './type-guards'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 import { parseResourceScope, resolveScopeGrant } from './smart-scope-grants'
 import type { FhirCaller } from './fhir-request-pipeline'
@@ -54,28 +53,6 @@ const inflight = new Map<string, Promise<StudyAccess>>()
 export function clearDicomAccessCache(): void {
   decisions.clear()
   inflight.clear()
-}
-
-const DICOM_UID_SYSTEM = 'urn:dicom:uid'
-
-/** The DICOM Study Instance UIDs one ImagingStudy names. */
-export function dicomStudyUidsOf(resource: unknown): string[] {
-  const identifiers = isRecord(resource) && Array.isArray(resource.identifier) ? resource.identifier : []
-  return identifiers.flatMap((identifier) =>
-    isRecord(identifier) && identifier.system === DICOM_UID_SYSTEM && typeof identifier.value === 'string'
-      ? [identifier.value.replace(/^urn:oid:/, '')]
-      : [])
-}
-
-/** The ImagingStudy search parameter matching a study UID, with or without the `urn:oid:` prefix. */
-export function dicomStudyIdentifierQuery(studyUid: string): string {
-  return `identifier=${encodeURIComponent(`${DICOM_UID_SYSTEM}|urn:oid:${studyUid},${DICOM_UID_SYSTEM}|${studyUid}`)}`
-}
-
-/** The DICOM Study Instance UIDs a FHIR ImagingStudy bundle names. */
-export function studyUidsOf(bundle: unknown): string[] {
-  if (!isRecord(bundle) || !Array.isArray(bundle.entry)) return []
-  return bundle.entry.flatMap((entry) => dicomStudyUidsOf(isRecord(entry) ? entry.resource : undefined))
 }
 
 const DICOMWEB_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9.,_-]*$/

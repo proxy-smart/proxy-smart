@@ -4,7 +4,9 @@
 import { describe, it, expect } from 'bun:test'
 import type { Consent, ConsentProvision, ConsentProvisionActor, Reference } from 'fhir/r4'
 import type { Consent as ConsentR5 } from 'fhir/r5'
-import { consentOperation, consentRuling, namesAnOrganization, periodCovers, type ConsentRequest } from '../src/lib/consent/provision-rules'
+import {
+  consentOperation, consentRuling, namesAnAuthor, namesAnOrganization, periodCovers, periodSpan, type ConsentRecord, type ConsentRequest,
+} from '../src/lib/consent/provision-rules'
 
 const NOW = Date.parse('2026-10-30T12:00:00Z')
 const ACTION_SYSTEM = 'http://terminology.hl7.org/CodeSystem/consentaction'
@@ -182,6 +184,92 @@ describe('consentRuling', () => {
     expect(consentRuling(garbled, request(), NOW)).toBe('deny')
   })
 
+  describe.each([
+    ['purpose', { purpose: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-ActReason', code: 'TREAT' }] }],
+    ['securityLabel', { securityLabel: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-Confidentiality', code: 'N' }] }],
+    ['code', { code: [{ coding: [{ system: 'http://loinc.org', code: '8867-4' }] }] }],
+  ] satisfies [string, ConsentProvision][])('a rule narrowed by %s', (_element, narrowing) => {
+    it('grants nothing as a permit', () => {
+      expect(consentRuling(consent({ type: 'permit', actor: [toDoctor], ...narrowing }), request(), NOW)).toBeNull()
+    })
+
+    it('grants nothing through a permit nested beneath it', () => {
+      const narrowedRoot = consent({ type: 'deny', ...narrowing, provision: [{ type: 'permit', actor: [toDoctor] }] })
+      expect(consentRuling(narrowedRoot, request(), NOW)).toBe('deny')
+      const narrowedChild = consent({ type: 'permit', provision: [{ actor: [toDoctor], ...narrowing }] })
+      expect(consentRuling(narrowedChild, request(), NOW)).toBeNull()
+    })
+
+    it('still denies as a deny', () => {
+      expect(consentRuling(consent({ type: 'deny', actor: [toDoctor], ...narrowing }), request(), NOW)).toBe('deny')
+      const nestedDeny = consent({ type: 'permit', actor: [toDoctor], provision: [{ type: 'deny', ...narrowing }] })
+      expect(consentRuling(nestedDeny, request(), NOW)).toBe('deny')
+    })
+  })
+
+  describe('a rule narrowed by data or dataPeriod', () => {
+    const span = (start: string, end = start) => periodSpan({ start, end })
+    const record = (overrides: Partial<ConsentRecord> = {}): ConsentRecord => ({
+      reference: 'Observation/o1',
+      authored: span('2024-05-10'),
+      related: new Set(['Patient/p1', 'Encounter/e1']),
+      author: 'Practitioner/dr-2',
+      ...overrides,
+    })
+    const ruling = (rule: ConsentProvision, on?: ConsentRecord) => consentRuling(consent(rule), request({ record: on }), NOW)
+    const permit = (narrowing: ConsentProvision) => ({ type: 'permit' as const, actor: [toDoctor], ...narrowing })
+    const deny = (narrowing: ConsentProvision) => ({ type: 'deny' as const, ...narrowing })
+    const about = (meaning: 'instance' | 'related' | 'authoredby' | 'dependents', reference: string) =>
+      ({ data: [{ meaning, reference: { reference } }] })
+
+    it('rules per record until the request carries one', () => {
+      expect(ruling(permit({ dataPeriod: { start: '2024' } }))).toBe('per-record')
+      expect(ruling(deny(about('instance', 'Observation/o1')))).toBe('per-record')
+      const exception = { type: 'permit' as const, actor: [toDoctor], provision: [{ type: 'deny' as const, dataPeriod: { end: '2020' } }] }
+      expect(ruling(exception)).toBe('per-record')
+    })
+
+    it('permits records authored wholly inside a dataPeriod', () => {
+      expect(ruling(permit({ dataPeriod: { start: '2024-01-01', end: '2024-12-31' } }), record())).toBe('permit')
+      expect(ruling(permit({ dataPeriod: { start: '2025' } }), record())).toBeNull()
+      expect(ruling(permit({ dataPeriod: { start: '2024-05-01', end: '2024-05-31' } }), record({ authored: span('2024-04-20', '2024-05-20') }))).toBeNull()
+    })
+
+    it('denies records that overlap a denied dataPeriod at all', () => {
+      expect(ruling(deny({ dataPeriod: { start: '2024-05-15' } }), record({ authored: span('2024-05-01', '2024-05-20') }))).toBe('deny')
+      expect(ruling(deny({ dataPeriod: { end: '2023' } }), record())).toBeNull()
+    })
+
+    it('grants nothing for a record it cannot date, and still denies it', () => {
+      expect(ruling(permit({ dataPeriod: { start: '2020' } }), record({ authored: null }))).toBeNull()
+      expect(ruling(deny({ dataPeriod: { start: '2020' } }), record({ authored: null }))).toBe('deny')
+    })
+
+    it('matches data by the record itself, what it refers to, and who added it', () => {
+      expect(ruling(permit(about('instance', 'Observation/o1')), record())).toBe('permit')
+      expect(ruling(permit(about('instance', 'https://fhir.example/fhir/Observation/o1')), record())).toBe('permit')
+      expect(ruling(permit(about('instance', 'Observation/o2')), record())).toBeNull()
+      expect(ruling(permit(about('related', 'Encounter/e1')), record())).toBe('permit')
+      expect(ruling(permit(about('related', 'Encounter/e2')), record())).toBeNull()
+      expect(ruling(permit(about('authoredby', 'Practitioner/dr-2')), record())).toBe('permit')
+      expect(ruling(permit(about('authoredby', 'Practitioner/dr-3')), record())).toBeNull()
+      expect(ruling(deny(about('related', 'Encounter/e2')), record())).toBeNull()
+    })
+
+    it('fails closed on data it cannot tell: an unknown author, dependents, or a record on another server', () => {
+      for (const narrowing of [about('authoredby', 'Practitioner/dr-2'), about('dependents', 'Observation/o1'), about('instance', 'https://elsewhere.example/Observation/o1')]) {
+        expect(ruling(permit(narrowing), record({ author: null }))).toBeNull()
+        expect(ruling(deny(narrowing), record({ author: null }))).toBe('deny')
+      }
+    })
+
+    it('settles a permit with a dated exception record by record', () => {
+      const exception = { type: 'permit' as const, actor: [toDoctor], provision: [{ type: 'deny' as const, dataPeriod: { end: '2020' } }] }
+      expect(ruling(exception, record())).toBe('permit')
+      expect(ruling(exception, record({ authored: span('2019-03-01') }))).toBe('deny')
+    })
+  })
+
   it('ignores consents that are not active', () => {
     expect(consentRuling(consent({ type: 'permit', actor: [toDoctor] }, { status: 'inactive' }), request(), NOW)).toBeNull()
   })
@@ -202,6 +290,15 @@ describe('consentOperation', () => {
     expect(consentOperation('PUT', 'Observation/o1')).toBe('change')
     expect(consentOperation('PATCH', 'Observation/o1')).toBe('change')
     expect(consentOperation('DELETE', 'Observation/o1')).toBe('change')
+  })
+})
+
+describe('namesAnAuthor', () => {
+  it('asks who added a record only when an active consent narrows a rule by author', () => {
+    const byAuthor = consent({ type: 'permit', actor: [toDoctor], data: [{ meaning: 'authoredby', reference: { reference: 'Practitioner/dr-2' } }] })
+    expect(namesAnAuthor([byAuthor])).toBe(true)
+    expect(namesAnAuthor([consent({ type: 'permit', actor: [toDoctor] })])).toBe(false)
+    expect(namesAnAuthor([{ ...byAuthor, status: 'inactive' }])).toBe(false)
   })
 })
 

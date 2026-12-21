@@ -144,11 +144,35 @@ Upload test DICOM files via the Orthanc web UI at `http://localhost:8042` or usi
 storescu localhost 4242 path/to/dicom/files/
 ```
 
+### Sample studies
+
+`scripts/seed/fhir-seed-bundle.json` declares these ImagingStudies on `Endpoint/env-default`, and the beta deploy uploads their instances to its Orthanc:
+
+| Patient | ImagingStudy | Modality | Series / instances | Instances from |
+|---|---|---|---|---|
+| Jonas Berger (`jonas-berger`) | `max-ct-chest` | CT | 1 / 1 | `scripts/seed/dicom/CTImage.dcm` |
+| Sam Example (`sam-example`, MRN `SEXAMPLE01`) | `syn-sam-mr-brain-2025-v2` | MR | 2 / 42 | Connectathon dataset |
+| Sam Example (`sam-example`) | `syn-sam-chest-pa-2025` | CR | 1 / 1 | Connectathon dataset |
+
+`test-ct-chest-lidc` on `test-patient` is declared without instances.
+
+Sam's studies, reports and orders come from the synthetic dataset of the SMART Imaging Access connectathon, under Apache-2.0 (see `scripts/seed/NOTICE`). Its instances are not committed. `backend/scripts/fetch-dicom-datasets.ts` downloads the archive pinned in `scripts/seed/dicom-datasets.json`, checks its SHA-256, checks that every instance carries the Study Instance UID, series and instance count its ImagingStudy declares, and stages them for `scripts/seed/seed-dicom.sh`. When the download fails it warns and stages nothing. In the development realm, `sam` signs in as `Patient/sam-example`.
+
+To load all of them into the development Orthanc (set `ORTHANC_PASSWORD`, and `ORTHANC_USERNAME` when it is not `orthanc`, if Orthanc requires authentication):
+
+```bash
+bun backend/scripts/fetch-dicom-datasets.ts /tmp/dicom-seed
+bash scripts/seed/seed-dicom.sh http://localhost:8042 /tmp/dicom-seed
+bash scripts/seed/seed-dicom.sh http://localhost:8042
+```
+
 ## SMART Imaging Access
 
 The proxy follows [SMART Imaging Access](https://build.fhir.org/ig/argonautproject/smart-imaging/), an Argonaut draft (0.1.0) in which one SMART token covers clinical FHIR, ImagingStudy search and image retrieval.
 
 **Discovery.** `.well-known/smart-configuration` of the first configured FHIR server lists `smart-imaging-access` while a DICOM server is configured and that FHIR server declares ImagingStudy search. Its ImagingStudies decide who reaches the images, so other FHIR servers do not list it. A capability list set with `SMART_CAPABILITIES` is published as written.
+
+**Patients across endpoints.** Proxy Smart is the unified-endpoint topology: one FHIR base holds the ImagingStudies and fronts the PACS, so `patient_reference_base` defaults to that base and `associated_endpoints` need not list imaging servers. The token response's `authorization_details` names only the FHIR servers the token's `aud` is bound to, and a launch `patient` appears only on the entry for the server the authorization was requested for. Other servers are left out of a token with a launch patient, because an entry without `patient` would inherit the same logical id.
 
 **Finding the images.** `GET {fhirBase}/ImagingStudy?patient=123&_include=ImagingStudy:endpoint` returns the studies with their Endpoints, and an ImagingStudy scope is enough for that include. An Endpoint with the address of a configured DICOM server carries the proxy's address for it instead, `/dicomweb/servers/{serverId}`, the one `/dicom-servers` lists. In a SMART Health Link it is the share's own route, `/api/shl/dicomweb`. Endpoints elsewhere keep their address, so list `dicom-wado-rs` Endpoints only for servers this proxy fronts.
 

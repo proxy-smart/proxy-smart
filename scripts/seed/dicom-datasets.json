@@ -1,0 +1,17 @@
+{
+  "datasets": [
+    {
+      "name": "smart-imaging-connectathon-2027-01",
+      "version": "2027-01.1",
+      "license": "Apache-2.0",
+      "source": "https://github.com/jmandel/smart-imaging-proxy/tree/8aeee824a623e15a09b4c3c50322532fa540c24b/data",
+      "url": "https://imaging.argo.run/dataset/connectathon-2027-01-dataset.zip",
+      "sha256": "4698014fec26b6fa0ade358d484c77887fb93bbd69ac32a84133dc9d508ea81c",
+      "root": "connectathon-2027-01-dataset",
+      "studies": [
+        { "imagingStudy": "syn-sam-mr-brain-2025-v2", "dir": "dicom/sam-example/SYNMR2025_mri-brain-without-contrast" },
+        { "imagingStudy": "syn-sam-chest-pa-2025", "dir": "dicom/sam-example/SYNSAM2025_chest-x-ray-pa" }
+      ]
+    }
+  ]
+}

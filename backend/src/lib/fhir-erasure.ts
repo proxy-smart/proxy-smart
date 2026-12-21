@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import { referenceTarget } from '@proxy-smart/guards'
 import { actorOf, ADDED_BY_POLICY, chartPatientOf, creationOf, recordAdder, type FhirResource } from './fhir-authorship'
 import type { StudyImageErasure } from './dicom-storage'
-import { dicomStudyIdentifierQuery, dicomStudyUidsOf } from './dicomweb-access'
+import { dicomStudyIdentifierQuery, dicomStudyUidsOf } from './dicom-uid'
 import { nextPageUrl } from './fhir-bundle'
+import { asArray, collectReferences } from './fhir-references'
 import { logger } from './logger'
 import { normalizeFhirUser } from './patient-context'
 import { isRecord } from './type-guards'
@@ -25,7 +27,6 @@ const KEPT_TYPES: ReadonlyMap<string, string> = new Map([
 ])
 const MEMBER_TYPES = ['Patient/', 'Person/'] as const
 const PAGE_LIMIT = 20
-const REFERENCE_DEPTH = 4
 
 export interface ErasureRequest {
   resourceType: string
@@ -54,34 +55,14 @@ class ErasureRefusal extends Error {
   }
 }
 
-function asArray(value: unknown): unknown[] {
-  if (Array.isArray(value)) return value
-  return value === undefined ? [] : [value]
-}
-
 function outcome(severity: 'information' | 'error', code: string, diagnostics: string): FhirResource {
   return { resourceType: 'OperationOutcome', issue: [{ severity, code, diagnostics }] }
-}
-
-function referenceTarget(reference: string): { type: string; id: string } | null {
-  const match = reference.match(/(?:^|\/)([A-Z][A-Za-z]+)\/([^/]+?)(?:\/_history\/[^/]+)?$/)
-  return match ? { type: match[1], id: match[2] } : null
 }
 
 function refersTo(reference: unknown, type: string, id: string): boolean {
   if (typeof reference !== 'string') return false
   const target = referenceTarget(reference)
   return target?.type === type && target.id === id
-}
-
-function collectReferences(value: unknown, out: string[], depth = 0): string[] {
-  if (depth > REFERENCE_DEPTH) return out
-  for (const item of asArray(value)) {
-    if (!isRecord(item)) continue
-    if (typeof item.reference === 'string') out.push(item.reference)
-    for (const nested of Object.values(item)) collectReferences(nested, out, depth + 1)
-  }
-  return out
 }
 
 function isClinicianReference(reference: string): boolean {

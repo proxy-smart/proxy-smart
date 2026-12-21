@@ -14,22 +14,27 @@ on:
         description: 'Commit, tag or branch the version is built from'
         required: true
         type: string
+      deploy_target:
+        description: 'vps or aws; empty uses the repository variable BETA_DEPLOY_TARGET, and the VPS when that is unset'
+        required: false
+        type: string
+        default: ''
     outputs:
       fhir_server_url:
         description: "FHIR server URL after deployment"
-        value: ${{ jobs.deploy.outputs.fhir_server_url }}
+        value: ${{ jobs.deploy.outputs.fhir_server_url || jobs.deploy-aws.outputs.fhir_server_url }}
       keycloak_url:
         description: "Keycloak URL after deployment"
-        value: ${{ jobs.deploy.outputs.keycloak_url }}
+        value: ${{ jobs.deploy.outputs.keycloak_url || jobs.deploy-aws.outputs.keycloak_url }}
       app_url:
         description: "Main application URL after deployment"
-        value: ${{ jobs.deploy.outputs.app_url }}
+        value: ${{ jobs.deploy.outputs.app_url || jobs.deploy-aws.outputs.app_url }}
       deployment_status:
         description: "Status of the deployment"
-        value: ${{ jobs.deploy.outputs.deployment_status }}
+        value: ${{ jobs.deploy.outputs.deployment_status || jobs.deploy-aws.outputs.deployment_status }}
       deployment_target:
         description: "Target platform where app was deployed"
-        value: ${{ jobs.deploy.outputs.deployment_target }}
+        value: ${{ jobs.deploy.outputs.deployment_target || jobs.deploy-aws.outputs.deployment_target || jobs.target.outputs.target }}
     secrets:
       VPS_SSH_KEY:
         required: true
@@ -74,6 +79,10 @@ on:
         description: 'Commit, tag or branch to build from and to take the deploy files from'
         required: false
         default: 'test'
+      deploy_target:
+        description: 'vps or aws; empty uses the repository variable BETA_DEPLOY_TARGET, and the VPS when that is unset'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -85,10 +94,41 @@ env:
   VPS_URL: https://beta.proxy-smart.com
 
 jobs:
+  # Where this deploy goes. The VPS unless BETA_DEPLOY_TARGET or the deploy_target input says aws.
+  target:
+    name: Choose the Deploy Target
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      target: ${{ steps.target.outputs.target }}
+    steps:
+      - name: Checkout deploy scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Choose the target
+        id: target
+        env:
+          REQUESTED: ${{ inputs.deploy_target }}
+          CONFIGURED: ${{ vars.BETA_DEPLOY_TARGET }}
+          VERSION: ${{ inputs.app_version }}
+        run: |
+          . .github/scripts/deploy-inputs.sh
+          target="$(beta_deploy_target "$REQUESTED" "$CONFIGURED")"
+          if [ "$target" = aws ] && [ -z "$VERSION" ]; then
+            echo "::error::The AWS target deploys a built version; give app_version"
+            exit 1
+          fi
+          echo "Beta deploys to: ${target}" >> "$GITHUB_STEP_SUMMARY"
+          echo "target=${target}" >> "$GITHUB_OUTPUT"
+
   # The operator's realm declaration in infra: login identity providers, enforced client settings and the realm name.
   # Its own job, so a re-deploy without a build has them too.
   realm:
     name: Read Realm Declaration
+    needs: [target]
+    if: needs.target.outputs.target == 'vps'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -154,6 +194,7 @@ jobs:
   # ── Build images on GA runners and push to GHCR (skip for re-deploys) ──
   build-images:
     name: Build & Push Images
+    needs: [target]
     if: inputs.app_version != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -341,8 +382,8 @@ jobs:
   # ── Deploy to VPS via SSH ──
   deploy:
     name: Deploy Beta (VPS – Docker Compose)
-    needs: [realm, build-images, backend-image]
-    if: always() && needs.realm.result == 'success' && (needs.build-images.result == 'success' || needs.build-images.result == 'skipped') && needs.backend-image.result == 'success'
+    needs: [target, realm, build-images, backend-image]
+    if: always() && needs.target.outputs.target == 'vps' && needs.realm.result == 'success' && (needs.build-images.result == 'success' || needs.build-images.result == 'skipped') && needs.backend-image.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -380,6 +421,25 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           user: ${{ secrets.VPS_USER }}
           known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+
+      # The seeded ImagingStudies whose instances are not committed. A failure here only leaves them out.
+      - name: Setup Bun
+        continue-on-error: true
+        uses: ./.github/actions/setup-bun-version
+        with:
+          checkout: 'false'
+
+      - name: Install dependencies
+        id: seed-install
+        continue-on-error: true
+        uses: ./.github/actions/bun-install
+        with:
+          token: ${{ secrets.GH_PACKAGES_TOKEN }}
+
+      - name: Fetch DICOM seed datasets
+        if: steps.seed-install.outcome == 'success'
+        continue-on-error: true
+        run: bun backend/scripts/fetch-dicom-datasets.ts "$RUNNER_TEMP/dicom-datasets"
 
       - name: Compute image tag
         env:
@@ -435,11 +495,14 @@ jobs:
           ${SCP_CMD} scripts/seed/fhir-seed-bundle.json ${VPS_TARGET}:${DEPLOY_DIR}/fhir-seed-bundle.json
           ${SCP_CMD} scripts/seed/seed-dicom.sh ${VPS_TARGET}:${DEPLOY_DIR}/seed-dicom.sh
           ${SCP_CMD} .github/scripts/deploy-beta-remote.sh .github/scripts/beta-keycloak.sh .github/scripts/deploy-inputs.sh ${VPS_TARGET}:${DEPLOY_DIR}/
-          ${SSH_CMD} "chmod +x ${DEPLOY_DIR}/seed-dicom.sh ${DEPLOY_DIR}/deploy-beta-remote.sh && mkdir -p ${DEPLOY_DIR}/dicom"
+          ${SSH_CMD} "chmod +x ${DEPLOY_DIR}/seed-dicom.sh ${DEPLOY_DIR}/deploy-beta-remote.sh && rm -rf ${DEPLOY_DIR}/dicom && mkdir -p ${DEPLOY_DIR}/dicom"
 
           # Copy DICOM files if present
           if [ -d scripts/seed/dicom ] && ls scripts/seed/dicom/*.dcm 1>/dev/null 2>&1; then
             ${SCP_CMD} scripts/seed/dicom/*.dcm ${VPS_TARGET}:${DEPLOY_DIR}/dicom/
+          fi
+          if [ -n "$(ls -A "$RUNNER_TEMP/dicom-datasets" 2>/dev/null)" ]; then
+            ${SCP_CMD} -r "$RUNNER_TEMP"/dicom-datasets/* ${VPS_TARGET}:${DEPLOY_DIR}/dicom/
           fi
 
           ${SSH_CMD} "mkdir -p ${DEPLOY_DIR}/keycloak/database"
@@ -537,3 +600,22 @@ jobs:
           echo "📍 App:       ${VPS_URL}"
           echo "📍 FHIR:      ${VPS_URL}/proxy-smart-backend/hapi-fhir-server/R4"
           echo "📍 Keycloak:  ${VPS_URL}/auth"
+
+  # ── Deploy to the beta AWS account through the operator's infrastructure workflow ──
+  deploy-aws:
+    name: Deploy Beta (AWS)
+    needs: [target, build-images, backend-image]
+    if: always() && needs.target.outputs.target == 'aws' && needs.build-images.result == 'success' && needs.backend-image.result == 'success'
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    uses: ./.github/workflows/deploy-beta-aws.yml
+    with:
+      app_version: ${{ inputs.app_version }}
+      source_ref: ${{ inputs.source_ref }}
+      backend_image: ${{ needs.backend-image.outputs.image }}
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}

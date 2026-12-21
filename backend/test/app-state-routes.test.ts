@@ -20,6 +20,7 @@ const ENDPOINT = 'http://localhost/app-state'
 const OTHER_BASE = `${config.baseUrl}/${config.name}/other/R4`
 const PLUS_CODE = `${SYSTEM}|a+b`
 const SPACE_CODE = `${SYSTEM}|a b`
+const DEPLOYMENT = { software: { name: 'Proxy Smart' }, publisher: 'Example Health', custodian: { display: 'Example Health' } }
 
 const REGISTRATIONS: Record<string, AppStateRegistration> = {
   'demo-app': buildAppStateRegistration({ codes: [CODE, PLUS_CODE, SPACE_CODE] }),
@@ -37,6 +38,7 @@ function makeApp(overrides: Partial<AppStateServiceOptions> = {}) {
     endpointUrl: () => ENDPOINT,
     fhirServers: async () => ONE_SERVER,
     limits: () => ({ maxResourceBytes: 256 * 1024, maxPerSubject: 3 }),
+    deployment: () => DEPLOYMENT,
     ...overrides,
   })
   return createAppStateRoutes(service)
@@ -85,6 +87,9 @@ const Outcome = z.object({
 const Capability = z.object({
   resourceType: z.string(),
   instantiates: z.array(z.string()),
+  software: z.object({ name: z.string() }).strict(),
+  publisher: z.string(),
+  implementation: z.object({ url: z.string() }),
   rest: z.array(z.object({
     resource: z.array(z.object({ type: z.string(), interaction: z.array(z.object({ code: z.string() })) })),
   })),
@@ -409,6 +414,7 @@ describe('GET /metadata', () => {
     const cs = await jsonBody(res, Capability)
     expect(cs.resourceType).toBe('CapabilityStatement')
     expect(cs.instantiates).toContain('http://hl7.org/fhir/smart-app-launch/CapabilityStatement/smart-app-state-server')
+    expect(cs).toMatchObject({ software: DEPLOYMENT.software, publisher: DEPLOYMENT.publisher, implementation: { url: ENDPOINT } })
     const basicResource = cs.rest[0].resource.find((r) => r.type === 'Basic')
     expect(basicResource?.interaction.map((i) => i.code).sort()).toEqual(['create', 'delete', 'search-type', 'update'])
   })

@@ -1227,6 +1227,27 @@
       ]
     },
     {
+      "username": "sam",
+      "enabled": true,
+      "firstName": "Sam",
+      "lastName": "Example",
+      "email": "sam.example@example.com",
+      "emailVerified": true,
+      "attributes": {
+        "fhirUser": ["Patient/sam-example"]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevS4m!Pass",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-proxy-smart"
+      ]
+    },
+    {
       "username": "admin",
       "enabled": true,
       "firstName": "Admin",

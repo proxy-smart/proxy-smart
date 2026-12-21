@@ -16,15 +16,16 @@ import {
   isFhirConsent,
 } from './types'
 import { bundleResources } from '../fhir-bundle'
-import { addedByRequester } from './added-by-requester'
+import { addedBy, addedByRequester } from './added-by-requester'
+import { consentRecordOf } from './consent-record'
 import { actingPractitioner, requesterOrganizations } from './organization-membership'
-import { consentOperation, consentRuling, namesAnOrganization, type ConsentRequest } from './provision-rules'
+import { consentOperation, consentRuling, namesAnAuthor, namesAnOrganization, type ConsentRequest } from './provision-rules'
 import { consentCache } from './consent-cache'
 import { resolveFhirUserForClient } from './person-resolver'
 import { logger } from '../logger'
 import { getRuntimeConsentConfig } from '../runtime-config'
 import { consentMetricsLogger, type ConsentDecisionEvent } from '../consent-metrics-logger'
-import { normalizeFhirUser, resolveTokenPatientId } from '../patient-context'
+import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
 import { isRecord, optionalString } from '../type-guards'
 import { PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { upstreamFetch } from '../upstream-fetch'
@@ -83,7 +84,7 @@ export async function buildConsentContext(
     resourcePath,
     serverName,
     scopes: [...parseTokenScopes(tokenPayload)],
-    fhirUser: tokenPayload.fhirUser || null,
+    fhirUser: await fhirUserOfToken(tokenPayload) || null,
     userId: tokenIdentity(tokenPayload).userId,
   }
 }
@@ -225,12 +226,7 @@ async function planConsentCheck(
 // Per request, not per client: the same app used by a practitioner is still a disclosure.
 async function isSelfAccess(context: ConsentCheckContext, ownPatientOf: OwnPatientResolver): Promise<boolean> {
   if (!context.fhirUser || !context.patientId) return false
-  const user = normalizeFhirUser(context.fhirUser)
-  if (user.startsWith('Patient/')) return user.slice('Patient/'.length) === context.patientId
-  if (!user.startsWith('Person/')) return false
-  const linked = await ownPatientOf(context.fhirUser)
-  if (!linked) return false
-  return normalizeFhirUser(linked).replace(/^Patient\//, '') === context.patientId
+  return await ownPatientIdOf(context.fhirUser, ownPatientOf) === context.patientId
 }
 
 /** The Patient a Person fhirUser links to, as a reference, or undefined. */
@@ -291,7 +287,7 @@ export async function checkConsent(
     return result
   }
 
-  const { decision, consentId: matchingConsentId, reason, cached } = await consentDecisionFor(
+  const { decision, consentId: matchingConsentId, reason, cached, recordDecision } = await consentDecisionFor(
     { ...context, patientId: plan.patientId }, serverUrl, authHeader, consentConfig,
   )
   const checkDurationMs = performance.now() - startTime
@@ -302,7 +298,8 @@ export async function checkConsent(
     reason,
     cached,
     checkDurationMs,
-    context
+    context,
+    ...(recordDecision && { perRecord: true }),
   }
 
   logAuditEntry({
@@ -330,6 +327,8 @@ export interface PatientConsentDecision {
   consentId: string | null
   reason: string
   cached: boolean
+  /** When the consents decide record by record: the decision stays deny, and a read's answer is settled with this. */
+  recordDecision?: (resource: unknown, base: string) => Promise<ConsentDecision>
 }
 
 export async function consentDecisionFor(
@@ -363,9 +362,11 @@ export async function consentDecisionFor(
     operation: consentOperation(context.method, context.resourcePath),
     serverUrl,
   }
-  const settle = (operation: ConsentRequest['operation']) => {
-    const rulings = consents.map((consent) => ({ consent, ruling: consentRuling(consent, { ...request, operation }) }))
-    return rulings.find(({ ruling }) => ruling === 'deny') ?? rulings.find(({ ruling }) => ruling === 'permit')
+  const settle = (operation: ConsentRequest['operation'], record?: ConsentRequest['record']) => {
+    const rulings = consents.map((consent) => ({ consent, ruling: consentRuling(consent, { ...request, operation, record }) }))
+    return rulings.find(({ ruling }) => ruling === 'deny')
+      ?? rulings.find(({ ruling }) => ruling === 'per-record')
+      ?? rulings.find(({ ruling }) => ruling === 'permit')
   }
   let deciding = settle(request.operation)
   if (!deciding && request.operation === 'change') {
@@ -374,9 +375,24 @@ export async function consentDecisionFor(
   }
   if (!deciding) return { decision: 'deny', consentId: null, reason: 'No valid consent found for this client and resource', cached }
   const consentId = deciding.consent.id ? `Consent/${deciding.consent.id}` : null
+  const by = consentId || '(anonymous)'
+  if (deciding.ruling === 'per-record') {
+    const author = namesAnAuthor(consents) ? (type: string, id: string) => addedBy(type, id, serverUrl, authHeader) : null
+    return {
+      decision: 'deny',
+      consentId,
+      reason: `Consent ${by} decides record by record`,
+      cached,
+      recordDecision: async (resource, base) => {
+        const record = await consentRecordOf(resource, base, author)
+        const ruling = record ? settle(request.operation, record)?.ruling : undefined
+        return ruling === 'permit' ? 'permit' : 'deny'
+      },
+    }
+  }
   return deciding.ruling === 'permit'
-    ? { decision: 'permit', consentId, reason: `Access permitted by consent ${consentId || '(anonymous)'}`, cached }
-    : { decision: 'deny', consentId, reason: `Access denied by consent ${consentId || '(anonymous)'}`, cached }
+    ? { decision: 'permit', consentId, reason: `Access permitted by consent ${by}`, cached }
+    : { decision: 'deny', consentId, reason: `Access denied by consent ${by}`, cached }
 }
 
 export async function isOwnRecord(

@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { Value } from '@sinclair/typebox/value'
+import { isHttpUrl, parseFhirReference } from '@proxy-smart/guards'
 import { AppStateBasic, type AppStateBasicType, type FhirOperationOutcomeType } from '@/schemas/app-state'
 import { isStateCode } from './registration'
 
 export const SUBJECT_TYPES: readonly string[] = ['Patient', 'Practitioner', 'PractitionerRole', 'RelatedPerson', 'Person']
 
-const REFERENCE_TAIL_RE = /(?:^|\/)([A-Z][A-Za-z]+)\/([A-Za-z0-9\-.]{1,64})$/
-const ABSOLUTE_RE = /^https?:\/\/\S+$/
 
 export interface FhirFailure {
   ok: false
@@ -28,12 +27,12 @@ export interface SplitReference {
   relative: string
 }
 
+/** An unversioned `Type/id`, relative or under an http(s) base. */
 export function splitReference(reference: string): SplitReference | null {
-  const tail = REFERENCE_TAIL_RE.exec(reference)
-  if (!tail) return null
-  const base = reference.slice(0, reference.length - tail[0].length)
-  if (base && !ABSOLUTE_RE.test(base)) return null
-  return { base: base || null, type: tail[1], relative: `${tail[1]}/${tail[2]}` }
+  const target = parseFhirReference(reference)
+  if (!target || target.version !== undefined) return null
+  if (target.base !== undefined && !isHttpUrl(target.base)) return null
+  return { base: target.base ?? null, type: target.type, relative: `${target.type}/${target.id}` }
 }
 
 export function stateCodeOf(resource: AppStateBasicType): string {

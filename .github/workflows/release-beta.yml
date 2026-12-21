@@ -8,6 +8,7 @@ on:
     branches: [test]
     paths-ignore:
       - '.github/workflows/deploy-beta.yml'
+      - '.github/workflows/deploy-beta-aws.yml'
       - '.github/scripts/deploy-beta-remote.sh'
       - '.github/scripts/beta-keycloak.sh'
       - '.github/scripts/deploy-inputs.sh'
@@ -45,7 +46,7 @@ jobs:
 
   # Deploy after successful release
   deploy-beta:
-    name: Deploy Beta to VPS
+    name: Deploy Beta
     needs: [beta-release]
     uses: ./.github/workflows/deployment-strategy.yml
     with:
@@ -66,6 +67,15 @@ jobs:
       keycloak_url: ${{ needs.deploy-beta.outputs.keycloak_url }}
       app_version: ${{ needs.beta-release.outputs.version }}
     secrets: inherit
+
+  scan-beta-deployment:
+    name: Scan Beta Deployment
+    needs: [beta-release, deploy-beta]
+    if: needs.deploy-beta.outputs.deployment_status == 'success'
+    uses: ./.github/workflows/dast.yml
+    with:
+      target: ${{ needs.deploy-beta.outputs.app_url }}
+      ref: ${{ needs.beta-release.outputs.commit }}
 
   # After beta version bump on test, absorb into develop so the next
   # develop→test PR is conflict-free on package.json version fields.

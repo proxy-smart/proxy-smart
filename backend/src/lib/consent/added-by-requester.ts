@@ -16,19 +16,24 @@ async function entriesOf(url: string, authHeader: string): Promise<Record<string
   return entries.flatMap((entry) => isRecord(entry) && isRecord(entry.resource) ? [entry.resource] : [])
 }
 
-/** Whether the proxy recorded the signed-in user as the one who added the record this request targets. */
-export async function addedByRequester(context: Pick<ConsentCheckContext, 'resourceType' | 'resourceId' | 'fhirUser'>, serverUrl: string, authHeader: string): Promise<boolean> {
-  const { resourceType, resourceId, fhirUser } = context
-  if (!resourceType || !resourceId || !fhirUser) return false
+/** Who the proxy recorded as adding this record, by its signed added-by Provenance; undefined when none or unreadable. */
+export async function addedBy(resourceType: string, resourceId: string, serverUrl: string, authHeader: string): Promise<string | undefined> {
   const reference = `${resourceType}/${resourceId}`
   try {
     const [versions, provenance] = await Promise.all([
       entriesOf(`${serverUrl}/${reference}/_history?_count=100`, authHeader),
       entriesOf(`${serverUrl}/Provenance?target=${encodeURIComponent(reference)}&_count=100`, authHeader),
     ])
-    return (await recordAdder(resourceType, resourceId, versions, provenance)) === normalizeFhirUser(fhirUser)
+    return await recordAdder(resourceType, resourceId, versions, provenance)
   } catch (error) {
     logger.consent.warn('Could not tell who added a record', { reference, error: error instanceof Error ? error.message : String(error) })
-    return false
+    return undefined
   }
+}
+
+/** Whether the proxy recorded the signed-in user as the one who added the record this request targets. */
+export async function addedByRequester(context: Pick<ConsentCheckContext, 'resourceType' | 'resourceId' | 'fhirUser'>, serverUrl: string, authHeader: string): Promise<boolean> {
+  const { resourceType, resourceId, fhirUser } = context
+  if (!resourceType || !resourceId || !fhirUser) return false
+  return await addedBy(resourceType, resourceId, serverUrl, authHeader) === normalizeFhirUser(fhirUser)
 }

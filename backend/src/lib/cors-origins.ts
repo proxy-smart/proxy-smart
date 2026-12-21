@@ -52,6 +52,23 @@ export function isPublicDiscoveryPath(path: string, method: string): boolean {
   ].some((pattern) => pattern.test(path))
 }
 
+/** RFC 7591 registration is how a browser origin gets admitted, so it cannot require an admitted one. */
+function isOpenRegistrationPath(path: string, method: string): boolean {
+  return method.toUpperCase() === 'POST' && path === '/auth/register'
+}
+
+/** Paths that answer an unlisted origin, never with credentials; DICOMweb is Bearer-only. */
+export function answersAnyOrigin(path: string, method: string, origin: string): boolean {
+  if (path.startsWith('/dicomweb') || isPublicDiscoveryPath(path, method)) return true
+  return isOpenRegistrationPath(path, method) && httpOrigin(origin) !== null
+}
+
+/** Admits a new client's redirect URI origins at once, so its next request need not wait for the refresh. */
+export function admitRedirectUriOrigins(redirectUris: readonly string[]): void {
+  originsState().origins = [...new Set([...getAllowedOrigins(), ...redirectUriOrigins(redirectUris)])]
+  refreshCorsOrigins().catch(() => {})
+}
+
 /** Called on startup and after client mutations; failures keep the previous origins. */
 export async function refreshCorsOrigins(): Promise<void> {
   try {

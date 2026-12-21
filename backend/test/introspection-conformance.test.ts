@@ -33,6 +33,7 @@ import { authRoutes } from '../src/routes/auth'
 import { config } from '../src/config'
 import { launchContextStore } from '../src/lib/launch-context-store'
 import { hashAuthCode } from '@proxy-smart/auth'
+import { issuedFhirUser as issuedFhirUserOf } from '../src/lib/patient-context'
 
 const introspect = (form: Record<string, string>, authorization?: string) =>
   authRoutes.handle(formRequest('/auth/introspect', form, authorization))
@@ -143,6 +144,24 @@ describe('token introspection conformance', () => {
 
       expect(data.fhirUser).toBe(issued.fhirUser)
       expect(data.scope).toBe('openid fhirUser user/*.rs')
+    })
+
+    it('keeps the signed-in identity for access control without handing it to an app that did not ask for fhirUser', async () => {
+      issuedScope = 'launch/patient patient/ImagingStudy.rs'
+      const issued = await issueWith('code-unnamed', { patient: 'Patient/p-1', fhirUser: 'Patient/p-1', userSub: 'u1' }, 'at-unnamed')
+      expect(issued.fhirUser).toBeUndefined()
+
+      const data = await introspectJti('at-unnamed')
+
+      expect(data.fhirUser).toBeUndefined()
+      expect(String(await issuedFhirUserOf({ jti: 'at-unnamed', azp: CLIENT_ID }))).toEndWith('/Patient/p-1')
+    })
+
+    it('keeps no identity a launch session recorded for a different account', async () => {
+      issuedScope = 'launch/patient patient/ImagingStudy.rs'
+      await issueWith('code-other', { patient: 'Patient/p-1', fhirUser: 'Patient/p-1', userSub: 'someone-else' }, 'at-other')
+
+      expect(await issuedFhirUserOf({ jti: 'at-other', azp: CLIENT_ID })).toBeUndefined()
     })
 
     it('reports the scope the token response granted', async () => {

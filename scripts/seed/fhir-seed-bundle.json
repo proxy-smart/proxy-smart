@@ -6152,6 +6152,967 @@
         "method": "PUT",
         "url": "Consent/seed-consent-jonas-berger"
       }
+    },
+    {
+      "fullUrl": "Patient/sam-example",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "sam-example",
+        "active": true,
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "MR",
+                  "display": "Medical Record Number"
+                }
+              ]
+            },
+            "system": "https://imaging.argo.run/mrn",
+            "value": "SEXAMPLE01"
+          }
+        ],
+        "name": [
+          {
+            "family": "Example",
+            "given": [
+              "Sam"
+            ]
+          }
+        ],
+        "gender": "other",
+        "birthDate": "1985-01-01"
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Patient/sam-example"
+      }
+    },
+    {
+      "fullUrl": "ServiceRequest/order-synmr2025",
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "order-synmr2025",
+        "status": "completed",
+        "intent": "order",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "363679005",
+                "display": "Imaging"
+              }
+            ]
+          }
+        ],
+        "identifier": [
+          {
+            "system": "https://imaging.argo.run/accession",
+            "value": "SYNMR2025",
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "ACSN"
+                }
+              ]
+            }
+          }
+        ],
+        "subject": {
+          "reference": "Patient/sam-example"
+        },
+        "code": {
+          "text": "MRI brain without contrast"
+        },
+        "reasonCode": [
+          {
+            "text": "Recurrent headache."
+          }
+        ],
+        "authoredOn": "2025-02-12T18:35:00.000Z",
+        "performer": [
+          {
+            "display": "Lakeside Imaging"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "ServiceRequest/order-synmr2025"
+      }
+    },
+    {
+      "fullUrl": "ServiceRequest/order-synsam2025",
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "order-synsam2025",
+        "status": "completed",
+        "intent": "order",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "363679005",
+                "display": "Imaging"
+              }
+            ]
+          }
+        ],
+        "identifier": [
+          {
+            "system": "https://imaging.argo.run/accession",
+            "value": "SYNSAM2025",
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "ACSN"
+                }
+              ]
+            }
+          }
+        ],
+        "subject": {
+          "reference": "Patient/sam-example"
+        },
+        "code": {
+          "text": "Chest X-ray, PA"
+        },
+        "reasonCode": [
+          {
+            "text": "Shortness of breath."
+          }
+        ],
+        "authoredOn": "2025-05-06T13:50:00.000Z",
+        "performer": [
+          {
+            "display": "Riverside Hospital"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "ServiceRequest/order-synsam2025"
+      }
+    },
+    {
+      "fullUrl": "ImagingStudy/syn-sam-mr-brain-2025-v2",
+      "resource": {
+        "resourceType": "ImagingStudy",
+        "id": "syn-sam-mr-brain-2025-v2",
+        "meta": {
+          "lastUpdated": "2025-02-12T20:05:00.000Z"
+        },
+        "status": "available",
+        "identifier": [
+          {
+            "system": "urn:dicom:uid",
+            "value": "urn:oid:2.25.220758130235713662297969892375117631263"
+          },
+          {
+            "system": "https://imaging.argo.run/accession",
+            "value": "SYNMR2025",
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "ACSN"
+                }
+              ]
+            }
+          }
+        ],
+        "subject": {
+          "reference": "Patient/sam-example"
+        },
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/order-synmr2025",
+            "identifier": {
+              "system": "https://imaging.argo.run/accession",
+              "value": "SYNMR2025",
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "ACSN"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "SYNTHETIC: MRI brain without contrast",
+        "procedureCode": [
+          {
+            "text": "MRI brain without contrast"
+          }
+        ],
+        "reasonCode": [
+          {
+            "text": "Recurrent headache."
+          }
+        ],
+        "location": {
+          "display": "Lakeside Imaging"
+        },
+        "started": "2025-02-12T14:05:00-05:00",
+        "modality": [
+          {
+            "system": "http://dicom.nema.org/resources/ontology/DCM",
+            "code": "MR"
+          }
+        ],
+        "numberOfSeries": 2,
+        "numberOfInstances": 42,
+        "endpoint": [
+          {
+            "reference": "Endpoint/env-default"
+          }
+        ],
+        "series": [
+          {
+            "uid": "2.25.205689293098702645623995628854098444719",
+            "description": "SYNTHETIC: Axial T1",
+            "number": 1,
+            "modality": {
+              "system": "http://dicom.nema.org/resources/ontology/DCM",
+              "code": "MR"
+            },
+            "bodySite": {
+              "system": "http://snomed.info/sct",
+              "code": "69536005",
+              "display": "Head structure"
+            },
+            "numberOfInstances": 21,
+            "instance": [
+              {
+                "uid": "2.25.207109220884200111572009893837716789988",
+                "number": 1,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.27112362994234019319583773330613608996",
+                "number": 2,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.302645720515171822230701953308590120395",
+                "number": 3,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.168492186974582034262938332390529993402",
+                "number": 4,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.205643863825238906074404376791532170037",
+                "number": 5,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.252500834343898266058754745125515235920",
+                "number": 6,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.4103527329590176696558705733909347411",
+                "number": 7,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.126623588172499515048034546594054795423",
+                "number": 8,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.223237275841265471008173479468239381372",
+                "number": 9,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.290809509006093533281776316591905122975",
+                "number": 10,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.318699842374361891051062351826913162873",
+                "number": 11,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.140923480134483967950126521568863077516",
+                "number": 12,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.62422188135081954779969635900561977222",
+                "number": 13,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.100964583376759184804618734639218474542",
+                "number": 14,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.191465171229236060460561153147985983852",
+                "number": 15,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.241172389379352622850613640284877171957",
+                "number": 16,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.39755818196021345102982473353725685407",
+                "number": 17,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.233426259799726281650524853405623083205",
+                "number": 18,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.232431523501263399358530072256854580564",
+                "number": 19,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.189931717146847103603660611242272708002",
+                "number": 20,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.209157077559427395432890538672097494662",
+                "number": 21,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              }
+            ]
+          },
+          {
+            "uid": "2.25.334049208263716888119621767578924038327",
+            "description": "SYNTHETIC: Axial T2",
+            "number": 2,
+            "modality": {
+              "system": "http://dicom.nema.org/resources/ontology/DCM",
+              "code": "MR"
+            },
+            "bodySite": {
+              "system": "http://snomed.info/sct",
+              "code": "69536005",
+              "display": "Head structure"
+            },
+            "numberOfInstances": 21,
+            "instance": [
+              {
+                "uid": "2.25.261727296134035604726180100945666662148",
+                "number": 1,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.296930087011794459786521154900736635978",
+                "number": 2,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.65419172808836918187410040712583487302",
+                "number": 3,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.327441829172257825757192840379512995414",
+                "number": 4,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.135550773468770157806834321164760535868",
+                "number": 5,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.307629974637323053507062677086399034255",
+                "number": 6,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.223131905049176733888013031360074432784",
+                "number": 7,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.153404994534882572297994883941195642928",
+                "number": 8,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.258620432415472828086596085244254494745",
+                "number": 9,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.154815838036061563664825104997889876672",
+                "number": 10,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.36914388107597693378031984052570276447",
+                "number": 11,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.41161910328712561578448099123300959986",
+                "number": 12,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.221260375279591918262657774068685516328",
+                "number": 13,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.40903261455299114105432561061404394248",
+                "number": 14,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.51666075271806756027222467508235730097",
+                "number": 15,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.266891499574423655482183038921775222519",
+                "number": 16,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.254129994969108992630409123463109086197",
+                "number": 17,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.170549029340277822326674269567406395248",
+                "number": 18,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.38992206560787113909606791275492820094",
+                "number": 19,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.189298129839208040412564838809604859870",
+                "number": 20,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              },
+              {
+                "uid": "2.25.189275096373342997486301914010501536008",
+                "number": 21,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.4"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "ImagingStudy/syn-sam-mr-brain-2025-v2"
+      }
+    },
+    {
+      "fullUrl": "ImagingStudy/syn-sam-chest-pa-2025",
+      "resource": {
+        "resourceType": "ImagingStudy",
+        "id": "syn-sam-chest-pa-2025",
+        "meta": {
+          "lastUpdated": "2025-05-06T15:20:00.000Z"
+        },
+        "status": "available",
+        "identifier": [
+          {
+            "system": "urn:dicom:uid",
+            "value": "urn:oid:2.25.165435228249368604361314944600772792137"
+          },
+          {
+            "system": "https://imaging.argo.run/accession",
+            "value": "SYNSAM2025",
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "ACSN"
+                }
+              ]
+            }
+          }
+        ],
+        "subject": {
+          "reference": "Patient/sam-example"
+        },
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/order-synsam2025",
+            "identifier": {
+              "system": "https://imaging.argo.run/accession",
+              "value": "SYNSAM2025",
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "ACSN"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "SYNTHETIC: Chest X-ray, PA",
+        "procedureCode": [
+          {
+            "text": "Chest X-ray, PA"
+          }
+        ],
+        "reasonCode": [
+          {
+            "text": "Shortness of breath."
+          }
+        ],
+        "location": {
+          "display": "Riverside Hospital"
+        },
+        "started": "2025-05-06T09:20:00-05:00",
+        "modality": [
+          {
+            "system": "http://dicom.nema.org/resources/ontology/DCM",
+            "code": "CR"
+          }
+        ],
+        "numberOfSeries": 1,
+        "numberOfInstances": 1,
+        "endpoint": [
+          {
+            "reference": "Endpoint/env-default"
+          }
+        ],
+        "series": [
+          {
+            "uid": "2.25.299612948200573095524946288541860134506",
+            "description": "SYNTHETIC: Chest PA",
+            "number": 1,
+            "modality": {
+              "system": "http://dicom.nema.org/resources/ontology/DCM",
+              "code": "CR"
+            },
+            "bodySite": {
+              "system": "http://snomed.info/sct",
+              "code": "51185008",
+              "display": "Thoracic structure"
+            },
+            "numberOfInstances": 1,
+            "instance": [
+              {
+                "uid": "2.25.99597855587123726622995424393324008024",
+                "number": 1,
+                "sopClass": {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "ImagingStudy/syn-sam-chest-pa-2025"
+      }
+    },
+    {
+      "fullUrl": "DiagnosticReport/sample-3",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "sample-3",
+        "status": "final",
+        "subject": {
+          "reference": "Patient/sam-example"
+        },
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/order-synmr2025",
+            "identifier": {
+              "system": "https://imaging.argo.run/accession",
+              "value": "SYNMR2025",
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "ACSN"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "identifier": [
+          {
+            "system": "https://imaging.argo.run/accession",
+            "value": "SYNMR2025",
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "ACSN"
+                }
+              ]
+            }
+          }
+        ],
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "RAD",
+                "display": "Radiology"
+              }
+            ]
+          }
+        ],
+        "effectiveDateTime": "2025-02-12T14:05:00-05:00",
+        "issued": "2025-02-12T19:50:00.000Z",
+        "performer": [
+          {
+            "display": "Lakeside Imaging"
+          }
+        ],
+        "imagingStudy": [
+          {
+            "identifier": {
+              "system": "urn:dicom:uid",
+              "value": "urn:oid:2.25.220758130235713662297969892375117631263"
+            },
+            "display": "SYNTHETIC: MRI brain without contrast"
+          }
+        ],
+        "code": {
+          "text": "SYNTHETIC: MRI brain without contrast"
+        },
+        "conclusion": "No mass effect or hydrocephalus.",
+        "presentedForm": [
+          {
+            "title": "Synthetic imaging report",
+            "contentType": "text/plain",
+            "data": "U1lOVEhFVElDIFRFU1QgUkVQT1JUIHwgTGFrZXNpZGUgSW1hZ2luZwoKU1lOVEhFVElDOiBNUkkgYnJhaW4gd2l0aG91dCBjb250cmFzdAoKQWNjZXNzaW9uIFNZTk1SMjAyNSB8IDIwMjUtMDItMTIKClN0dWR5IEluc3RhbmNlIFVJRCAyLjI1LjIyMDc1ODEzMDIzNTcxMzY2MjI5Nzk2OTg5MjM3NTExNzYzMTI2MwoKSW5kaWNhdGlvbjogUmVjdXJyZW50IGhlYWRhY2hlLgoKRmluZGluZ3M6IFRoZSB2ZW50cmljbGVzIGFyZSBzeW1tZXRyaWMuIFRoZSBtaWRsaW5lIHN0cnVjdHVyZXMgYXJlIGNlbnRlcmVkLiBObyBmb2NhbCBtYXNzIG9yIGV4dHJhLWF4aWFsIGNvbGxlY3Rpb24gaXMgbW9kZWxlZCBvbiB0aGUgcGFpcmVkIFQxIGFuZCBUMiBpbWFnZXMuCgpJbXByZXNzaW9uOiBObyBtYXNzIGVmZmVjdCBvciBoeWRyb2NlcGhhbHVzLg==",
+            "creation": "2025-02-12T19:50:00.000Z"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "DiagnosticReport/sample-3"
+      }
+    },
+    {
+      "fullUrl": "DiagnosticReport/sample-4",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "sample-4",
+        "status": "final",
+        "subject": {
+          "reference": "Patient/sam-example"
+        },
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/order-synsam2025",
+            "identifier": {
+              "system": "https://imaging.argo.run/accession",
+              "value": "SYNSAM2025",
+              "type": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                    "code": "ACSN"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "identifier": [
+          {
+            "system": "https://imaging.argo.run/accession",
+            "value": "SYNSAM2025",
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/v2-0203",
+                  "code": "ACSN"
+                }
+              ]
+            }
+          }
+        ],
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "RAD",
+                "display": "Radiology"
+              }
+            ]
+          }
+        ],
+        "effectiveDateTime": "2025-05-06T09:20:00-05:00",
+        "issued": "2025-05-06T15:05:00.000Z",
+        "performer": [
+          {
+            "display": "Riverside Hospital"
+          }
+        ],
+        "imagingStudy": [
+          {
+            "identifier": {
+              "system": "urn:dicom:uid",
+              "value": "urn:oid:2.25.165435228249368604361314944600772792137"
+            },
+            "display": "SYNTHETIC: Chest X-ray, PA"
+          }
+        ],
+        "code": {
+          "text": "SYNTHETIC: Chest X-ray, PA"
+        },
+        "conclusion": "Right pleural effusion.",
+        "presentedForm": [
+          {
+            "title": "Synthetic imaging report",
+            "contentType": "text/plain",
+            "data": "U1lOVEhFVElDIFRFU1QgUkVQT1JUIHwgUml2ZXJzaWRlIEhvc3BpdGFsCgpTWU5USEVUSUM6IENoZXN0IFgtcmF5LCBQQQoKQWNjZXNzaW9uIFNZTlNBTTIwMjUgfCAyMDI1LTA1LTA2CgpTdHVkeSBJbnN0YW5jZSBVSUQgMi4yNS4xNjU0MzUyMjgyNDkzNjg2MDQzNjEzMTQ5NDQ2MDA3NzI3OTIxMzcKCkluZGljYXRpb246IFNob3J0bmVzcyBvZiBicmVhdGguCgpGaW5kaW5nczogQSBkZXBlbmRlbnQgb3BhY2l0eSB3aXRoIGEgY3VydmVkIHVwcGVyIG1hcmdpbiBvYnNjdXJlcyB0aGUgcmlnaHQgY29zdG9waHJlbmljIGFuZ2xlLiBUaGUgbGVmdCBjb3N0b3BocmVuaWMgYW5nbGUgaXMgY2xlYXIuCgpJbXByZXNzaW9uOiBSaWdodCBwbGV1cmFsIGVmZnVzaW9uLg==",
+            "creation": "2025-05-06T15:05:00.000Z"
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "DiagnosticReport/sample-4"
+      }
+    },
+    {
+      "fullUrl": "Consent/seed-consent-sam-example",
+      "resource": {
+        "resourceType": "Consent",
+        "id": "seed-consent-sam-example",
+        "status": "active",
+        "scope": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/consentscope",
+              "code": "patient-privacy"
+            }
+          ]
+        },
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/consentcategorycodes",
+                "code": "59284-0",
+                "display": "Patient Consent"
+              }
+            ]
+          }
+        ],
+        "patient": {
+          "reference": "Patient/sam-example"
+        },
+        "dateTime": "2026-01-01T00:00:00Z",
+        "performer": [
+          {
+            "reference": "Patient/sam-example"
+          }
+        ],
+        "policyRule": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+              "code": "OPTIN",
+              "display": "opt-in"
+            }
+          ]
+        },
+        "provision": {
+          "actor": [
+            {
+              "role": {
+                "coding": [
+                  {
+                    "system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType",
+                    "code": "PRCP",
+                    "display": "primary information recipient"
+                  }
+                ]
+              },
+              "reference": {
+                "reference": "Practitioner/example-practitioner",
+                "display": "Dr. Test Doctor"
+              }
+            }
+          ],
+          "action": [
+            {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/consentaction",
+                  "code": "access"
+                }
+              ]
+            }
+          ],
+          "provision": [
+            {
+              "type": "permit"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Consent/seed-consent-sam-example"
+      }
     }
   ]
 }
