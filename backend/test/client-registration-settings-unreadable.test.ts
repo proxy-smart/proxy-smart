@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, mock } from 'bun:test'
 import { Elysia } from 'elysia'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { mockKcAdminFactory } from './helpers/keycloak-admin'
+import { mockCorsOriginsModule } from './helpers/cors-origins'
 import { TEST_BASE_URL, omitTestEnv, useTestEnv } from './helpers/test-env'
 
 mockLoggerModule()
@@ -34,7 +35,7 @@ class UnreadableRealmAdmin {
 
 mock.module('@keycloak/keycloak-admin-client', () => ({ default: UnreadableRealmAdmin }))
 mockKcAdminFactory(async () => new UnreadableRealmAdmin())
-mock.module('@/lib/cors-origins', () => ({ refreshCorsOrigins: async () => {} }))
+mockCorsOriginsModule()
 
 const { clientRegistrationRoutes } = await import('../src/routes/auth/client-registration')
 const app = new Elysia({ prefix: '/auth' }).use(clientRegistrationRoutes)

@@ -5,7 +5,7 @@ import { Elysia, t } from 'elysia'
 import { openapiPlugin } from './lib/openapi-spec'
 import { cors } from '@elysia/cors'
 import { MCP_REQUEST_HEADERS, MCP_EXPOSED_RESPONSE_HEADERS } from '@maxhealth.tech/mcp-http'
-import { isOriginAllowed, isPublicDiscoveryPath, refreshIfStale } from './lib/cors-origins'
+import { allowedOrigin, answersAnyOrigin, isOriginAllowed, refreshIfStale } from './lib/cors-origins'
 import { BASE_CSS } from '@proxy-smart/site-kit'
 import { keycloakPlugin } from './lib/keycloak-plugin'
 import { fhirRoutes } from './routes/fhir'
@@ -94,26 +94,21 @@ export function createApp() {
         .use(tracingPlugin())
         .use(tlsAskRoutes)
         .use(platformRoutes)
+        .onRequest(({ request, set }) => {
+            if (allowedOrigin(request)) set.headers['access-control-allow-credentials'] = 'true'
+        })
         .use(cors({
             origin: (request: Request) => {
-                // DICOMweb uses Bearer tokens, not cookies — safe to allow any origin.
-                // Required for VS Code webviews, Electron apps, and embedded viewers.
                 const path = new URL(request.url).pathname
-                if (path.startsWith('/dicomweb')) return true
-
                 const method = request.method === 'OPTIONS'
                     ? request.headers.get('access-control-request-method') ?? 'OPTIONS'
                     : request.method
-                if (isPublicDiscoveryPath(path, method)) return true
-
-                // Trigger background refresh if cache is stale
-                refreshIfStale()
-
-                // All other routes: check against dynamic origins (env + Keycloak webOrigins)
                 const from = request.headers.get('origin') || ''
+                if (answersAnyOrigin(path, method, from)) return true
+                refreshIfStale()
                 return isOriginAllowed(from)
             },
-            credentials: true,
+            credentials: false,
             methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
             // MCP headers come from mcp-http, the transport serving /mcp, so both CORS layers agree.
             allowedHeaders: ['X-Requested-With', 'Accept', 'Origin', 'If-Match', 'If-None-Match', ...MCP_REQUEST_HEADERS],

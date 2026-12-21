@@ -15,7 +15,7 @@ import { ClientRegistrationRequest, type ClientRegistrationSettingsType } from '
 import { TtlCache } from '@/lib/cache/ttl-cache'
 import { isTrustedCimdHost, trustedCimdDomains } from '@/lib/cimd-policy'
 import { getServiceAccountAdmin } from '@/lib/service-account-admin'
-import { refreshCorsOrigins } from '@/lib/cors-origins'
+import { admitRedirectUriOrigins } from '@/lib/cors-origins'
 import { outboundUrlPolicy } from '@/lib/url-validation'
 import { smartLogger } from '@/lib/smart-logger'
 import { logger } from '@/lib/logger'
@@ -159,7 +159,7 @@ export function createCimdStandIn(deps: CimdStandInDeps): (clientId: string) => 
     }
     if (standIn.enabled === false) return refuse('unauthorized_client', 'This client is awaiting approval by an administrator')
 
-    refreshCorsOrigins().catch(() => {})
+    admitRedirectUriOrigins(metadata.redirect_uris)
     ready.set(clientId, fingerprint)
     return null
   }
