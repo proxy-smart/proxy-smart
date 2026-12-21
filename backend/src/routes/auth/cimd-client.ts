@@ -135,7 +135,7 @@ export function createCimdStandIn(deps: CimdStandInDeps): (clientId: string) => 
       return refuse('temporarily_unavailable', 'The authorization server cannot accept this client right now')
     }
 
-    const vetting = await vetRegistration(metadata, settings)
+    const vetting = await vetRegistration(metadata, settings, clientId)
     if (!vetting.ok) return refuse('invalid_request', `The client metadata document was refused: ${vetting.error_description}`)
 
     const { representation } = buildDcrClient({

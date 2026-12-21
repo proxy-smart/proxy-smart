@@ -4,12 +4,15 @@
 /** What every self-onboarded client passes before Keycloak holds it, whether it registered (RFC 7591) or is named by its metadata document. */
 
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
-import { checkExternalUrl } from '@proxy-smart/auth'
+import { checkExternalUrl, isScopeGranted } from '@proxy-smart/auth'
 import { logger } from '@/lib/logger'
 import { outboundUrlPolicy } from '@/lib/url-validation'
 import { isJwks } from '@/lib/client-jwks'
+import { parseResourceScope } from '@/lib/smart-scope-grants'
 import { ensureScopeMappers, SMART_SCOPE_MAPPERS } from '@/lib/smart-scope-mappers'
-import { assignResourceIndicatorsScope, assignStandardOidcScopes } from '@/lib/smart-client-enrichment'
+import { addClientScopesByName, assignResourceIndicatorsScope, assignStandardOidcScopes, ensureScopesExist } from '@/lib/smart-client-enrichment'
+import { getAllServers } from '@/lib/fhir-server-store'
+import { getServerCapabilities } from '@/lib/fhir-capabilities'
 import {
   KEYCLOAK_BUILTIN_DEFAULT_SCOPES,
   STANDARD_OIDC_DEFAULT_SCOPES,
@@ -35,6 +38,7 @@ const refuse = (error: 'invalid_redirect_uri' | 'invalid_client_metadata', error
 export async function vetRegistration(
   body: ClientRegistrationRequestType,
   settings: ClientRegistrationSettingsType,
+  clientId: string,
 ): Promise<RegistrationVetting> {
   const kind = classifyRegistration(body)
   const authorizationCode = usesAuthorizationCode(body, kind)
@@ -68,9 +72,48 @@ export async function vetRegistration(
 
   // RFC 7591 §2: the server MAY grant fewer scopes than requested, and registers a default set when none is named.
   const requested = body.scope?.trim() ? body.scope.trim().split(/\s+/) : settings.allowedScopes
-  const grantedScope = requested.filter((scope) => settings.allowedScopes.includes(scope)).join(' ') || undefined
+  const granted = requested.filter((scope) => isRegistrableScope(scope, settings))
+  const refused = requested.filter((scope) => !granted.includes(scope))
+  if (refused.length > 0) logger.admin.info('Registration granted fewer scopes than requested', { clientId, refused })
 
-  return { ok: true, kind, authorizationCode, grantedScope }
+  return { ok: true, kind, authorizationCode, grantedScope: granted.join(' ') || undefined }
+}
+
+/** Allowed as listed or covered by an allowed wildcard; `system/` only while backend services may register. */
+function isRegistrableScope(scope: string, settings: ClientRegistrationSettingsType): boolean {
+  if (parseResourceScope(scope)?.context === 'system' && !settings.allowBackendServices) return false
+  return isScopeGranted(scope, new Set(settings.allowedScopes))
+}
+
+/** Resource types some configured FHIR server declares in its CapabilityStatement. */
+async function servedResourceTypes(): Promise<ReadonlySet<string>> {
+  const types = new Set<string>()
+  for (const server of await getAllServers()) {
+    const capabilities = await getServerCapabilities(server.url, server.identifier)
+    for (const type of capabilities?.resources.keys() ?? []) types.add(type)
+  }
+  return types
+}
+
+/** A granted scope the realm lacks is created when its resource type is `*` or one a FHIR server serves, so a request cannot fill the realm. */
+async function provisionMissingScopes(
+  admin: KcAdminClient,
+  names: string[],
+  realmScopes: { id?: string; name?: string }[],
+  served: () => Promise<ReadonlySet<string>>,
+): Promise<{ id?: string; name?: string }[]> {
+  const missing = names.filter((name) => !realmScopes.some((scope) => scope.name === name))
+  if (missing.length === 0) return realmScopes
+  const specificType = (name: string) => {
+    const resourceType = parseResourceScope(name)?.resourceType
+    return resourceType === '*' ? undefined : resourceType
+  }
+  const types = missing.some((name) => specificType(name)) ? await served() : new Set<string>()
+  const creatable = missing.filter((name) => {
+    const resourceType = specificType(name)
+    return resourceType === undefined || types.has(resourceType)
+  })
+  return ensureScopesExist(admin, creatable, realmScopes)
 }
 
 /** Default OIDC and resource-indicator scopes, and any granted extras as OPTIONAL so the user must ask for them. */
@@ -79,6 +122,7 @@ export async function configureClientScopes(
   id: string,
   clientId: string,
   grantedScope: string | undefined,
+  served: () => Promise<ReadonlySet<string>> = servedResourceTypes,
 ): Promise<void> {
   try {
     const allClientScopes = await admin.clientScopes.find()
@@ -92,18 +136,14 @@ export async function configureClientScopes(
       ...STANDARD_OIDC_DEFAULT_SCOPES,
       ...STANDARD_OIDC_OPTIONAL_SCOPES,
     ])
-    for (const scopeName of grantedScope.split(' ')) {
-      if (!scopeName || baseline.has(scopeName)) continue
-      const matchingScope = allClientScopes.find((scope) => scope.name === scopeName)
-      if (!matchingScope?.id) {
-        logger.admin.debug('Scope not found in Keycloak, skipping', { clientId, scopeName })
-        continue
-      }
-      try {
-        await admin.clients.addOptionalClientScope({ id, clientScopeId: matchingScope.id })
-        if (SMART_SCOPE_MAPPERS[scopeName]) await ensureScopeMappers(admin, matchingScope.id, scopeName)
-      } catch (scopeError) {
-        logger.admin.warn('Failed to assign scope to client', { clientId, scopeName, error: scopeError })
+    const extras = grantedScope.split(' ').filter((name) => name && !baseline.has(name))
+    const realmScopes = await provisionMissingScopes(admin, extras, allClientScopes, served)
+    const unprovisioned = extras.filter((name) => !realmScopes.some((scope) => scope.name === name && scope.id))
+    if (unprovisioned.length > 0) logger.admin.info('Granted scopes have no Keycloak client scope, not attached', { clientId, unprovisioned })
+    await addClientScopesByName(admin, id, clientId, extras, realmScopes, 'optional')
+    for (const scope of realmScopes) {
+      if (scope.id && scope.name && SMART_SCOPE_MAPPERS[scope.name] && extras.includes(scope.name)) {
+        await ensureScopeMappers(admin, scope.id, scope.name)
       }
     }
   } catch (scopeError) {
