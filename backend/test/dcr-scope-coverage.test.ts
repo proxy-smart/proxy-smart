@@ -6,6 +6,9 @@ import { configureClientScopes, vetRegistration } from '../src/routes/auth/clien
 import { getClientRegistrationSettings } from '../src/routes/admin/client-registration-settings'
 import type { ClientRegistrationRequestType } from '../src/schemas'
 import { fakeKcAdmin } from './helpers/keycloak-admin'
+import { BASE_TEST_ENV, useSuiteEnv } from './helpers/test-env'
+
+useSuiteEnv(BASE_TEST_ENV)
 
 const publicApp = (scope: string): ClientRegistrationRequestType => ({
   client_name: 'Imaging viewer',
