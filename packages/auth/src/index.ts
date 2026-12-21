@@ -70,7 +70,7 @@ export { fhirContextIssues, LAUNCH_ROLE } from './fhir-context'
 export { signLaunchCode, verifyLaunchCode, toLaunchCodeOptions, type LaunchCodeServiceOptions, type LaunchCodeConfig } from './launch-code'
 
 // ─── Redirect URI Validation ──────────────────────────────────────────────────
-export { isRedirectUriRegistered, isLoopbackUri, LOOPBACK_HOSTS, resolvePostLogoutUri, resolveClientHomeUrl, isProxyRoot, DEFAULT_CALLBACK_PATH, type GetRegisteredRedirectUris } from './redirect-uri'
+export { isRedirectUriRegistered, isLoopbackUri, isLoopbackForRemoteProxy, LOOPBACK_HOSTS, resolvePostLogoutUri, resolveClientHomeUrl, isProxyRoot, DEFAULT_CALLBACK_PATH, type GetRegisteredRedirectUris } from './redirect-uri'
 
 export {
   handleConsentDecision,

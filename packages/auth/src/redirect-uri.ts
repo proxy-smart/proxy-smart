@@ -109,7 +109,14 @@ export function isProxyRoot(url: string | undefined, proxyUrls: readonly (string
   return proxyUrls.some((proxyUrl) => httpUrl(proxyUrl)?.origin === parsed.origin)
 }
 
-/** Keycloak `baseUrl`: client_uri, then launch URL, then first non-proxy redirect origin; a proxy callback on any host is skipped. */
+/** A loopback URL means nothing to browsers reaching a proxy over the network, e.g. a seeded dev port. */
+export function isLoopbackForRemoteProxy(url: string | undefined, proxyUrls: readonly (string | undefined)[]): boolean {
+  if (!url || !isLoopbackUri(url)) return false
+  const known = proxyUrls.filter((proxyUrl): proxyUrl is string => Boolean(proxyUrl))
+  return known.length > 0 && !known.some(isLoopbackUri)
+}
+
+/** Keycloak `baseUrl`: client_uri, then launch URL, then first redirect home; a proxy callback on any host is skipped. */
 export function resolveClientHomeUrl(opts: {
   clientUri?: string
   launchUrl?: string
@@ -117,14 +124,17 @@ export function resolveClientHomeUrl(opts: {
   proxyBaseUrl?: string
   proxySiteUrl?: string
 }): string | undefined {
-  const declared = httpUrl(opts.clientUri) ?? httpUrl(opts.launchUrl)
+  const proxyUrls = [opts.proxyBaseUrl, opts.proxySiteUrl]
+  const reachable = (url: URL | undefined): url is URL => Boolean(url) && !isLoopbackForRemoteProxy(url?.href, proxyUrls)
+
+  const declared = [httpUrl(opts.clientUri), httpUrl(opts.launchUrl)].find(reachable)
   if (declared) return declared.toString()
 
-  const proxyUrls = [opts.proxyBaseUrl, opts.proxySiteUrl]
   for (const uri of opts.redirectUris ?? []) {
     const url = redirectOrigin(uri)
-    if (!url || url.pathname.endsWith(DEFAULT_CALLBACK_PATH) || isProxyRoot(url.origin, proxyUrls)) continue
-    return url.origin
+    if (!reachable(url) || url.pathname.endsWith(DEFAULT_CALLBACK_PATH)) continue
+    if (!isProxyRoot(url.origin, proxyUrls)) return url.origin
+    if (uri.endsWith('/*') && url.pathname !== '/') return url.href
   }
   return undefined
 }

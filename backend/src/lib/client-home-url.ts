@@ -7,7 +7,7 @@
  */
 
 import { config } from '@/config'
-import { isProxyRoot, resolveClientHomeUrl } from '@proxy-smart/auth'
+import { isLoopbackForRemoteProxy, isProxyRoot, resolveClientHomeUrl } from '@proxy-smart/auth'
 
 export interface HomeUrlSources {
   clientUri?: string
@@ -20,10 +20,11 @@ export function derivedHomeUrl(sources: HomeUrlSources): string | undefined {
   return resolveClientHomeUrl({ ...sources, proxyBaseUrl: config.baseUrl, proxySiteUrl: config.siteUrl })
 }
 
-/** A stored Home URL worth keeping: absolute http(s) and not the proxy's API or site root. */
+/** A stored Home URL worth keeping: absolute http(s), not the proxy's API or site root, not a dev loopback. */
 export function usableHomeUrl(stored: string | undefined): string | undefined {
   if (!stored || !/^https?:\/\//.test(stored)) return undefined
-  return isProxyRoot(stored, [config.baseUrl, config.siteUrl]) ? undefined : stored
+  const proxyUrls = [config.baseUrl, config.siteUrl]
+  return isProxyRoot(stored, proxyUrls) || isLoopbackForRemoteProxy(stored, proxyUrls) ? undefined : stored
 }
 
 /**
