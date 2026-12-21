@@ -141,6 +141,8 @@ A rule applies when its `period`, `class` (resource type), `action` and `actor` 
 - A rule limited by `class` does not grant a request whose resource type cannot be determined, but a deny limited by `class` still applies to it.
 - Nested `provision.provision` rules are exceptions to their parent. The root rule should leave `type` out, as R4 intends, so the nested rules decide; the Consent IG's `mhc-provision-type` invariant requires it. A root that still carries a `type` is read as before.
 
+A permit is honoured only as far as the proxy can evaluate it. A rule narrowed by `purpose`, `data`, `dataPeriod`, `securityLabel` or `code` grants nothing, and neither does a permit nested beneath such a rule. A deny narrowed the same way still applies, as if it were not narrowed.
+
 A permit needs an actor naming the requester somewhere on the path to it, so **a provision with no actor grants nothing.** An actor carrying only a `display` and no reference -- as an SHL mirror does -- likewise grants no FHIR access. A deny needs no actor: an actor-less deny applies to everyone.
 
 Among a patient's Consents, any applicable deny wins over any permit, whatever their order. A Consent in a shape other than R4 (a list of provisions, a top-level `decision`, or R3 `except`) denies.

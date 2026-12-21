@@ -182,6 +182,31 @@ describe('consentRuling', () => {
     expect(consentRuling(garbled, request(), NOW)).toBe('deny')
   })
 
+  describe.each([
+    ['purpose', { purpose: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-ActReason', code: 'TREAT' }] }],
+    ['data', { data: [{ meaning: 'instance', reference: { reference: 'Observation/o1' } }] }],
+    ['dataPeriod', { dataPeriod: { start: '2026-01-01' } }],
+    ['securityLabel', { securityLabel: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-Confidentiality', code: 'N' }] }],
+    ['code', { code: [{ coding: [{ system: 'http://loinc.org', code: '8867-4' }] }] }],
+  ] satisfies [string, ConsentProvision][])('a rule narrowed by %s', (_element, narrowing) => {
+    it('grants nothing as a permit', () => {
+      expect(consentRuling(consent({ type: 'permit', actor: [toDoctor], ...narrowing }), request(), NOW)).toBeNull()
+    })
+
+    it('grants nothing through a permit nested beneath it', () => {
+      const narrowedRoot = consent({ type: 'deny', ...narrowing, provision: [{ type: 'permit', actor: [toDoctor] }] })
+      expect(consentRuling(narrowedRoot, request(), NOW)).toBe('deny')
+      const narrowedChild = consent({ type: 'permit', provision: [{ actor: [toDoctor], ...narrowing }] })
+      expect(consentRuling(narrowedChild, request(), NOW)).toBeNull()
+    })
+
+    it('still denies as a deny', () => {
+      expect(consentRuling(consent({ type: 'deny', actor: [toDoctor], ...narrowing }), request(), NOW)).toBe('deny')
+      const nestedDeny = consent({ type: 'permit', actor: [toDoctor], provision: [{ type: 'deny', ...narrowing }] })
+      expect(consentRuling(nestedDeny, request(), NOW)).toBe('deny')
+    })
+  })
+
   it('ignores consents that are not active', () => {
     expect(consentRuling(consent({ type: 'permit', actor: [toDoctor] }, { status: 'inactive' }), request(), NOW)).toBeNull()
   })
