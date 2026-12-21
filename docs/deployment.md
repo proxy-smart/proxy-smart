@@ -34,7 +34,7 @@ The development stack provides:
 - **Orthanc PACS** on port `8042` (HTTP and DICOMweb)
 - **Backend** on port `8445`, either from the compose `app` service or locally with `bun run dev`
 
-No FHIR server runs locally. `FHIR_SERVER_BASE` in the development compose points at the public `hapi.fhir.org` and `server.fire.ly` test servers; register your own through the admin UI to replace them.
+No FHIR server runs locally. `FHIR_SERVER_BASE` in the development compose points at the public `hapi.fhir.org` test server; register your own through the admin UI to replace it.
 
 ## Upgrading from before 0.9.16
 

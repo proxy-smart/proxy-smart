@@ -30,7 +30,7 @@ import { getRuntimeBrandConfig } from './lib/runtime-config'
 import { UserAccessBrandBundle } from './schemas'
 import { discoverApps } from './lib/app-discovery'
 import { DOCS_ROOT, serveDocs } from './lib/docs-files'
-import { docsStageDecorator } from './web/deployment-stage'
+import { docsStageDecorator, stageRobotsHeader } from './web/deployment-stage'
 import { adminUiAbsentPage, notFoundDocument } from './web/status-pages'
 import { acceptsHtml, PAGE_SECURITY_HEADERS } from './web/render'
 import { instanceResponse } from './web/instance-page'
@@ -89,6 +89,7 @@ export const ELYSIA_OPTIONS = {
 export function createApp() {
     const assetMounts = routedAssetMounts()
     const app = new Elysia({ ...ELYSIA_OPTIONS })
+        .onRequest(({ set }) => { Object.assign(set.headers, stageRobotsHeader(config.deploymentStage)) })
         .use(tenantContextPlugin)
         .use(tracingPlugin())
         .use(tlsAskRoutes)

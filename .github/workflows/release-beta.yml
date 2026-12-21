@@ -8,6 +8,7 @@ on:
     branches: [test]
     paths-ignore:
       - '.github/workflows/deploy-beta.yml'
+      - '.github/workflows/deploy-beta-aws.yml'
       - '.github/scripts/deploy-beta-remote.sh'
       - '.github/scripts/beta-keycloak.sh'
       - '.github/scripts/deploy-inputs.sh'
@@ -45,7 +46,7 @@ jobs:
 
   # Deploy after successful release
   deploy-beta:
-    name: Deploy Beta to VPS
+    name: Deploy Beta
     needs: [beta-release]
     uses: ./.github/workflows/deployment-strategy.yml
     with:
