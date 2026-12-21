@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect, afterEach, spyOn } from 'bun:test'
-import { enforceFhirAudience, enforceServerAudience, fhirAudienceBases, fhirAudienceBinding } from '../src/lib/fhir-audience-binding'
+import { enforceFhirAudience, enforceServerAudience, fhirAudienceBases, fhirAudienceBinding, serversBoundTo } from '../src/lib/fhir-audience-binding'
+import { fhirResourceUrlFor, type FHIRServerInfo } from '../src/lib/fhir-server-store'
+import { fhirServerResourceClientId } from '../src/lib/token-audience'
 import { authorizeFhirRequest, executeFhirRequest, type FhirTarget } from '../src/lib/fhir-request-pipeline'
 import type { ResourceAudienceResolver } from '../src/lib/resource-audience'
 import { getRuntimeAccessControlConfig } from '../src/lib/runtime-config'
@@ -66,6 +68,35 @@ describe('fhirAudienceBases', () => {
     })
     expect(bases).toContain(`${config.baseUrl}/${config.name}/hapi-a/R4`)
     expect(bases).toContain(UPSTREAM_A)
+  })
+})
+
+describe('serversBoundTo', () => {
+  const server = (identifier: string): FHIRServerInfo => ({
+    name: identifier,
+    identifier,
+    url: `http://${identifier}:8080/fhir`,
+    metadata: { fhirVersion: 'R4', supported: true },
+    lastUpdated: 0,
+  })
+  const hapiA = server('hapi-a')
+  const hapiB = server('hapi-b')
+  const servers = [hapiA, hapiB]
+  const a = fhirResourceUrlFor(hapiA)
+  const clientA = fhirServerResourceClientId('hapi-a')
+  const clientB = fhirServerResourceClientId('hapi-b')
+  const clients = resolver({ [a]: clientA, [fhirResourceUrlFor(hapiB)]: clientB })
+  const boundTo = async (aud: unknown) => (await serversBoundTo(aud, servers, clients)).map((s) => s.identifier)
+
+  it('keeps the servers whose base, upstream base or narrowed resource client the aud names', async () => {
+    expect(await boundTo([a])).toEqual(['hapi-a'])
+    expect(await boundTo([a, 'http://hapi-b:8080/fhir/'])).toEqual(['hapi-a', 'hapi-b'])
+    expect(await boundTo([clientB, 'account'])).toEqual(['hapi-b'])
+  })
+
+  it('keeps none for an aud that was not narrowed to a FHIR server', async () => {
+    expect(await boundTo([clientA, clientB])).toEqual([])
+    expect(await boundTo('account')).toEqual([])
   })
 })
 

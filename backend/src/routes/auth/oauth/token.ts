@@ -288,6 +288,7 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
     set.status = resp.status
     if (data.error || !issued) return data
 
+    const replacement = furtherToken ?? rebound
     await applyLaunchContext(data, {
       resources: sessionResources,
       accessToken: issued,
@@ -299,9 +300,9 @@ export const tokenRoutes = new Elysia({ tags: ['authentication'] })
       exchange,
       carried,
       resource: grantType === 'authorization_code' ? sessionAud ?? undefined : boundResource,
+      deliveredToken: replacement?.token,
     })
 
-    const replacement = furtherToken ?? rebound
     if (replacement) {
       data.access_token = replacement.token
       if (replacement.expiresInSeconds !== undefined) data.expires_in = replacement.expiresInSeconds

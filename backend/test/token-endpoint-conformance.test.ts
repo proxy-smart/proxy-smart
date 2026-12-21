@@ -286,6 +286,65 @@ describe('token endpoint conformance', () => {
     })
   })
 
+  describe('authorization_details', () => {
+    const detail = (location: string, patient?: string) => ({
+      type: 'smart_on_fhir',
+      locations: [location],
+      fhirVersions: ['4.0.1'],
+      ...(patient && { patient }),
+    })
+
+    beforeEach(() => {
+      kcScope = 'openid fhirUser user/*.rs'
+    })
+
+    it('names only the FHIR server the token was narrowed to', async () => {
+      accessClaims = { aud: ALPHA }
+      await launchSession('code-d1', { patient: undefined })
+      const body = await redeemOk('code-d1')
+
+      expect(body.authorization_details).toEqual([detail(ALPHA)])
+    })
+
+    it('names every FHIR server the token is bound to', async () => {
+      accessClaims = { aud: [ALPHA, BETA] }
+      await launchSession('code-d2', { patient: undefined })
+      const body = await redeemOk('code-d2')
+
+      expect(body.authorization_details).toEqual([detail(ALPHA), detail(BETA)])
+    })
+
+    it('is left out when the token is bound to no FHIR server', async () => {
+      accessClaims = { aud: 'account' }
+      await launchSession('code-d3', { patient: undefined })
+      const body = await redeemOk('code-d3')
+
+      expect(body.authorization_details).toBeUndefined()
+    })
+
+    it('binds the launch patient to its own server and lends its id to no other', async () => {
+      kcScope = FULL_SCOPE
+      accessClaims = { aud: [ALPHA, BETA] }
+      await launchSession('code-d4', { patient: 'Patient/p-1', aud: BETA })
+      const body = await redeemOk('code-d4')
+
+      expect(body.patient).toBe('p-1')
+      expect(body.authorization_details).toEqual([detail(BETA, 'p-1')])
+    })
+
+    it('keeps the patient binding across a refresh', async () => {
+      kcScope = FULL_SCOPE
+      accessClaims = { aud: [ALPHA, BETA] }
+      await launchSession('code-d5', { patient: 'Patient/p-5' })
+      const first = await redeemOk('code-d5')
+
+      const body = await readJson(await refresh(stringField(first, 'refresh_token')))
+
+      expect(body.patient).toBe('p-5')
+      expect(body.authorization_details).toEqual([detail(ALPHA, 'p-5')])
+    })
+  })
+
   describe('granted scope', () => {
     it('is what Keycloak granted, never a wider smart_scope claim', async () => {
       kcScope = 'openid launch/patient patient/Observation.rs'
