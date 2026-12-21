@@ -60,6 +60,19 @@ export async function fhirAudienceBinding(aud: unknown, bases: string[], resolve
   return { bound: false, reason: `aud (${audiences.join(', ') || 'none'}) names neither this server's FHIR base ${bases[0]} nor its resource client` }
 }
 
+/** The registered servers a token with this `aud` is bound to, by the rules {@link enforceServerAudience} applies. */
+export async function serversBoundTo<T extends FHIRServerInfo>(
+  aud: unknown,
+  servers: T[],
+  resolver: ResourceAudienceResolver = resourceAudienceResolver,
+): Promise<T[]> {
+  const bound = await Promise.all(servers.map(async (server) => {
+    const target = { serverName: server.identifier, fhirVersion: server.metadata.fhirVersion, serverInfo: server }
+    return (await fhirAudienceBinding(aud, fhirAudienceBases(target), resolver)).bound
+  }))
+  return servers.filter((_, index) => bound[index])
+}
+
 /** FHIR_AUDIENCE_ENFORCEMENT: enforce refuses an unbound token, audit-only logs what enforce would refuse. */
 export async function enforceFhirAudience(
   tokenPayload: Record<string, unknown>,

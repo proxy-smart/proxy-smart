@@ -12,6 +12,9 @@ import { getAdminClient } from '@/lib/kc-admin-factory'
 import { findSessionUserId } from '@/lib/kc-session-resolver'
 import { getClientUserRestrictions, getSmartClientConfig } from '@/lib/smart-client-config-cache'
 import { resourceAudienceResolver } from '@/lib/resource-audience'
+import { serversBoundTo } from '@/lib/fhir-audience-binding'
+import { fhirVersionToSemver } from '@/lib/fhir-utils'
+import type { AuthorizationDetailType } from '@/schemas'
 import { accountClaims, checkUserRestrictions, restrictsAnyone } from '@/lib/client-user-restrictions'
 import {
   IDENTITY_TYPES,
@@ -23,23 +26,30 @@ import {
 import { hostMatchesDomain, trimTrailingSlashes } from '@proxy-smart/guards'
 import { keycloakFetch } from '@/lib/keycloak-fetch'
 
-export interface AuthorizationDetail {
-  type: string
-  locations: string[]
-  fhirVersions: string[]
-  scope?: string
+export interface AuthorizationDetailsInput {
+  aud: unknown
+  patient?: string
+  /** The FHIR base the authorization was requested for, which the top-level patient belongs to. */
+  resource?: string
 }
 
-/** RFC 9396 details naming every FHIR server the token may be presented to. */
-export async function generateAuthorizationDetails(): Promise<AuthorizationDetail[] | undefined> {
+/**
+ * RFC 9396 details naming the FHIR servers the token is bound to. With a launch patient only its own server is
+ * named: SMART lets an entry without `patient` inherit the top-level one, and logical ids are server-local.
+ */
+export async function generateAuthorizationDetails({ aud, patient, resource }: AuthorizationDetailsInput): Promise<AuthorizationDetailType[] | undefined> {
   try {
     await ensureServersInitialized()
-    const authDetails: AuthorizationDetail[] = (await getAllServers()).map((serverInfo) => ({
+    const bound = await serversBoundTo(aud, await getAllServers())
+    const patientServer = resource ? await findFhirServerForBase(resource) : bound.length === 1 ? bound[0] : null
+    const located = patient ? bound.filter((server) => server.identifier === patientServer?.identifier) : bound
+    const details = located.map((server): AuthorizationDetailType => ({
       type: 'smart_on_fhir',
-      locations: [fhirResourceUrlFor(serverInfo)],
-      fhirVersions: [serverInfo.metadata.fhirVersion],
+      locations: [fhirResourceUrlFor(server)],
+      fhirVersions: [fhirVersionToSemver(server.metadata.fhirVersion)],
+      ...(patient && { patient }),
     }))
-    return authDetails.length > 0 ? authDetails : undefined
+    return details.length > 0 ? details : undefined
   } catch (error) {
     logger.auth.warn('Failed to generate authorization details from token', { error })
     return undefined

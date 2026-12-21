@@ -150,6 +150,8 @@ The proxy follows [SMART Imaging Access](https://build.fhir.org/ig/argonautproje
 
 **Discovery.** `.well-known/smart-configuration` of the first configured FHIR server lists `smart-imaging-access` while a DICOM server is configured and that FHIR server declares ImagingStudy search. Its ImagingStudies decide who reaches the images, so other FHIR servers do not list it. A capability list set with `SMART_CAPABILITIES` is published as written.
 
+**Patients across endpoints.** Proxy Smart is the unified-endpoint topology: one FHIR base holds the ImagingStudies and fronts the PACS, so `patient_reference_base` defaults to that base and `associated_endpoints` need not list imaging servers. The token response's `authorization_details` names only the FHIR servers the token's `aud` is bound to, and a launch `patient` appears only on the entry for the server the authorization was requested for. Other servers are left out of a token with a launch patient, because an entry without `patient` would inherit the same logical id.
+
 **Finding the images.** `GET {fhirBase}/ImagingStudy?patient=123&_include=ImagingStudy:endpoint` returns the studies with their Endpoints, and an ImagingStudy scope is enough for that include. An Endpoint with the address of a configured DICOM server carries the proxy's address for it instead, `/dicomweb/servers/{serverId}`, the one `/dicom-servers` lists. In a SMART Health Link it is the share's own route, `/api/shl/dicomweb`. Endpoints elsewhere keep their address, so list `dicom-wado-rs` Endpoints only for servers this proxy fronts.
 
 **Permissions**
