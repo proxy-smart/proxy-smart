@@ -19,7 +19,7 @@ import { bundleResources } from '../fhir-bundle'
 import { addedBy, addedByRequester } from './added-by-requester'
 import { consentRecordOf } from './consent-record'
 import { actingPractitioner, requesterOrganizations } from './organization-membership'
-import { consentOperation, consentRuling, namesAnAuthor, namesAnOrganization, type ConsentRequest } from './provision-rules'
+import { consentOperation, decidingConsent, namesAnAuthor, namesAnOrganization, type ConsentRequest } from './provision-rules'
 import { consentCache } from './consent-cache'
 import { resolveFhirUserForClient } from './person-resolver'
 import { logger } from '../logger'
@@ -362,12 +362,8 @@ export async function consentDecisionFor(
     operation: consentOperation(context.method, context.resourcePath),
     serverUrl,
   }
-  const settle = (operation: ConsentRequest['operation'], record?: ConsentRequest['record']) => {
-    const rulings = consents.map((consent) => ({ consent, ruling: consentRuling(consent, { ...request, operation, record }) }))
-    return rulings.find(({ ruling }) => ruling === 'deny')
-      ?? rulings.find(({ ruling }) => ruling === 'per-record')
-      ?? rulings.find(({ ruling }) => ruling === 'permit')
-  }
+  const settle = (operation: ConsentRequest['operation'], record?: ConsentRequest['record']) =>
+    decidingConsent(consents, { ...request, operation, record })
   let deciding = settle(request.operation)
   if (!deciding && request.operation === 'change') {
     const asAdder = settle('add')

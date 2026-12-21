@@ -124,6 +124,7 @@ interface RecordFit {
 }
 
 interface RulePath {
+  nested: boolean
   named: boolean
   narrowed: boolean
   perRecord: boolean
@@ -191,6 +192,7 @@ function ruleOutcome(
   const actors = rule.actor ?? []
   if (actors.length > 0 && !actors.some((actor) => namesRequester(actor, request))) return null
   const here: RulePath = {
+    nested: true,
     named: path.named || actors.length > 0,
     narrowed: path.narrowed || fit.unevaluable,
     perRecord: path.perRecord || fit.needsRecord,
@@ -200,8 +202,13 @@ function ruleOutcome(
   if (nested.includes('per-record')) return 'per-record'
   if (nested.includes('permit')) return 'permit'
   if (effective === 'permit') return !here.named || here.narrowed ? null : here.perRecord ? 'per-record' : 'permit'
-  if (effective === 'deny') return here.perRecord ? 'per-record' : 'deny'
-  return null
+  if (effective !== 'deny' || grantsOnlyItsExceptions(rule, path)) return null
+  return here.perRecord ? 'per-record' : 'deny'
+}
+
+/** A base deny scoped to its recipients with exceptions beneath it, as PCF states a grant: it vetoes no other consent's permit. */
+function grantsOnlyItsExceptions(rule: ConsentProvision, path: RulePath): boolean {
+  return !path.nested && (rule.actor ?? []).length > 0 && (rule.provision ?? []).length > 0
 }
 
 export function isR4Consent(consent: FhirConsent): consent is ConsentR4 {
@@ -209,15 +216,32 @@ export function isR4Consent(consent: FhirConsent): consent is ConsentR4 {
 }
 
 /**
- * What one Consent says about this request: a deny anywhere on the matching path wins, a permit needs an actor naming
- * the requester, a permit on a path narrowed by an element the engine does not evaluate grants nothing, and a rule
- * narrowed by data or dataPeriod rules per record until the request carries one.
+ * What one Consent says about this request: a deny anywhere on the matching path wins, save a base deny that only
+ * bounds its own recipients' exceptions, a permit needs an actor naming the requester, a permit on a path narrowed by
+ * an element the engine does not evaluate grants nothing, and a rule narrowed by data or dataPeriod rules per record
+ * until the request carries one.
  */
 export function consentRuling(consent: FhirConsent, request: ConsentRequest, now: number = Date.now()): ConsentRuling | null {
   if (consent.status !== 'active') return null
   if (!isR4Consent(consent)) return 'deny'
   if (!consent.provision) return null
-  return ruleOutcome(consent.provision, request, now, undefined, { named: false, narrowed: false, perRecord: false })
+  return ruleOutcome(consent.provision, request, now, undefined, { nested: false, named: false, narrowed: false, perRecord: false })
+}
+
+const RULING_PRECEDENCE: readonly ConsentRuling[] = ['deny', 'per-record', 'permit']
+
+/** The consent that decides a request among several: any deny wins, then a per-record ruling, then a permit. */
+export function decidingConsent(
+  consents: readonly FhirConsent[],
+  request: ConsentRequest,
+  now: number = Date.now(),
+): { consent: FhirConsent; ruling: ConsentRuling } | undefined {
+  const rulings = consents.map((consent) => ({ consent, ruling: consentRuling(consent, request, now) }))
+  for (const ruling of RULING_PRECEDENCE) {
+    const deciding = rulings.find((entry) => entry.ruling === ruling)
+    if (deciding) return { consent: deciding.consent, ruling }
+  }
+  return undefined
 }
 
 function someProvision(consents: readonly FhirConsent[], matches: (rule: ConsentProvision) => boolean): boolean {
