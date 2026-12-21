@@ -7,9 +7,9 @@ import { parseFhirPath } from '../fhir-capabilities'
 import { operationOutcome } from '../fhir-operation-outcome'
 import { compartmentPatients, PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { isRecord } from '../type-guards'
-import { buildConsentContext, consentDecisionFor, getConsentConfig, isOwnRecord } from './consent-service'
+import { buildConsentContext, consentDecisionFor, getConsentConfig, isOwnRecord, type PatientConsentDecision } from './consent-service'
 import { consentOperation } from './provision-rules'
-import { screenAnswer, type ScreenedAnswer } from './screen-answer'
+import { screenAnswer, type RefusalTest, type ScreenedAnswer } from './screen-answer'
 import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
 import type { ConsentConfig, SmartTokenPayload } from './types'
 
@@ -21,6 +21,8 @@ export interface ConsentScreenContext {
   authHeader: string
   resourcePath: string
   method: string
+  /** The answer is screened for consent whatever the token's scopes, as when the patient's consents decide record by record. */
+  screenConsent?: boolean
 }
 
 export interface ScreenedRequest {
@@ -28,6 +30,7 @@ export interface ScreenedRequest {
   resourcePath: string
   method: string
   body?: string
+  screenConsent?: boolean
 }
 
 export type ScreenableQuery = { allowed: true; queryString: string } | { allowed: false; status: number; body: Record<string, unknown> }
@@ -49,18 +52,42 @@ function governedPatients(resource: unknown, config: ConsentConfig, referenceBas
   return compartmentPatients(resource, referenceBase)
 }
 
-async function refusedPatients(ctx: ConsentScreenContext, config: ConsentConfig, patientIds: readonly string[]): Promise<Set<string>> {
-  const refused = new Set<string>()
-  if (patientIds.length === 0) return refused
+/** Each patient's consent decision for the requester; none for the requester's own record or an exempt client. */
+async function patientDecisions(ctx: ConsentScreenContext, config: ConsentConfig, patientIds: readonly string[]): Promise<Map<string, PatientConsentDecision>> {
+  const decisions = new Map<string, PatientConsentDecision>()
+  if (patientIds.length === 0) return decisions
   const base = await buildConsentContext(ctx.tokenPayload, ctx.serverName, ctx.resourcePath, ctx.method)
-  if (config.exemptClients.includes(base.clientId)) return refused
+  if (config.exemptClients.includes(base.clientId)) return decisions
   await Promise.all([...new Set(patientIds)].map(async (patientId) => {
     const context = { ...base, patientId }
     if (await isOwnRecord(context, ctx.serverUrl, ctx.authHeader)) return
-    const { decision } = await consentDecisionFor(context, ctx.serverUrl, ctx.authHeader, config)
-    if (decision !== 'permit') refused.add(patientId)
+    decisions.set(patientId, await consentDecisionFor(context, ctx.serverUrl, ctx.authHeader, config))
   }))
-  return refused
+  return decisions
+}
+
+async function refusedPatients(ctx: ConsentScreenContext, config: ConsentConfig, patientIds: readonly string[]): Promise<Set<string>> {
+  const decisions = await patientDecisions(ctx, config, patientIds)
+  return new Set([...decisions].filter(([, { decision }]) => decision !== 'permit').map(([patientId]) => patientId))
+}
+
+/** Which records of an answer must come out: those of patients who did not consent, and those their consents rule out one by one. */
+async function refusedRecords(ctx: ConsentScreenContext, config: ConsentConfig, patientIds: readonly string[], resources: readonly unknown[]): Promise<RefusalTest> {
+  const decisions = await patientDecisions(ctx, config, patientIds)
+  const refused = new Set<string>()
+  const refusedOne = new Map<string, Set<unknown>>()
+  for (const [patientId, { decision, recordDecision }] of decisions) {
+    if (decision !== 'permit' && !recordDecision) refused.add(patientId)
+  }
+  await Promise.all(resources.map(async (resource) => {
+    for (const patientId of governedPatients(resource, config, ctx.referenceBase)) {
+      const decide = decisions.get(patientId)?.recordDecision
+      if (!decide || await decide(resource, ctx.referenceBase) === 'permit') continue
+      const records = refusedOne.get(patientId) ?? new Set<unknown>()
+      refusedOne.set(patientId, records.add(resource))
+    }
+  }))
+  return (patientId, resource) => refused.has(patientId) || (refusedOne.get(patientId)?.has(resource) ?? false)
 }
 
 /** Every chart a broad-scope write touches needs the patient's consent, as for a read. */
@@ -96,7 +123,7 @@ function readType(resourcePath: string, method: string): string | null {
 /** Whether this read's answer is screened per patient: consent is on and no exemption covers the client, scopes or type. */
 function screensRead(req: ScreenedRequest, config: ConsentConfig): boolean {
   if (!config.enabled || config.mode === 'disabled') return false
-  if (consentOperation(req.method, req.resourcePath) !== 'read' || !screensConsent(req.tokenPayload)) return false
+  if (consentOperation(req.method, req.resourcePath) !== 'read' || !(req.screenConsent || screensConsent(req.tokenPayload))) return false
   const clientId = req.tokenPayload.azp || req.tokenPayload.sub || 'unknown'
   if (config.exemptClients.includes(clientId)) return false
   const path = parseFhirPath(req.resourcePath, req.method)
@@ -178,7 +205,7 @@ const NOT_SCREENABLE: ScreenedAnswer = {
 export async function screenUnconsentedRecords(ctx: ConsentScreenContext, answer: ScreenedAnswer): Promise<ScreenedAnswer> {
   const config = getConsentConfig()
   if (!config.enabled || config.mode === 'disabled') return answer
-  if (consentOperation(ctx.method, ctx.resourcePath) !== 'read' || !screensConsent(ctx.tokenPayload)) return answer
+  if (consentOperation(ctx.method, ctx.resourcePath) !== 'read' || !(ctx.screenConsent || screensConsent(ctx.tokenPayload))) return answer
   const enforce = config.mode === 'enforce'
   if (answer.status < 300 && typeof answer.body === 'string' && answer.body.length > 0 && screensRead(ctx, config)) {
     logger.consent.warn('Answer that cannot be screened for consent', { resourcePath: ctx.resourcePath, server: ctx.serverName, wouldDeny: !enforce })
@@ -186,7 +213,7 @@ export async function screenUnconsentedRecords(ctx: ConsentScreenContext, answer
   }
   const screened = await screenAnswer(answer, {
     patientsOf: (resource) => governedPatients(resource, config, ctx.referenceBase),
-    refusedAmong: (patientIds) => refusedPatients(ctx, config, patientIds),
+    refusedAmong: (patientIds, resources) => refusedRecords(ctx, config, patientIds, resources),
     enforce,
     refusal: { status: 403, body: { error: 'consent_denied', message: CONSENT_DENIED } },
     unverifiable: answer,

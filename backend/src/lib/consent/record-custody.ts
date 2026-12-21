@@ -9,7 +9,7 @@ import { logger } from '../logger'
 import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
 import { compartmentPatients } from '../patient-compartment/definition'
 import { lookupStored } from '../patient-compartment/stored-resource'
-import { screenAnswer, type ScreenedAnswer } from './screen-answer'
+import { refusesPatients, screenAnswer, type ScreenedAnswer } from './screen-answer'
 import { getRuntimeConsentConfig } from '../runtime-config'
 import type { AccessControlContext } from '../smart-access-control'
 import { isRecord, parseJsonRecord } from '../type-guards'
@@ -165,7 +165,7 @@ export async function screenClosedRecords(ctx: CustodyContext, answer: ScreenedA
   const enforce = getRuntimeConsentConfig().mode === 'enforce'
   return screenAnswer(answer, {
     patientsOf: (resource) => (isRecord(resource) ? compartmentPatients(resource, ctx.serverUrl) : []),
-    refusedAmong: (patientIds) => closedRecords(ctx, patientIds),
+    refusedAmong: async (patientIds) => refusesPatients(await closedRecords(ctx, patientIds)),
     enforce,
     refusal: { status: 403, body: { error: 'record_closed', message: CLOSED_MESSAGE } },
     unverifiable: { status: 502, body: { error: 'upstream_error', message: 'Whether these records are open could not be checked right now. Please try again.' } },

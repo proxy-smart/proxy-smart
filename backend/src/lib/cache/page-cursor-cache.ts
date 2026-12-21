@@ -12,6 +12,7 @@ export interface PageCursorGrant {
   owner: string
   server: string
   screenReads: boolean
+  screenConsent: boolean
 }
 
 export interface SharedPageCursorBackend {
@@ -30,28 +31,29 @@ export class PostgresPageCursorBackend implements SharedPageCursorBackend {
       ...options,
       name: TABLE,
       columns: 'cursor_key TEXT PRIMARY KEY, owner_key TEXT NOT NULL, server_name TEXT NOT NULL, screen_reads BOOLEAN NOT NULL',
+      addedColumns: ['screen_consent BOOLEAN NOT NULL DEFAULT FALSE'],
     })
   }
 
   async save(cursor: string, grant: PageCursorGrant, expiresAt: number): Promise<void> {
     await this.table.query(
-      `INSERT INTO ${TABLE} (cursor_key, owner_key, server_name, screen_reads, expires_at) VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO ${TABLE} (cursor_key, owner_key, server_name, screen_reads, screen_consent, expires_at) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (cursor_key) DO UPDATE SET owner_key = EXCLUDED.owner_key, server_name = EXCLUDED.server_name,
-         screen_reads = EXCLUDED.screen_reads, expires_at = EXCLUDED.expires_at`,
-      [cursor, grant.owner, grant.server, grant.screenReads, expiresAt],
+         screen_reads = EXCLUDED.screen_reads, screen_consent = EXCLUDED.screen_consent, expires_at = EXCLUDED.expires_at`,
+      [cursor, grant.owner, grant.server, grant.screenReads, grant.screenConsent, expiresAt],
     )
   }
 
   async find(cursor: string, now: number): Promise<PageCursorGrant | null> {
     const result = await this.table.query(
-      `SELECT owner_key, server_name, screen_reads FROM ${TABLE} WHERE cursor_key = $1 AND expires_at > $2`,
+      `SELECT owner_key, server_name, screen_reads, screen_consent FROM ${TABLE} WHERE cursor_key = $1 AND expires_at > $2`,
       [cursor, now],
     )
     const row = result.rows[0]
     if (!row) return null
-    const { owner_key: owner, server_name: server, screen_reads: screenReads } = row
-    if (typeof owner !== 'string' || typeof server !== 'string' || typeof screenReads !== 'boolean') return null
-    return { owner, server, screenReads }
+    const { owner_key: owner, server_name: server, screen_reads: screenReads, screen_consent: screenConsent } = row
+    if (typeof owner !== 'string' || typeof server !== 'string' || typeof screenReads !== 'boolean' || typeof screenConsent !== 'boolean') return null
+    return { owner, server, screenReads, screenConsent }
   }
 
   dispose(): void {
