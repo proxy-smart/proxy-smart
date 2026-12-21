@@ -49,6 +49,10 @@ Proxy Smart sits between your SMART apps and FHIR servers, handling authenticati
 
 ## Quick Start
 
+To try Proxy Smart without installing anything, use the free sandbox or a hosted trial at [developers.maxhealth.tech](https://developers.maxhealth.tech).
+
+To run it yourself:
+
 **Requirements:** Node.js ≥18, Bun ≥1.0, Docker
 
 ```bash
@@ -80,7 +84,7 @@ Then open:
 | Keycloak | http://localhost:8080 |
 | Orthanc (DICOMweb) | http://localhost:8042 |
 
-The dev stack talks to public test FHIR servers (`hapi.fhir.org`, `server.fire.ly`) until you register your own in the admin UI. The admin UI is a separate product from its own repository and not part of this repository or its image, so `/webapp` serves an explanatory page unless a deployment mounts the UI there; the admin API and `/mcp` carry the same surface.
+The dev stack talks to the public test FHIR server `hapi.fhir.org` until you register your own in the admin UI. The admin UI is a separate product from its own repository and not part of this repository or its image, so `/webapp` serves an explanatory page unless a deployment mounts the UI there; the admin API and `/mcp` carry the same surface.
 
 ## Features
 
