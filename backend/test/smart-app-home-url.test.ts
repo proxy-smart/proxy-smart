@@ -45,6 +45,11 @@ describe('Home URL on update', () => {
     expect(buildUpdateRepresentation({}, custom).baseUrl).toBe('https://custom.example.com')
   })
 
+  it('replaces a loopback dev Home URL on a deployment reached over the network', () => {
+    const dev = { ...existing, baseUrl: 'http://localhost:5174' }
+    expect(buildUpdateRepresentation({}, dev).baseUrl).toBe('https://app.example.com/')
+  })
+
   it('keeps an app served under a proxy path', () => {
     const portal = { ...existing, baseUrl: 'https://proxy.example.com/apps/patient-portal' }
     expect(buildUpdateRepresentation({}, portal).baseUrl).toBe('https://proxy.example.com/apps/patient-portal')
@@ -64,6 +69,18 @@ describe('Home URL reconcile', () => {
     const fake = fakeKcAdmin({ clients: [seeded] })
     expect(await reconcileClientHomeUrls(fake.admin)).toEqual([{ clientId: 'patient-portal', baseUrl: 'https://patient.example.com/' }])
     expect(fake.updated).toEqual([{ id: 'portal-id', payload: { baseUrl: 'https://patient.example.com/' } }])
+  })
+
+  it('moves an app the proxy serves off its seeded loopback dev Home URL', async () => {
+    const consentApp = {
+      id: 'consent-id',
+      clientId: 'consent-app',
+      baseUrl: 'http://localhost:5174',
+      redirectUris: ['https://proxy.example.com/apps/consent/*', 'https://proxy.example.com/auth/smart-callback'],
+      attributes: { client_type: 'standalone-app' },
+    }
+    const fake = fakeKcAdmin({ clients: [consentApp] })
+    expect(await reconcileClientHomeUrls(fake.admin)).toEqual([{ clientId: 'consent-app', baseUrl: 'https://proxy.example.com/apps/consent/' }])
   })
 
   it('leaves a Home URL an operator set, and clients that are not SMART apps', async () => {
