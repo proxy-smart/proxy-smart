@@ -102,7 +102,7 @@ describe('search paging through the pipeline', () => {
 })
 
 describe('PageCursorCache', () => {
-  const grant: PageCursorGrant = { owner: pageCursorOwner({ azp: 'app-a', sub: 'u1' }), server: 'hapi', screenReads: true }
+  const grant: PageCursorGrant = { owner: pageCursorOwner({ azp: 'app-a', sub: 'u1' }), server: 'hapi', screenReads: true, screenConsent: false }
 
   it('finds a remembered cursor and nothing else', async () => {
     const cache = new PageCursorCache({ ttlMs: 60_000 })

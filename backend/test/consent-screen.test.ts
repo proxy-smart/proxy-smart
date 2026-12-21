@@ -23,6 +23,23 @@ function permitFor(client: string) {
 
 const observation = (patient: string, id = `obs-${patient}`) => ({ resourceType: 'Observation', id, subject: { reference: `Patient/${patient}` } })
 
+function datedPermitFor(client: string) {
+  const grant = permitFor(client)
+  return { ...grant, id: 'c-dated', provision: { ...grant.provision, dataPeriod: { start: '2024-01-01' } } }
+}
+
+const issued = (patient: string, id: string, when: string) => ({ ...observation(patient, id), issued: when })
+
+function consentsFor(patient: string | null) {
+  if (patient === 'Patient/consented') return [{ resource: permitFor('viewer') }]
+  return patient === 'Patient/dated' ? [{ resource: datedPermitFor('viewer') }] : []
+}
+
+function entryIds(body: unknown): string[] {
+  if (typeof body !== 'object' || body === null || !('entry' in body) || !Array.isArray(body.entry)) throw new Error('not a bundle')
+  return body.entry.map((e: { resource: { id: string } }) => e.resource.id)
+}
+
 function ctx(overrides: Partial<ConsentScreenContext> = {}): ConsentScreenContext {
   return {
     tokenPayload: { sub: 'dr-1', azp: 'viewer', scope: 'openid user/Observation.rs', fhirUser: 'Practitioner/dr-1' },
@@ -44,8 +61,7 @@ describe('screenUnconsentedRecords', () => {
     consentQueries.length = 0
     globalThis.fetch = fakeFetch((url) => {
       consentQueries.push(url)
-      const patient = new URL(url).searchParams.get('patient')
-      const entry = patient === 'Patient/consented' ? [{ resource: permitFor('viewer') }] : []
+      const entry = consentsFor(new URL(url).searchParams.get('patient'))
       return new Response(JSON.stringify({ resourceType: 'Bundle', type: 'searchset', entry }), {
         status: 200, headers: { 'content-type': 'application/fhir+json' },
       })
@@ -119,6 +135,26 @@ describe('screenUnconsentedRecords', () => {
     expect((await screenUnconsentedRecords(ctx(), { status: 200, body: observation('other') })).status).toBe(200)
   })
 
+  it('keeps only the records a dated consent covers', async () => {
+    const answer = {
+      status: 200,
+      body: { resourceType: 'Bundle', type: 'searchset', entry: [{ resource: issued('dated', 'recent', '2024-06-01T10:00:00Z') }, { resource: issued('dated', 'old', '2019-06-01T10:00:00Z') }, { resource: observation('dated', 'undated') }] },
+    }
+    expect(entryIds((await screenUnconsentedRecords(ctx(), answer)).body)).toEqual(['recent'])
+    expect((await screenUnconsentedRecords(ctx(), { status: 200, body: issued('dated', 'old', '2019-06-01') })).status).toBe(403)
+  })
+
+  it('screens a token confined to one patient when the consent decides record by record', async () => {
+    const patientToken = ctx({ tokenPayload: { sub: 'p', azp: 'viewer', scope: 'openid patient/Observation.rs', patient: 'dated' }, screenConsent: true })
+    expect((await screenUnconsentedRecords(patientToken, { status: 200, body: issued('dated', 'old', '2019-06-01') })).status).toBe(403)
+    expect((await screenUnconsentedRecords(patientToken, { status: 200, body: issued('dated', 'recent', '2024-06-01') })).status).toBe(200)
+  })
+
+  it('refuses a write that only a dated consent would cover', async () => {
+    const writer = ctx({ method: 'POST', tokenPayload: { sub: 'dr-1', azp: 'viewer', scope: 'openid user/Observation.cruds', fhirUser: 'Practitioner/dr-1' } })
+    expect(await enforceWriteConsent(writer, async () => ['dated'])).toMatchObject({ allowed: false, status: 403 })
+  })
+
   it('leaves an exempt client alone', async () => {
     process.env.CONSENT_EXEMPT_CLIENTS = 'viewer'
     try {
@@ -154,8 +190,7 @@ describe('consent screening through the pipeline', () => {
     process.env.CONSENT_MODE = 'enforce'
     consentCache.clear()
     globalThis.fetch = fakeFetch((url) => {
-      const patient = new URL(url).searchParams.get('patient')
-      const entry = patient === 'Patient/consented' ? [{ resource: permitFor('viewer') }] : []
+      const entry = consentsFor(new URL(url).searchParams.get('patient'))
       return new Response(JSON.stringify({ resourceType: 'Bundle', type: 'searchset', entry }), { status: 200, headers: { 'content-type': 'application/fhir+json' } })
     })
   })
@@ -170,9 +205,17 @@ describe('consent screening through the pipeline', () => {
       method: 'GET', resourcePath: 'Observation', queryString: '?patient=Patient/other', headers: new Headers(),
     })
     expect(result.status).toBe(200)
-    const body = result.body
-    if (typeof body !== 'object' || body === null || !('entry' in body) || !Array.isArray(body.entry)) throw new Error('not a bundle')
-    expect(body.entry.map((e: { resource: { id: string } }) => e.resource.id)).toEqual(['obs-consented'])
+    expect(entryIds(result.body)).toEqual(['obs-consented'])
+  })
+
+  it.serial('lets a dated consent through to the search and screens its answer per record', async () => {
+    const dated: FhirTarget = { ...target, upstreamFetch: async () => new Response(JSON.stringify({
+      resourceType: 'Bundle', type: 'searchset', entry: [{ resource: issued('dated', 'recent', '2024-06-01') }, { resource: issued('dated', 'old', '2019-06-01') }],
+    }), { status: 200, headers: { 'content-type': 'application/fhir+json' } }) }
+    const app = { tokenPayload: { sub: 'viewer', scope: 'openid patient/Observation.rs', patient: 'dated', fhirUser: 'Practitioner/dr-1', aud: UPSTREAM }, authHeader: 'Bearer t' }
+    const result = await executeFhirRequest(dated, app, { method: 'GET', resourcePath: 'Observation', queryString: '?patient=Patient/dated', headers: new Headers() })
+    expect(result.status).toBe(200)
+    expect(entryIds(result.body)).toEqual(['recent'])
   })
 
   it.serial('refuses a practitioner write into the chart of a patient who has not consented, without forwarding it', async () => {

@@ -120,6 +120,8 @@ export interface ConsentCheckResult {
   cached: boolean
   checkDurationMs: number
   context: ConsentCheckContext
+  /** The deny holds unless the read's answer is screened record by record, which the consents allow. */
+  perRecord?: boolean
 }
 
 export interface ConsentAuditEntry {
