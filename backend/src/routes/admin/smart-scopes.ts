@@ -8,6 +8,7 @@ import {
   SmartScopeResponse,
   SmartScopeListResponse,
   CreateSmartScopeRequest,
+  UpdateSmartScopeRequest,
   CreateSmartScopeBatchRequest,
   SmartScopeBatchResponse,
   SuccessResponse,
@@ -20,12 +21,8 @@ import {
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { requireAdminClient } from '@/lib/admin-utils'
 import { logger } from '@/lib/logger'
-import { isSMARTScope, SMART_LAUNCH_SCOPES } from '@/lib/smart-client-enrichment'
+import { isSMARTScope, SMART_LAUNCH_SCOPES, smartScopeDescription, smartScopeRepresentation } from '@/lib/smart-client-enrichment'
 
-/**
- * SMART Client Scope management endpoints.
- * List, create, and delete Keycloak client scopes used for SMART authorization.
- */
 export const smartScopesRoutes = new Elysia({ prefix: '/smart-scopes', tags: ['admin'] })
   .use(keycloakPlugin)
 
@@ -107,23 +104,14 @@ export const smartScopesRoutes = new Elysia({ prefix: '/smart-scopes', tags: ['a
       }
 
       // Create the client scope
-      const created = await admin.clientScopes.create({
-        name: body.name,
-        description: body.description || `SMART scope: ${body.name}`,
-        protocol: 'openid-connect',
-        attributes: {
-          'include.in.token.scope': 'true',
-          'display.on.consent.screen': 'true',
-          'consent.screen.text': body.description || body.name,
-        },
-      })
+      const created = await admin.clientScopes.create(smartScopeRepresentation(body.name, body.description))
 
       logger.admin.info('Created SMART client scope', { name: body.name, id: created.id })
 
       return {
         id: created.id,
         name: body.name,
-        description: body.description || `SMART scope: ${body.name}`,
+        description: smartScopeDescription(body.name, body.description),
         protocol: 'openid-connect',
       }
     } catch (error) {
@@ -164,21 +152,12 @@ export const smartScopesRoutes = new Elysia({ prefix: '/smart-scopes', tags: ['a
         }
 
         try {
-          const result = await admin.clientScopes.create({
-            name: scope.name,
-            description: scope.description || `SMART scope: ${scope.name}`,
-            protocol: 'openid-connect',
-            attributes: {
-              'include.in.token.scope': 'true',
-              'display.on.consent.screen': 'true',
-              'consent.screen.text': scope.description || scope.name,
-            },
-          })
+          const result = await admin.clientScopes.create(smartScopeRepresentation(scope.name, scope.description))
 
           created.push({
             id: result.id,
             name: scope.name,
-            description: scope.description || `SMART scope: ${scope.name}`,
+            description: smartScopeDescription(scope.name, scope.description),
             protocol: 'openid-connect',
           })
 
@@ -213,10 +192,47 @@ export const smartScopesRoutes = new Elysia({ prefix: '/smart-scopes', tags: ['a
     },
   })
 
-  /**
-   * DELETE /admin/smart-scopes/:scopeId
-   * Delete a client scope from Keycloak
-   */
+  .put('/:scopeId', async ({ getAdmin, params, body, headers, set }): Promise<SmartScopeResponseType | ErrorResponseType> => {
+    try {
+      const admin = await requireAdminClient({ getAdmin, headers })
+      const scope = await admin.clientScopes.findOne({ id: params.scopeId })
+      if (!scope?.name) {
+        set.status = 404
+        return { error: `Scope with ID '${params.scopeId}' not found` }
+      }
+
+      const attributes = { ...scope.attributes, 'consent.screen.text': body.description }
+      await admin.clientScopes.update({ id: params.scopeId }, { ...scope, description: body.description, attributes })
+
+      logger.admin.info('Updated SMART client scope', { id: params.scopeId, name: scope.name })
+
+      return {
+        id: params.scopeId,
+        name: scope.name,
+        description: body.description,
+        protocol: scope.protocol || 'openid-connect',
+        attributes,
+      }
+    } catch (error) {
+      return handleAdminError(error, set)
+    }
+  }, {
+    params: t.Object({
+      scopeId: t.String({ description: 'Keycloak client scope ID' }),
+    }),
+    body: UpdateSmartScopeRequest,
+    response: {
+      200: SmartScopeResponse,
+      ...CommonErrorResponses,
+    },
+    detail: {
+      summary: 'Update SMART Scope',
+      description: 'Change a SMART client scope\'s description and consent screen text, keeping its client assignments and mappers',
+      tags: ['admin', 'smart-scopes'],
+      security: [{ BearerAuth: [] }],
+    },
+  })
+
   .delete('/:scopeId', async ({ getAdmin, params, headers, set }): Promise<SuccessResponseType | ErrorResponseType> => {
     try {
       const admin = await requireAdminClient({ getAdmin, headers })
