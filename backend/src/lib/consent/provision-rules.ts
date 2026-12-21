@@ -88,12 +88,23 @@ function coversAction(rule: ConsentProvision, operation: ConsentOperation): bool
     coding.code !== undefined && covers(coding.code, coding.system || undefined)))
 }
 
+const UNEVALUATED_RESTRICTIONS = ['purpose', 'data', 'dataPeriod', 'securityLabel', 'code'] as const
+
+/** Whether a rule narrows itself by an element the engine does not evaluate, so a permit there cannot be honoured as written. */
+export function narrowsUnevaluated(rule: ConsentProvision): boolean {
+  return UNEVALUATED_RESTRICTIONS.some((element) => {
+    const value = rule[element]
+    return Array.isArray(value) ? value.length > 0 : value !== undefined
+  })
+}
+
 function ruleOutcome(
   rule: ConsentProvision,
   request: ConsentRequest,
   now: number,
   inherited: ConsentDecision | undefined,
   named: boolean,
+  narrowed: boolean,
 ): ConsentDecision | null {
   const period = periodCovers(rule.period, now)
   if (period === 'invalid') return 'deny'
@@ -102,10 +113,11 @@ function ruleOutcome(
   const actors = rule.actor ?? []
   if (actors.length > 0 && !actors.some((actor) => namesRequester(actor, request))) return null
   const isNamed = named || actors.length > 0
-  const nested = (rule.provision ?? []).map((child) => ruleOutcome(child, request, now, effective, isNamed))
+  const isNarrowed = narrowed || narrowsUnevaluated(rule)
+  const nested = (rule.provision ?? []).map((child) => ruleOutcome(child, request, now, effective, isNamed, isNarrowed))
   if (nested.includes('deny')) return 'deny'
   if (nested.includes('permit')) return 'permit'
-  if (effective === 'permit' && !isNamed) return null
+  if (effective === 'permit' && (!isNamed || isNarrowed)) return null
   return effective ?? null
 }
 
@@ -113,12 +125,15 @@ export function isR4Consent(consent: FhirConsent): consent is ConsentR4 {
   return !('decision' in consent) && !('except' in consent) && !('provision' in consent && Array.isArray(consent.provision))
 }
 
-/** What one Consent says about this request: a deny anywhere on the matching path wins, and a permit needs an actor naming the requester. */
+/**
+ * What one Consent says about this request: a deny anywhere on the matching path wins, a permit needs an actor naming
+ * the requester, and a permit on a path narrowed by an element the engine does not evaluate grants nothing.
+ */
 export function consentRuling(consent: FhirConsent, request: ConsentRequest, now: number = Date.now()): ConsentDecision | null {
   if (consent.status !== 'active') return null
   if (!isR4Consent(consent)) return 'deny'
   if (!consent.provision) return null
-  return ruleOutcome(consent.provision, request, now, undefined, false)
+  return ruleOutcome(consent.provision, request, now, undefined, false, false)
 }
 
 function provisionNamesOrganization(rule: ConsentProvision, serverUrl: string, clientId: string): boolean {

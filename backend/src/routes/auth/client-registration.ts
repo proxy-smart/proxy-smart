@@ -4,7 +4,7 @@
 import { Elysia } from 'elysia'
 import { logger } from '@/lib/logger'
 import { extractBearerToken } from '@/lib/admin-utils'
-import { refreshCorsOrigins } from '@/lib/cors-origins'
+import { admitRedirectUriOrigins } from '@/lib/cors-origins'
 import { getServiceAccountAdmin } from '@/lib/service-account-admin'
 import { authEndpointRateLimit } from '@/lib/rate-limit'
 import type ClientRepresentation from '@keycloak/keycloak-admin-client/lib/defs/clientRepresentation'
@@ -169,7 +169,7 @@ export const clientRegistrationRoutes = new Elysia({ tags: ['authentication'] })
         requiresApproval: settings.adminApprovalRequired 
       })
 
-      refreshCorsOrigins().catch(() => {})
+      admitRedirectUriOrigins(body.redirect_uris)
 
       // RFC 7591 3.2.1: strict clients such as oauth4webapi reject a 200.
       set.status = 201

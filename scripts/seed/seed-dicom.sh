@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
-# ──────────────────────────────────────────────────────────────────────────
-# seed-dicom.sh — Upload DICOM files to Orthanc PACS via STOW-RS
-#
-# Usage:
-#   ./seed-dicom.sh [ORTHANC_URL] [DICOM_DIR]
-#
-# Defaults:
-#   ORTHANC_URL = http://localhost:8042
-#   DICOM_DIR   = ./dicom (relative to this script)
-#
-# The script is idempotent — re-uploading the same DICOM instance is a no-op
-# in Orthanc (it detects duplicates by SOP Instance UID).
-# ──────────────────────────────────────────────────────────────────────────
+# SPDX-FileCopyrightText: Max Health Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+# Upload every .dcm under DICOM_DIR to Orthanc via STOW-RS. Idempotent: Orthanc keeps one copy per SOP Instance UID.
+# Usage: [ORTHANC_USERNAME=orthanc ORTHANC_PASSWORD=...] ./seed-dicom.sh [ORTHANC_URL] [DICOM_DIR]
 set -euo pipefail
 
 ORTHANC_URL="${1:-http://localhost:8042}"
@@ -19,12 +10,21 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DICOM_DIR="${2:-${SCRIPT_DIR}/dicom}"
 BOUNDARY="----SeedDICOMBoundary"
 
+# Credentials travel in a curl config on stdin, never in curl's argv.
+orthanc_curl() {
+  if [ -n "${ORTHANC_PASSWORD:-}" ]; then
+    printf 'header = "Authorization: Basic %s"\n' \
+      "$(printf '%s:%s' "${ORTHANC_USERNAME:-orthanc}" "$ORTHANC_PASSWORD" | base64 | tr -d '\n')" | curl -K - "$@"
+  else
+    curl "$@"
+  fi
+}
+
 if [ ! -d "$DICOM_DIR" ]; then
   echo "⚠️  DICOM directory not found: $DICOM_DIR"
   exit 0
 fi
 
-# Collect all .dcm files (recursive — supports subdirectories like lidc-idri-0001/)
 DCM_FILES=()
 while IFS= read -r -d '' f; do
   DCM_FILES+=("$f")
@@ -37,9 +37,8 @@ fi
 
 echo "🏥 Seeding ${#DCM_FILES[@]} DICOM file(s) to Orthanc at $ORTHANC_URL..."
 
-# Wait for Orthanc to be ready (up to 60s)
 for i in $(seq 1 12); do
-  if curl -sf "${ORTHANC_URL}/system" >/dev/null 2>&1; then
+  if orthanc_curl -sf "${ORTHANC_URL}/system" >/dev/null 2>&1; then
     echo "  ✅ Orthanc is ready"
     break
   fi
@@ -50,15 +49,13 @@ for i in $(seq 1 12); do
   sleep 5
 done
 
-# Upload each .dcm via STOW-RS (one per request for simplicity)
 UPLOADED=0
 SKIPPED=0
 FAILED=0
 
 for dcm in "${DCM_FILES[@]}"; do
-  FILENAME="$(basename "$dcm")"
+  FILENAME="${dcm#"$DICOM_DIR"/}"
 
-  # Build multipart/related body in a temp file
   TMPFILE="$(mktemp)"
   {
     printf '\r\n--%s\r\nContent-Type: application/dicom\r\n\r\n' "$BOUNDARY"
@@ -66,11 +63,11 @@ for dcm in "${DCM_FILES[@]}"; do
     printf '\r\n--%s--\r\n' "$BOUNDARY"
   } > "$TMPFILE"
 
-  HTTP_CODE=$(curl -sf -o /dev/null -w '%{http_code}' \
+  HTTP_CODE=$(orthanc_curl -s -o /dev/null -w '%{http_code}' \
     -X POST "${ORTHANC_URL}/dicom-web/studies" \
     -H "Content-Type: multipart/related; type=\"application/dicom\"; boundary=${BOUNDARY}" \
     -H "Accept: application/dicom+json" \
-    --data-binary "@${TMPFILE}" 2>/dev/null || echo "000")
+    --data-binary "@${TMPFILE}" 2>/dev/null || true)
 
   rm -f "$TMPFILE"
 

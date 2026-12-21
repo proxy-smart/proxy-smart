@@ -72,7 +72,7 @@ export and compose mounts it into the import directory.
 
 To make one, start from `keycloak/realm-export.json` and then:
 
-- remove the seeded `admin`, `doctor` and `testuser` accounts, whose passwords
+- remove the seeded `admin`, `doctor`, `testuser` and `sam` accounts, whose passwords
   are published in this repository
 - replace the `admin-service` client secret, likewise published
 - keep the `default-roles-proxy-smart` composite declared in both

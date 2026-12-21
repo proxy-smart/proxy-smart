@@ -31,6 +31,7 @@ import { describe, it, expect, beforeEach, mock } from 'bun:test'
 import { mockLoggerModule } from './helpers/mock-logger'
 import { usePublicDns } from './helpers/public-dns'
 import { mockKcAdminFactory } from './helpers/keycloak-admin'
+import { mockCorsOriginsModule } from './helpers/cors-origins'
 import { TEST_BASE_URL, TEST_REALM, omitTestEnv, useTestEnv } from './helpers/test-env'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
@@ -89,7 +90,7 @@ mock.module('@keycloak/keycloak-admin-client', () => ({
 mockKcAdminFactory(async () => new MockKcAdminClient())
 
 // Avoid side effects from CORS refresh / scope mapper provisioning.
-mock.module('@/lib/cors-origins', () => ({ refreshCorsOrigins: async () => {} }))
+mockCorsOriginsModule()
 mock.module('@/lib/smart-scope-mappers', () => ({
   ensureScopeMappers: async () => {},
   SMART_SCOPE_MAPPERS: {},

@@ -4,7 +4,7 @@
 import { referenceTarget } from '@proxy-smart/guards'
 import { actorOf, ADDED_BY_POLICY, chartPatientOf, creationOf, recordAdder, type FhirResource } from './fhir-authorship'
 import type { StudyImageErasure } from './dicom-storage'
-import { dicomStudyIdentifierQuery, dicomStudyUidsOf } from './dicomweb-access'
+import { dicomStudyIdentifierQuery, dicomStudyUidsOf } from './dicom-uid'
 import { nextPageUrl } from './fhir-bundle'
 import { logger } from './logger'
 import { normalizeFhirUser } from './patient-context'
