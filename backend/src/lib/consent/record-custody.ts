@@ -6,7 +6,7 @@ import { parseFhirPath } from '../fhir-capabilities'
 import { nextPageUrl } from '../fhir-bundle'
 import { upstreamFhirQuery } from '../fhir-upstream-query'
 import { logger } from '../logger'
-import { normalizeFhirUser, resolveTokenPatientId } from '../patient-context'
+import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
 import { compartmentPatients } from '../patient-compartment/definition'
 import { lookupStored } from '../patient-compartment/stored-resource'
 import { screenAnswer, type ScreenedAnswer } from './screen-answer'
@@ -99,14 +99,9 @@ export async function closedRecords(ctx: CustodyContext, patientIds: Iterable<st
 
 /** The member's own Patient id, for a Patient or Person sign-in. */
 async function ownPatientOf(ctx: AccessControlContext): Promise<string | null> {
-  const fhirUser = ctx.tokenPayload.fhirUser
-  if (typeof fhirUser !== 'string') return null
-  const user = normalizeFhirUser(fhirUser)
-  if (user.startsWith('Patient/')) return user.slice('Patient/'.length)
-  if (!user.startsWith('Person/')) return null
-  const linked = await resolveFhirUserForClient(fhirUser, true, ctx.serverUrl, ctx.serverId, ctx.authHeader)
-  const patient = linked ? normalizeFhirUser(linked) : null
-  return patient?.startsWith('Patient/') ? patient.slice('Patient/'.length) : null
+  const fhirUser = await fhirUserOfToken(ctx.tokenPayload)
+  if (!fhirUser) return null
+  return ownPatientIdOf(fhirUser, (person) => resolveFhirUserForClient(person, true, ctx.serverUrl, ctx.serverId, ctx.authHeader))
 }
 
 /** The patients a write lands in: from its body, and from what it replaces or removes; null when the stored record could not be read. */

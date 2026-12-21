@@ -61,6 +61,24 @@ export async function issuedFhirUser(tokenPayload: Record<string, unknown>): Pro
   return (await storedContext(tokenPayload))?.fhirUser
 }
 
+/** Whom the token speaks for: its fhirUser claim, else the identity it was issued for, requested or not. */
+export async function fhirUserOfToken(tokenPayload: Record<string, unknown>): Promise<string | undefined> {
+  return optionalString(tokenPayload.fhirUser) || await issuedFhirUser(tokenPayload)
+}
+
+/** The id of the Patient a fhirUser is, or the one its Person links to; null for anyone else. */
+export async function ownPatientIdOf(
+  fhirUser: string,
+  linkedPatient: (person: string) => Promise<string | undefined>,
+): Promise<string | null> {
+  const user = normalizeFhirUser(fhirUser)
+  if (user.startsWith('Patient/')) return user.slice('Patient/'.length)
+  if (!user.startsWith('Person/')) return null
+  const linked = await linkedPatient(fhirUser)
+  const patient = linked ? normalizeFhirUser(linked) : null
+  return patient?.startsWith('Patient/') ? patient.slice('Patient/'.length) : null
+}
+
 export async function resolveTokenPatientId(tokenPayload: Record<string, unknown>): Promise<string | null> {
   const resolved = await resolveTokenPatient(tokenPayload)
   if (!resolved) return null
@@ -79,9 +97,9 @@ export async function resolveTokenPatientViaPerson(
   const fhirUser = tokenPayload.fhirUser
   if (typeof fhirUser !== 'string' || !normalizeFhirUser(fhirUser).startsWith('Person/')) return null
 
-  const linked = await resolveFhirUserForClient(fhirUser, true, server.url, server.identifier, authHeader)
-  const patient = linked ? normalizeFhirUser(linked) : null
-  return patient?.startsWith('Patient/') ? { patient, source: 'person-link' } : null
+  const patientId = await ownPatientIdOf(fhirUser, (person) =>
+    resolveFhirUserForClient(person, true, server.url, server.identifier, authHeader))
+  return patientId ? { patient: `Patient/${patientId}`, source: 'person-link' } : null
 }
 
 export async function resolveTokenPatientIdViaPerson(

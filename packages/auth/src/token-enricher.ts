@@ -72,6 +72,14 @@ function identityChosenFor(tokenFhirUser: string | undefined, sessionFhirUser: s
   return getFhirUserResourceType(sessionFhirUser) ? sessionFhirUser : undefined
 }
 
+/** The identity this sign-in settled on: the Person's choice, else the session's own identity for this very account. */
+function identityIssuedFor(tokenPayload: TokenPayload, session: LaunchSession): string | undefined {
+  const chosen = identityChosenFor(tokenPayload.fhirUser, session.fhirUser)
+  if (chosen || tokenPayload.fhirUser || !session.fhirUser) return chosen
+  const account = session.launchSub ?? session.userSub
+  return account !== undefined && account === tokenPayload.sub ? session.fhirUser : undefined
+}
+
 /**
  * Enrich a token response with SMART launch context.
  *
@@ -118,6 +126,8 @@ export async function enrichTokenResponse(
     if (chosenIdentity && canReturnFhirUser(grantedScopes)) {
       enrichment.fhirUser = chosenIdentity
     }
+    const issuedFhirUser = identityIssuedFor(input.tokenPayload, sessionContext)
+    if (issuedFhirUser) enrichment.issuedFhirUser = issuedFhirUser
     if (sessionContext.patient && canReturnPatient(grantedScopes)) {
       // SMART STU 2.2 §2.0.13: patient context is the logical ID only (no resource type prefix)
       enrichment.patient = sessionContext.patient.replace(/^Patient\//, '')

@@ -138,6 +138,8 @@ export interface TokenEnrichment {
   need_patient_banner?: boolean
   fhirContext?: unknown
   appContext?: string
+  /** The identity the token was issued for, for the proxy's own access control; never part of the response. */
+  issuedFhirUser?: string
 }
 
 export interface SmartProxyConfig {

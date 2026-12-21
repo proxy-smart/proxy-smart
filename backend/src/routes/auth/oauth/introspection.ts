@@ -21,7 +21,7 @@ import { optionalString, requireRecord } from '@/lib/type-guards'
 import { noStore, oauthError, type OAuthErrorBody, type ResponseControl } from '@/lib/oauth-errors'
 import { hasClientAssertion, translateClientAssertion, ClientAssertionError } from '../backend-services'
 import { keycloakAdapter } from '../smart-proxy-setup'
-import { enrichIntrospection, parseScopes } from '@proxy-smart/auth'
+import { canReturnFhirUser, enrichIntrospection, parseScopes } from '@proxy-smart/auth'
 import {
   IntrospectRequest,
   IntrospectResponse,
@@ -190,9 +190,10 @@ export const introspectionRoutes = new Elysia({ tags: ['authentication'] })
       // stored context to the app this token was issued to.
       const issuedTo = optionalString(data.client_id)
       const storedContext = jti ? await tokenContextStore.get(jti, issuedTo) : null
+      const grantsFhirUser = !storedContext?.scope || canReturnFhirUser(parseScopes(storedContext.scope))
       for (const key of INTROSPECTED_CONTEXT) {
         const value = storedContext?.[key]
-        if (value !== undefined) data[key] = value
+        if (value !== undefined && (key !== 'fhirUser' || grantsFhirUser)) data[key] = value
       }
       if (!data.fhirUser && !data.fhir_user && typeof claims?.fhirUser === 'string') data.fhirUser = claims.fhirUser
     }
