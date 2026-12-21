@@ -3,6 +3,7 @@
 
 import { getSmartSecurityServiceVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-SmartSecurityServiceVS'
 import { config } from '../../config'
+import type { DeploymentIdentity } from '../capability-identity'
 import type { AppStateFhirServer } from './context'
 
 export const APP_STATE_CAPABILITY = 'smart-app-state'
@@ -25,15 +26,20 @@ export function appStateAssociatedEndpoint(): { url: string; capabilities: strin
   return { url: appStateEndpointUrl(), capabilities: [APP_STATE_CAPABILITY] }
 }
 
-export function appStateCapabilityStatement(endpointUrl: string, limits: { maxResourceBytes: number; maxPerSubject: number }) {
+export function appStateCapabilityStatement(
+  endpointUrl: string,
+  limits: { maxResourceBytes: number; maxPerSubject: number },
+  deployment: DeploymentIdentity,
+) {
   return {
     resourceType: 'CapabilityStatement',
     status: 'active',
     date: new Date().toISOString(),
+    publisher: deployment.publisher,
     kind: 'instance',
     instantiates: [SMART_APP_STATE_SERVER],
-    software: { name: config.displayName, version: config.version },
-    implementation: { description: 'SMART App State endpoint', url: endpointUrl },
+    software: deployment.software,
+    implementation: { description: 'SMART App State endpoint', url: endpointUrl, custodian: deployment.custodian },
     fhirVersion: '4.0.1',
     format: ['json'],
     rest: [{

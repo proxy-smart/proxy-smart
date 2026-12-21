@@ -6,6 +6,8 @@ import { config } from '../config'
 import { validateToken } from '../lib/auth'
 import { extractBearerToken } from '../lib/admin-utils'
 import { logger } from '../lib/logger'
+import { deploymentIdentity } from '../lib/capability-identity'
+import { getRuntimeBrandConfig } from '../lib/runtime-config'
 import type { AppStateCaller } from '../lib/app-state/context'
 import { APP_STATE_PATH, appStateEndpointUrl, appStateFhirServers } from '../lib/app-state/endpoint'
 import { fhirFailure } from '../lib/app-state/resource'
@@ -108,4 +110,5 @@ export const appStateRoutes = createAppStateRoutes(createAppStateService({
   endpointUrl: appStateEndpointUrl,
   fhirServers: appStateFhirServers,
   limits: () => config.appState,
+  deployment: () => deploymentIdentity(getRuntimeBrandConfig()),
 }))

@@ -4,6 +4,7 @@
 import { randomUUID } from 'crypto'
 import type { AppStateBasicType, AppStateBundleType, FhirOperationOutcomeType } from '@/schemas/app-state'
 import { logger } from '../logger'
+import type { DeploymentIdentity } from '../capability-identity'
 import { authorizeAppState, type AppStateInteraction } from './access'
 import { callerFromToken, type AppStateCaller, type AppStateFhirServer } from './context'
 import { appStateCapabilityStatement } from './endpoint'
@@ -38,6 +39,7 @@ export interface AppStateServiceOptions {
   endpointUrl: () => string
   fhirServers: () => Promise<readonly AppStateFhirServer[]>
   limits: () => AppStateLimits
+  deployment: () => DeploymentIdentity
   newId?: () => string
   now?: () => Date
 }
@@ -216,7 +218,7 @@ export function createAppStateService(options: AppStateServiceOptions) {
     return { status: 204, body: null, headers: {} }
   }
 
-  const capabilityStatement = () => appStateCapabilityStatement(options.endpointUrl(), options.limits())
+  const capabilityStatement = () => appStateCapabilityStatement(options.endpointUrl(), options.limits(), options.deployment())
 
   return { caller, search, create, update, remove, capabilityStatement }
 }

@@ -6,7 +6,7 @@ import { validateAdminToken, validateToken } from '../lib/auth'
 import { AuthenticationError, AuthorizationError, ConfigurationError, extractBearerToken } from '../lib/admin-utils'
 import { config } from '../config'
 import { currentFhirServerStore, getServerInfoByName, publicServerName, type FHIRServerInfo } from '../lib/fhir-server-store'
-import { withPublicIdentity } from '../lib/capability-identity'
+import { deploymentIdentity, withPublicIdentity } from '../lib/capability-identity'
 import { getRuntimeBrandConfig } from '../lib/runtime-config'
 import { CommonErrorResponses, ErrorResponse, CacheRefreshResponse, SmartConfigurationResponse, SmartConfigurationErrorResponse, FhirProxyResponse } from '../schemas'
 import { smartConfigService, SmartConfigurationUnavailableError } from '../lib/smart-config'
@@ -49,15 +49,14 @@ async function getCachedMetadata(
     const target = `${serverUrl}/metadata`
     const resp = await upstreamFetch(target, { headers: { accept: 'application/fhir+json' } })
     const text = await resp.text()
-    const replaced = text.replaceAll(
-      serverUrl,
-      proxyBaseUrl({ serverName, fhirVersion }),
-    )
+    const proxyBase = proxyBaseUrl({ serverName, fhirVersion })
+    const replaced = text.replaceAll(serverUrl, proxyBase)
     // Upstream advertises no OAuth endpoints; add ours from the smart-configuration service.
-    const annotated = withPublicIdentity(await annotateSecurity(replaced), {
-      software: getRuntimeBrandConfig().name,
-      description: publicServerName(server),
-    })
+    const annotated = withPublicIdentity(
+      await annotateSecurity(replaced),
+      deploymentIdentity(getRuntimeBrandConfig()),
+      { description: publicServerName(server), url: proxyBase },
+    )
     const contentType = resp.headers.get('content-type') || 'application/fhir+json'
     const entry: MetadataCacheEntry = { body: annotated, contentType, status: resp.status, expiresAt: now + METADATA_TTL_MS }
     if (resp.status === 200) metadataCache.set(key, entry)
@@ -289,11 +288,7 @@ export const fhirRoutes = new Elysia({ prefix: `/${config.name}/:server_name/:fh
       })
 
       const text = await resp.text()
-      const body = text.replaceAll(
-        serverUrl,
-        `${config.baseUrl}/${config.name}/${params.server_name}/${params.fhir_version}`
-      )
-      return body
+      return text.replaceAll(serverUrl, proxyBaseUrl({ serverName: params.server_name, fhirVersion: params.fhir_version }))
     } catch (error) {
       set.status = 500
       return { error: 'Failed to serve FHIR server base URL', details: error instanceof Error ? error.message : String(error) }
