@@ -840,6 +840,10 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-chromium-${{ steps.playwright.outputs.version }}
 
+      - name: Drop unreachable apt sources
+        if: steps.config.outputs.mode == 'conformance'
+        run: bash .github/scripts/apt-drop-unreachable-sources.sh
+
       - name: Install Playwright browsers
         if: steps.config.outputs.mode == 'conformance' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: |
