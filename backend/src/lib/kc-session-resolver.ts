@@ -149,6 +149,7 @@ export async function autoResolvePatient(
 
     if (!session.fhirUser) {
       session.fhirUser = fhirUser
+      session.fhirUserSub = userId
     }
 
     const patient = extractPatientFromFhirUser(fhirUser)
