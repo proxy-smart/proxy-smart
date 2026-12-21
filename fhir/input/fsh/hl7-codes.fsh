@@ -1,6 +1,7 @@
 // The HL7 and LOINC codes written against this IG (proxy-smart, consent-app, dicom-viewer), one ValueSet
 // per use, so consumers import typed concepts from @proxy-smart/consent-fhir. A new code goes here first.
 
+Alias: $consentscope = http://terminology.hl7.org/CodeSystem/consentscope
 Alias: $loinc = http://loinc.org
 Alias: $v3-ActCode = http://terminology.hl7.org/CodeSystem/v3-ActCode
 Alias: $v3-ParticipationType = http://terminology.hl7.org/CodeSystem/v3-ParticipationType
@@ -127,11 +128,20 @@ Description: "The LOINC category of a MaxHealthConsent granting an organization 
 ValueSet: ConsentGrantActorRoleVS
 Id: consent-grant-actor-role-vs
 Title: "Consent Grant Actor Roles"
-Description: "The role of the organization or practitioner a MaxHealthConsent grants access to."
+Description: "The role of the organization or practitioner a MaxHealthConsent grants access to: IHE PCF names the base provision's actor as information recipient."
 * ^url = "https://maxhealth.tech/fhir/consent/ValueSet/consent-grant-actor-role-vs"
 * ^status = #active
 * ^experimental = false
-* $v3-ParticipationType#PRCP "primary information recipient"
+* $v3-ParticipationType#IRCP "information recipient"
+
+ValueSet: ConsentCustodianRoleVS
+Id: consent-custodian-role-vs
+Title: "Consent Custodian Roles"
+Description: "The role of the organization a consent names, in a nested provision, as holding the patient's record in custody. While such a consent stands the record is open; once every one is withdrawn it is closed."
+* ^url = "https://maxhealth.tech/fhir/consent/ValueSet/consent-custodian-role-vs"
+* ^status = #active
+* ^experimental = false
+* $v3-ParticipationType#CST "custodian"
 
 ValueSet: ConsentGrantActionVS
 Id: consent-grant-action-vs
