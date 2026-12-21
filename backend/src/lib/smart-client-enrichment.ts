@@ -253,6 +253,19 @@ export async function addClientScopesByName(
   return rejected
 }
 
+export const smartScopeDescription = (name: string, description?: string) => description || `SMART scope: ${name}`
+
+export const smartScopeRepresentation = (name: string, description?: string) => ({
+  name,
+  description: smartScopeDescription(name, description),
+  protocol: 'openid-connect',
+  attributes: {
+    'include.in.token.scope': 'true',
+    'display.on.consent.screen': 'true',
+    'consent.screen.text': description || name,
+  },
+})
+
 /** Create any missing SMART scopes, resource-level and launch-level alike. */
 export async function ensureScopesExist(
   admin: { clientScopes: Pick<KcAdminClient['clientScopes'], 'create'> },
@@ -267,16 +280,7 @@ export async function ensureScopesExist(
     if (!isSMARTScope(name)) continue
 
     try {
-      const created = await admin.clientScopes.create({
-        name,
-        description: `SMART scope: ${name}`,
-        protocol: 'openid-connect',
-        attributes: {
-          'include.in.token.scope': 'true',
-          'display.on.consent.screen': 'true',
-          'consent.screen.text': name,
-        },
-      })
+      const created = await admin.clientScopes.create(smartScopeRepresentation(name))
       updatedScopes.push({ id: created.id, name })
       existingNames.add(name)
       logger.admin.info('Auto-created missing SMART scope', { name, id: created.id })

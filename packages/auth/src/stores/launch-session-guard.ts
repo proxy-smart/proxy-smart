@@ -37,6 +37,7 @@ const SHAPE: { [K in keyof LaunchSession]-?: Rule<LaunchSession[K]> } = {
   aud: 'string?',
   resources: 'strings?',
   userSub: 'string?',
+  fhirUserSub: 'string?',
   needsConsent: 'boolean?',
   consentUserId: 'string?',
   createdAt: 'number',

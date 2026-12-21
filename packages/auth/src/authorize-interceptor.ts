@@ -246,7 +246,10 @@ export async function handleAuthorize(
     if (resolvedLaunchContext) {
       if (resolvedLaunchContext.patient) session.patient = resolvedLaunchContext.patient
       if (resolvedLaunchContext.encounter) session.encounter = resolvedLaunchContext.encounter
-      if (resolvedLaunchContext.fhirUser) session.fhirUser = resolvedLaunchContext.fhirUser
+      if (resolvedLaunchContext.fhirUser) {
+        session.fhirUser = resolvedLaunchContext.fhirUser
+        if (resolvedLaunchContext.sub) session.fhirUserSub = resolvedLaunchContext.sub
+      }
       if (resolvedLaunchContext.intent) session.intent = resolvedLaunchContext.intent
       if (resolvedLaunchContext.smartStyleUrl) session.smartStyleUrl = resolvedLaunchContext.smartStyleUrl
       if (resolvedLaunchContext.tenant) session.tenant = resolvedLaunchContext.tenant

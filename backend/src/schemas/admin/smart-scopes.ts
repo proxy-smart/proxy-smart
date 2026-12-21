@@ -27,6 +27,10 @@ export const CreateSmartScopeRequest = t.Object({
   description: t.Optional(t.String({ description: 'Human-readable description' })),
 }, { title: 'CreateSmartScopeRequest' })
 
+export const UpdateSmartScopeRequest = t.Object({
+  description: t.String({ minLength: 1, description: 'Human-readable description, also shown on the consent screen' }),
+}, { title: 'UpdateSmartScopeRequest' })
+
 export const CreateSmartScopeBatchRequest = t.Object({
   scopes: t.Array(t.Object({
     name: t.String({ description: 'Scope name' }),
@@ -47,5 +51,6 @@ export const SmartScopeBatchResponse = t.Object({
 export type SmartScopeResponseType = Static<typeof SmartScopeResponse>
 export type SmartScopeListResponseType = Static<typeof SmartScopeListResponse>
 export type CreateSmartScopeRequestType = Static<typeof CreateSmartScopeRequest>
+export type UpdateSmartScopeRequestType = Static<typeof UpdateSmartScopeRequest>
 export type CreateSmartScopeBatchRequestType = Static<typeof CreateSmartScopeBatchRequest>
 export type SmartScopeBatchResponseType = Static<typeof SmartScopeBatchResponse>

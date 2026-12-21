@@ -124,7 +124,7 @@ describe('kc-session-resolver: autoResolvePatient', () => {
     const session = makeLaunchSession(SESSION)
     expect(await autoResolvePatient(session, makeCallbackParams(), mockAdminFactory)).toBe('example-patient')
     expect(mockUsersFindOne).toHaveBeenCalledWith({ id: USER_ID })
-    expect(session).toMatchObject({ userSub: USER_ID, fhirUser: 'Patient/example-patient' })
+    expect(session).toMatchObject({ userSub: USER_ID, fhirUser: 'Patient/example-patient', fhirUserSub: USER_ID })
     expect(session.identityUnresolved).toBeFalsy()
   })
 

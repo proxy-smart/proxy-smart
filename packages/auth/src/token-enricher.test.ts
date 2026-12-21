@@ -169,17 +169,19 @@ describe('the identity a sign-in was issued for', () => {
   }
 
   test('is kept for access control while fhirUser stays out of a response that did not grant it', async () => {
-    const enrichment = await issuedAs({ fhirUser: 'Patient/1005', userSub: 'user-a' })
+    const enrichment = await issuedAs({ fhirUser: 'Patient/1005', fhirUserSub: 'user-a' })
     expect(enrichment.issuedFhirUser).toBe('Patient/1005')
     expect(enrichment.fhirUser).toBeUndefined()
   })
 
   test('comes from an EHR launch bound to the same user', async () => {
-    expect((await issuedAs({ fhirUser: 'Practitioner/7', launchSub: 'user-a' })).issuedFhirUser).toBe('Practitioner/7')
+    expect((await issuedAs({ fhirUser: 'Practitioner/7', launchSub: 'user-a', fhirUserSub: 'user-a' })).issuedFhirUser).toBe('Practitioner/7')
   })
 
   test('is never taken from a session that does not name the token\'s subject', async () => {
-    expect((await issuedAs({ fhirUser: 'Patient/1005', userSub: 'user-b' })).issuedFhirUser).toBeUndefined()
+    expect((await issuedAs({ fhirUser: 'Patient/1005', fhirUserSub: 'user-b' })).issuedFhirUser).toBeUndefined()
+    expect((await issuedAs({ fhirUser: 'Patient/1005', fhirUserSub: 'user-b', userSub: 'user-a' })).issuedFhirUser).toBeUndefined()
+    expect((await issuedAs({ fhirUser: 'Patient/1005', userSub: 'user-a' })).issuedFhirUser).toBeUndefined()
     expect((await issuedAs({ fhirUser: 'Patient/1005' })).issuedFhirUser).toBeUndefined()
   })
 

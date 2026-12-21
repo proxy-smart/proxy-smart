@@ -27,6 +27,7 @@ Examples: `patient/Observation.read`, `user/Patient.cruds`, `system/Bundle.read`
 |---|---|---|
 | `GET` | `/admin/smart-scopes/` | List SMART Scopes |
 | `POST` | `/admin/smart-scopes/` | Create SMART Scope |
+| `PUT` | `/admin/smart-scopes/:scopeId` | Update SMART Scope |
 | `DELETE` | `/admin/smart-scopes/:scopeId` | Delete SMART Scope |
 | `POST` | `/admin/smart-scopes/batch` | Batch Create SMART Scopes |
 <!-- /generated:admin-routes -->

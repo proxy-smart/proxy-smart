@@ -1092,6 +1092,12 @@
       "summary": "Create SMART Scope"
     },
     {
+      "method": "PUT",
+      "path": "/admin/smart-scopes/:scopeId",
+      "tool": "update_admin_smart-scopes_scopeId",
+      "summary": "Update SMART Scope"
+    },
+    {
       "method": "DELETE",
       "path": "/admin/smart-scopes/:scopeId",
       "tool": "delete_admin_smart-scopes_scopeId",
