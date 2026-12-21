@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.22-alpha.202612211707.3fbd443ed] - 2026-12-21
+
+### ✨ Features
+
+- **seed**: add synthetic MR and chest X-ray studies for the imaging sandbox
+
+### 🐛 Bug Fixes
+
+- **consent**: a permit grants only what the engine can evaluate
+- **cors**: let browser clients reach dynamic registration from any origin
+
+### 🔧 Maintenance
+
+- **auth**: give the registration scope tests the shared test environment
+
+
 ## [0.9.22-alpha.202612210152.d224fc394] - 2026-12-21
 
 ### 📚 Documentation
