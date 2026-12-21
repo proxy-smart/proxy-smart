@@ -123,7 +123,7 @@ services:
       # authenticate with a known value. The backend reconciles Keycloak's
       # shl-exchange client to this at startup (ensureShlExchangeClient).
       SHL_EXCHANGE_CLIENT_SECRET: ${SHL_EXCHANGE_CLIENT_SECRET:?Set SHL_EXCHANGE_CLIENT_SECRET}
-      FHIR_SERVER_BASE: http://hapi-fhir:8080/fhir
+      FHIR_SERVER_BASE: &hapi-base http://hapi-fhir:8080/fhir
       CORS_ORIGINS: https://beta.proxy-smart.com,http://localhost:4567
       DICOMWEB_BASE_URL: http://orthanc:8042/dicom-web
       DICOMWEB_USERNAME: ${ORTHANC_USERNAME:-orthanc}
@@ -183,6 +183,7 @@ services:
       spring.datasource.hikari.maximum-pool-size: "15"
       spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect
       hapi.fhir.fhir_version: R4
+      hapi.fhir.server_address: *hapi-base
       hapi.fhir.cors.allow_Credentials: "true"
       hapi.fhir.cors.allowed_origin: "https://beta.proxy-smart.com"
     healthcheck:
