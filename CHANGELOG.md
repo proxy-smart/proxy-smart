@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21
+
+### 🐛 Bug Fixes
+
+- **beta**: give HAPI the base address the proxy knows
+
+
 ## [0.9.22-alpha.202612211707.3fbd443ed] - 2026-12-21
 
 ### ✨ Features
