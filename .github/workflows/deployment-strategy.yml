@@ -51,7 +51,7 @@ permissions:
 
 jobs:
   deploy-beta:
-    name: Deploy Beta (VPS)
+    name: Deploy Beta
     if: inputs.deployment_stage == 'beta'
     uses: ./.github/workflows/deploy-beta.yml
     with:
@@ -103,7 +103,7 @@ jobs:
               echo "deployment_target=${{ needs.deploy-beta.outputs.deployment_target }}" >> $GITHUB_OUTPUT
             else
               echo "deployment_status=$BETA_RESULT" >> $GITHUB_OUTPUT
-              echo "deployment_target=vps" >> $GITHUB_OUTPUT
+              echo "deployment_target=${{ needs.deploy-beta.outputs.deployment_target || 'vps' }}" >> $GITHUB_OUTPUT
             fi
             
           elif [ "${{ inputs.deployment_stage }}" = "production" ]; then
