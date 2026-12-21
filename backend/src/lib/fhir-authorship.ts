@@ -6,6 +6,7 @@ import type { Reference } from 'fhir/r4'
 import { importPKCS8, importSPKI, jwtVerify, SignJWT, type CryptoKey } from 'jose'
 import { getFhirUserResourceType } from '@proxy-smart/auth'
 import { parseFhirReference, referenceTarget } from '@proxy-smart/guards'
+import { PRODUCT } from '@proxy-smart/site-kit'
 import { AddedByProvenanceClass, NamingSystemRegistry } from '@proxy-smart/consent-fhir'
 import { getAddedByActivityVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-AddedByActivityVS'
 import { getAddedByAgentTypeVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-AddedByAgentTypeVS'
@@ -154,7 +155,7 @@ export async function addedByProvenance(record: CreatedRecord, actor: string, wh
     signature: [{
       type: [{ ...getAddedBySignatureTypeVSConcept('1.2.840.10065.1.12.1.14') }],
       when: recorded,
-      who: { identifier: { system: ADDED_BY['signature.who.identifier.system'], value: config.baseUrl }, display: 'Proxy Smart' },
+      who: { identifier: { system: ADDED_BY['signature.who.identifier.system'], value: config.baseUrl }, display: PRODUCT.name },
       sigFormat: ADDED_BY['signature.sigFormat'],
       data: Buffer.from(jws).toString('base64'),
     }],
