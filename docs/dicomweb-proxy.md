@@ -144,6 +144,28 @@ Upload test DICOM files via the Orthanc web UI at `http://localhost:8042` or usi
 storescu localhost 4242 path/to/dicom/files/
 ```
 
+### Sample studies
+
+`scripts/seed/fhir-seed-bundle.json` declares these ImagingStudies on `Endpoint/env-default`, and the beta deploy uploads their instances to its Orthanc:
+
+| Patient | ImagingStudy | Modality | Series / instances | Instances from |
+|---|---|---|---|---|
+| Jonas Berger (`jonas-berger`) | `max-ct-chest` | CT | 1 / 1 | `scripts/seed/dicom/CTImage.dcm` |
+| Sam Example (`sam-example`, MRN `SEXAMPLE01`) | `syn-sam-mr-brain-2025-v2` | MR | 2 / 42 | Connectathon dataset |
+| Sam Example (`sam-example`) | `syn-sam-chest-pa-2025` | CR | 1 / 1 | Connectathon dataset |
+
+`test-ct-chest-lidc` on `test-patient` is declared without instances.
+
+Sam's studies, reports and orders come from the synthetic dataset of the SMART Imaging Access connectathon, under Apache-2.0 (see `scripts/seed/NOTICE`). Its instances are not committed. `backend/scripts/fetch-dicom-datasets.ts` downloads the archive pinned in `scripts/seed/dicom-datasets.json`, checks its SHA-256, checks that every instance carries the Study Instance UID, series and instance count its ImagingStudy declares, and stages them for `scripts/seed/seed-dicom.sh`. When the download fails it warns and stages nothing. In the development realm, `sam` signs in as `Patient/sam-example`.
+
+To load all of them into the development Orthanc (set `ORTHANC_PASSWORD`, and `ORTHANC_USERNAME` when it is not `orthanc`, if Orthanc requires authentication):
+
+```bash
+bun backend/scripts/fetch-dicom-datasets.ts /tmp/dicom-seed
+bash scripts/seed/seed-dicom.sh http://localhost:8042 /tmp/dicom-seed
+bash scripts/seed/seed-dicom.sh http://localhost:8042
+```
+
 ## SMART Imaging Access
 
 The proxy follows [SMART Imaging Access](https://build.fhir.org/ig/argonautproject/smart-imaging/), an Argonaut draft (0.1.0) in which one SMART token covers clinical FHIR, ImagingStudy search and image retrieval.

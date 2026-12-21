@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { studyUidsOf } from '../dicomweb-access'
+import { studyUidsOf } from '../dicom-uid'
 import { logger } from '../logger'
 import { upstreamFetch, type UpstreamFetch } from '../upstream-fetch'
 import { screenSharedPatientAnswer } from './patient-scope'
