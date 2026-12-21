@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.22-beta.202612200139.bb5110b88] - 2026-12-21
+
+### 📦 Other Changes
+
+- Make the beta deploy target selectable: the VPS, or AWS through the infrastructure workflow
+
+
 ## [0.9.14-alpha.202612162102.97acab198] - 2026-12-16
 
 ### 🔧 Maintenance
