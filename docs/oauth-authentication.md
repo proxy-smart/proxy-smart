@@ -64,6 +64,8 @@ Every discovery document advertises only what works through the proxy: the proxy
 |---|---|
 | `POST /auth/register` | RFC 7591 Dynamic Client Registration |
 
+A registration gets the requested scopes that the registration settings' allowed scopes cover, either listed as they are or through a wildcard of the same context with at least the requested permissions: `patient/*.rs` covers `patient/ImagingStudy.rs` and `patient/Patient.r`, but not `patient/Observation.c`. `system/` scopes are granted only while backend services may register. As RFC 7591 allows, the `scope` in the `201` response is what was granted, and each refused scope is logged with the new client id. A granted scope that Keycloak does not yet hold as a client scope is created when its resource type is `*` or one a configured FHIR server declares, and every granted scope is attached to the client as optional.
+
 ## Authorization Flow Details
 
 ### SMART App Launch

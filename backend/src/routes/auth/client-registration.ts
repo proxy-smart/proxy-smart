@@ -101,7 +101,8 @@ export const clientRegistrationRoutes = new Elysia({ tags: ['authentication'] })
         }
       }
       
-      const vetting = await vetRegistration(body, settings)
+      const clientId = `smart_app_${crypto.randomUUID()}`
+      const vetting = await vetRegistration(body, settings, clientId)
       if (!vetting.ok) {
         set.status = 400
         return { error: vetting.error, error_description: vetting.error_description }
@@ -110,7 +111,6 @@ export const clientRegistrationRoutes = new Elysia({ tags: ['authentication'] })
       const isConfidential = kind !== 'public'
       const isBackendService = kind === 'backend-service'
 
-      const clientId = `smart_app_${crypto.randomUUID()}`
       // RFC 7592 token, generated first so its hash goes in with the initial attributes.
       const registrationAccessToken = generateRegistrationAccessToken()
 
