@@ -1615,6 +1615,15 @@
       "checked": false
     },
     {
+      "name": "BUILD_VERSION",
+      "value": "",
+      "info": "Release version the image was built as, reported instead of the base version in package.json. Values that are not a semantic version are ignored. Set by the platform or build, not by an operator.",
+      "example": "0.9.23-beta.202612220033.37b938656",
+      "range": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+      "link": "docs/environment-variables.md#build-metadata",
+      "checked": false
+    },
+    {
       "name": "GITHUB_SHA",
       "value": "",
       "info": "Commit SHA provided by GitHub Actions, used as the build commit when BUILD_SHA is unset. Values that are not a 7 to 40 character hex string are ignored. Set by the platform or build, not by an operator.",

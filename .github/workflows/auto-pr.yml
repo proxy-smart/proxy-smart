@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Max Health Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+name: Auto PR
+
+# Keeps the standing promotion pull requests open: develop → test and test → main.
+# Alpha Release merges the first one once its head has an alpha release; the second is merged by hand.
+
+on:
+  push:
+    branches: [develop, test]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: auto-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  develop-to-test:
+    if: github.ref == 'refs/heads/develop'
+    uses: max-network/.github/.github/workflows/auto-pr.yml@main
+    with:
+      head-branch: develop
+      base-branch: test
+      title: "🧪 Promote develop → test"
+      note: "Alpha Release merges this once the head commit has its alpha release. Merging releases beta and deploys it."
+      refresh-body: true
+    secrets: inherit
+
+  test-to-main:
+    if: github.ref == 'refs/heads/test'
+    uses: max-network/.github/.github/workflows/auto-pr.yml@main
+    with:
+      head-branch: test
+      base-branch: main
+      title: "🚀 Promote test → main"
+      note: "Merging releases production: tag, packages, images and the infrastructure version pull request."
+      refresh-body: true
+    secrets: inherit

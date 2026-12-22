@@ -123,8 +123,7 @@ jobs:
     name: SMART ${{ inputs.test_suite || 'STU2.2' }} Compliance (${{ inputs.test_stage || (startsWith(github.ref, 'refs/heads/dev/') || startsWith(github.ref, 'refs/heads/develop/')) && 'dev' || github.ref == 'refs/heads/develop' && 'alpha' || github.ref == 'refs/heads/test' && 'beta' || github.ref == 'refs/heads/main' && 'production' || 'dev' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Skip bot/releaser version-bump commits to avoid duplicate runs
-    if: ${{ !cancelled() && needs.verified.outputs.verified != 'true' && (github.event_name != 'push' || (!contains(github.event.head_commit.message, '🔄 Update version') && !contains(github.event.head_commit.message, '🤖 Update client APIs') && !contains(github.event.head_commit.message, 'proxy-smart-releaser'))) }}
+    if: ${{ !cancelled() && needs.verified.outputs.verified != 'true' }}
     
     outputs:
       passed: ${{ steps.inferno-tests.outputs.passed }}

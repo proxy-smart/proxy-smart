@@ -33,14 +33,10 @@ concurrency:
 jobs:
   beta-release:
     name: Beta Release
-    # Only run if the last commit is not a release commit to avoid infinite loops
-    if: ${{ !contains(github.event.head_commit.message, '🔄 Update version') && !contains(github.event.head_commit.message, '🤖 Update client APIs') && !contains(github.event.head_commit.message, 'Beta release') && !contains(github.event.head_commit.message, '🚀') && !contains(github.event.head_commit.message, 'proxy-smart-releaser') }}
     uses: ./.github/workflows/release-orchestrator.yml
     with:
       release_type: 'beta'
       source_branch: 'test'
-      target_branch: 'test'
-      should_bump_version: true
       is_prerelease: true
     secrets: inherit
 
@@ -76,62 +72,3 @@ jobs:
     with:
       target: ${{ needs.deploy-beta.outputs.app_url }}
       ref: ${{ needs.beta-release.outputs.commit }}
-
-  # After beta version bump on test, absorb into develop so the next
-  # develop→test PR is conflict-free on package.json version fields.
-  absorb-version-into-develop:
-    name: Absorb test version into develop
-    needs: [beta-release]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Generate token
-        id: generate_token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-
-      - uses: actions/checkout@v7
-        with:
-          ref: develop
-          fetch-depth: 0
-          token: ${{ steps.generate_token.outputs.token }}
-
-      - name: Check if develop is behind test
-        id: check
-        run: |
-          git fetch origin test
-          BEHIND=$(git rev-list --count HEAD..origin/test)
-          echo "commits_behind=$BEHIND" >> $GITHUB_OUTPUT
-          echo "Develop is $BEHIND commits behind test"
-
-      - name: Absorb test versions into develop
-        if: steps.check.outputs.commits_behind != '0'
-        run: |
-          echo "::group::Absorb test version bump"
-          git config user.name "proxy-smart-releaser[bot]"
-          git config user.email "proxy-smart-releaser[bot]@users.noreply.github.com"
-
-          # Merge test into develop, keeping develop's version values
-          bash .github/scripts/merge-ours.sh origin/test "chore: absorb test version bump [proxy-smart-releaser]"
-
-          # Push with retry (develop may have moved while we were running)
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/develop)" ]; then
-            for i in 1 2 3; do
-              if git push origin develop 2>/dev/null; then
-                echo "✅ Absorbed test version bump into develop"
-                break
-              fi
-              echo "Push attempt $i/3 failed, pulling latest develop..."
-              git fetch origin develop
-              bash .github/scripts/merge-ours.sh origin/develop "chore: merge latest develop [proxy-smart-releaser]"
-              if [ $i -eq 3 ]; then
-                echo "⚠️ All push attempts failed — absorb will be retried by pr-to-test"
-              fi
-            done
-          else
-            echo "✅ Already up-to-date with test"
-          fi
-          echo "::endgroup::"
-        env:
-          GH_TOKEN: ${{ steps.generate_token.outputs.token }}
