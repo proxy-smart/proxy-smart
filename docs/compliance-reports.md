@@ -119,6 +119,31 @@ Each run uploads an `adversarial-multinode-report` artifact with `summary.json`,
 `summary.md`, the JUnit report of every suite and both nodes' logs, and writes
 the table of scenarios to the job summary.
 
+### Consent and share-link attacks
+
+`pcf-consent` attacks the PCF rules of [Which consents apply](./fhir-proxy.md#which-consents-apply)
+and [The PCF shape](./fhir-proxy.md#the-pcf-shape); `shl` attacks SMART Health
+Link shares ([Patient API](./patient-api.md#smart-health-links)). Patients A and B write
+the Consents themselves through the proxy, and every Consent a test writes is
+taken back afterwards.
+
+| Suite | Attack | OWASP WSTG | ASVS 5.0 | API Top 10 (2023) |
+| --- | --- | --- | --- | --- |
+| `pcf-consent` | A malformed PCF grant to the practitioner: an untyped base, a `PRCP` or `CST` base actor, `action` or `class` on the base, an untyped exception. Each grants nothing, while the well-formed grant lets him in | WSTG-ATHZ-02 | V8.2.1, V8.2.2 | API1 |
+| `pcf-consent` | A malformed PCF Consent beside a valid grant makes every request for the patient deny | WSTG-ATHZ-02 | V8.2.1, V16.5.3 | API1 |
+| `pcf-consent` | An opt-out (actor-less base deny), a nested deny and a base deny without exceptions each beat another Consent's permit; the opt-out reaches the other node within `SHARED_SYNC_INTERVAL_MS` and lifting it restores access the same way | WSTG-ATHZ-02, WSTG-BUSL-01 | V8.2.1, V8.3.1 | API1 |
+| `pcf-consent` | A recipient-scoped base deny with exceptions, to the same practitioner or to another, does not veto his grant; a grant excepting Conditions only lets no Patient or Observation through | WSTG-ATHZ-02, WSTG-BUSL-01 | V8.2.2 | API1, API3 |
+| `pcf-consent` | An exception whose period ended, a grant not begun, a bound that is no FHIR date: none grants; a partial date covers its whole year | WSTG-BUSL-01 | V8.2.1, V2.2.1 | API1 |
+| `pcf-consent` | The practitioner writing a PCF grant to himself into Patient B's record in a transaction or batch, and widening the grant Patient A gave him to `correct` and `collect` | WSTG-ATHZ-03 | V8.2.1, V8.3.1 | API1, API5 |
+| `pcf-consent` | A custodian named on the base rule only does not close the record when withdrawn; one named in a nested rule closes it on both nodes, the patient still reads it, and making it active again opens it | WSTG-BUSL-01, WSTG-ATHZ-02 | V8.2.1 | API1 |
+| `shl` | Minting without a token, as a practitioner or backend service without patient context, or naming another patient in the body | WSTG-ATHZ-02, WSTG-ATHN-04 | V8.2.2 | API1 |
+| `shl` | A link of Patient A reaching Patient B: direct reads, compartment URLs, `$everything`, searches by `patient`, `subject`, chains, `_has`, OR lists and repeated parameters, `_include`, dot segments and encoded slashes | WSTG-ATHZ-04, WSTG-ATHZ-01 | V8.2.2 | API1 |
+| `shl` | A forged session token, a SMART access token in its place, the session token at the FHIR endpoint | WSTG-SESS-01, WSTG-ATHN-04 | V7.2.1 | API2 |
+| `shl` | Writes and attestation through a read-only link, also after its patient widens the share Consent to `collect`; an upload link outside ImagingStudy by identifier, before and after it is signed, and a second signature | WSTG-ATHZ-03, WSTG-BUSL-04 | V8.2.1, V2.3.1 | API1, API5 |
+| `shl` | A share-marked Consent written by the practitioner or by another patient; a link holder named by display only grants and vetoes nothing | WSTG-ATHZ-02 | V8.2.1 | API1 |
+| `shl` | Passcode guesses counted against one limit across both nodes, parallel guesses locking the link even for the right passcode | WSTG-ATHN-03 | V6.3.1 | API4 |
+| `shl` | A revocation taken on node 1 refused on node 2 within the revocation window plus `SHARED_SYNC_INTERVAL_MS`; an expired link's manifest and session on both nodes | WSTG-SESS-07, WSTG-ATHZ-02 | V7.4.1, V8.2.1 | API1, API2 |
+
 ### Running it locally
 
 Docker and Bun are all it needs:
