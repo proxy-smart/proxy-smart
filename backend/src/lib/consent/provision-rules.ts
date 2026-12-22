@@ -234,8 +234,7 @@ export function isPcfProvision(rule: ConsentProvision): boolean {
     && (rule.provision ?? []).every((child) => child.type !== undefined)
 }
 
-/** How a Consent's rule tree reads whatever its shape; the engine applies it only to PCF Consents, the PCF mapper to stored ones. */
-export function ruleTreeRuling(consent: ConsentR4, request: ConsentRequest, now: number = Date.now()): ConsentRuling | null {
+function ruleTreeRuling(consent: ConsentR4, request: ConsentRequest, now: number = Date.now()): ConsentRuling | null {
   if (consent.status !== 'active' || !consent.provision) return null
   return ruleOutcome(consent.provision, request, now, undefined, { nested: false, named: false, narrowed: false, perRecord: false })
 }
@@ -256,7 +255,7 @@ export function consentRuling(consent: FhirConsent, request: ConsentRequest, now
 const RULING_PRECEDENCE: readonly ConsentRuling[] = ['deny', 'per-record', 'permit']
 
 /** Among several rulings any deny wins, then a per-record ruling, then a permit. */
-export function strongestRuling(rulings: readonly (ConsentRuling | null)[]): ConsentRuling | null {
+function strongestRuling(rulings: readonly (ConsentRuling | null)[]): ConsentRuling | null {
   return RULING_PRECEDENCE.find((ruling) => rulings.includes(ruling)) ?? null
 }
 
