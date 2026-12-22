@@ -5,6 +5,7 @@ import { join } from 'path'
 import { readFileSync } from 'fs'
 import { isRecord, optionalString } from '@proxy-smart/guards'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from '../helpers/realm-exports'
+import { dicomStudyUidsOf } from '../../src/lib/dicom-uid'
 
 export const REPO_ROOT = join(import.meta.dir, '..', '..', '..')
 export const REALM = 'proxy-smart'
@@ -88,4 +89,43 @@ export function backendClientKey(): PrivateJwk {
   const kid = key ? optionalString(key.kid) : undefined
   if (!key || !kid) throw new Error('testing/dev/backend-services-private-jwks.json holds no key with a kid')
   return { kid, jwk: key }
+}
+
+/** The second FHIR server runs the same software, so it gets the suffixed id; the stack seeds it without Consents. */
+export const SECOND_FHIR_SERVER = 'hapi-fhir-server-1'
+/** The DICOM server the nodes configure from DICOMWEB_BASE_URL. */
+export const DICOM_SERVER = 'env-default'
+/** ImagingStudy search-only and read-only scopes, which the stack adds to the public client. */
+export const IMAGING_SCOPES = ['patient/ImagingStudy.s', 'patient/ImagingStudy.r']
+export const ORTHANC_USER = { username: 'orthanc', password: 'adversarial-orthanc' }
+/** Patient B's seeded study, whose instances the stack uploads; Patient A's is declared without instances. */
+export const STUDY_B = 'max-ct-chest'
+export const STUDY_A = 'test-ct-chest-lidc'
+
+/** A second realm imported from the dev realm export, served on the nodes under another host name. */
+export const TENANT = { realm: 'adversarial-tenant', host: '127.0.0.1' }
+/** A user only the tenant realm has. */
+export const TENANT_ONLY_USER = { username: 'adversarial-tenant-only', password: 'Adv3rsarial!Tenant-Only' }
+
+export function seedBundle(): Record<string, unknown> {
+  const bundle: unknown = JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'seed', 'fhir-seed-bundle.json'), 'utf8'))
+  if (!isRecord(bundle)) throw new Error('scripts/seed/fhir-seed-bundle.json is not a Bundle')
+  return bundle
+}
+
+/** The Study Instance UID a seeded ImagingStudy names. */
+export function seededStudyUid(imagingStudyId: string): string {
+  const { entry } = seedBundle()
+  const resource = (Array.isArray(entry) ? entry : []).map((item) => (isRecord(item) ? item.resource : undefined))
+    .find((r) => isRecord(r) && r.resourceType === 'ImagingStudy' && r.id === imagingStudyId)
+  const [uid] = dicomStudyUidsOf(resource)
+  if (!uid) throw new Error(`the seed bundle holds no ImagingStudy ${imagingStudyId} with a DICOM study UID`)
+  return uid
+}
+
+/** The same node reached under the tenant's host name. */
+export function onTenant(node: string): string {
+  const url = new URL(node)
+  url.hostname = TENANT.host
+  return url.origin
 }

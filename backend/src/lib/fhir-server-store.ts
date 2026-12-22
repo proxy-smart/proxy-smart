@@ -54,9 +54,9 @@ function persistedIdentifierFor(url: string): string | undefined {
   return undefined
 }
 
-function uniqueIdentifier(base: string): string {
+function uniqueIdentifier(base: string, taken: (candidate: string) => boolean = (candidate) => !!registry().store.getServerByName(candidate)): string {
   let candidate = base
-  for (let n = 1; registry().store.getServerByName(candidate); n++) candidate = `${base}-${n}`
+  for (let n = 1; taken(candidate); n++) candidate = `${base}-${n}`
   return candidate
 }
 
@@ -149,7 +149,7 @@ class FHIRServerStore {
         const serverUrl = config.fhir.serverBases[i]
         try {
           const metadata = await getFHIRServerInfo(serverUrl)
-          const identifier = persistedIdentifierFor(serverUrl) ?? getServerIdentifier(metadata, serverUrl, i)
+          const identifier = persistedIdentifierFor(serverUrl) ?? uniqueIdentifier(getServerIdentifier(metadata, serverUrl, i), (candidate) => serverInfos.has(candidate))
           const serverInfo: FHIRServerInfo = {
             ...named(undefined, metadata, `Server ${i + 1}`),
             url: serverUrl,
