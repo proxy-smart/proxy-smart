@@ -34,3 +34,10 @@ path = ["scripts/seed/fhir-seed-bundle.json"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["Max Health Inc.", "jmandel/smart-imaging-proxy contributors"]
 SPDX-License-Identifier = "(AGPL-3.0-or-later OR LicenseRef-Commercial) AND Apache-2.0"
+
+# Example Consents from IHE ITI Privacy Consent on FHIR (PCF) 1.1.0 (package ihe.iti.pcf), unchanged.
+[[annotations]]
+path = ["backend/test/fixtures/ihe-pcf/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "IHE International, Inc."
+SPDX-License-Identifier = "CC-BY-4.0"

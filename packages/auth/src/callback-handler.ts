@@ -38,7 +38,7 @@ export interface CallbackHandlerDeps extends LaunchStepDeps {
    * Optional hook to auto-resolve the patient before showing the picker.
    * Called when the picker gate would fire. If it returns a patient ID
    * (e.g. because fhirUser is "Patient/123"), the picker is skipped. The hook may record
-   * fhirUser, userSub and identityUnresolved on the session it is given; they are persisted.
+   * fhirUser with its fhirUserSub, userSub and identityUnresolved on the session it is given; they are persisted.
    */
   autoResolvePatient?: (session: LaunchSession, params: CallbackParams) => Promise<string | null>
   /** Path for the identity picker page (default: "/patient-picker/?choose=identity") */
@@ -185,6 +185,7 @@ export async function handleCallback(
       const autoPatient = await deps.autoResolvePatient(session, params)
       await store.update(sessionKey, {
         ...(session.fhirUser !== undefined && { fhirUser: session.fhirUser }),
+        ...(session.fhirUserSub !== undefined && { fhirUserSub: session.fhirUserSub }),
         ...(session.userSub !== undefined && { userSub: session.userSub }),
         ...(session.identityUnresolved !== undefined && { identityUnresolved: session.identityUnresolved }),
       })

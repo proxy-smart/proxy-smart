@@ -21,7 +21,6 @@ build/
 .gitignore
 .gitattributes
 .github/
-.githooks/
 
 # Documentation (keep docs/ for VitePress, keep prompts/ for AI)
 docs/.vitepress/cache/

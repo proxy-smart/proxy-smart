@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 """
 Generate AI-powered changelog from commit messages.
-Called by update-changelog.yml and release-orchestrator.yml workflows.
+Called by the release-orchestrator.yml workflow.
 
 Strategy:
 1. Get commit SHAs in the release range
@@ -11,87 +11,12 @@ Strategy:
 3. Feed them to OpenAI to generate a grouped changelog
 """
 
-import json
 import os
 import subprocess
 import sys
 
 
 MAX_BODY_CHARS = 400
-
-
-def is_stable_release(version: str) -> bool:
-    """Check if version is a stable release (no alpha/beta/rc)."""
-    return not any(pre in version.lower() for pre in ["alpha", "beta", "rc"])
-
-
-def get_base_version(version: str) -> str:
-    """Extract base version (e.g., '1.0.0' from '1.0.0-alpha.123')."""
-    return version.split("-")[0].split("+")[0]
-
-
-def get_commit_range(current_version: str, target_branch: str = "beta") -> tuple[list[str], str]:
-    """
-    Get commit SHAs in the release range.
-    Returns (list of SHAs, description).
-    """
-    try:
-        result = subprocess.run(
-            ["git", "tag", "-l", "v*", "--sort=-version:refname"],
-            capture_output=True, text=True, check=True,
-        )
-        tags = [tag.strip() for tag in result.stdout.strip().split("\n") if tag.strip()]
-
-        if not tags:
-            print("ℹ️  No previous release tags found, using all commits")
-            result = subprocess.run(
-                ["git", "log", f"origin/{target_branch}", "--pretty=format:%H", "--no-merges"],
-                capture_output=True, text=True, check=True,
-            )
-            shas = [s.strip() for s in result.stdout.strip().split("\n") if s.strip()]
-            return shas, "all commits"
-
-        last_tag = tags[0]
-        print(f"📌 Last release: {last_tag}")
-
-        if is_stable_release(current_version):
-            base_version = get_base_version(current_version)
-            print(f"🎯 Stable release detected: {base_version}")
-
-            last_stable_tag = None
-            for tag in tags:
-                tag_version = tag.lstrip("v")
-                if is_stable_release(tag_version) and get_base_version(tag_version) != base_version:
-                    last_stable_tag = tag
-                    break
-
-            ref_from = last_stable_tag
-            if ref_from:
-                print(f"📚 Accumulating changes from {ref_from} (last stable)")
-                range_spec = f"{ref_from}..origin/{target_branch}"
-            else:
-                print("📚 No previous stable release, accumulating all commits")
-                range_spec = f"origin/{target_branch}"
-
-            result = subprocess.run(
-                ["git", "log", range_spec, "--pretty=format:%H", "--no-merges"],
-                capture_output=True, text=True, check=True,
-            )
-            shas = [s.strip() for s in result.stdout.strip().split("\n") if s.strip()]
-            desc = f"accumulated from {ref_from}" if ref_from else "accumulated (all commits)"
-            return shas, desc
-        else:
-            print(f"🔄 Pre-release detected, showing changes since {last_tag}")
-            result = subprocess.run(
-                ["git", "log", f"{last_tag}..origin/{target_branch}", "--pretty=format:%H", "--no-merges"],
-                capture_output=True, text=True, check=True,
-            )
-            shas = [s.strip() for s in result.stdout.strip().split("\n") if s.strip()]
-            return shas, f"since {last_tag}"
-
-    except Exception as e:
-        print(f"⚠️  Error getting commits: {e}")
-        return [], "error"
 
 
 def commits_since(ref: str) -> list[str]:
@@ -151,26 +76,13 @@ def main():
     pr_title = os.environ.get("PR_TITLE", "")
     pr_body = os.environ.get("PR_BODY", "")
     pr_url = os.environ.get("PR_URL", "")
-    target_branch = os.environ.get("TARGET_BRANCH", "beta")
-
-    # Read version from package.json
-    try:
-        with open("package.json", encoding="utf-8") as f:
-            pkg = json.load(f)
-        current_version = pkg.get("version", "unknown")
-        print(f"📦 Current version: {current_version}")
-    except Exception as e:
-        print(f"⚠️  Could not read version from package.json: {e}")
-        current_version = "unknown"
-
-    # The caller's release type and range win: on main, package.json still carries the
-    # beta version when the production changelog is generated.
-    stable = os.environ.get("RELEASE_TYPE", "") in ("RELEASE", "production") or is_stable_release(current_version)
+    current_version = os.environ.get("RELEASE_VERSION", "") or "unknown"
+    stable = os.environ.get("RELEASE_TYPE", "") in ("RELEASE", "production")
     from_ref = os.environ.get("CHANGELOG_FROM_REF", "")
-    if from_ref:
-        commit_shas, commit_description = commits_since(from_ref), f"since {from_ref}"
-    else:
-        commit_shas, commit_description = get_commit_range(current_version, target_branch)
+    if not from_ref:
+        print("⚠️  CHANGELOG_FROM_REF not set, skipping AI generation")
+        sys.exit(0)
+    commit_shas, commit_description = commits_since(from_ref), f"since {from_ref}"
 
     if not commit_shas:
         print(f"ℹ️  No new commits {commit_description}")
@@ -228,7 +140,7 @@ IMPORTANT RULES:
 4. Group duplicate/similar fixes together
 5. Be concise - combine related changes into single bullets
 6. Focus on user-facing or developer-relevant changes only
-{"7. For stable releases: Group and summarize all major features/fixes from pre-releases" if is_stable_release(current_version) else ""}
+{"7. For stable releases: Group and summarize all major features/fixes from pre-releases" if stable else ""}
 
 If NO meaningful changes are found (only "update" commits), output:
 "- 🔧 Chores & Improvements: Internal updates and maintenance"

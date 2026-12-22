@@ -92,10 +92,11 @@ RUN bun run docs:build
 FROM base AS backend
 WORKDIR /app
 
-# The commit this image was built from, so the running server can name its own source for
-# the AGPL offer without the repository carrying a stamped version.
+# The commit and release version this image was built as; the repository carries only the base version.
 ARG BUILD_SHA=""
 ENV BUILD_SHA=$BUILD_SHA
+ARG BUILD_VERSION=""
+ENV BUILD_VERSION=$BUILD_VERSION
 
 # Minimal runtime dependencies, with the base image's packages brought up to the distribution's security updates
 RUN apt-get update -qq && \

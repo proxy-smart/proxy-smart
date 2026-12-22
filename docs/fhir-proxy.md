@@ -139,7 +139,24 @@ A rule applies when its `period`, `class` (resource type), `action` and `actor` 
 - A date-only or partial `period` bound covers its whole day, month or year. A bound that is not a valid FHIR date makes the Consent deny.
 - `action` is matched by code, as the Consent IG's `ConsentReadActionVS`, `ConsentAddActionVS` and `ConsentChangeActionVS` define them. `access`, `use`, `disclose` and `correct` cover reads (including searches and operations). `collect` and `correct` cover adding a record (`POST`). Only `correct` covers changing or deleting one (`PUT`, `PATCH`, `DELETE`), with one exception: a grant to add also covers changing a record the requester added themselves, as the signed added-by Provenance the proxy keeps for every created record shows. That lets a viewer finish an upload it started. A rule without `action` covers all three.
 - A rule limited by `class` does not grant a request whose resource type cannot be determined, but a deny limited by `class` still applies to it.
-- Nested `provision.provision` rules are exceptions to their parent. The root rule should leave `type` out, as R4 intends, so the nested rules decide; the Consent IG's `mhc-provision-type` invariant requires it. A root that still carries a `type` is read as before.
+- Nested `provision.provision` rules are exceptions to their parent.
+
+#### The PCF shape
+
+The Consent IG (`@proxy-smart/consent-fhir` 0.8.0 and later) builds on IHE ITI Privacy Consent on FHIR (PCF) 1.1.0 Intermediate. Its base rule states a `type`, the default decision for the Consent's scope, and its `actor` (role `IRCP`, information recipient) and `period` narrow that scope. PCF allows no `action` or `class` on the base rule, so a grant states them on its nested rules, the exceptions, together with their own `period`, `data`, `dataPeriod` and `purpose`. A grant to one recipient therefore reads as "deny this recipient, except what the nested permits allow":
+
+```json
+{
+  "type": "deny",
+  "actor": [{ "role": { "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType", "code": "IRCP" }] }, "reference": { "reference": "Practitioner/dr-123" } }],
+  "period": { "start": "2026-12-21", "end": "2027-12-21" },
+  "provision": [{ "type": "permit", "action": [{ "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/consentaction", "code": "access" }] }], "class": [{ "system": "http://hl7.org/fhir/resource-types", "code": "Observation" }] }]
+}
+```
+
+Such a base deny, scoped to its recipients and carrying exceptions, only bounds its own grant: what its exceptions do not permit, that Consent grants nothing, and it does not overrule another Consent's permit to the same recipient. A base deny with no exceptions is a refusal of its recipients, and a base deny with no actor, as in PCF's opt-out, refuses everyone; both overrule any permit. A nested deny overrules any permit too.
+
+Consents written before PCF, with an untyped base rule carrying `actor`, `action` and `class` above a nested permit, are still read as before and decide the same way.
 
 #### Supported provision elements
 
@@ -161,7 +178,7 @@ A permit nested beneath a rule narrowed by `purpose`, `securityLabel` or `code` 
 
 A permit needs an actor naming the requester somewhere on the path to it, so **a provision with no actor grants nothing.** An actor carrying only a `display` and no reference -- as an SHL mirror does -- likewise grants no FHIR access. A deny needs no actor: an actor-less deny applies to everyone.
 
-Among a patient's Consents, any applicable deny wins over any permit, whatever their order. A Consent in a shape other than R4 (a list of provisions, a top-level `decision`, or R3 `except`) denies.
+Among a patient's Consents, any applicable deny wins over any permit, whatever their order, except a PCF base deny that only bounds its own grant (see [The PCF shape](#the-pcf-shape)). A Consent in a shape other than R4 (a list of provisions, a top-level `decision`, or R3 `except`) denies.
 
 #### Self-access
 
@@ -173,7 +190,7 @@ Self-access answers only *whether the patient consented*. It does not decide *wh
 
 #### Closed records
 
-A Consent whose `provision.actor` carries the role `http://terminology.hl7.org/CodeSystem/v3-ParticipationType#CST` (custodian) is the consent a record is held on. When a patient has such Consents and none is `active` any more, they withdrew it, and the proxy treats the record as closed. A patient with no custodian Consent is not governed by this rule.
+A Consent with a provision whose `actor` carries the role `http://terminology.hl7.org/CodeSystem/v3-ParticipationType#CST` (custodian, the Consent IG's `ConsentCustodianRoleVS`) is the consent a record is held on. PCF fixes the base rule's actor role to `IRCP`, so a PCF Consent names the custodian in a nested provision, for example `{ "type": "permit", "actor": [IRCP Organization/x], "provision": [{ "type": "permit", "actor": [CST Organization/x] }] }`; a Consent written before PCF names it on the base rule, and both count. When a patient has such Consents and none is `active` any more, they withdrew it, and the proxy treats the record as closed. A patient with no custodian Consent is not governed by this rule.
 
 A closed record stays where it is, but:
 

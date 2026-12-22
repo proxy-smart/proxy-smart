@@ -148,7 +148,7 @@ describe('token introspection conformance', () => {
 
     it('keeps the signed-in identity for access control without handing it to an app that did not ask for fhirUser', async () => {
       issuedScope = 'launch/patient patient/ImagingStudy.rs'
-      const issued = await issueWith('code-unnamed', { patient: 'Patient/p-1', fhirUser: 'Patient/p-1', userSub: 'u1' }, 'at-unnamed')
+      const issued = await issueWith('code-unnamed', { patient: 'Patient/p-1', fhirUser: 'Patient/p-1', fhirUserSub: 'u1' }, 'at-unnamed')
       expect(issued.fhirUser).toBeUndefined()
 
       const data = await introspectJti('at-unnamed')
@@ -159,7 +159,7 @@ describe('token introspection conformance', () => {
 
     it('keeps no identity a launch session recorded for a different account', async () => {
       issuedScope = 'launch/patient patient/ImagingStudy.rs'
-      await issueWith('code-other', { patient: 'Patient/p-1', fhirUser: 'Patient/p-1', userSub: 'someone-else' }, 'at-other')
+      await issueWith('code-other', { patient: 'Patient/p-1', fhirUser: 'Patient/p-1', fhirUserSub: 'someone-else', userSub: 'u1' }, 'at-other')
 
       expect(await issuedFhirUserOf({ jti: 'at-other', azp: CLIENT_ID })).toBeUndefined()
     })

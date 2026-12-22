@@ -376,6 +376,36 @@ describe('isProxyRoot', () => {
   })
 })
 
+describe('resolveClientHomeUrl for apps the proxy serves and loopback dev URLs', () => {
+  const PROXY = 'https://proxy.example.com'
+
+  test('an app served under a proxy path is its own home', async () => {
+    expect(
+      resolveClientHomeUrl({
+        redirectUris: [`${PROXY}/apps/consent/*`, `${PROXY}/auth/smart-callback`],
+        proxyBaseUrl: PROXY,
+      }),
+    ).toBe(`${PROXY}/apps/consent/`)
+  })
+
+  test('an exact redirect on the proxy host is still a callback, not a home', async () => {
+    expect(resolveClientHomeUrl({ redirectUris: [`${PROXY}/apps/consent/callback`], proxyBaseUrl: PROXY })).toBeUndefined()
+  })
+
+  test('a loopback redirect is no home for a deployment reached over the network', async () => {
+    expect(
+      resolveClientHomeUrl({ redirectUris: ['http://localhost:5174/*', 'https://app.example.com/*'], proxyBaseUrl: PROXY }),
+    ).toBe('https://app.example.com')
+    expect(resolveClientHomeUrl({ launchUrl: 'http://localhost:5174/', proxyBaseUrl: PROXY })).toBeUndefined()
+  })
+
+  test('a loopback redirect stays the home of a deployment that is itself on loopback', async () => {
+    expect(
+      resolveClientHomeUrl({ redirectUris: ['http://localhost:5174/*'], proxyBaseUrl: 'http://localhost:8445' }),
+    ).toBe('http://localhost:5174')
+  })
+})
+
 describe('resolveClientHomeUrl with a public site URL', () => {
   test('skips a redirect origin that is the proxy site root', async () => {
     expect(

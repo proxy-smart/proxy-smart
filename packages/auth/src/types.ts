@@ -50,8 +50,10 @@ export interface LaunchSession {
   aud?: string
   /** RFC 8707 resources named besides `aud`; a refresh may ask for a token to any of them. */
   resources?: string[]
-  /** Populated after the IdP callback */
+  /** The signed-in account, kept until the code leaves for the client so /auth/logout can end a failed launch. */
   userSub?: string
+  /** The account `fhirUser` was recorded for; the token endpoint applies that identity only to a token for it. */
+  fhirUserSub?: string
   /** The user has yet to approve this client for this resource and scope; the code waits for it. */
   needsConsent?: boolean
   /** Who approves, so the approval can be remembered; absent when the callback could not identify the user. */

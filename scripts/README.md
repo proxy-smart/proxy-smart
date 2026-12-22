@@ -4,9 +4,9 @@ Utility scripts for the Proxy Smart project.
 
 ## Build & Deployment
 
-- `version.js` - Version management utilities
+- `version.js` - Sets, bumps and checks the base version of the lockstep manifests
+- `release-version.ts` - Stamps the release version of a build (`bun scripts/release-version.ts <alpha|beta|RELEASE>`)
 - `copy-ui-dist.js` - Copies UI build to backend public folder
-- `setup-hooks.js` - Git hooks setup
 
 ## Development
 

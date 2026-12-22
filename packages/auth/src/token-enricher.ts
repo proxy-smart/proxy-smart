@@ -76,8 +76,7 @@ function identityChosenFor(tokenFhirUser: string | undefined, sessionFhirUser: s
 function identityIssuedFor(tokenPayload: TokenPayload, session: LaunchSession): string | undefined {
   const chosen = identityChosenFor(tokenPayload.fhirUser, session.fhirUser)
   if (chosen || tokenPayload.fhirUser || !session.fhirUser) return chosen
-  const account = session.launchSub ?? session.userSub
-  return account !== undefined && account === tokenPayload.sub ? session.fhirUser : undefined
+  return session.fhirUserSub !== undefined && session.fhirUserSub === tokenPayload.sub ? session.fhirUser : undefined
 }
 
 /**

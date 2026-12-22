@@ -39,9 +39,14 @@ export function invalidateRecordCustody(patientId?: string): void {
   custody.deleteInEveryTenant((key) => !patientId || key.endsWith(`|${patientId}`))
 }
 
+function provisionsOf(node: Record<string, unknown>): Record<string, unknown>[] {
+  const provisions = Array.isArray(node.provision) ? node.provision : [node.provision]
+  return provisions.filter(isRecord).flatMap((provision) => [provision, ...provisionsOf(provision)])
+}
+
+/** PCF fixes the base actor's role to IRCP, so the custodian is named in a nested provision; older consents name it at the base. */
 function isCustodianConsent(consent: Record<string, unknown>): boolean {
-  const provisions = Array.isArray(consent.provision) ? consent.provision : [consent.provision]
-  return provisions.some((provision) => isRecord(provision) && Array.isArray(provision.actor) && provision.actor.some((actor) =>
+  return provisionsOf(consent).some((provision) => Array.isArray(provision.actor) && provision.actor.some((actor) =>
     isRecord(actor) && isRecord(actor.role) && Array.isArray(actor.role.coding) && actor.role.coding.some((coding) =>
       isRecord(coding) && coding.system === CUSTODIAN_ROLE.system && coding.code === CUSTODIAN_ROLE.code)))
 }

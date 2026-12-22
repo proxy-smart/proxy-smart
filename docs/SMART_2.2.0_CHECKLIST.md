@@ -29,7 +29,7 @@ The seven tests omitted on `dev` are the TLS checks, which do not apply to the p
 - [x] `end_session_endpoint` (proxy `/auth/logout`) when Keycloak offers one. Without an `id_token_hint`, or with a `post_logout_redirect_uri` the client did not register, the user gets Keycloak's logout confirmation
 - [x] `user_access_brand_bundle` and `user_access_brand_identifier` (SMART 2.2, RECOMMENDED)
 - [x] `revocation_endpoint`, the proxy's `/auth/revoke`, also in the OAuth and OIDC discovery documents and the CapabilityStatement `oauth-uris` extension
-- [x] `management_endpoint`: the consent app when one is configured (a SMART app chosen in the consent settings, else a consent app served under `/apps/`, else the `appUrl` setting or `CONSENT_APP_URL`), otherwise Keycloak's account console applications page, where the user sees and revokes the apps they authorized
+- [x] `management_endpoint`: the consent app when one is configured (a SMART app chosen in the consent settings, else a consent app served under `/apps/`, else the `appUrl` setting or `CONSENT_APP_URL`), where the user sees and revokes the apps they authorized; left out when no consent app is configured
 - [x] `associated_endpoints` (SMART 2.1, experimental): the proxy's App State endpoint, with `capabilities: ["smart-app-state"]`, emitted only while `smart-app-state` is among the capabilities
 - [x] `smart-imaging-access` ([SMART Imaging Access](https://build.fhir.org/ig/argonautproject/smart-imaging/), a draft) on the FHIR server whose ImagingStudies decide access to the images, while a DICOM server is configured and that FHIR server declares ImagingStudy search. See [DICOMweb Proxy](dicomweb-proxy#smart-imaging-access)
 

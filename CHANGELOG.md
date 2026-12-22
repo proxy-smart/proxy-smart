@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.23-beta.202612220023.989dae192] - 2026-12-22
+
+### ✨ Features
+
+- **beta**: seed the public demo accounts on every deploy
+
+
+### ✨ Features
+
+- **fhir**: Consent IG 0.8.0 builds on IHE ITI Privacy Consent on FHIR (PCF) 1.1.0: `MaxHealthConsent` derives from PCF Intermediate, a share denies by default and states what its link permits in nested permits, and `ConsentCustodianRoleVS` names the custodian role
+- **consent**: Consents in the PCF shape decide as their earlier shape did; a base deny scoped to its recipients with exceptions beneath it only bounds its own grant, while a nested deny, a base deny without exceptions and an actor-less base deny still overrule any permit
+- **consent**: record custody recognises a custodian named in a nested provision, as PCF requires
+- **seed**: the demo Consents use the PCF shape
+- **beta**: public demo accounts declared in `scripts/seed/demo-users/` are created on deploy and get their profile and password back on every deploy; `sam` signs in as Sam Example
+
+### 🔧 Maintenance
+
+- **release**: release versions are computed at build time from the commit (`scripts/release-version.ts`) and passed to images as `BUILD_VERSION`; the repository keeps only the base version, and no workflow commits versions, changelog entries or merges between branches
+- **release**: promotion pull requests come from the shared `auto-pr.yml`; Alpha Release merges develop → test only at the commit it released
+- **release**: GitHub Release notes are the `CHANGELOG.md` `[Unreleased]` entries added since the previous release, else a summary of the commits
+- **release**: the manual version bump workflow and the pre-push version hook are removed; bump the base with `bun run version:bump:minor` or `version:set`
+
+### 🔒 Security
+
+- **beta**: Keycloak's account console is no longer routed to the public host, and `management_endpoint` no longer falls back to it; without a consent app the field is left out
+
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21
 
 ### 🐛 Bug Fixes

@@ -264,6 +264,7 @@ jobs:
           build-args: |
             DEPLOY_ENV=beta
             BUILD_SHA=${{ steps.release.outputs.commit }}
+            BUILD_VERSION=${{ inputs.app_version }}
           # No GITHUB_TOKEN fallback: @max-health-inc is another org and refuses it, so
           # falling back only trades a clear error for an 18-minute stall.
           secrets: |
@@ -488,8 +489,9 @@ jobs:
           "
 
           # Copy deploy files to VPS
-          ${SSH_CMD} "rm -rf ${DEPLOY_DIR}/realm-idps"
+          ${SSH_CMD} "rm -rf ${DEPLOY_DIR}/realm-idps ${DEPLOY_DIR}/demo-users"
           ${SCP_CMD} -r realm-idps ${VPS_TARGET}:${DEPLOY_DIR}/realm-idps
+          ${SCP_CMD} -r scripts/seed/demo-users ${VPS_TARGET}:${DEPLOY_DIR}/demo-users
           ${SCP_CMD} docker-compose.beta.yml docker-compose.beta.tenants.yml docker-compose.postgres.yml ${VPS_TARGET}:${DEPLOY_DIR}/
           ${SCP_CMD} docker-compose.caddy.yml ${VPS_TARGET}:${DEPLOY_DIR}/
           ${SCP_CMD} scripts/seed/fhir-seed-bundle.json ${VPS_TARGET}:${DEPLOY_DIR}/fhir-seed-bundle.json

@@ -8,6 +8,7 @@ import { loadMcpEndpointConfig } from './lib/mcp-endpoint-config'
 import { currentTenant } from './lib/tenant-context'
 import { resolveEmbeddingSettings, type EmbeddingSettings } from './lib/ai/embedding-model'
 import { basicAuthHeader } from './lib/http-auth'
+import { buildVersion } from './lib/build-version'
 import { ENFORCEMENT_DEFAULTS, parseAssuranceLevel, parseEnforcementMode, parseSecurityFlag, type EnforcementMode } from './lib/enforcement-mode'
 import type { IdentityAssuranceLevel } from './lib/consent/types'
 import { optionalString, requireRecord, sameOrigin, trimTrailingSlashes } from '@proxy-smart/guards'
@@ -48,13 +49,6 @@ try {
       version: '0.0.1-alpha'
     }
   }
-}
-
-// The build commit comes from the builder, so develop, test and main never conflict on a stamped version.
-function versionWithBuildSha(base: string): string {
-  const sha = (process.env.BUILD_SHA || process.env.GITHUB_SHA || '').trim().toLowerCase()
-  if (!/^[0-9a-f]{7,40}$/.test(sha)) return base
-  return base.includes(sha) ? base : `${base}+${sha}`
 }
 
 function nonNegativeInt(raw: string | undefined, fallback: number): number {
@@ -138,7 +132,11 @@ export const config = {
   
   name: packageJson.name,
   displayName: packageJson.displayName || packageJson.name,
-  version: versionWithBuildSha(packageJson.version),
+  version: buildVersion(packageJson.version, {
+    BUILD_VERSION: process.env.BUILD_VERSION,
+    BUILD_SHA: process.env.BUILD_SHA,
+    GITHUB_SHA: process.env.GITHUB_SHA,
+  }),
   
   keycloak: {
     get baseUrl() {
@@ -235,11 +233,6 @@ export const config = {
       const base = this.publicUrl || this.baseUrl
       if (!base || !this.realm) return null
       return `${base}/realms/${this.realm}`
-    },
-
-    get accountApplicationsUrl() {
-      const realmUrl = this.expectedIssuer
-      return realmUrl ? `${realmUrl}/account/applications` : null
     },
   },
 

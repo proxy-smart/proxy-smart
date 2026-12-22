@@ -119,7 +119,7 @@ class SmartConfigService {
             return cached.config
         }
 
-        const managementEndpoint = (await resolveConsentAppUrl()) || config.keycloak.accountApplicationsUrl
+        const managementEndpoint = await resolveConsentAppUrl()
         const freshConfig = this.buildSmartConfigFromOpenID(await this.fetchOpenIdConfiguration(), managementEndpoint)
         this.cachedConfig.set(CONFIG_KEY, { config: freshConfig, timestamp: now })
         return freshConfig
