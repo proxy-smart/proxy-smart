@@ -22,7 +22,7 @@ const PORTS = {
 const PUBLIC_URL = process.env.ADVERSARIAL_PUBLIC_URL ?? 'http://localhost:8445'
 const RESULTS = process.env.ADVERSARIAL_RESULTS_DIR ?? join(tmpdir(), PROJECT)
 const BACKEND = join(REPO_ROOT, 'backend')
-const SUITES = ['compartment', 'requests', 'bundles', 'tokens', 'node-state', 'consent', 'mcp']
+const SUITES = ['compartment', 'requests', 'bundles', 'tokens', 'node-state', 'consent', 'mcp', 'pcf-consent', 'shl']
 /** Stops the FHIR server mid-run, so it runs on its own after the others. */
 const FAILURE_SUITE = 'upstream-failure'
 
