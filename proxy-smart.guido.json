@@ -816,7 +816,7 @@
     {
       "name": "CONSENT_PRIVACY_POLICY_URI",
       "value": "https://proxy-smart.com/fhir/policy/patient-privacy",
-      "info": "The privacy policy patients consent under, written as Consent.policy.uri when the PCF mapper (bun run consent:migrate-pcf) rewrites a grant or custody Consent that names no policy. The consent settings in the admin UI override it per realm.",
+      "info": "The privacy policy patients consent under, written as Consent.policy.uri when the PCF mapper (POST /admin/consent/migrate-pcf) rewrites a grant or custody Consent that names no policy. The consent settings in the admin UI override it per realm.",
       "example": "https://example-hospital.org/policies/privacy",
       "range": "url",
       "link": "docs/environment-variables.md#consent-enforcement",
