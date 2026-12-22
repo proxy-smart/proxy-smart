@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **admin**: only `proxy-smart-admin` grants admin by default, as a realm role or as a role on the admin UI client; the generic names `admin`, `realm-admin`, `manage-users`, `manage-clients`, `manage-realm` and `realm-management` no longer do. Keycloak's own `realm-management` write roles still count. A deployment that relied on the old names grants `proxy-smart-admin` or lists its roles in `KEYCLOAK_ADMIN_REALM_ROLES` / `KEYCLOAK_ADMIN_CLIENT_ROLES`
 - **fhir-servers**: `PATCH /admin/fhir-servers/:server_id/strict-capabilities` is removed; set `strictCapabilities` through `PATCH /admin/fhir-servers/:server_id/settings`
+- **idps**: the single `organizationId` is removed from identity provider requests and responses; `organizationIds` lists every linked organization
 
 ### ✨ Features
 

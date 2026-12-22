@@ -68,11 +68,11 @@ describe('organization links on an identity provider (Keycloak 26.8 many-to-many
     expect(linkedOrganizationIds({})).toEqual([])
   })
 
-  it('takes organizationIds over organizationId, and leaves links alone when neither is sent', () => {
-    expect(requestedOrganizationIds({ organizationIds: ['a', 'a', 'b'], organizationId: 'c' })).toEqual(['a', 'b'])
-    expect(requestedOrganizationIds({ organizationId: 'c' })).toEqual(['c'])
-    expect(requestedOrganizationIds({ organizationId: '' })).toEqual([])
-    expect(requestedOrganizationIds({})).toBeUndefined()
+  it('dedupes the requested links, drops empty ids, and leaves links alone when none are sent', () => {
+    expect(requestedOrganizationIds(['a', 'a', 'b'])).toEqual(['a', 'b'])
+    expect(requestedOrganizationIds(['', 'c'])).toEqual(['c'])
+    expect(requestedOrganizationIds([])).toEqual([])
+    expect(requestedOrganizationIds(undefined)).toBeUndefined()
   })
 
   function fakeOrganizations(existing: string[]) {

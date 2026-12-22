@@ -57,7 +57,6 @@ const normalizeProvider = (
     storeToken: provider.storeToken,
     trustEmail: provider.trustEmail,
     organizationIds,
-    organizationId: organizationIds[0],
     userCount
   }
 }
@@ -151,8 +150,8 @@ export const identityProvidersRoutes = new Elysia({ prefix: '/idps' })
         return { error: urlRejection }
       }
 
-      const { organizationIds, organizationId, ...provider } = body
-      const organizations = requestedOrganizationIds({ organizationIds, organizationId }) ?? []
+      const { organizationIds, ...provider } = body
+      const organizations = requestedOrganizationIds(organizationIds) ?? []
       const unknownOrganizations = await unknownOrganizationsError(admin, organizations)
       if (unknownOrganizations) {
         set.status = 400
@@ -272,7 +271,7 @@ export const identityProvidersRoutes = new Elysia({ prefix: '/idps' })
         return { error: 'Identity provider not found' }
       }
 
-      const { organizationIds, organizationId, ...changes } = body
+      const { organizationIds, ...changes } = body
       const config = changes.config ? { ...existing.config, ...changes.config } : existing.config
       const urlRejection = await idpConfigUrlRejection(config)
       if (urlRejection) {
@@ -289,7 +288,7 @@ export const identityProvidersRoutes = new Elysia({ prefix: '/idps' })
         }
       }
 
-      const organizations = requestedOrganizationIds({ organizationIds, organizationId })
+      const organizations = requestedOrganizationIds(organizationIds)
       if (organizations) {
         const unknownOrganizations = await unknownOrganizationsError(admin, organizations)
         if (unknownOrganizations) {
