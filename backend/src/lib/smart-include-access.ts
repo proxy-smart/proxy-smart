@@ -8,6 +8,7 @@ import { logger } from './logger'
 import { getRuntimeAccessControlConfig } from './runtime-config'
 import { resolveScopeGrant, resolveScopeOperation } from './smart-scope-grants'
 import type { AccessControlResult } from './smart-access-control'
+import { INCLUDE_PARAM_RE } from './fhir-request-type'
 
 export interface IncludeRequest {
   method: string
@@ -17,7 +18,6 @@ export interface IncludeRequest {
   headers?: Headers
 }
 
-const INCLUDE_PARAM_RE = /^_(rev)?include(:(iterate|recurse))?$/
 const ANY_TYPE = '*'
 
 /** R4 reference search parameters whose only target type is fixed by their name. */

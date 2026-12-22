@@ -15,7 +15,7 @@ const fhir = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
   fetch: (request) => {
-    posts.push(request.headers.get('if-none-exist')?.split('|').pop() ?? '')
+    posts.push(new URLSearchParams(request.headers.get('if-none-exist') ?? '').get('identifier')?.split('|').pop() ?? '')
     if (mode === 'hang') return new Promise<Response>(() => {})
     return new Response('down', { status: 503 })
   },

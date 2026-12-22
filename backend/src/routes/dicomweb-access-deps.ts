@@ -17,6 +17,8 @@ import { askAdmissionService, uploadedStudyUids, type UploadAdmissionDeps } from
 import { measureStudyStorage } from '../lib/dicom-storage'
 import { linkedIdentityFor } from '../lib/authorship-identity'
 import { upstreamFetch } from '../lib/upstream-fetch'
+import { studyFiled } from '../lib/shl/shared-studies'
+import { getServiceAccountToken } from '../lib/service-account'
 
 async function searchImagingStudies(caller: FhirCaller, query: string): Promise<ImagingStudySearch> {
   const server = await getDefaultFhirServer()
@@ -57,4 +59,10 @@ export const dicomAccessDeps: DicomAccessDeps = {
   searchImagingStudies,
   callerIdentity: (caller, authHeader) => resolveCallerIdentity(caller, authHeader),
   refusesNewData: recordRefusesNewData,
+  studyFiled: async (studyUid) => {
+    const server = await getDefaultFhirServer()
+    if (!server) return null
+    const target = createFhirTarget(server, server.identifier, server.metadata.fhirVersion)
+    return studyFiled(server.url, studyUid, { fetch: target.upstreamFetch, token: () => getServiceAccountToken() })
+  },
 }

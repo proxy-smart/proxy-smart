@@ -10,6 +10,7 @@ import { logger } from './logger'
 import { ERASE_OPERATION } from './fhir-erasure'
 import { AUTHORED_OPERATION } from './fhir-author-access'
 import { parseFhirPath } from './fhir-capabilities'
+import { queryParams } from './fhir-request-type'
 import { issueCodeForStatus, operationOutcome, refusalDiagnostics, toOperationOutcome } from './fhir-operation-outcome'
 import type { FhirAuthorization, FhirProxyResult, FhirRequestInput } from './fhir-request-pipeline'
 import { isRecord } from './type-guards'
@@ -160,7 +161,7 @@ async function runBatch(entries: unknown[], ctx: BundleContext): Promise<FhirPro
 }
 
 function queryPairs(queryString: string): Array<[string, string]> {
-  return [...new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)]
+  return [...queryParams(queryString)]
 }
 
 function sameValue(name: string, a: string, b: string): boolean {

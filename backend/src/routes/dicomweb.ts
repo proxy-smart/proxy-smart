@@ -12,7 +12,8 @@ import { resolveAppLink } from '../lib/client-launch-url'
 import { DicomStorageUsage, DicomUploadRefusalResponse, ErrorResponse, PacsStatusResponse, type DicomServerConfigType } from '../schemas'
 import { logger } from '../lib/logger'
 import { pacsAuthHeader, probePacs, isConnectionRefused } from '../lib/dicom-pacs'
-import { authorizeDicomRead, authorizeDicomStore, readableStudies } from '../lib/dicomweb-access'
+import { authorizeDicomRead, authorizeDicomStore, inspectDicomStore, readableStudies } from '../lib/dicomweb-access'
+import { answerWithinStudies } from '../lib/dicom-attributes'
 import { measureStudyStorage } from '../lib/dicom-storage'
 import { admitDicomUpload, uploadRefusalBody, UPLOAD_ADMISSION_UNAVAILABLE } from '../lib/dicom-upload-admission'
 import { dicomAccessDeps, dicomUploadAdmissionDeps } from './dicomweb-access-deps'
@@ -20,40 +21,7 @@ import { upstreamFetch, upstreamRetryAfterSeconds } from '../lib/upstream-fetch'
 import { DependencyUnavailableError, isUpstreamTimeout, retryLater } from '../lib/resilience/unavailable'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 
-/**
- * DICOMweb proxy routes
- * 
- * Proxies WADO-RS and QIDO-RS requests to an upstream DICOMweb-enabled PACS
- * (e.g. Orthanc, DCM4CHEE, Google Cloud Healthcare API).
- * 
- * Authentication: Validates the caller's SMART on FHIR bearer token before
- * forwarding. Optionally attaches upstream PACS credentials (Basic auth, etc.).
- * Authorization: lib/dicomweb-access — a study is reachable when the caller can read its
- * ImagingStudy through the FHIR proxy.
- * 
- * Route surface (mirrors the DICOMweb standard):
- *
- * Storage: GET /dicomweb/usage (the caller's readable studies and their PACS bytes)
- *
- * QIDO-RS (query):
- *   GET /dicomweb/studies
- *   GET /dicomweb/studies/:studyUID/series
- *   GET /dicomweb/studies/:studyUID/series/:seriesUID/instances
- * 
- * WADO-RS (retrieve):
- *   GET /dicomweb/studies/:studyUID
- *   GET /dicomweb/studies/:studyUID/metadata
- *   GET /dicomweb/studies/:studyUID/series/:seriesUID
- *   GET /dicomweb/studies/:studyUID/series/:seriesUID/metadata
- *   GET /dicomweb/studies/:studyUID/series/:seriesUID/instances/:sopUID
- *   GET /dicomweb/studies/:studyUID/series/:seriesUID/instances/:sopUID/frames/:frame
- *   GET /dicomweb/studies/:studyUID/rendered
- *   GET /dicomweb/studies/:studyUID/series/:seriesUID/rendered
- *   GET /dicomweb/studies/:studyUID/series/:seriesUID/instances/:sopUID/rendered
- *   GET /dicomweb/studies/:studyUID/thumbnail
- *   GET /dicomweb/studies/:studyUID/series/:seriesUID/thumbnail
- *   GET /dicomweb/studies/:studyUID/series/:seriesUID/instances/:sopUID/thumbnail
- */
+/** DICOMweb (QIDO-RS, WADO-RS, STOW-RS) proxied to the configured PACS; lib/dicomweb-access decides each request through the caller's FHIR access. */
 
 // UID format: DICOM UIDs are dot-separated numeric strings (1.2.840.10008...)
 const UidParam = t.String({ pattern: '^[0-9.]+$', description: 'DICOM UID (dot-separated numeric)' })
@@ -144,11 +112,12 @@ async function proxyDicomWeb(request: Request, subPath: string, set: Context['se
   try {
     logger.fhir.debug('DICOMweb proxy →', { target, method: 'GET' })
 
-    const resp = await upstreamFetch(target, {
+    const upstream = await upstreamFetch(target, {
       method: 'GET',
       headers,
       signal: controller.signal,
     })
+    const resp = access.studyUids ? await answerWithinStudies(upstream, access.studyUids) : upstream
 
     // Return a raw Response to preserve the exact content-type from the PACS
     // (e.g. application/dicom+json, multipart/related).
@@ -231,9 +200,9 @@ async function proxyDicomWebPost(request: Request, subPath: string, set: Context
   const target = buildUpstreamUrl(subPath, requestUrl.search, server)
 
   const headers = new Headers()
-  // STOW-RS requires the Content-Type with boundary for multipart/related
   const contentType = request.headers.get('content-type')
   if (contentType) headers.set('content-type', contentType)
+  const instances = inspectDicomStore(caller, authHeader, subPath, { body: upload.body, contentType }, dicomAccessDeps)
   const accept = request.headers.get('accept')
   if (accept) headers.set('accept', accept)
   const stowAuth = pacsAuthHeader(server)
@@ -252,7 +221,7 @@ async function proxyDicomWebPost(request: Request, subPath: string, set: Context
       method: 'POST',
       headers,
       signal: controller.signal,
-      ...{ body: upload.body, duplex: 'half' },
+      ...{ body: instances.body, duplex: 'half' },
     })
 
     set.status = resp.status
@@ -276,6 +245,11 @@ async function proxyDicomWebPost(request: Request, subPath: string, set: Context
       headers: { 'content-type': respContentType },
     })
   } catch (err) {
+    const stopped = instances.refusal()
+    if (stopped) {
+      set.status = stopped.status
+      return { error: stopped.error, message: stopped.message }
+    }
     const overrun = upload.overrun()
     if (overrun) {
       set.status = 413

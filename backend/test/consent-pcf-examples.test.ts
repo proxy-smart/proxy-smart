@@ -38,7 +38,7 @@ const request = (record?: ConsentRecord, overrides: Partial<ConsentRequest> = {}
 })
 
 const record = (reference: string, overrides: Partial<ConsentRecord> = {}): ConsentRecord => ({
-  reference, authored: periodSpan({ start: '2022-06-01', end: '2022-06-01' }), related: new Set(['Patient/ex-patient']), author: 'Practitioner/ex-author', ...overrides,
+  type: reference.split('/')[0] ?? reference, reference, authored: periodSpan({ start: '2022-06-01', end: '2022-06-01' }), related: new Set(['Patient/ex-patient']), author: 'Practitioner/ex-author', ...overrides,
 })
 
 const alcohol = record('Observation/ex-alcoholUse')

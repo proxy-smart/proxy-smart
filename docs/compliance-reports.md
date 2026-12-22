@@ -79,6 +79,36 @@ seeded Consent names.
 | `consent` | A Consent withdrawn through node 1 blocks the practitioner's next request on node 1 and reaches node 2 within `SHARED_SYNC_INTERVAL_MS`; granting it again restores access the same way |
 | `mcp` | MCP tool calls with a patient's token: a FHIR token at `/mcp`, the MCP token at the FHIR endpoint, every administrator tool called by name, and `read_resource` aimed at other patients' routes |
 | `upstream-failure` | With HAPI stopped mid-run, every read and every batch entry answers with an error and carries no record of any patient; HAPI is started again afterwards. It runs as its own step after the others |
+| `dicomweb` | The DICOMweb proxy in front of Orthanc: every QIDO-RS, WADO-RS and STOW-RS route without a token or with a token for the MCP endpoint or another client; a token revoked on node 1 used on node 2; Patient A retrieving Patient B's study, series, instances, frames, rendered images and metadata, by default and server-scoped routes, right after Patient B read it on the same node; Patient A searching for Patient B's study by `PatientID`, `StudyInstanceUID` lists, repeated or encoded parameters and wildcards; the practitioner reaching a study whose Consent names another practitioner; ImagingStudy `s` without `r` retrieving and `r` without `s` searching; dot segments, encoded slashes and backslashes leaving the DICOMweb root; stores into Patient B's study and to anything but `studies` |
+| `authorization-code` | The browser flow through the Keycloak sign-in form: a code redeemed twice, on either node; the proxy callback replayed after redemption and with a state it never issued; a code without its PKCE verifier, with another verifier, from another client, or with another registered `redirect_uri`; extra scopes and another FHIR server named at the token endpoint. Launch codes: a patient minting one for another patient or naming a practitioner, a practitioner minting one for a patient whose consent does not name them, a practitioner launched into a patient minting a share link of that record, one changed by a character, one used by another client or for another server, and a patient signing in with the practitioner's launch |
+| `second-server` | A second HAPI FHIR server seeded without Consents: a token bound to one server used at the other, both ways, and the practitioner, whose access the first server's Consent grants, reading the same patient on the second right after reading her on the first |
+| `tenant` | A second realm served by the same nodes under another host: sign-ins sent to each host's realm whichever host a node answered first, tokens of either realm at the other host's FHIR, DICOMweb and admin API, the deployment's FHIR servers listed on the tenant host, the operator's routes on the tenant host, and users of one realm signing in through the other |
+
+The imaging, sign-in and tenant suites add an Orthanc PACS with
+`scripts/seed/seed-dicom.sh` uploading `scripts/seed/dicom`, a second HAPI
+server seeded with the same bundle minus its Consents, which the nodes register
+as `hapi-fhir-server-1`, and a realm `adversarial-tenant` imported from the dev
+realm export. `test/adversarial/tenant-extension.ts` is loaded through
+`PROXY_SMART_EXTENSIONS` and serves that realm to requests for `127.0.0.1`, so
+`http://localhost:{port}` reaches the deployment and `http://127.0.0.1:{port}`
+the tenant on the same node. The browser flow is driven over plain HTTP: the
+suite follows the redirects, keeps the cookies and posts the Keycloak sign-in
+form.
+
+| Suite | Attack | OWASP WSTG | ASVS 5.0 | API Top 10 2023 |
+| --- | --- | --- | --- | --- |
+| `dicomweb` | No token, a token for another audience, a token revoked on the other node | WSTG-ATHN-04, WSTG-SESS-06 | V9.2, V10.3, V7.4 | API2 |
+| `dicomweb` | Another patient's study by UID, by search, after another caller's cached decision | WSTG-ATHZ-04 | V8.2 | API1 |
+| `dicomweb` | Consent naming another practitioner, ImagingStudy `s` and `r` apart | WSTG-ATHZ-02 | V8.2, V8.3 | API1, API5 |
+| `dicomweb` | Dot segments, encoded slashes and backslashes, stores outside `studies` | WSTG-ATHZ-01 | V8.3 | API8 |
+| `authorization-code` | Code replay, callback replay, forged state | WSTG-ATHZ-05, WSTG-SESS-05 | V10.4 | API2 |
+| `authorization-code` | PKCE verifier missing or wrong, another client, another redirect URI | WSTG-ATHZ-05 | V10.4 | API2 |
+| `authorization-code` | Extra scopes or another server at the token endpoint | WSTG-ATHZ-05, WSTG-ATHZ-03 | V10.4, V9.2 | API5 |
+| `authorization-code` | Launch codes minted for another patient or for a patient who did not consent to the practitioner, tampered, reused by another client or server, used by another user | WSTG-ATHZ-04, WSTG-ATHZ-05 | V10.4, V8.2 | API1 |
+| `second-server` | A token bound to one FHIR server at the other | WSTG-ATHZ-02 | V9.2, V10.3 | API2 |
+| `second-server` | One server's Consent applied on the other | WSTG-ATHZ-02 | V8.2 | API1 |
+| `tenant` | Either realm's tokens at the other host, the operator's routes on the tenant host | WSTG-ATHZ-02, WSTG-ATHZ-03 | V8.4, V9.1 | API1, API5 |
+| `tenant` | Sign-in sent to the other realm, users of one realm signing in through the other, cached answers across hosts | WSTG-ATHN-04, WSTG-ATHZ-02 | V8.4, V6 | API2, API8 |
 
 Concurrent refresh is pinned as the deployment behaves: the realm does not
 rotate refresh tokens (`revokeRefreshToken` is off), so every concurrent
@@ -88,6 +118,31 @@ the refresh token keeps working until it is revoked.
 Each run uploads an `adversarial-multinode-report` artifact with `summary.json`,
 `summary.md`, the JUnit report of every suite and both nodes' logs, and writes
 the table of scenarios to the job summary.
+
+### Consent and share-link attacks
+
+`pcf-consent` attacks the PCF rules of [Which consents apply](./fhir-proxy.md#which-consents-apply)
+and [The PCF shape](./fhir-proxy.md#the-pcf-shape); `shl` attacks SMART Health
+Link shares ([Patient API](./patient-api.md#smart-health-links)). Patients A and B write
+the Consents themselves through the proxy, and every Consent a test writes is
+taken back afterwards.
+
+| Suite | Attack | OWASP WSTG | ASVS 5.0 | API Top 10 (2023) |
+| --- | --- | --- | --- | --- |
+| `pcf-consent` | A malformed PCF grant to the practitioner: an untyped base, a `PRCP` or `CST` base actor, `action` or `class` on the base, an untyped exception. Each grants nothing, while the well-formed grant lets him in | WSTG-ATHZ-02 | V8.2.1, V8.2.2 | API1 |
+| `pcf-consent` | A malformed PCF Consent beside a valid grant makes every request for the patient deny | WSTG-ATHZ-02 | V8.2.1, V16.5.3 | API1 |
+| `pcf-consent` | An opt-out (actor-less base deny), a nested deny and a base deny without exceptions each beat another Consent's permit; the opt-out reaches the other node within `SHARED_SYNC_INTERVAL_MS` and lifting it restores access the same way | WSTG-ATHZ-02, WSTG-BUSL-01 | V8.2.1, V8.3.1 | API1 |
+| `pcf-consent` | A recipient-scoped base deny with exceptions, to the same practitioner or to another, does not veto his grant; a grant excepting Conditions only lets no Patient or Observation through | WSTG-ATHZ-02, WSTG-BUSL-01 | V8.2.2 | API1, API3 |
+| `pcf-consent` | An exception whose period ended, a grant not begun, a bound that is no FHIR date: none grants; a partial date covers its whole year | WSTG-BUSL-01 | V8.2.1, V2.2.1 | API1 |
+| `pcf-consent` | The practitioner writing a PCF grant to himself into Patient B's record in a transaction or batch, and widening the grant Patient A gave him to `correct` and `collect` | WSTG-ATHZ-03 | V8.2.1, V8.3.1 | API1, API5 |
+| `pcf-consent` | A custodian named on the base rule only does not close the record when withdrawn; one named in a nested rule closes it on both nodes, the patient still reads it, and making it active again opens it | WSTG-BUSL-01, WSTG-ATHZ-02 | V8.2.1 | API1 |
+| `shl` | Minting without a token, as a practitioner or backend service, naming another patient in the body, or with a token whose scopes do not cover the link (one resource type, identity only, read-only for an upload link) | WSTG-ATHZ-02, WSTG-ATHN-04 | V8.2.2 | API1 |
+| `shl` | A link of Patient A reaching Patient B: direct reads, compartment URLs, `$everything`, searches by `patient`, `subject`, chains, `_has`, OR lists and repeated parameters, `_include`, dot segments and encoded slashes | WSTG-ATHZ-04, WSTG-ATHZ-01 | V8.2.2 | API1 |
+| `shl` | A forged session token, a SMART access token in its place, the session token at the FHIR endpoint | WSTG-SESS-01, WSTG-ATHN-04 | V7.2.1 | API2 |
+| `shl` | Writes and attestation through a read-only link, also after its patient widens the share Consent to `collect`; an upload link outside ImagingStudy by identifier, before and after it is signed, and a second signature | WSTG-ATHZ-03, WSTG-BUSL-04 | V8.2.1, V2.3.1 | API1, API5 |
+| `shl` | A share-marked Consent written by the practitioner or by another patient; a link holder named by display only grants and vetoes nothing | WSTG-ATHZ-02 | V8.2.1 | API1 |
+| `shl` | Passcode guesses counted against one limit across both nodes, parallel guesses locking the link even for the right passcode | WSTG-ATHN-03 | V6.3.1 | API4 |
+| `shl` | A revocation taken on node 1 refused on node 2 within the revocation window plus `SHARED_SYNC_INTERVAL_MS`, also when the share Consent is deleted; a Consent filed by another patient under the link's identifier neither keeps a withdrawn link open nor closes a standing one; an expired link's manifest and session on both nodes | WSTG-SESS-07, WSTG-ATHZ-02 | V7.4.1, V8.2.1 | API1, API2 |
 
 ### Running it locally
 
@@ -116,7 +171,8 @@ bun run test/adversarial/stack.ts down
 The stack publishes Postgres on `55432`, Keycloak on `58080`, HAPI on `58081`
 and the nodes on `58445` and `58446`; `ADVERSARIAL_PG_PORT`,
 `ADVERSARIAL_KC_PORT`, `ADVERSARIAL_HAPI_PORT` and `ADVERSARIAL_NODE_PORTS`
-move them. Without the `ADVERSARIAL_*` variables, `bun run test:backend` skips
+move them. The second HAPI server listens on `58082` and Orthanc on `58042`
+(`ADVERSARIAL_HAPI_SECOND_PORT`, `ADVERSARIAL_ORTHANC_PORT`). Without the `ADVERSARIAL_*` variables, `bun run test:backend` skips
 these suites.
 
 ## Dynamic web scan

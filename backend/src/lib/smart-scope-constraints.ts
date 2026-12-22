@@ -4,6 +4,7 @@
 // SMART 2.0 search-parameter constraints on scopes; whatever cannot be evaluated is refused.
 
 import { normalizeSearchParams, parseFhirPath, type ServerCapabilities } from './fhir-capabilities'
+import { INCLUDE_PARAM_RE, queryParams } from './fhir-request-type'
 import { lookupStored } from './patient-compartment/stored-resource'
 import { conditionalRequest } from './patient-compartment/write-confinement'
 import { resourceMatchesToken } from './fhir-token-match'
@@ -21,15 +22,12 @@ export interface ConstraintRequest {
   capabilities?: ServerCapabilities | null
 }
 
-const UNCONFINABLE_PARAM_RE = /^_(rev)?include(:|$)|^_contained(Type)?$/
+const CONTAINED_PARAM_RE = /^_contained(Type)?$/
 
 export function describeConstraints(constraints: ScopeConstraint[]): string {
   return constraints.map((c) => c.params.map(([name, value]) => `${name}=${value}`).join('&')).join(' or ')
 }
 
-function queryParams(queryString: string): URLSearchParams {
-  return new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
-}
 
 /** Some occurrence of the param asks for nothing outside the constraint's alternatives. */
 function isSatisfied(query: URLSearchParams, params: ConstraintParam[]): boolean {
@@ -55,7 +53,7 @@ export function constrainSearchQuery(
   constraints: ScopeConstraint[],
 ): { ok: true; queryString: string } | { ok: false; reason: string } {
   const query = queryParams(queryString)
-  const unconfinable = [...query.keys()].find((key) => UNCONFINABLE_PARAM_RE.test(key))
+  const unconfinable = [...query.keys()].find((key) => INCLUDE_PARAM_RE.test(key) || CONTAINED_PARAM_RE.test(key))
   if (unconfinable) {
     return { ok: false, reason: `${unconfinable} can return resources outside the scope's constraint (${describeConstraints(constraints)}), so it is not accepted under a constrained scope.` }
   }
