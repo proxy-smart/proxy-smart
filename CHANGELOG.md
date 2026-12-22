@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### ✨ Features
 
+- **fhir**: Consent IG 0.9.0 gives the SMART Health Link share marker its own canonical, `https://proxy-smart.com/fhir/CodeSystem/consent-category#smart-health-link` (`ProxySmartConsentCategoryVS`), in place of `https://maxhealth.tech/fhir/consent-category`, which is Max Health's vocabulary
 - **fhir**: Consent IG 0.8.0 builds on IHE ITI Privacy Consent on FHIR (PCF) 1.1.0: `MaxHealthConsent` derives from PCF Intermediate, a share denies by default and states what its link permits in nested permits, and `ConsentCustodianRoleVS` names the custodian role
 - **consent**: Consents in the PCF shape decide as their earlier shape did; a base deny scoped to its recipients with exceptions beneath it only bounds its own grant, while a nested deny, a base deny without exceptions and an actor-less base deny still overrule any permit
 - **consent**: record custody recognises a custodian named in a nested provision, as PCF requires
