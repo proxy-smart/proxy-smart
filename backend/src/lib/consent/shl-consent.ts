@@ -7,22 +7,19 @@
  * `provision.period.end`. Writes retry with an idempotent conditional create, and
  * `reconcileShareConsents` repairs any mirror that never landed.
  */
-import { type MaxHealthShareConsent, NamingSystemRegistry, validateMaxHealthShareConsent } from '@proxy-smart/consent-fhir'
-import { getMaxHealthConsentCategoryVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-MaxHealthConsentCategoryVS'
+import { type MaxHealthShareConsent, validateMaxHealthShareConsent } from '@proxy-smart/consent-fhir'
 import { getShareConsentActionVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentActionVS'
 import { getShareConsentActorRoleVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentActorRoleVS'
 import { getShareConsentDocumentCategoryVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentDocumentCategoryVS'
 import { getShareConsentScopeVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentScopeVS'
 import { ValueSetRegistry } from '@max-health-inc/fhir-smart'
-import type { Reference } from 'fhir/r4'
 import { shlSessionStore, type ShlSession } from '@/lib/shl/session-store'
 import { getServiceAccountToken, serviceAccountFhirHeaders, SHL_WRITE_SCOPE } from '@/lib/service-account'
 import { getDefaultFhirServerUrl } from '@/lib/fhir-server-store'
-import { deploymentIdentity } from '@/lib/capability-identity'
-import { getRuntimeBrandConfig, getRuntimeConsentConfig } from '@/lib/runtime-config'
 import { invalidateConsent } from '@/lib/consent/consent-invalidation'
 import { accessLookupHeaders } from '@/lib/fhir-upstream-query'
 import { isFhirConsent } from '@/lib/consent/types'
+import { shareConsentIssuer, SHL_CONSENT_CATEGORY, SHL_CONSENT_IDENTIFIER_SYSTEM, type ShareConsentIssuer } from '@/lib/consent/share-consent-terms'
 import { bundleResources } from '@/lib/fhir-bundle'
 import { logger } from '@/lib/logger'
 import { isRecord, optionalString } from '@/lib/type-guards'
@@ -30,14 +27,6 @@ import { upstreamFetch } from '@/lib/upstream-fetch'
 import { retryAsync } from '@/lib/resilience/retry'
 import { TenantMap } from '../cache/tenant-map'
 import { forEachTenant } from '../tenant-resolver'
-
-/** Ties a Consent to its SHL session id; revocation resolves a share by matching it. */
-export const SHL_CONSENT_IDENTIFIER_SYSTEM = NamingSystemRegistry.MaxHealthShlSession.MaxHealthShlSessionSystem
-
-/** Marks a Consent as an SHL share, so UIs can filter shares out of the practitioner-consent list. */
-const SHARE_CATEGORY_CONCEPT = getMaxHealthConsentCategoryVSConcept('smart-health-link')
-export const SHL_CONSENT_CATEGORY_SYSTEM = SHARE_CATEGORY_CONCEPT.system
-export const SHL_CONSENT_CATEGORY_CODE = SHARE_CATEGORY_CONCEPT.code
 
 // Revocation propagates within this window: at most one FHIR round-trip per SHL per window.
 const REVOCATION_TTL_MS = 30_000
@@ -48,16 +37,6 @@ const revocationCache = new TenantMap<{ status: ShareConsentStatus; at: number }
 function sharedClasses(session: ShlSession): { system: string; code: string }[] | undefined {
   if (!session.studyInstanceUID) return undefined
   return [{ ...ValueSetRegistry.ResourceTypes.getResourceTypesConcept('ImagingStudy') }]
-}
-
-/** Who a share Consent is made with and under what policy: the deployment's organization, as its branding names it. */
-export interface ShareConsentIssuer {
-  organization: Reference
-  policyUri: string
-}
-
-export function shareConsentIssuer(): ShareConsentIssuer {
-  return { organization: deploymentIdentity(getRuntimeBrandConfig()).custodian, policyUri: getRuntimeConsentConfig().sharePolicyUri }
 }
 
 /**
@@ -81,13 +60,13 @@ export function buildShareConsent(shlId: string, session: ShlSession, issuer: Sh
     scope: { coding: [{ ...getShareConsentScopeVSConcept('patient-privacy') }] },
     category: [
       { coding: [{ ...getShareConsentDocumentCategoryVSConcept('59284-0') }] },
-      { coding: [{ ...SHARE_CATEGORY_CONCEPT }] },
+      { coding: [{ ...SHL_CONSENT_CATEGORY }] },
     ],
     patient: { reference: patientRef },
     dateTime: nowIso,
     performer: [{ reference: patientRef }],
     organization: [issuer.organization],
-    sourceAttachment: { title: label || SHARE_CATEGORY_CONCEPT.display, creation: nowIso },
+    sourceAttachment: { title: label || SHL_CONSENT_CATEGORY.display, creation: nowIso },
     policy: [{ uri: issuer.policyUri }],
     provision: {
       type: 'deny',

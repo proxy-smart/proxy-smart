@@ -11,7 +11,7 @@ import { getShlAccessEntityTypeVSConcept } from '@proxy-smart/consent-fhir/value
 import { shlSessionStore, type ShlSession } from '@/lib/shl/session-store'
 import { serviceAccountFhirHeaders, SHL_WRITE_SCOPE } from '@/lib/service-account'
 import { getDefaultFhirServerUrl } from '@/lib/fhir-server-store'
-import { SHL_CONSENT_IDENTIFIER_SYSTEM } from '@/lib/consent/shl-consent'
+import { SHL_CONSENT_IDENTIFIER_SYSTEM } from '@/lib/consent/share-consent-terms'
 import { logger } from '@/lib/logger'
 import { sha256 } from '../hash'
 import { upstreamFetch } from '@/lib/upstream-fetch'

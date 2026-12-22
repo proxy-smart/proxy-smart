@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **seed**: the demo Consents use the PCF shape
 - **beta**: public demo accounts declared in `scripts/seed/demo-users/` are created on deploy and get their profile and password back on every deploy; `sam` signs in as Sam Example
 - **consent**: the Consent mirroring a SMART Health Link share is written in the PCF shape, naming the deployment's organization from its branding and the policy from the new `sharePolicyUri` consent setting (`CONSENT_SHARE_POLICY_URI`)
+- **fhir**: Consent IG 0.9.0 gives the SMART Health Link share marker its own canonical, `https://proxy-smart.com/fhir/CodeSystem/consent-category` with ValueSet `https://proxy-smart.com/fhir/ValueSet/consent-category` (`ProxySmartConsentCategoryVS`, replacing `MaxHealthConsentCategoryVS`), so it no longer shares a canonical with another IG
+- **consent**: share Consents are marked under the Proxy Smart category, and only that coding marks a share
 
 ### 🔧 Maintenance
 

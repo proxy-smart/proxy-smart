@@ -3,14 +3,8 @@
 
 import { describe, it, expect } from 'bun:test'
 import { validateMaxHealthShareConsent } from '@proxy-smart/consent-fhir'
-import { MaxHealthConsentCategoryVSConcepts } from '@proxy-smart/consent-fhir/valuesets/ValueSet-MaxHealthConsentCategoryVS'
-import {
-  buildShareConsent,
-  shareConsentIssuer,
-  SHL_CONSENT_IDENTIFIER_SYSTEM,
-  SHL_CONSENT_CATEGORY_SYSTEM,
-  SHL_CONSENT_CATEGORY_CODE,
-} from '../src/lib/consent/shl-consent'
+import { buildShareConsent } from '../src/lib/consent/shl-consent'
+import { isShareConsent, shareConsentIssuer, SHL_CONSENT_CATEGORY, SHL_CONSENT_IDENTIFIER_SYSTEM } from '../src/lib/consent/share-consent-terms'
 import { buildShlAccessAuditEvent } from '../src/lib/consent/shl-audit'
 import type { ShlSession } from '../src/lib/shl/session-store'
 import { DEFAULT_SHARE_POLICY_URI } from '../src/lib/consent/types'
@@ -131,19 +125,16 @@ describe('buildShareConsent', () => {
     expect(SHL_CONSENT_IDENTIFIER_SYSTEM).toBe('https://maxhealth.tech/fhir/shl-session')
   })
 
-  it('tags the consent as a SMART Health Link share for UI detection', () => {
+  it('tags the consent as a SMART Health Link share under the Proxy Smart category only', () => {
     const consent = buildShareConsent('shl-cat', makeSession())
-    const codes = consent.category?.flatMap((c) => c.coding?.map((x) => x.code) ?? []) ?? []
-    expect(codes).toContain(SHL_CONSENT_CATEGORY_CODE)
+    const codings = consent.category?.flatMap((c) => c.coding ?? []) ?? []
+    expect(codings).toContainEqual(SHL_CONSENT_CATEGORY)
+    expect(codings.filter((c) => c.code === SHL_CONSENT_CATEGORY.code)).toEqual([SHL_CONSENT_CATEGORY])
   })
 })
 
 /** Revocation matches the identifier system exactly, so these hold the wire values to the IG. */
 describe('share consent conforms to the IG terminology', () => {
-  it('sources the category coding from the IG ValueSet', () => {
-    expect(SHL_CONSENT_CATEGORY_SYSTEM).toBe(MaxHealthConsentCategoryVSConcepts[0].system)
-    expect(SHL_CONSENT_CATEGORY_CODE).toBe(MaxHealthConsentCategoryVSConcepts[0].code)
-  })
 
   it('rejects a drifted identifier system', async () => {
     const consent = buildShareConsent('shl-abc', makeSession())
@@ -160,6 +151,20 @@ describe('share consent conforms to the IG terminology', () => {
 
     const { errors } = await validateMaxHealthShareConsent(consent)
     expect(errors.join(' ')).toContain('category:shareMarker')
+  })
+})
+
+describe('the share marker', () => {
+  const marked = (system: string) => ({ category: [{ coding: [{ system, code: SHL_CONSENT_CATEGORY.code }] }] })
+
+  it('is recognised under the Proxy Smart canonical only', () => {
+    expect(isShareConsent(marked(SHL_CONSENT_CATEGORY.system))).toBe(true)
+    expect(isShareConsent(marked('https://maxhealth.tech/fhir/consent-category'))).toBe(false)
+    expect(isShareConsent({ category: [{ coding: [{ system: SHL_CONSENT_CATEGORY.system, code: 'onboarding' }] }] })).toBe(false)
+  })
+
+  it('is recognised by the SHL session identifier alone', () => {
+    expect(isShareConsent({ identifier: [{ system: SHL_CONSENT_IDENTIFIER_SYSTEM, value: 'shl-x' }] })).toBe(true)
   })
 })
 
