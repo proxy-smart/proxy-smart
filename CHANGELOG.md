@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### ⚠️ Breaking Changes
+
+- **admin**: only `proxy-smart-admin` grants admin by default, as a realm role or as a role on the admin UI client; the generic names `admin`, `realm-admin`, `manage-users`, `manage-clients`, `manage-realm` and `realm-management` no longer do. Keycloak's own `realm-management` write roles still count. A deployment that relied on the old names grants `proxy-smart-admin` or lists its roles in `KEYCLOAK_ADMIN_REALM_ROLES` / `KEYCLOAK_ADMIN_CLIENT_ROLES`
+
 ### ✨ Features
 
 - **fhir**: Consent IG 0.8.0 builds on IHE ITI Privacy Consent on FHIR (PCF) 1.1.0: `MaxHealthConsent` derives from PCF Intermediate, a share denies by default and states what its link permits in nested permits, and `ConsentCustodianRoleVS` names the custodian role

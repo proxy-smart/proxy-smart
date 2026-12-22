@@ -144,8 +144,8 @@
     },
     {
       "name": "KEYCLOAK_ADMIN_CLIENT_ROLES",
-      "value": "proxy-smart-admin,admin,manage-users,manage-clients,manage-realm",
-      "info": "Comma-separated roles on the admin UI client that grant full admin access to this deployment. Set it to narrow or rename the admin roles; an empty value falls back to the defaults.",
+      "value": "proxy-smart-admin",
+      "info": "Comma-separated roles on the admin UI client that grant full admin access to this deployment. Set it to grant admin by another client role; an empty value falls back to the default.",
       "example": "proxy-smart-admin",
       "range": "string",
       "link": "docs/environment-variables.md#keycloak",
@@ -163,8 +163,8 @@
     },
     {
       "name": "KEYCLOAK_ADMIN_REALM_ROLES",
-      "value": "proxy-smart-admin,admin,realm-admin,manage-users,manage-realm,realm-management",
-      "info": "Comma-separated realm roles that grant full admin access to this deployment. Narrow it to proxy-smart-admin on a realm shared with other products; an empty value falls back to the defaults.",
+      "value": "proxy-smart-admin",
+      "info": "Comma-separated realm roles that grant full admin access to this deployment. Set it to grant admin by another realm role; an empty value falls back to the default.",
       "example": "proxy-smart-admin",
       "range": "string",
       "link": "docs/environment-variables.md#keycloak",

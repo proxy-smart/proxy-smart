@@ -85,7 +85,7 @@ describe('validateAdminToken — admin webapp client (admin-ui) accepted indepen
 
   it('accepts an admin-ui webapp token (azp=admin-ui, admin role) even though adminClientId=admin-service', async () => {
     const token = signTestToken({
-      iss: ISSUER, sub: 'admin-1', aud: 'account', azp: 'admin-ui', realmRoles: ['admin'],
+      iss: ISSUER, sub: 'admin-1', aud: 'account', azp: 'admin-ui', realmRoles: ['proxy-smart-admin'],
     })
     const payload = await validateAdminToken(token)
     expect(payload.sub).toBe('admin-1')
@@ -93,7 +93,7 @@ describe('validateAdminToken — admin webapp client (admin-ui) accepted indepen
 
   it('still REJECTS a patient-facing token at admin routes (even with an admin role claim)', async () => {
     const token = signTestToken({
-      iss: ISSUER, sub: 'pt-1', aud: FHIR_BASE_AUD, azp: 'patient-portal', realmRoles: ['admin'],
+      iss: ISSUER, sub: 'pt-1', aud: FHIR_BASE_AUD, azp: 'patient-portal', realmRoles: ['proxy-smart-admin'],
     })
     expect(await rejects(validateAdminToken(token))).toBe(true)
   })
@@ -104,7 +104,7 @@ describe('validateAdminToken — admin webapp client (admin-ui) accepted indepen
     // of the admin-service account id, or webapp login fails right after the
     // token exchange (the symptom: userinfo 401 on beta).
     const token = signTestToken({
-      iss: ISSUER, sub: 'admin-2', aud: 'account', azp: 'admin-ui', realmRoles: ['admin'],
+      iss: ISSUER, sub: 'admin-2', aud: 'account', azp: 'admin-ui', realmRoles: ['proxy-smart-admin'],
     })
     const payload = await validateToken(token)
     expect(payload.sub).toBe('admin-2')

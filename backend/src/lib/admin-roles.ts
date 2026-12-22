@@ -35,15 +35,7 @@ export type AdminAccess = 'read' | 'write'
 /** Fixed by Keycloak, so deliberately not configurable. */
 export const KEYCLOAK_REALM_MANAGEMENT_CLIENT = 'realm-management'
 
-// Legacy roles stay until proxy-smart-admin is granted everywhere; removing them now locks admins out.
-export const DEFAULT_ADMIN_REALM_ROLES: readonly string[] = [
-  PRODUCT_ADMIN_ROLE,
-  'admin',
-  'realm-admin',
-  'manage-users',
-  'manage-realm',
-  'realm-management',
-]
+export const DEFAULT_ADMIN_REALM_ROLES: readonly string[] = [PRODUCT_ADMIN_ROLE]
 
 export const DEFAULT_AUDITOR_ROLES: readonly string[] = [PRODUCT_AUDITOR_ROLE]
 
@@ -60,13 +52,7 @@ export const REALM_MANAGEMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
   'impersonation',
 ])
 
-export const DEFAULT_ADMIN_CLIENT_ROLES: readonly string[] = [
-  PRODUCT_ADMIN_ROLE,
-  'admin',
-  'manage-users',
-  'manage-clients',
-  'manage-realm',
-]
+export const DEFAULT_ADMIN_CLIENT_ROLES: readonly string[] = [PRODUCT_ADMIN_ROLE]
 
 // Blank override falls back to defaults: empty would lock everyone out, "allow any" would bypass auth.
 function fromEnv(name: string, defaults: readonly string[]): Set<string> {
