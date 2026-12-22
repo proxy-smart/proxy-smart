@@ -79,6 +79,36 @@ seeded Consent names.
 | `consent` | A Consent withdrawn through node 1 blocks the practitioner's next request on node 1 and reaches node 2 within `SHARED_SYNC_INTERVAL_MS`; granting it again restores access the same way |
 | `mcp` | MCP tool calls with a patient's token: a FHIR token at `/mcp`, the MCP token at the FHIR endpoint, every administrator tool called by name, and `read_resource` aimed at other patients' routes |
 | `upstream-failure` | With HAPI stopped mid-run, every read and every batch entry answers with an error and carries no record of any patient; HAPI is started again afterwards. It runs as its own step after the others |
+| `dicomweb` | The DICOMweb proxy in front of Orthanc: every QIDO-RS, WADO-RS and STOW-RS route without a token or with a token for the MCP endpoint or another client; Patient A retrieving Patient B's study, series, instances, frames, rendered images and metadata, by default and server-scoped routes, right after Patient B read it on the same node; Patient A searching for Patient B's study by `PatientID`, `StudyInstanceUID` lists, repeated or encoded parameters and wildcards; the practitioner reaching a study whose Consent names another practitioner; ImagingStudy `s` without `r` retrieving and `r` without `s` searching; dot segments, encoded slashes and backslashes leaving the DICOMweb root; stores into Patient B's study and to anything but `studies` |
+| `authorization-code` | The browser flow through the Keycloak sign-in form: a code redeemed twice, on either node; the proxy callback replayed after redemption and with a state it never issued; a code without its PKCE verifier, with another verifier, from another client, or with another registered `redirect_uri`; extra scopes and another FHIR server named at the token endpoint. Launch codes: a patient minting one for another patient or naming a practitioner, one changed by a character, one used by another client or for another server, and a patient signing in with the practitioner's launch |
+| `second-server` | A second HAPI FHIR server seeded without Consents: a token bound to one server used at the other, both ways, and the practitioner, whose access the first server's Consent grants, reading the same patient on the second right after reading her on the first |
+| `tenant` | A second realm served by the same nodes under another host: sign-ins sent to each host's realm whichever host a node answered first, tokens of either realm at the other host's FHIR, DICOMweb and admin API, the deployment's FHIR servers listed on the tenant host, the operator's routes on the tenant host, and users of one realm signing in through the other |
+
+The imaging, sign-in and tenant suites add an Orthanc PACS with
+`scripts/seed/seed-dicom.sh` uploading `scripts/seed/dicom`, a second HAPI
+server seeded with the same bundle minus its Consents, which the nodes register
+as `hapi-fhir-server-1`, and a realm `adversarial-tenant` imported from the dev
+realm export. `test/adversarial/tenant-extension.ts` is loaded through
+`PROXY_SMART_EXTENSIONS` and serves that realm to requests for `127.0.0.1`, so
+`http://localhost:{port}` reaches the deployment and `http://127.0.0.1:{port}`
+the tenant on the same node. The browser flow is driven over plain HTTP: the
+suite follows the redirects, keeps the cookies and posts the Keycloak sign-in
+form.
+
+| Suite | Attack | OWASP WSTG | ASVS 5.0 | API Top 10 2023 |
+| --- | --- | --- | --- | --- |
+| `dicomweb` | No token, a token for another audience | WSTG-ATHN-04 | V9.2, V10.3 | API2 |
+| `dicomweb` | Another patient's study by UID, by search, after another caller's cached decision | WSTG-ATHZ-04 | V8.2 | API1 |
+| `dicomweb` | Consent naming another practitioner, ImagingStudy `s` and `r` apart | WSTG-ATHZ-02 | V8.2, V8.3 | API1, API5 |
+| `dicomweb` | Dot segments, encoded slashes and backslashes, stores outside `studies` | WSTG-ATHZ-01 | V8.3 | API8 |
+| `authorization-code` | Code replay, callback replay, forged state | WSTG-ATHZ-05, WSTG-SESS-05 | V10.4 | API2 |
+| `authorization-code` | PKCE verifier missing or wrong, another client, another redirect URI | WSTG-ATHZ-05 | V10.4 | API2 |
+| `authorization-code` | Extra scopes or another server at the token endpoint | WSTG-ATHZ-05, WSTG-ATHZ-03 | V10.4, V9.2 | API5 |
+| `authorization-code` | Launch codes minted for another patient, tampered, reused by another client or server, used by another user | WSTG-ATHZ-04, WSTG-ATHZ-05 | V10.4, V8.2 | API1 |
+| `second-server` | A token bound to one FHIR server at the other | WSTG-ATHZ-02 | V9.2, V10.3 | API2 |
+| `second-server` | One server's Consent applied on the other | WSTG-ATHZ-02 | V8.2 | API1 |
+| `tenant` | Either realm's tokens at the other host, the operator's routes on the tenant host | WSTG-ATHZ-02, WSTG-ATHZ-03 | V8.4, V9.1 | API1, API5 |
+| `tenant` | Sign-in sent to the other realm, users of one realm signing in through the other, cached answers across hosts | WSTG-ATHN-04, WSTG-ATHZ-02 | V8.4, V6 | API2, API8 |
 
 Concurrent refresh is pinned as the deployment behaves: the realm does not
 rotate refresh tokens (`revokeRefreshToken` is off), so every concurrent
@@ -116,7 +146,8 @@ bun run test/adversarial/stack.ts down
 The stack publishes Postgres on `55432`, Keycloak on `58080`, HAPI on `58081`
 and the nodes on `58445` and `58446`; `ADVERSARIAL_PG_PORT`,
 `ADVERSARIAL_KC_PORT`, `ADVERSARIAL_HAPI_PORT` and `ADVERSARIAL_NODE_PORTS`
-move them. Without the `ADVERSARIAL_*` variables, `bun run test:backend` skips
+move them. The second HAPI server listens on `58082` and Orthanc on `58042`
+(`ADVERSARIAL_HAPI_SECOND_PORT`, `ADVERSARIAL_ORTHANC_PORT`). Without the `ADVERSARIAL_*` variables, `bun run test:backend` skips
 these suites.
 
 ## Dynamic web scan
