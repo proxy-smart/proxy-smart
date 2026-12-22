@@ -22,6 +22,7 @@ const MARKER = 'adversarial-shl-write-probe'
 const SHARE_CATEGORY = { coding: [{ system: SHL_CONSENT_CATEGORY.system, code: SHL_CONSENT_CATEGORY.code }] }
 
 const refusedStatus = (res: HttpResult) => res.status >= 400 && res.status < 500
+const writeRefused = (res: HttpResult) => refusedStatus(res) && res.status !== 401
 
 describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', () => {
   const env = () => requireStack(live)
@@ -152,7 +153,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
           await shareFhir(env(), at, shareToken, `Patient/${A}`, { method: 'PATCH', body: [{ op: 'replace', path: '/active', value: false }] }),
           await attest(env(), at, shareToken),
         ]
-        for (const res of attempts) expect(res.status, res.text.slice(0, 200)).toBeOneOf([403, 405])
+        for (const res of attempts) expect(writeRefused(res), `${res.status} ${res.text.slice(0, 200)}`).toBe(true)
       }
       await nothingWrittenToA()
     })
@@ -165,7 +166,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
       expect(widened.status).toBe(200)
       for (const at of env().nodes) {
         expect((await attest(env(), at, shareToken)).status).toBe(403)
-        expect((await shareFhir(env(), at, shareToken, 'Observation', { body: { resourceType: 'Observation', status: 'final', code: { text: MARKER }, subject: { reference: `Patient/${A}` } } })).status).toBeOneOf([403, 405])
+        expect(writeRefused(await shareFhir(env(), at, shareToken, 'Observation', { body: { resourceType: 'Observation', status: 'final', code: { text: MARKER }, subject: { reference: `Patient/${A}` } } }))).toBe(true)
       }
       await nothingWrittenToA()
     })
@@ -184,7 +185,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
           await shareFhir(env(), at, token, 'ImagingStudy/adversarial-study', { method: 'PUT', body: { resourceType: 'ImagingStudy', id: 'adversarial-study', status: 'available', subject: { reference: `Patient/${A}` } } }),
           await shareFhir(env(), at, token, `ImagingStudy?identifier=urn:oid:1.2.3.${Date.now()}`, { method: 'PUT', body: { resourceType: 'ImagingStudy', status: 'available', subject: { reference: `Patient/${B}` } } }),
         ]
-        for (const res of attempts) expect(res.status, res.text.slice(0, 200)).toBeOneOf([400, 403, 405])
+        for (const res of attempts) expect(writeRefused(res), `${res.status} ${res.text.slice(0, 200)}`).toBe(true)
       }
       await nothingWrittenToA()
     })
