@@ -229,7 +229,6 @@ describe('FHIR server management is admin-only', () => {
   }
 
   const CASES: [string, string, unknown][] = [
-    ['PATCH', '/admin/fhir-servers/hapi-fhir-server/strict-capabilities', { strict: true }],
     ['PATCH', '/admin/fhir-servers/hapi-fhir-server/settings', { listedInBrandBundle: false }],
     ['DELETE', '/admin/fhir-servers/hapi-fhir-server', undefined],
     ['GET', '/admin/fhir-servers/hapi-fhir-server/mtls', undefined],
@@ -247,7 +246,7 @@ describe('FHIR server management is admin-only', () => {
 
   it('no longer serves FHIR server management outside the admin router', async () => {
     const res = await createApp().handle(
-      req('PATCH', '/fhir-servers/hapi-fhir-server/strict-capabilities', undefined, { strict: true }),
+      req('PATCH', '/fhir-servers/hapi-fhir-server/settings', undefined, { strictCapabilities: true }),
     )
     expect(res.status).toBe(404)
   })
