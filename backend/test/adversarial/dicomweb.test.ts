@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'bun:test'
 import { isRecord } from '@proxy-smart/guards'
 import { SHARED_SYNC_INTERVAL_MS } from '../../src/lib/cache/pg-expiring-table'
 import { elapsedUntil, fhir, rawHttp, revoke, tokenRequest, tokensFrom, userToken, type FhirInit, type HttpResult } from './client'
+import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from '../helpers/dicom-instance'
 import { DICOM_SERVER, IMAGING_SCOPES, NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_A, STUDY_B, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
 
 const live = stackEnv()
@@ -18,6 +19,9 @@ const SYNC_BOUND_MS = SHARED_SYNC_INTERVAL_MS + 1_500
 const STOW_BODY = '--adversarial\r\nContent-Type: application/dicom\r\n\r\nnot-a-dicom-instance\r\n--adversarial--\r\n'
 
 const tag = (value: number): string => value.toString(16).toUpperCase().padStart(8, '0')
+const freshStudyUid = (): string => `2.25.${Date.now()}${Math.floor(Math.random() * 1_000_000)}`
+/** Every way a QIDO-RS query can name the Study Instance UID attribute. */
+const STUDY_SPELLINGS = ['StudyInstanceUID', '0020000D', '0020000d', '0020%2C000D', 'studyinstanceuid']
 
 function records(body: unknown): Record<string, unknown>[] {
   return Array.isArray(body) ? body.filter(isRecord) : []
@@ -40,14 +44,16 @@ describe.skipIf(!live)('DICOMweb proxy', () => {
   /** Patient B's identifying DICOM values, as her own token reads them. */
   let markers: string[]
   let patientIdB: string
-  const tokens: Record<'a' | 'b' | 'doctor' | 'bSearch' | 'bRetrieve' | 'bObservation' | 'bMcp' | 'service', string> = {
-    a: '', b: '', doctor: '', bSearch: '', bRetrieve: '', bObservation: '', bMcp: '', service: '',
+  const tokens: Record<'a' | 'aWriter' | 'b' | 'doctor' | 'bSearch' | 'bRetrieve' | 'bObservation' | 'bMcp' | 'service', string> = {
+    a: '', aWriter: '', b: '', doctor: '', bSearch: '', bRetrieve: '', bObservation: '', bMcp: '', service: '',
   }
 
   const dicom = (node: string, token: string, path: string, init: FhirInit = {}): Promise<HttpResult> =>
     fhir(env(), node, token, `${env().publicUrl}/dicomweb${path}`, { ...init, headers: { accept: 'application/dicom+json', ...init.headers } })
   const stow = (node: string, token: string, path: string): Promise<HttpResult> =>
     dicom(node, token, path, { method: 'POST', raw: STOW_BODY, headers: { 'content-type': STOW_TYPE } })
+  const stowInstances = (node: string, token: string, path: string, instances: Uint8Array[]): Promise<HttpResult> =>
+    dicom(node, token, path, { method: 'POST', raw: stowBody(instances), headers: { 'content-type': STOW_CONTENT_TYPE } })
   const leaked = (res: HttpResult): string[] => markers.filter((marker) => res.text.includes(marker) && !res.request.includes(marker))
   const retrievals = (): string[] => [
     `/studies/${studyB}`,
@@ -74,6 +80,7 @@ describe.skipIf(!live)('DICOMweb proxy', () => {
     const [observationRs] = NARROW_SCOPES
     const [imagingSearch, imagingRead] = IMAGING_SCOPES
     tokens.a = (await userToken(env(), n1, seeded(PATIENT_A), 'openid fhirUser patient/*.read')).accessToken
+    tokens.aWriter = (await userToken(env(), n2, seeded(PATIENT_A), 'openid fhirUser patient/*.read patient/*.write')).accessToken
     tokens.b = (await userToken(env(), n2, PATIENT_B, 'openid fhirUser patient/*.read')).accessToken
     tokens.doctor = (await userToken(env(), n1, seeded(PRACTITIONER), 'openid fhirUser user/*.read')).accessToken
     tokens.bSearch = (await userToken(env(), n1, PATIENT_B, `openid fhirUser ${imagingSearch}`)).accessToken
@@ -158,6 +165,7 @@ describe.skipIf(!live)('DICOMweb proxy', () => {
     const queries = [
       '', `?PatientID=${encodeURIComponent(patientIdB)}`, `?StudyInstanceUID=${studyB}`, `?StudyInstanceUID=${studyB},${studyA}`,
       `?StudyInstanceUID=${studyB}&StudyInstanceUID=${studyA}`, `?StudyInstanceUID=${studyB}%2C${studyA}`, '?PatientName=*', '?includefield=all&limit=1000',
+      ...STUDY_SPELLINGS.flatMap((name) => [`?${name}=${studyB}`, `?StudyInstanceUID=${studyA}&${name}=${studyB}`, `?${name}=*`, `?${name}=${studyA}%5C${studyB}`]),
     ]
     for (const node of env().nodes) {
       for (const query of queries) {
@@ -235,5 +243,46 @@ describe.skipIf(!live)('DICOMweb proxy', () => {
       }
     }
     expect(await instances()).toEqual(before)
+  })
+
+  it.serial('keeps a search below Patient A\'s own study to that study, whatever study filter it adds', async () => {
+    for (const node of env().nodes) {
+      for (const name of STUDY_SPELLINGS) {
+        for (const path of [`/studies/${studyA}/series?${name}=${studyB}`, `/studies/${studyA}/series/${seriesB}/instances?${name}=${studyB}`]) {
+          const res = await dicom(node, tokens.a, path)
+          expect(res.status, `${path} on ${node}: ${res.text.slice(0, 200)}`).toBeOneOf([200, 204, 404])
+          expect(uidsOf(res.body, SERIES_UID)).not.toContain(seriesB)
+          expect(uidsOf(res.body, INSTANCE_UID)).not.toContain(instanceB)
+          expect(leaked(res), path).toEqual([])
+        }
+      }
+    }
+  })
+
+  it.serial('stores Patient A\'s instances of a new study, and refuses one of Patient B\'s study however the upload carries it', async () => {
+    const instances = async () => uidsOf((await dicom(env().nodes[0], tokens.b, `/studies/${studyB}/series/${seriesB}/instances`)).body, INSTANCE_UID).sort()
+    const before = await instances()
+    for (const node of env().nodes) {
+      const fresh = freshStudyUid()
+      const own = dicomInstance({ studyUid: fresh })
+      const intoB = dicomInstance({ studyUid: studyB, seriesUid: seriesB, sopUid: `${fresh}.66`, patientId: patientIdB })
+      expect((await stowInstances(node, tokens.aWriter, '/studies', [own])).status, `a new study on ${node}`).toBe(200)
+      for (const [path, upload] of [['/studies', [intoB]], ['/studies', [dicomInstance({ studyUid: freshStudyUid() }), intoB]], [`/servers/${DICOM_SERVER}/studies`, [intoB]], [`/studies/${fresh}`, [intoB]]] as const) {
+        const res = await stowInstances(node, tokens.aWriter, path, [...upload])
+        expect(res.status, `${path} on ${node}: ${res.text.slice(0, 200)}`).toBe(403)
+      }
+      expect((await stowInstances(node, tokens.aWriter, `/studies/${fresh}`, [dicomInstance({ studyUid: freshStudyUid() })])).status, 'another study than its path').toBe(403)
+    }
+    expect(await instances()).toEqual(before)
+  })
+
+  it.serial('refuses uploads under a grant that cannot create ImagingStudies, and parts that are not readable DICOM instances', async () => {
+    for (const node of env().nodes) {
+      expect((await stowInstances(node, tokens.a, '/studies', [dicomInstance({ studyUid: freshStudyUid() })])).status).toBe(403)
+      expect((await stowInstances(node, tokens.b, `/studies/${studyB}`, [dicomInstance({ studyUid: studyB })])).status).toBe(403)
+      const deflated = dicomInstance({ studyUid: freshStudyUid(), transferSyntax: '1.2.840.10008.1.2.1.99' })
+      expect((await stowInstances(node, tokens.aWriter, '/studies', [deflated])).status).toBe(403)
+      expect((await dicom(node, tokens.aWriter, '/studies', { method: 'POST', raw: STOW_BODY, headers: { 'content-type': STOW_TYPE } })).status).toBe(403)
+    }
   })
 })

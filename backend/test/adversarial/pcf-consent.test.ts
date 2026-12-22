@@ -7,7 +7,7 @@ import { SHARED_SYNC_INTERVAL_MS } from '../../src/lib/cache/pg-expiring-table'
 import { action, actor, resourceClass } from '../helpers/consent-pcf-fixtures'
 import { errorCode, fhir, leaks, patientManifest, userToken, type RecordManifest, type Tokens } from './client'
 import { ConsentLedger, DOCTOR, createdAny, grant, patientConsent, permitAccess, settlesTo } from './consent-client'
-import { PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
+import { PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_B, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const SYNC_BOUND_MS = SHARED_SYNC_INTERVAL_MS + 1_500
@@ -191,6 +191,20 @@ describe.skipIf(!live)('PCF consent semantics, attacked through both nodes', () 
       expect((await fhir(env(), node(1), patientB.accessToken, `Patient/${B}`)).status).toBe(200)
       expect((await ledgerB.setStatus(node(1), held, 'active')).status).toBe(200)
       expect(await settlesTo(env().nodes, 0, closed, SYNC_BOUND_MS)).toBeLessThanOrEqual(SYNC_BOUND_MS)
+    })
+  })
+
+  describe('imaging under a Consent', () => {
+    it.serial('withdraws Patient B\'s images from the practitioner with the Consent that granted them, at once on the node written and within the sync interval on the other', async () => {
+      const metadata = async (at: string) => (await fhir(env(), at, doctor.accessToken, `${env().publicUrl}/dicomweb/studies/${seededStudyUid(STUDY_B)}/metadata`, {
+        headers: { accept: 'application/dicom+json' },
+      })).status
+      const granted = await ledgerB.write(node(0), patientConsent(B, grant(DOCTOR, [permitAccess()])))
+      expect(await settlesTo(env().nodes, 200, metadata, SYNC_BOUND_MS)).toBeLessThanOrEqual(SYNC_BOUND_MS)
+      for (const at of env().nodes) expect(await metadata(at)).toBe(200)
+      await ledgerB.retire(node(0), granted)
+      expect(await metadata(node(0))).toBe(403)
+      expect(await settlesTo(env().nodes, 403, metadata, SYNC_BOUND_MS)).toBeLessThanOrEqual(SYNC_BOUND_MS)
     })
   })
 })
