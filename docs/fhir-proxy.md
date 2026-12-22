@@ -160,7 +160,7 @@ The Consent the proxy writes for each SMART Health Link share (`MaxHealthShareCo
 
 The share is marked with category `https://proxy-smart.com/fhir/CodeSystem/consent-category#smart-health-link`, and only that coding (or the SHL session identifier) marks a share.
 
-Consents written before PCF, with an untyped base rule carrying `actor`, `action` and `class` above a nested permit, are still read as before and decide the same way.
+The proxy reads Consents in the PCF shape only. An active Consent that is not, such as one written before PCF with an untyped base rule carrying `actor`, `action` and `class` above a nested permit, denies every request for its patient, so stored Consents are mapped to the PCF shape before a version that reads only that shape is deployed (see below).
 
 #### Mapping stored Consents to the PCF shape
 
@@ -220,7 +220,7 @@ A permit nested beneath a rule narrowed by `purpose`, `securityLabel` or `code` 
 
 A permit needs an actor naming the requester somewhere on the path to it, so **a provision with no actor grants nothing.** An actor carrying only a `display` and no reference -- as an SHL mirror does -- likewise grants no FHIR access. A deny needs no actor: an actor-less deny applies to everyone.
 
-Among a patient's Consents, any applicable deny wins over any permit, whatever their order, except a PCF base deny that only bounds its own grant (see [The PCF shape](#the-pcf-shape)). A Consent in a shape other than R4 (a list of provisions, a top-level `decision`, or R3 `except`) denies.
+Among a patient's Consents, any applicable deny wins over any permit, whatever their order, except a PCF base deny that only bounds its own grant (see [The PCF shape](#the-pcf-shape)). A Consent in a shape other than R4 (a list of provisions, a top-level `decision`, or R3 `except`), or an R4 Consent not in the PCF shape, denies.
 
 #### Self-access
 
@@ -232,7 +232,7 @@ Self-access answers only *whether the patient consented*. It does not decide *wh
 
 #### Closed records
 
-A Consent with a provision whose `actor` carries the role `http://terminology.hl7.org/CodeSystem/v3-ParticipationType#CST` (custodian, the Consent IG's `ConsentCustodianRoleVS`) is the consent a record is held on. PCF fixes the base rule's actor role to `IRCP`, so a PCF Consent names the custodian in a nested provision, for example `{ "type": "permit", "actor": [IRCP Organization/x], "provision": [{ "type": "permit", "actor": [CST Organization/x] }] }`; a Consent written before PCF names it on the base rule, and both count. When a patient has such Consents and none is `active` any more, they withdrew it, and the proxy treats the record as closed. A patient with no custodian Consent is not governed by this rule.
+A Consent with a provision whose `actor` carries the role `http://terminology.hl7.org/CodeSystem/v3-ParticipationType#CST` (custodian, the Consent IG's `ConsentCustodianRoleVS`) is the consent a record is held on. PCF fixes the base rule's actor role to `IRCP`, so the custodian is named in a nested provision, for example `{ "type": "permit", "actor": [IRCP Organization/x], "provision": [{ "type": "permit", "actor": [CST Organization/x] }] }`. A custodian named only on the base rule does not count. When a patient has such Consents and none is `active` any more, they withdrew it, and the proxy treats the record as closed. A patient with no custodian Consent is not governed by this rule.
 
 A closed record stays where it is, but:
 

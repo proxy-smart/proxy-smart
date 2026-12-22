@@ -15,22 +15,12 @@ type Res = Record<string, unknown>
 
 const CUSTODIAN = { role: { coding: [CUSTODIAN_ROLE] }, reference: { reference: 'Organization/mh' } }
 const RECIPIENT = { role: { coding: [{ system: CUSTODIAN_ROLE.system, code: 'IRCP' }] }, reference: { reference: 'Organization/mh' } }
-const HOLDING_PROVISIONS: Record<string, Res> = {
-  'names the custodian at the base': { type: 'permit', actor: [CUSTODIAN] },
-  'names the custodian in a nested provision, as PCF requires': { type: 'permit', actor: [RECIPIENT], provision: [{ type: 'permit', actor: [CUSTODIAN] }] },
-}
-let holdingProvision: Res = { type: 'permit', actor: [CUSTODIAN] }
+const HOLDING_PROVISION: Res = { type: 'permit', actor: [RECIPIENT], provision: [{ type: 'permit', actor: [CUSTODIAN] }] }
+let holdingProvision: Res = HOLDING_PROVISION
 
 function holding(patient: string, status: string): Res {
   return {
     resourceType: 'Consent', id: `hold-${patient}`, status, patient: { reference: `Patient/${patient}` }, provision: holdingProvision,
-  }
-}
-
-function grant(patient: string, status: string): Res {
-  return {
-    resourceType: 'Consent', id: `grant-${patient}`, status, patient: { reference: `Patient/${patient}` },
-    provision: { type: 'permit', actor: [{ role: { coding: [{ code: 'PRCP' }] }, reference: { reference: 'Practitioner/dr' } }] },
   }
 }
 
@@ -85,15 +75,15 @@ const observation = (patient: string) => JSON.stringify(observationResource(pati
 
 beforeEach(() => invalidateRecordCustody())
 
-describe.each(Object.entries(HOLDING_PROVISIONS))('a record-holding consent that %s', (_shape, provision) => {
-  beforeEach(() => { holdingProvision = provision })
+describe('a record-holding consent, naming the custodian beneath its base as PCF requires', () => {
+  beforeEach(() => { holdingProvision = HOLDING_PROVISION })
 
   describe('isRecordClosed', () => {
     it('is closed only when every record-holding consent ended', () => {
       expect(isRecordClosed([holding('p', 'inactive')])).toBe(true)
       expect(isRecordClosed([holding('p', 'inactive'), { ...holding('p', 'active'), id: 'again' }])).toBe(false)
-      expect(isRecordClosed([grant('p', 'inactive')])).toBe(false)
       expect(isRecordClosed([pcfGrant('p', 'inactive')])).toBe(false)
+      expect(isRecordClosed([{ ...holding('p', 'inactive'), provision: { type: 'permit', actor: [CUSTODIAN] } }])).toBe(false)
       expect(isRecordClosed([])).toBe(false)
     })
   })

@@ -22,10 +22,14 @@ import type {
   FhirConsent,
   SmartTokenPayload,
 } from '../src/lib/consent/types'
+import type { ConsentProvisionActor } from 'fhir/r4'
+import { actor, resourceClass } from './helpers/consent-pcf-fixtures'
 
 // =============================================================================
 // FIXTURES
 // =============================================================================
+
+const toTestClient: ConsentProvisionActor = actor('IRCP', { reference: 'Organization/test-client' })
 
 /** Active R4 consent permitting a specific client access to all resources */
 function makePermitConsent(overrides: Partial<FhirConsent> & Record<string, unknown> = {}): FhirConsent {
@@ -36,13 +40,9 @@ function makePermitConsent(overrides: Partial<FhirConsent> & Record<string, unkn
     scope: { coding: [{ code: 'patient-privacy' }] },
     category: [{ coding: [{ code: 'patient-privacy' }] }],
     provision: {
-      type: 'permit' as const,
-      actor: [
-        {
-          role: { coding: [{ code: 'GRANTEE' }] },
-          reference: { reference: 'Organization/test-client' },
-        },
-      ],
+      type: 'deny' as const,
+      actor: [toTestClient],
+      provision: [{ type: 'permit' as const }],
     },
     ...overrides,
   } as FhirConsent
@@ -58,40 +58,24 @@ function makeDenyConsent(overrides: Partial<FhirConsent> & Record<string, unknow
     category: [{ coding: [{ code: 'patient-privacy' }] }],
     provision: {
       type: 'deny' as const,
-      actor: [
-        {
-          role: { coding: [{ code: 'GRANTEE' }] },
-          reference: { reference: 'Organization/test-client' },
-        },
-      ],
+      actor: [toTestClient],
     },
     ...overrides,
   } as FhirConsent
 }
 
 /** Consent with resource-type restrictions (only certain FHIR resource types) */
-function makeResourceRestrictedConsent(
-  resourceTypes: string[],
-  provisionType: 'permit' | 'deny' = 'permit',
-): FhirConsent {
+function makeResourceRestrictedConsent(resourceTypes: string[]): FhirConsent {
   return {
     resourceType: 'Consent',
-    id: `consent-${provisionType}-restricted`,
+    id: 'consent-permit-restricted',
     status: 'active',
     scope: { coding: [{ code: 'patient-privacy' }] },
     category: [{ coding: [{ code: 'patient-privacy' }] }],
     provision: {
-      type: provisionType,
-      class: resourceTypes.map((code) => ({
-        system: 'http://hl7.org/fhir/resource-types',
-        code,
-      })),
-      actor: [
-        {
-          role: { coding: [{ code: 'GRANTEE' }] },
-          reference: { reference: 'Organization/test-client' },
-        },
-      ],
+      type: 'deny',
+      actor: [toTestClient],
+      provision: [{ type: 'permit', class: resourceTypes.map(resourceClass) }],
     },
   }
 }
@@ -105,17 +89,13 @@ function makeExpiredConsent(): FhirConsent {
     scope: { coding: [{ code: 'patient-privacy' }] },
     category: [{ coding: [{ code: 'patient-privacy' }] }],
     provision: {
-      type: 'permit' as const,
+      type: 'deny' as const,
       period: {
         start: '2020-01-01',
         end: '2020-12-31',
       },
-      actor: [
-        {
-          role: { coding: [{ code: 'GRANTEE' }] },
-          reference: { reference: 'Organization/test-client' },
-        },
-      ],
+      actor: [toTestClient],
+      provision: [{ type: 'permit' as const }],
     },
   }
 }
@@ -871,13 +851,9 @@ describe('Consent Enforcement E2E', () => {
         scope: { coding: [{ code: 'patient-privacy' }] },
         category: [],
         provision: {
-          type: 'permit' as const,
-          actor: [
-            {
-              role: { coding: [{ code: 'GRANTEE' }] },
-              reference: { reference: 'Organization/other-client' },
-            },
-          ],
+          type: 'deny' as const,
+          actor: [actor('IRCP', { reference: 'Organization/other-client' })],
+          provision: [{ type: 'permit' as const }],
         },
       }
 
@@ -929,7 +905,7 @@ describe('Consent Enforcement E2E', () => {
     })
 
     /**
-     * The shape the consent portal actually writes: actor is the GRANTEE
+     * The shape the consent portal writes: the recipient is the
      * practitioner, not the OAuth client. Matching only clientId meant every
      * consent a patient granted was ignored.
      */
@@ -943,11 +919,9 @@ describe('Consent Enforcement E2E', () => {
         scope: { coding: [{ code: 'patient-privacy' }] },
         category: [],
         provision: {
-          type: 'permit' as const,
-          actor: [{
-            role: { coding: [{ code: 'PRCP' }] },
-            reference: { reference: 'Practitioner/dr-smith' },
-          }],
+          type: 'deny' as const,
+          actor: [actor('IRCP', { reference: 'Practitioner/dr-smith' })],
+          provision: [{ type: 'permit' as const }],
         },
       }
 
@@ -976,11 +950,9 @@ describe('Consent Enforcement E2E', () => {
         scope: { coding: [{ code: 'patient-privacy' }] },
         category: [],
         provision: {
-          type: 'permit' as const,
-          actor: [{
-            role: { coding: [{ code: 'PRCP' }] },
-            reference: { reference: 'Practitioner/dr-smith' },
-          }],
+          type: 'deny' as const,
+          actor: [actor('IRCP', { reference: 'Practitioner/dr-smith' })],
+          provision: [{ type: 'permit' as const }],
         },
       }
 
@@ -1009,15 +981,43 @@ describe('Consent Enforcement E2E', () => {
         scope: { coding: [{ code: 'patient-privacy' }] },
         category: [],
         provision: {
-          type: 'permit' as const,
-          actor: [{
-            role: { coding: [{ code: 'IRCP' }] },
-            reference: { display: 'Dr Anywhere' },
-          }],
+          type: 'deny' as const,
+          actor: [actor('IRCP', { display: 'Dr Anywhere' })],
+          provision: [{ type: 'permit' as const }],
         },
       }
 
       mockFhirConsentResponse([shlMirror])
+
+      const result = await testCheckConsent(
+        createToken({ azp: 'aihr-portal', fhirUser: 'Practitioner/dr-smith' }),
+        'hapi',
+        'https://fhir.example.com',
+        'Patient/patient-123',
+        'GET',
+        'Bearer tok',
+      )
+
+      expect(result.decision).toBe('deny')
+    })
+
+    it.serial('should DENY on an active Consent not in the PCF shape, even one naming the requester', async () => {
+      setConsentConfig()
+
+      const prePcf: FhirConsent = {
+        resourceType: 'Consent',
+        id: 'consent-pre-pcf',
+        status: 'active',
+        scope: { coding: [{ code: 'patient-privacy' }] },
+        category: [],
+        provision: {
+          actor: [actor('PRCP', { reference: 'Practitioner/dr-smith' })],
+          class: [resourceClass('Patient')],
+          provision: [{ type: 'permit' as const }],
+        },
+      }
+
+      mockFhirConsentResponse([prePcf])
 
       const result = await testCheckConsent(
         createToken({ azp: 'aihr-portal', fhirUser: 'Practitioner/dr-smith' }),

@@ -7,9 +7,9 @@ import type { Consent as ConsentR5 } from 'fhir/r5'
 import {
   consentOperation, consentRuling, namesAnAuthor, namesAnOrganization, periodCovers, periodSpan, type ConsentRecord, type ConsentRequest,
 } from '../src/lib/consent/provision-rules'
+import { action, actor, resourceClass } from './helpers/consent-pcf-fixtures'
 
 const NOW = Date.parse('2026-10-30T12:00:00Z')
-const ACTION_SYSTEM = 'http://terminology.hl7.org/CodeSystem/consentaction'
 
 const request = (overrides: Partial<ConsentRequest> = {}): ConsentRequest => ({
   clientId: 'viewer',
@@ -34,10 +34,10 @@ const consent = (provision: ConsentProvision, extra: Partial<Consent> = {}): Con
 
 const r5Consent = (extra: Partial<ConsentR5>): ConsentR5 => ({ resourceType: 'Consent', id: 'c5', status: 'active', ...extra })
 
-const named = (reference: Reference): ConsentProvisionActor => ({ role: { coding: [{ code: 'PRCP' }] }, reference })
+const named = (reference: Reference): ConsentProvisionActor => actor('IRCP', reference)
 const toDoctor = named({ reference: 'Practitioner/dr-1' })
-const action = (code: string) => ({ coding: [{ system: ACTION_SYSTEM, code }] })
-const resourceClass = (code: string) => ({ system: 'http://hl7.org/fhir/resource-types', code })
+const grantOf = (exception: ConsentProvision, base: ConsentProvision = {}): ConsentProvision =>
+  ({ type: 'deny', actor: [toDoctor], ...base, provision: [{ type: 'permit', ...exception }] })
 
 describe('periodCovers', () => {
   it('treats a date-only end as lasting through that whole day', () => {
@@ -67,15 +67,13 @@ describe('periodCovers', () => {
 })
 
 describe('consentRuling', () => {
-  it('permits what the org writers produce: a typed root rule naming the requester', () => {
-    const grant = consent({
-      type: 'permit',
-      period: { start: '2026-10-01', end: '2026-10-30' },
-      actor: [toDoctor],
-      action: [action('access')],
-      class: [resourceClass('Observation')],
-    })
+  it('permits through a grant: a base deny to its recipient with the grant as its exception', () => {
+    const grant = consent(grantOf(
+      { period: { start: '2026-10-01', end: '2026-10-30' }, action: [action('access')], class: [resourceClass('Observation')] },
+      { period: { start: '2026-10-01', end: '2026-10-30' } },
+    ))
     expect(consentRuling(grant, request(), NOW)).toBe('permit')
+    expect(consentRuling(grant, request({ resourceType: 'Condition' }), NOW)).toBeNull()
   })
 
   it('lets a nested deny take a resource type back out of a permit', () => {
@@ -88,20 +86,23 @@ describe('consentRuling', () => {
     expect(consentRuling(grant, request({ resourceType: 'Condition' }), NOW)).toBe('permit')
   })
 
-  it('reads an untyped root as the base policy and its nested rules as the decision', () => {
-    const grant = consent({
-      provision: [
-        { type: 'permit', actor: [toDoctor], class: [resourceClass('Condition')] },
-        { type: 'deny', actor: [toDoctor], class: [resourceClass('Observation')] },
-      ],
-    })
-    expect(consentRuling(grant, request({ resourceType: 'Condition' }), NOW)).toBe('permit')
-    expect(consentRuling(grant, request(), NOW)).toBe('deny')
-    expect(consentRuling(grant, request({ resourceType: 'Encounter' }), NOW)).toBeNull()
+  it('denies on an active Consent not in the PCF shape, and rules nothing on an inactive one', () => {
+    const outOfShape: ConsentProvision[] = [
+      { provision: [{ type: 'permit', actor: [toDoctor], class: [resourceClass('Condition')] }] },
+      { type: 'permit', actor: [toDoctor], action: [action('access')] },
+      { type: 'permit', actor: [toDoctor], class: [resourceClass('Observation')] },
+      { type: 'permit', actor: [actor('PRCP', { reference: 'Practitioner/dr-1' })] },
+      { type: 'deny', actor: [toDoctor], provision: [{ class: [resourceClass('Observation')] }] },
+    ]
+    for (const provision of outOfShape) {
+      expect(consentRuling(consent(provision), request({ resourceType: 'Encounter' }), NOW)).toBe('deny')
+      expect(consentRuling(consent(provision, { status: 'inactive' }), request({ resourceType: 'Encounter' }), NOW)).toBeNull()
+    }
   })
 
   it('lets a deny sibling win over a permit sibling', () => {
     const grant = consent({
+      type: 'deny',
       actor: [toDoctor],
       provision: [{ type: 'permit' }, { type: 'deny' }],
     })
@@ -145,7 +146,7 @@ describe('consentRuling', () => {
 
   it('honours the actions a rule lists', () => {
     const ruling = (code: string, operation: ConsentRequest['operation']) =>
-      consentRuling(consent({ type: 'permit', actor: [toDoctor], action: [action(code)] }), request({ operation }), NOW)
+      consentRuling(consent(grantOf({ action: [action(code)] })), request({ operation }), NOW)
     expect(ruling('access', 'read')).toBe('permit')
     expect(ruling('access', 'add')).toBeNull()
     expect(ruling('access', 'change')).toBeNull()
@@ -157,12 +158,13 @@ describe('consentRuling', () => {
     expect(ruling('correct', 'read')).toBe('permit')
     expect(ruling('correct', 'add')).toBe('permit')
     expect(ruling('correct', 'change')).toBe('permit')
-    const foreign = consent({ type: 'permit', actor: [toDoctor], action: [{ coding: [{ system: 'https://other.example/actions', code: 'correct' }] }] })
+    const foreign = consent(grantOf({ action: [{ coding: [{ system: 'https://other.example/actions', code: 'correct' }] }] }))
     expect(consentRuling(foreign, request({ operation: 'change' }), NOW)).toBeNull()
   })
 
   it('names the members of an Organization actor by their Keycloak membership', () => {
-    const custodian = consent({ type: 'permit', actor: [{ role: { coding: [{ code: 'CST' }] }, reference: { reference: 'Organization/max-health' } }] })
+    const holder = { reference: 'Organization/max-health' }
+    const custodian = consent({ type: 'permit', actor: [named(holder)], provision: [{ type: 'permit', actor: [actor('CST', holder)] }] })
     expect(consentRuling(custodian, request({ operation: 'change' }), NOW)).toBeNull()
     expect(consentRuling(custodian, request({ operation: 'change', organizations: new Set(['max-health']) }), NOW)).toBe('permit')
     expect(consentRuling(custodian, request({ organizations: new Set(['other-clinic']) }), NOW)).toBeNull()
@@ -171,7 +173,7 @@ describe('consentRuling', () => {
   })
 
   it('keeps a class-limited permit away from requests whose type is unknown, but applies a class-limited deny', () => {
-    const permit = consent({ type: 'permit', actor: [toDoctor], class: [resourceClass('Observation')] })
+    const permit = consent(grantOf({ class: [resourceClass('Observation')] }))
     expect(consentRuling(permit, request({ resourceType: null }), NOW)).toBeNull()
     const deny = consent({ type: 'permit', actor: [toDoctor], provision: [{ type: 'deny', class: [resourceClass('Observation')] }] })
     expect(consentRuling(deny, request({ resourceType: null }), NOW)).toBe('deny')
@@ -190,13 +192,13 @@ describe('consentRuling', () => {
     ['code', { code: [{ coding: [{ system: 'http://loinc.org', code: '8867-4' }] }] }],
   ] satisfies [string, ConsentProvision][])('a rule narrowed by %s', (_element, narrowing) => {
     it('grants nothing as a permit', () => {
-      expect(consentRuling(consent({ type: 'permit', actor: [toDoctor], ...narrowing }), request(), NOW)).toBeNull()
+      expect(consentRuling(consent(grantOf(narrowing)), request(), NOW)).toBeNull()
     })
 
     it('grants nothing through a permit nested beneath it', () => {
       const narrowedRoot = consent({ type: 'deny', ...narrowing, provision: [{ type: 'permit', actor: [toDoctor] }] })
       expect(consentRuling(narrowedRoot, request(), NOW)).toBe('deny')
-      const narrowedChild = consent({ type: 'permit', provision: [{ actor: [toDoctor], ...narrowing }] })
+      const narrowedChild = consent({ type: 'permit', provision: [{ type: 'permit', actor: [toDoctor], ...narrowing }] })
       expect(consentRuling(narrowedChild, request(), NOW)).toBeNull()
     })
 
@@ -217,8 +219,8 @@ describe('consentRuling', () => {
       ...overrides,
     })
     const ruling = (rule: ConsentProvision, on?: ConsentRecord) => consentRuling(consent(rule), request({ record: on }), NOW)
-    const permit = (narrowing: ConsentProvision) => ({ type: 'permit' as const, actor: [toDoctor], ...narrowing })
-    const deny = (narrowing: ConsentProvision) => ({ type: 'deny' as const, ...narrowing })
+    const permit = (narrowing: ConsentProvision) => grantOf(narrowing)
+    const deny = (narrowing: ConsentProvision): ConsentProvision => ({ type: 'permit', provision: [{ type: 'deny', ...narrowing }] })
     const about = (meaning: 'instance' | 'related' | 'authoredby' | 'dependents', reference: string) =>
       ({ data: [{ meaning, reference: { reference } }] })
 
@@ -295,7 +297,7 @@ describe('consentOperation', () => {
 
 describe('namesAnAuthor', () => {
   it('asks who added a record only when an active consent narrows a rule by author', () => {
-    const byAuthor = consent({ type: 'permit', actor: [toDoctor], data: [{ meaning: 'authoredby', reference: { reference: 'Practitioner/dr-2' } }] })
+    const byAuthor = consent(grantOf({ data: [{ meaning: 'authoredby', reference: { reference: 'Practitioner/dr-2' } }] }))
     expect(namesAnAuthor([byAuthor])).toBe(true)
     expect(namesAnAuthor([consent({ type: 'permit', actor: [toDoctor] })])).toBe(false)
     expect(namesAnAuthor([{ ...byAuthor, status: 'inactive' }])).toBe(false)

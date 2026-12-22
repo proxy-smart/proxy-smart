@@ -6,6 +6,7 @@ import { fakeFetch } from './helpers/fake-fetch'
 import { enforceWriteConsent, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from '../src/lib/consent/consent-screen'
 import { consentCache } from '../src/lib/consent/consent-cache'
 import { executeFhirRequest, type FhirTarget } from '../src/lib/fhir-request-pipeline'
+import { actor } from './helpers/consent-pcf-fixtures'
 
 const UPSTREAM = 'http://fhir.test/fhir'
 const PROXY_BASE = 'http://proxy.test/proxy-smart-backend/hapi/R4'
@@ -17,7 +18,7 @@ function permitFor(client: string) {
     resourceType: 'Consent',
     id: 'c1',
     status: 'active',
-    provision: { type: 'permit', actor: [{ role: { coding: [{ code: 'GRANTEE' }] }, reference: { reference: `Organization/${client}` } }] },
+    provision: { type: 'deny' as const, actor: [actor('IRCP', { reference: `Organization/${client}` })], provision: [{ type: 'permit' as const }] },
   }
 }
 
@@ -25,7 +26,7 @@ const observation = (patient: string, id = `obs-${patient}`) => ({ resourceType:
 
 function datedPermitFor(client: string) {
   const grant = permitFor(client)
-  return { ...grant, id: 'c-dated', provision: { ...grant.provision, dataPeriod: { start: '2024-01-01' } } }
+  return { ...grant, id: 'c-dated', provision: { ...grant.provision, provision: [{ type: 'permit' as const, dataPeriod: { start: '2024-01-01' } }] } }
 }
 
 const issued = (patient: string, id: string, when: string) => ({ ...observation(patient, id), issued: when })

@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it } from 'bun:test'
-import { consentRuling, decidingConsent, type ConsentRequest } from '../src/lib/consent/provision-rules'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { bundleResources } from '../src/lib/fhir-bundle'
+import { isFhirConsent } from '../src/lib/consent/types'
+import { consentRuling, decidingConsent, isPcfProvision, isR4Consent, ruleTreeRuling, strongestRuling, type ConsentRequest } from '../src/lib/consent/provision-rules'
 import { actor, CASES, consent, doctor, FIXTURES, resourceClass, SERVER, type ShapePair } from './helpers/consent-pcf-fixtures'
 
-describe('a consent in the PCF shape decides as it did in the shape before PCF', () => {
-  it.each(FIXTURES.map((pair) => [pair.name, pair] as const))('%s', (_name, { legacy, pcf }) => {
+describe('a consent in the PCF shape', () => {
+  it.each(FIXTURES.map((pair) => [pair.name, pair] as const))('%s decides as the same consent read before PCF', (_name, { legacy, pcf }) => {
     for (const { request, now } of CASES) {
-      expect({ request, now, ruling: consentRuling(pcf, request, now) }).toEqual({ request, now, ruling: consentRuling(legacy, request, now) })
+      expect({ request, now, ruling: consentRuling(pcf, request, now) }).toEqual({ request, now, ruling: ruleTreeRuling(legacy, request, now) })
     }
   })
 
@@ -29,13 +33,29 @@ describe('a consent in the PCF shape decides as it did in the shape before PCF',
     for (const first of FIXTURES) {
       for (const second of FIXTURES) {
         for (const { request, now } of CASES) {
-          const legacy = decidingConsent([first.legacy, second.legacy], request, now)?.ruling ?? null
+          const before = strongestRuling([ruleTreeRuling(first.legacy, request, now), ruleTreeRuling(second.legacy, request, now)])
           const pcf = decidingConsent([first.pcf, second.pcf], request, now)?.ruling ?? null
-          const mixed = decidingConsent([first.legacy, second.pcf], request, now)?.ruling ?? null
-          expect({ pair: [first.name, second.name], request, now, pcf, mixed }).toEqual({ pair: [first.name, second.name], request, now, pcf: legacy, mixed: legacy })
+          expect({ pair: [first.name, second.name], request, now, pcf }).toEqual({ pair: [first.name, second.name], request, now, pcf: before })
         }
       }
     }
+  })
+})
+
+describe('the seeded Consents', () => {
+  it('are in the PCF shape the proxy reads', () => {
+    const bundle: unknown = JSON.parse(readFileSync(join(import.meta.dir, '..', '..', 'scripts', 'seed', 'fhir-seed-bundle.json'), 'utf8'))
+    const seeded = bundleResources(bundle, isFhirConsent)
+    expect(seeded.length).toBeGreaterThan(0)
+    expect(seeded.map((consent) => [consent.id, isR4Consent(consent) && consent.provision !== undefined && isPcfProvision(consent.provision)]))
+      .toEqual(seeded.map((consent) => [consent.id, true]))
+  })
+})
+
+describe('a consent not in the PCF shape', () => {
+  it.each(FIXTURES.map((pair) => [pair.name, pair] as const))('%s denies every request while active, so a stored one must be mapped first', (_name, { legacy }) => {
+    for (const { request, now } of CASES) expect(consentRuling(legacy, request, now)).toBe('deny')
+    for (const { request, now } of CASES) expect(consentRuling({ ...legacy, status: 'inactive' }, request, now)).toBeNull()
   })
 })
 

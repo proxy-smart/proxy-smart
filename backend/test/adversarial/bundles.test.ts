@@ -196,7 +196,11 @@ describe.skipIf(!live)('batch and transaction Bundles from Patient A', () => {
       scope: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/consentscope', code: 'patient-privacy' }] },
       category: [{ coding: [{ system: 'http://loinc.org', code: '59284-0' }] }],
       patient: { reference: B },
-      provision: { actor: [{ role: { coding: [{ code: 'PRCP' }] }, reference: { reference: 'Practitioner/example-practitioner' } }], provision: [{ type: 'permit' }] },
+      provision: {
+        type: 'deny',
+        actor: [{ role: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-ParticipationType', code: 'IRCP' }] }, reference: { reference: 'Practitioner/example-practitioner' } }],
+        provision: [{ type: 'permit' }],
+      },
     }
     for (const node of env().nodes) {
       const attempts = [
