@@ -84,6 +84,34 @@ for file in "${DEPLOY_DIR}/realm-idps/clients"/*.json; do
 done
 }
 
+# Public demo accounts the beta advertises, one Keycloak user per demo-users/<username>.json: created when missing,
+# and on every deploy the declared profile and password are put back, so a shared login cannot stay changed.
+ensure_demo_users() {
+echo '👥 Ensuring the public demo accounts...'
+kc_admin_session 'demo accounts' || return 0
+local file user id password code
+for file in "${DEPLOY_DIR}/demo-users"/*.json; do
+  [ -e "$file" ] || continue
+  user=$(basename "$file" .json)
+  id=$(curl -sf "${KC_BASE}/admin/realms/${REALM}/users?username=${user}&exact=true" -H "Authorization: Bearer $KC_TOKEN" \
+    | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+  if [ -z "$id" ]; then
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${KC_BASE}/admin/realms/${REALM}/users" \
+      -H "Authorization: Bearer $KC_TOKEN" -H 'Content-Type: application/json' --data-binary "@${file}")
+    [ "$code" = '201' ] && echo "  ✅ ${user}: created" || echo "  ⚠️ ${user}: create refused (HTTP ${code})"
+    continue
+  fi
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT "${KC_BASE}/admin/realms/${REALM}/users/${id}" \
+    -H "Authorization: Bearer $KC_TOKEN" -H 'Content-Type: application/json' --data-binary "@${file}")
+  [ "$code" = '204' ] || echo "  ⚠️ ${user}: profile update refused (HTTP ${code})"
+  password=$(sed -n 's/.*"value": *"\([^"]*\)".*/\1/p' "$file" | head -1)
+  code=$(printf '{"type":"password","value":"%s","temporary":false}' "$password" \
+    | curl -s -o /dev/null -w '%{http_code}' -X PUT "${KC_BASE}/admin/realms/${REALM}/users/${id}/reset-password" \
+      -H "Authorization: Bearer $KC_TOKEN" -H 'Content-Type: application/json' --data-binary @-)
+  [ "$code" = '204' ] && echo "  ✅ ${user}: profile and password restored" || echo "  ⚠️ ${user}: password reset refused (HTTP ${code})"
+done
+}
+
 reconcile_keycloak() {
 # ── 9. SMTP Configuration (optional) ──
 if [ -n "${RESEND_API_KEY:-}" ]; then

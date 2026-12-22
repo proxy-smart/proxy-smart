@@ -1,0 +1,19 @@
+{
+  "username": "sam",
+  "email": "sam@proxy-smart.test",
+  "firstName": "Sam",
+  "lastName": "Example",
+  "enabled": true,
+  "emailVerified": true,
+  "requiredActions": [],
+  "attributes": {
+    "fhirUser": ["Patient/sam-example"]
+  },
+  "credentials": [
+    {
+      "type": "password",
+      "value": "testsam!",
+      "temporary": false
+    }
+  ]
+}

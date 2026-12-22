@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **consent**: Consents in the PCF shape decide as their earlier shape did; a base deny scoped to its recipients with exceptions beneath it only bounds its own grant, while a nested deny, a base deny without exceptions and an actor-less base deny still overrule any permit
 - **consent**: record custody recognises a custodian named in a nested provision, as PCF requires
 - **seed**: the demo Consents use the PCF shape
+- **beta**: public demo accounts declared in `scripts/seed/demo-users/` are created on deploy and get their profile and password back on every deploy; `sam` signs in as Sam Example
 
 ### 🔒 Security
 
