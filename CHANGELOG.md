@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.23-beta.202612220023.989dae192] - 2026-12-22
+
+### ✨ Features
+
+- **beta**: seed the public demo accounts on every deploy
+
+
 ### ✨ Features
 
 - **fhir**: Consent IG 0.8.0 builds on IHE ITI Privacy Consent on FHIR (PCF) 1.1.0: `MaxHealthConsent` derives from PCF Intermediate, a share denies by default and states what its link permits in nested permits, and `ConsentCustodianRoleVS` names the custodian role
