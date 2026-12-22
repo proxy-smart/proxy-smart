@@ -1,23 +1,23 @@
 Alias: $shlSessionSystem = https://maxhealth.tech/fhir/shl-session
 Alias: $pcfIntermediate = https://profiles.ihe.net/ITI/PCF/StructureDefinition/IHE.PCF.consentIntermediate
 
-CodeSystem: MaxHealthConsentCategory
-Id: maxhealth-consent-category
-Title: "Max Health Consent Category"
-Description: "Consent categories minted by Max Health, for kinds of consent that have no suitable standard code."
-* ^url = "https://maxhealth.tech/fhir/consent-category"
+CodeSystem: ProxySmartConsentCategory
+Id: consent-category
+Title: "Proxy Smart Consent Category"
+Description: "Consent categories minted by Proxy Smart, for kinds of consent that have no suitable standard code."
+* ^url = "https://proxy-smart.com/fhir/CodeSystem/consent-category"
 * ^status = #draft
 * ^caseSensitive = true
 * ^content = #complete
 * #smart-health-link "SMART Health Link share" "A patient-initiated share backed by a SMART Health Link (SHL). Marks the Consent so portals can surface shares distinctly and filter them out of the practitioner-consent list."
 
-ValueSet: MaxHealthConsentCategoryVS
-Id: maxhealth-consent-category-vs
-Title: "Max Health Consent Category Value Set"
-Description: "All consent categories minted by Max Health."
-* ^url = "https://maxhealth.tech/fhir/ValueSet/consent-category"
+ValueSet: ProxySmartConsentCategoryVS
+Id: consent-category-vs
+Title: "Proxy Smart Consent Category Value Set"
+Description: "All consent categories minted by Proxy Smart."
+* ^url = "https://proxy-smart.com/fhir/ValueSet/consent-category"
 * ^status = #draft
-* include codes from system MaxHealthConsentCategory
+* include codes from system ProxySmartConsentCategory
 
 Instance: MaxHealthShlSessionNamingSystem
 InstanceOf: NamingSystem
@@ -105,7 +105,7 @@ Description: "A patient-initiated data share represented as a Consent, backing a
 * category ^slicing.rules = #open
 * category ^slicing.description = "Sliced so the SMART Health Link marker is required on every share."
 * category contains shareMarker 1..1 MS
-* category[shareMarker] = MaxHealthConsentCategory#smart-health-link (exactly)
+* category[shareMarker] = ProxySmartConsentCategory#smart-health-link (exactly)
 * category[shareMarker] ^short = "SMART Health Link share marker"
 
 * obeys mhc-share-permit
