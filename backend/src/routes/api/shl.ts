@@ -422,3 +422,7 @@ export const shlRoutes = new Elysia({ prefix: '/shl', tags: ['shl'] })
       hide: true,
     },
   })
+  // An exact route: Bun ranks the manifest's parameter route above any wildcard route
+  .post('/dicomweb/studies', (context) => shlDicomwebProxyHandler({ ...context, params: { '*': 'studies' } }), {
+    detail: { summary: 'SHL STOW-RS', tags: ['shl'], hide: true },
+  })

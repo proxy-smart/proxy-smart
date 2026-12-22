@@ -24,10 +24,12 @@ import {
   type SelectiveScope,
 } from '@/lib/shl/scope'
 import { confineToSharedPatient, screenSharedPatientAnswer, type SharedPatient } from '@/lib/shl/patient-scope'
-import { sharedStudyUids } from '@/lib/shl/shared-studies'
-import { dicomwebPathRefusal } from '@/lib/dicomweb-access'
+import { shareFilingRefusal, sharedStudyUids, type ShareFiling } from '@/lib/shl/shared-studies'
+import { dicomwebPathRefusal, studyUidOf } from '@/lib/dicomweb-access'
+import { inspectStowBody } from '@/lib/stow-inspection'
+import { claimedStudyUids } from '@/lib/dicom-uid'
 import { upstreamFetch } from '@/lib/upstream-fetch'
-import { parseJson, trimTrailingSlashes, isPlainFhirPath } from '@proxy-smart/guards'
+import { isRecord, parseJson, trimTrailingSlashes, isPlainFhirPath } from '@proxy-smart/guards'
 
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -65,6 +67,35 @@ function sharedAnswer(text: string, contentType: string | null, shared: SharedPa
   if (!selective) return { body: screened.body }
   const filtered = applySelectiveFilter(screened.body, selective)
   return filtered.denied ? { status: 404, error: 'Resource not found or not shared' } : { body: filtered.body }
+}
+
+/** The studies a share holds, as imaging is filed through it; null when they could not be listed. */
+async function shareFiling(shlId: string, session: ShlSession): Promise<ShareFiling | null> {
+  const studies = await sharedStudyUids(shlId, {
+    patientId: session.patientId,
+    fhirServerUrl: session.fhirServerUrl,
+    studyInstanceUID: session.studyInstanceUID,
+    selective: session.studyInstanceUID ? undefined : sessionSelectiveScope(session),
+  })
+  return studies && { studies, studyScoped: session.studyInstanceUID !== undefined, fhirServerUrl: session.fhirServerUrl }
+}
+
+type FiledBody = { body: string } | { status: number; error: string }
+
+/** The ImagingStudy an upload link files: its patient's, naming only studies the link may add imaging to. */
+async function filedImagingStudy(request: Request, shlId: string, session: ShlSession, shared: SharedPatient): Promise<FiledBody> {
+  const text = await request.text()
+  const resource = parseJson(text)
+  if (!isRecord(resource) || resource.resourceType !== 'ImagingStudy' || screenSharedPatientAnswer(resource, shared).denied) {
+    return { status: 403, error: 'This link may only file an ImagingStudy of the patient it shares' }
+  }
+  const filing = await shareFiling(shlId, session)
+  if (!filing) return { status: 503, error: 'The studies this link shares could not be checked right now' }
+  for (const studyUid of claimedStudyUids(resource)) {
+    const refused = await shareFilingRefusal(studyUid, filing)
+    if (refused) return { status: refused.status, error: refused.message }
+  }
+  return { body: text }
 }
 
 /** Build the pure SelectiveScope from a session's persisted shareScope (all-empty when absent). */
@@ -214,6 +245,12 @@ export async function shlFhirProxyHandler({ request, params, headers, set }: Shl
       }
     }
 
+    const filed = isShlWrite(request.method) ? await filedImagingStudy(request, shlId, session, sharedPatient) : null
+    if (filed && 'status' in filed) {
+      set.status = filed.status
+      return { error: filed.error }
+    }
+
     let serviceToken: string
     try {
       serviceToken = await getServiceAccountToken()
@@ -233,7 +270,9 @@ export async function shlFhirProxyHandler({ request, params, headers, set }: Shl
         headers: {
           'Accept': 'application/fhir+json',
           'Authorization': `Bearer ${serviceToken}`,
+          ...(filed && { 'Content-Type': 'application/fhir+json' }),
         },
+        ...(filed && { body: filed.body }),
       })
     } catch (fetchError) {
       const msg = fetchError instanceof Error ? fetchError.message : 'Unknown network error'
@@ -311,17 +350,12 @@ export async function shlDicomwebProxyHandler({ request, params, headers, set }:
       set.status = malformed.status
       return { error: malformed.message }
     }
-    const studies = await sharedStudyUids(shlId, {
-      patientId: session.patientId,
-      fhirServerUrl: session.fhirServerUrl,
-      studyInstanceUID: session.studyInstanceUID,
-      selective: session.studyInstanceUID ? undefined : sessionSelectiveScope(session),
-    })
-    if (studies === null) {
+    const filing = await shareFiling(shlId, session)
+    if (filing === null) {
       set.status = 503
       return { error: 'The studies this link shares could not be checked right now' }
     }
-    const decision = isDicomPathAllowed(dicomPath, url.search, studies, request.method)
+    const decision = isDicomPathAllowed(dicomPath, url.search, filing.studies, request.method)
     if (!decision.allowed) {
       set.status = 403
       return { error: 'Access denied: outside the shared studies' }
@@ -340,22 +374,27 @@ export async function shlDicomwebProxyHandler({ request, params, headers, set }:
     if (accept) upstreamHeaders.set('accept', accept)
     const upstreamAuth = upstreamAuthHeader(dicomServer)
     if (upstreamAuth) upstreamHeaders.set('authorization', upstreamAuth)
-    // STOW-RS carries the instances in a multipart body, and the boundary lives in
-    // the Content-Type. Forwarding the method without either produced an empty POST.
     const isWrite = request.method.toUpperCase() === 'POST'
-    if (isWrite) {
-      const contentType = request.headers.get('content-type')
-      if (contentType) upstreamHeaders.set('content-type', contentType)
-    }
+    const requestType = request.headers.get('content-type')
+    if (isWrite && requestType) upstreamHeaders.set('content-type', requestType)
+    const pathStudy = studyUidOf(`/${dicomPath}`)
+    const instances = isWrite
+      ? inspectStowBody(request.body, requestType, (studyUid) => shareFilingRefusal(pathStudy && studyUid !== pathStudy ? null : studyUid, filing))
+      : null
 
     let resp: Response
     try {
       resp = await upstreamFetch(targetUrl, {
         method: request.method,
         headers: upstreamHeaders,
-        ...(isWrite ? { body: request.body, duplex: 'half' } : {}),
+        ...(instances ? { body: instances.body, duplex: 'half' } : {}),
       })
     } catch (fetchError) {
+      const refused = instances?.refusal()
+      if (refused) {
+        set.status = refused.status
+        return { error: refused.message }
+      }
       const msg = fetchError instanceof Error ? fetchError.message : 'Unknown network error'
       logger.auth.error('SHL DICOMweb upstream unreachable', { shlId, targetUrl, error: msg })
       set.status = 502

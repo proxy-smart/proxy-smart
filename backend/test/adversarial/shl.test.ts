@@ -10,7 +10,8 @@ import { MAX_PASSCODE_ATTEMPTS } from '../../src/lib/shl/passcode'
 import { action, actor } from '../helpers/consent-pcf-fixtures'
 import { backendToken, clientAssertion, elapsedUntil, fhir, leaks, patientManifest, rawHttp, tokensFrom, userToken, type HttpResult, type RecordManifest, type Tokens } from './client'
 import { ConsentLedger, DOCTOR, grant, patientConsent, permitAccess } from './consent-client'
-import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
+import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_B, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
+import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from '../helpers/dicom-instance'
 import { accessDocument, attest, mintShare, mintedShare, openShare, sessionToken, shareConsentQuery, shareFhir, shareLinkOf, type ShareLink } from './shl-client'
 
 const live = stackEnv()
@@ -200,6 +201,28 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
         for (const res of attempts) expect(writeRefused(res), `${res.status} ${res.text.slice(0, 200)}`).toBe(true)
       }
       await nothingWrittenToA()
+    })
+
+    it.serial('takes uploads at studies through a signed link for new studies only, and files no ImagingStudy naming another patient\'s study', async () => {
+      const upload = await mintedShare(env(), node(0), patientA.accessToken, { writeScope: { dicom: true } })
+      const token = await sessionToken(env(), node(1), upload)
+      expect((await attest(env(), node(0), token)).status).toBe(200)
+      const studyB = seededStudyUid(STUDY_B)
+      const stow = (at: string, studyUids: string[]) => fhir(env(), at, token, `${env().publicUrl}/api/shl/dicomweb/studies`, {
+        method: 'POST', raw: stowBody(studyUids.map((studyUid, i) => dicomInstance({ studyUid, sopUid: `${studyUid}.${Date.now()}.${i}` }))), headers: { 'content-type': STOW_CONTENT_TYPE },
+      })
+      for (const at of env().nodes) {
+        const fresh = `2.25.${Date.now()}${Math.floor(Math.random() * 1_000_000)}`
+        const stored = await stow(at, [fresh])
+        expect(stored.status, `${at}: ${stored.text.slice(0, 200)}`).toBe(200)
+        for (const studies of [[studyB], [fresh, studyB]]) expect((await stow(at, studies)).status, studies.join(' ')).toBe(403)
+        const claim = await shareFhir(env(), at, token, `ImagingStudy?identifier=urn:oid:${studyB}`, {
+          method: 'PUT', body: { resourceType: 'ImagingStudy', status: 'available', subject: { reference: `Patient/${A}` }, identifier: [{ system: 'urn:dicom:uid', value: `urn:oid:${studyB}` }] },
+        })
+        expect(writeRefused(claim), `${claim.status} ${claim.text.slice(0, 200)}`).toBe(true)
+      }
+      const filed = await fhir(env(), node(0), patientA.accessToken, `ImagingStudy?identifier=urn:oid:${studyB}`)
+      expect(isRecord(filed.body) && Array.isArray(filed.body.entry) ? filed.body.entry.length : 0).toBe(0)
     })
   })
 
