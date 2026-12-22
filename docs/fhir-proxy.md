@@ -158,7 +158,47 @@ Such a base deny, scoped to its recipients and carrying exceptions, only bounds 
 
 The Consent the proxy writes for each SMART Health Link share (`MaxHealthShareConsent`) takes this shape: a base deny to whoever holds the link, until it expires, and one nested permit for `access`, with `collect` when the link takes uploads and `class` `ImagingStudy` when it shares one study. Its `organization` is the deployment as its branding identifies it (the brand identifier and name), its `sourceAttachment` is titled with the share's label, and its `policy.uri` is the `sharePolicyUri` consent setting (`CONSENT_SHARE_POLICY_URI`). Revocation still finds it by its SHL session identifier.
 
+The share is marked with category `https://proxy-smart.com/fhir/CodeSystem/consent-category#smart-health-link`, and only that coding (or the SHL session identifier) marks a share.
+
 Consents written before PCF, with an untyped base rule carrying `actor`, `action` and `class` above a nested permit, are still read as before and decide the same way.
+
+#### Mapping stored Consents to the PCF shape
+
+`bun run consent:migrate-pcf` in `backend/` maps the patient-privacy Consents stored on a FHIR server to the PCF shape, in place:
+
+- A grant becomes a base deny to its recipients (role `IRCP`), with its `action`, `class`, `data`, `dataPeriod` and `purpose` moved to the nested permit.
+- A share becomes a base deny to the link holder with one nested permit, as the share writer writes it, and a marker under the earlier `https://maxhealth.tech/fhir/consent-category` moves to the Proxy Smart category.
+- A custody Consent, whose base rule names its holder with role `CST`, becomes a base permit to that holder as `IRCP` with a nested permit naming it as `CST`.
+- A missing `organization`, `sourceAttachment` and `policy.uri` are filled in, and `policyRule` gives way to `policy.uri`. The organization is the deployment as its branding names it; the policy is `sharePolicyUri` for a share and `privacyPolicyUri` (`CONSENT_PRIVACY_POLICY_URI`) for any other Consent.
+
+The id, identifiers, status, extensions, `dateTime`, periods and every other category stay as they are. A Consent with another scope, or without a provision, is left alone.
+
+Consents other products write can carry their own terms. `--kinds` names a JSON array; a Consent with one of these category codings gets that kind's `policyUri` and `sourceTitle`, and `contentType` on its source when it carries an identifier of one of `document.identifierSystems`:
+
+```json
+[
+  {
+    "category": { "system": "https://example.org/fhir/consent-category", "code": "onboarding" },
+    "policyUri": "https://example.org/privacy",
+    "sourceTitle": "Privacy Policy",
+    "document": { "identifierSystems": ["https://example.org/fhir/esign-document"], "contentType": "application/pdf" }
+  }
+]
+```
+
+Each mapping must decide every request as the stored Consent did and pass the Consent IG profile, or it is refused and not written. A Consent already in the PCF shape is left alone, so the script can run again. A Consent that has no PCF form deciding alike, for example a base rule naming no recipient, is reported and left alone.
+
+The script is a dry run by default and prints what it would change for each Consent. Run it from a checkout of this version with the backend's environment, so it reaches Keycloak and the FHIR server as the deployment does:
+
+```bash
+cd backend
+bun run consent:migrate-pcf                          # dry run against the default FHIR server
+bun run consent:migrate-pcf --server "<name>"        # dry run against another registered server
+bun run consent:migrate-pcf --kinds kinds.json       # with per-kind terms
+bun run consent:migrate-pcf --kinds kinds.json --apply
+```
+
+It reads the realm's branding and consent settings through the admin service account and writes with the `shlExchange` service account. Each write is conditional on the version it read (`If-Match`). A Consent changed in the meantime is read again and mapped once more; a second conflict is reported and left for the next run. A mapped Consent decides alike, so no cache needs clearing.
 
 #### Supported provision elements
 

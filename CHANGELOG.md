@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **consent**: the Consent mirroring a SMART Health Link share is written in the PCF shape, naming the deployment's organization from its branding and the policy from the new `sharePolicyUri` consent setting (`CONSENT_SHARE_POLICY_URI`)
 - **fhir**: Consent IG 0.9.0 gives the SMART Health Link share marker its own canonical, `https://proxy-smart.com/fhir/CodeSystem/consent-category` with ValueSet `https://proxy-smart.com/fhir/ValueSet/consent-category` (`ProxySmartConsentCategoryVS`, replacing `MaxHealthConsentCategoryVS`), so it no longer shares a canonical with another IG
 - **consent**: share Consents are marked under the Proxy Smart category, and only that coding marks a share
+- **consent**: `bun run consent:migrate-pcf` (in `backend/`) maps the patient-privacy Consents stored on a FHIR server to the PCF shape in place: grants, shares and custody Consents, with a share's earlier marker moved to the Proxy Smart category and a missing organization, source and policy filled in; `--kinds` adds per-kind terms for Consents other products write. It is a dry run unless given `--apply`, leaves Consents already in the PCF shape alone, writes only mappings that decide every request as before and pass the Consent IG profile, and retries a version conflict once
+- **consent**: new `privacyPolicyUri` consent setting (`CONSENT_PRIVACY_POLICY_URI`), the policy.uri the mapper gives a grant or custody Consent that names none
 
 ### 🔧 Maintenance
 

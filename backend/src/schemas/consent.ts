@@ -57,6 +57,10 @@ export const ConsentConfig = t.Object({
   sharePolicyUri: t.Optional(t.String({
     format: 'uri',
     description: 'Consent.policy.uri of the Consent mirroring each SMART Health Link share: the policy the patient shares under. Omitted on update keeps the saved value. Defaults to CONSENT_SHARE_POLICY_URI.'
+  })),
+  privacyPolicyUri: t.Optional(t.String({
+    format: 'uri',
+    description: 'Consent.policy.uri the PCF mapper gives a grant or custody Consent that names no policy: the privacy policy patients consent under. Omitted on update keeps the saved value. Defaults to CONSENT_PRIVACY_POLICY_URI.'
   }))
 }, { title: 'ConsentConfig' })
 
