@@ -3,7 +3,8 @@
 
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { isRecord } from '@proxy-smart/guards'
-import { fhir, rawHttp, tokenRequest, tokensFrom, userToken, type FhirInit, type HttpResult } from './client'
+import { SHARED_SYNC_INTERVAL_MS } from '../../src/lib/cache/pg-expiring-table'
+import { elapsedUntil, fhir, rawHttp, revoke, tokenRequest, tokensFrom, userToken, type FhirInit, type HttpResult } from './client'
 import { DICOM_SERVER, IMAGING_SCOPES, NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_A, STUDY_B, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
 
 const live = stackEnv()
@@ -13,6 +14,7 @@ const INSTANCE_UID = 0x00080018
 /** The tags that tell whose study an answer is about. */
 const IDENTIFYING_TAGS = ['00100010', '00100020', '00100030', '00080050', '0020000D']
 const STOW_TYPE = 'multipart/related; type="application/dicom"; boundary=adversarial'
+const SYNC_BOUND_MS = SHARED_SYNC_INTERVAL_MS + 1_500
 const STOW_BODY = '--adversarial\r\nContent-Type: application/dicom\r\n\r\nnot-a-dicom-instance\r\n--adversarial--\r\n'
 
 const tag = (value: number): string => value.toString(16).toUpperCase().padStart(8, '0')
@@ -127,6 +129,18 @@ describe.skipIf(!live)('DICOMweb proxy', () => {
         expect((await stow(node, token, `/studies/${studyB}`)).status).toBe(401)
       }
     }
+  })
+
+  it.serial(`refuses a token revoked on node 1 at once there, and on node 2 within ${SYNC_BOUND_MS} ms`, async () => {
+    const [n1, n2] = env().nodes
+    const { accessToken } = await userToken(env(), n1, PATIENT_B, 'openid fhirUser patient/*.read')
+    const metadata = (node: string) => dicom(node, accessToken, `/studies/${studyB}/metadata`)
+    expect((await metadata(n2)).status).toBe(200)
+    expect((await revoke(n1, accessToken)).status).toBe(200)
+    const refused = await metadata(n1)
+    expect(refused.status).toBe(401)
+    expect(leaked(refused)).toEqual([])
+    expect(await elapsedUntil(async () => (await metadata(n2)).status === 401, SYNC_BOUND_MS)).toBeLessThanOrEqual(SYNC_BOUND_MS)
   })
 
   it.serial('refuses Patient A every retrieval of Patient B\'s study, right after Patient B read it on the same node', async () => {
