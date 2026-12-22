@@ -48,10 +48,13 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
   return joined
 }
 
+/** A header line naming its field with RFC 9110 token characters. */
+const HEADER_FIELD_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+\s*:/
+
 function isDicomPart(headers: string): boolean {
   const lines = headers.split('\r\n').filter(Boolean)
   const types = lines.filter((line) => /^content-type\s*:/i.test(line))
-  return lines.every((line) => /^[!#-'*+.0-9A-Z^-z|~-]+\s*:/.test(line))
+  return lines.every((line) => HEADER_FIELD_RE.test(line))
     && types.length === 1
     && /^content-type\s*:\s*application\/dicom\s*(?:;.*)?$/i.test(types[0])
 }
