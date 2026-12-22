@@ -12,6 +12,7 @@ import { fakeFetch, jsonResponse } from './helpers/fake-fetch'
 import { BASE_TEST_ENV, TEST_BASE_URL, testRequest, useSuiteEnv } from './helpers/test-env'
 import { ErrorBody } from './helpers/error-body'
 import { jsonBody } from './helpers/http'
+import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from './helpers/dicom-instance'
 
 const FHIR = 'http://fhir.test/fhir'
 const PASSCODE = 'correct-horse'
@@ -32,6 +33,11 @@ const SHARED_STUDY = {
   contained: [{ resourceType: 'Endpoint', id: 'e1', connectionType: { code: 'dicom-wado-rs' }, address: PACS }],
 }
 
+/** A study another patient's ImagingStudy names. */
+const FOREIGN_STUDY = '1.2.3.66'
+const NEW_STUDY = '1.2.3.77'
+const writes: Array<{ url: string; method: string; body: string }> = []
+
 const revokedShares = new Set<string>()
 const auditEvents: string[] = []
 const shortened: string[] = []
@@ -47,7 +53,13 @@ function upstream(url: string, init?: RequestInit): Response {
     auditEvents.push(String(init?.body))
     return jsonResponse({ resourceType: 'AuditEvent', id: 'a1' }, 201)
   }
+  if (pathname === '/fhir/ImagingStudy' && searchParams.get('_summary') === 'count') {
+    const filed = [STUDY_UID, FOREIGN_STUDY].some((uid) => searchParams.get('identifier')?.includes(uid))
+    return jsonResponse({ resourceType: 'Bundle', type: 'searchset', total: filed ? 1 : 0 })
+  }
+  if (pathname === '/fhir/ImagingStudy' && init?.method === 'PUT') return jsonResponse({ ...JSON.parse(String(init.body)), id: 'filed' }, 201)
   if (pathname === '/fhir/ImagingStudy') return jsonResponse({ resourceType: 'Bundle', type: 'searchset', entry: [{ resource: SHARED_STUDY }] })
+  if (pathname === '/dicom-web/studies') return jsonResponse({ '00081199': { vr: 'SQ' } })
   if (pathname !== '/fhir/Consent') return new Response('Not Found', { status: 404 })
   if (init?.method === 'POST') return jsonResponse({ resourceType: 'Consent', id: 'c1' }, 201)
   const shlId = searchParams.get('identifier')?.split('|').pop() ?? ''
@@ -111,7 +123,12 @@ describe('SMART Health Link routes', () => {
   useSuiteEnv({ ...BASE_TEST_ENV, SHL_EXCHANGE_CLIENT_SECRET: 'shl-secret', URL_SHORTENER_BASE: 'http://short.test', URL_SHORTENER_ENABLED: undefined, DICOMWEB_BASE_URL: PACS })
 
   beforeAll(() => {
-    globalThis.fetch = fakeFetch(upstream)
+    globalThis.fetch = fakeFetch(async (url, init) => {
+      if (init?.method === 'POST' || init?.method === 'PUT') {
+        writes.push({ url, method: init.method, body: init.body ? await new Response(init.body).text() : '' })
+      }
+      return upstream(url, init)
+    })
   })
 
   afterEach(() => {
@@ -274,6 +291,54 @@ describe('SMART Health Link routes', () => {
       revokedShares.add(idOf(link))
       setSystemTime(new Date(Date.now() + MINUTE))
       expect((await attest(token, { name: 'Dr. Example' })).status).toBe(410)
+    })
+  })
+
+  describe('uploading through a link', () => {
+    const signedUploadLink = async (body: Record<string, unknown> = {}) => {
+      const token = await sessionToken((await minted({ writeScope: { dicom: true }, ...body })).link)
+      expect((await post('/api/shl/attest', { signature: SIGNATURE, name: 'Dr. Example' }, token)).status).toBe(200)
+      return token
+    }
+    const stow = (token: string, instances: Uint8Array[], path = '/api/shl/dicomweb/studies') =>
+      api.handle(testRequest(path, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': STOW_CONTENT_TYPE }, body: stowBody(instances) }))
+    const file = (token: string, study: Record<string, unknown>, uid = NEW_STUDY) =>
+      api.handle(testRequest(`/api/shl/fhir/ImagingStudy?identifier=urn:oid:${uid}`, {
+        method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/fhir+json' }, body: JSON.stringify(study),
+      }))
+    const pacsWrites = () => writes.filter((write) => write.url.startsWith(PACS))
+    const imagingStudy = (patient: string, uid: string) => ({
+      resourceType: 'ImagingStudy', status: 'available', subject: { reference: `Patient/${patient}` }, identifier: [{ system: 'urn:dicom:uid', value: `urn:oid:${uid}` }],
+    })
+
+    it.serial('reaches the PACS at studies with instances of shared and of new studies', async () => {
+      const token = await signedUploadLink()
+      writes.length = 0
+      const res = await stow(token, [dicomInstance({ studyUid: STUDY_UID }), dicomInstance({ studyUid: NEW_STUDY })])
+      expect(res.status).toBe(200)
+      expect(pacsWrites()).toHaveLength(1)
+      expect(new TextEncoder().encode(pacsWrites()[0].body).length).toBeGreaterThan(0)
+    })
+
+    it.serial('refuses an instance of a study another patient\'s record holds, and a study-scoped link any other study', async () => {
+      const token = await signedUploadLink()
+      writes.length = 0
+      expect((await stow(token, [dicomInstance({ studyUid: NEW_STUDY }), dicomInstance({ studyUid: FOREIGN_STUDY })])).status).toBe(403)
+      expect((await stow(token, [dicomInstance({ studyUid: NEW_STUDY })], `/api/shl/dicomweb/studies/${STUDY_UID}`)).status).toBe(403)
+      const scoped = await signedUploadLink({ studyInstanceUID: STUDY_UID })
+      expect((await stow(scoped, [dicomInstance({ studyUid: NEW_STUDY })])).status).toBe(403)
+      expect((await stow(scoped, [dicomInstance({ studyUid: STUDY_UID })])).status).toBe(200)
+    })
+
+    it.serial('files an ImagingStudy of the shared patient with its body, and refuses one of another patient or of a study it may not add to', async () => {
+      const token = await signedUploadLink()
+      writes.length = 0
+      expect((await file(token, imagingStudy('p1', NEW_STUDY))).status).toBe(201)
+      expect(writes.find((write) => write.method === 'PUT')?.body).toContain(NEW_STUDY)
+      expect((await file(token, imagingStudy('p2', NEW_STUDY))).status).toBe(403)
+      expect((await file(token, imagingStudy('p1', FOREIGN_STUDY), FOREIGN_STUDY)).status).toBe(403)
+      expect((await file(token, { resourceType: 'Observation', subject: { reference: 'Patient/p1' } })).status).toBe(403)
+      expect(writes.filter((write) => write.method === 'PUT')).toHaveLength(1)
     })
   })
 })

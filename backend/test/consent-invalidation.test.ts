@@ -5,6 +5,7 @@ import { describe, it, expect } from 'bun:test'
 import { consentChangeOf, forgetConsentWrite } from '../src/lib/consent/consent-invalidation'
 import { consentCache } from '../src/lib/consent/consent-cache'
 import { SharedFeed, type FeedRow, type SharedFeedBackend } from '../src/lib/cache/shared-feed'
+import { authorizeDicomRead, type DicomAccessDeps } from '../src/lib/dicomweb-access'
 
 const consentResource = (patient: string) => ({ resourceType: 'Consent', status: 'active', patient: { reference: patient } })
 const consent = (patient: string) => JSON.stringify(consentResource(patient))
@@ -48,6 +49,33 @@ describe('consent writes through the proxy', () => {
     expect(consentCache.get(key('p2'))).toEqual([])
     await forgetConsentWrite({ method: 'DELETE', resourcePath: 'Consent/c1' })
     expect(consentCache.get(key('p2'))).toBeNull()
+  })
+})
+
+describe('DICOMweb decisions after a consent write', () => {
+  it('are asked again, however the Consent changed', async () => {
+    const searches: string[] = []
+    const deps: DicomAccessDeps = {
+      mode: () => 'enforce',
+      searchImagingStudies: async (_caller, query) => {
+        searches.push(query)
+        return { status: 200, studyUids: ['1.2.3.1'] }
+      },
+      callerIdentity: async () => ({ patientId: 'p1', practitioner: false }),
+      refusesNewData: async () => false,
+      studyFiled: async () => true,
+    }
+    const caller = { sub: 'doctor', jti: 'jti-consent-dicom', scope: 'user/ImagingStudy.rs' }
+    const read = () => authorizeDicomRead(caller, 'Bearer t', '/studies/1.2.3.1/metadata', '', deps)
+    await read()
+    await read()
+    expect(searches).toHaveLength(1)
+    await forgetConsentWrite({ method: 'POST', resourcePath: 'Consent', body: consent('Patient/p1') })
+    await read()
+    expect(searches).toHaveLength(2)
+    await forgetConsentWrite({ method: 'DELETE', resourcePath: 'Consent/c1' })
+    await read()
+    expect(searches).toHaveLength(3)
   })
 })
 

@@ -14,12 +14,16 @@ import {
   authorizeDicomStore,
   clearDicomAccessCache,
   dicomwebPathRefusal,
+  inspectDicomStore,
   type DicomAccessDeps,
 } from '../src/lib/dicomweb-access'
+import { attributeFilters } from '../src/lib/dicom-attributes'
+import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from './helpers/dicom-instance'
 
 const OWN = '1.2.3.1'
 const OTHER = '1.2.3.2'
 const MEMBER = { sub: 'member', jti: 'jti-member', scope: 'openid patient/ImagingStudy.rs', exp: Math.floor(Date.now() / 1000) + 300 }
+const UPLOADER = { ...MEMBER, jti: 'jti-uploader', scope: 'openid patient/ImagingStudy.crs' }
 
 function deps(visible: string[], overrides: Partial<DicomAccessDeps> = {}): DicomAccessDeps & { searches: string[] } {
   const searches: string[] = []
@@ -33,6 +37,7 @@ function deps(visible: string[], overrides: Partial<DicomAccessDeps> = {}): Dico
     },
     callerIdentity: async () => ({ patientId: 'own-patient', practitioner: false }),
     refusesNewData: async () => false,
+    studyFiled: async () => false,
     ...overrides,
   }
 }
@@ -90,6 +95,24 @@ describe('DICOMweb reads', () => {
     if (narrowed.allowed) expect(new URLSearchParams(narrowed.rewrittenQuery).get('StudyInstanceUID')).toBe(OWN)
     const unreadable = await authorizeDicomRead(MEMBER, 'Bearer t', '/studies', `?StudyInstanceUID=${OTHER}`, deps([OWN]))
     expect(unreadable).toEqual({ allowed: true, emptyResult: true })
+  })
+
+  it('narrows a study search whatever spelling or wildcard its study filters use', async () => {
+    const spellings = ['0020000D', '0020000d', '0020,000D', '(0020,000D)', 'studyinstanceuid', 'StudyInstanceUID']
+    for (const name of spellings) {
+      for (const query of [`?${name}=${OTHER}`, `?StudyInstanceUID=${OWN}&${name}=${OTHER}`, `?${name}=1.2.3.*`, `?${name}=${OWN}%5C${OTHER}`]) {
+        const decision = await authorizeDicomRead(MEMBER, 'Bearer t', '/studies', query, deps([OWN]))
+        if (!decision.allowed || decision.emptyResult) continue
+        const params = new URLSearchParams(decision.rewrittenQuery)
+        expect(attributeFilters(params, 'StudyInstanceUID'), query).toEqual([[OWN]])
+        expect([...params.keys()].filter((key) => key !== 'StudyInstanceUID'), query).toEqual([])
+      }
+    }
+  })
+
+  it('drops study filters from a search below a study the caller can read', async () => {
+    const decision = await authorizeDicomRead(MEMBER, 'Bearer t', `/studies/${OWN}/series`, `?0020000D=${OTHER}&Modality=CT`, deps([OWN]))
+    expect(decision).toEqual({ allowed: true, rewrittenQuery: '?Modality=CT' })
   })
 
   it('answers a study search with nothing when the caller can read no study', async () => {
@@ -247,25 +270,50 @@ describe('DICOMweb reads when the ImagingStudy lookup fails or lags', () => {
 describe('DICOMweb stores', () => {
   beforeEach(clearDicomAccessCache)
 
-  it('lets a member with their own record upload a new study', async () => {
-    expect(await authorizeDicomStore(MEMBER, 'Bearer t', '/studies', deps([]))).toEqual({ allowed: true })
+  it('lets a member with their own record and a grant to create ImagingStudies upload a new study', async () => {
+    expect(await authorizeDicomStore(UPLOADER, 'Bearer t', '/studies', deps([]))).toEqual({ allowed: true })
+  })
+
+  it('refuses an upload under a grant that cannot create ImagingStudies, whatever the token\'s context', async () => {
+    for (const scope of ['openid patient/ImagingStudy.rs', 'openid user/*.read', 'openid patient/ImagingStudy.c?status=available']) {
+      expect(await authorizeDicomStore({ ...MEMBER, scope }, 'Bearer t', '/studies', deps([]))).toMatchObject({ allowed: false, status: 403 })
+    }
+  })
+
+  async function stored(subPath: string, instances: Uint8Array[], filed: boolean | null) {
+    const d = deps([OWN], { studyFiled: async () => filed })
+    const inspected = inspectDicomStore(UPLOADER, 'Bearer t', subPath, { body: new Blob([stowBody(instances)]).stream(), contentType: STOW_CONTENT_TYPE }, d)
+    await new Response(inspected.body).arrayBuffer().catch(() => null)
+    return inspected.refusal()
+  }
+
+  it('stores instances of studies the caller can find, and of new studies no ImagingStudy names', async () => {
+    expect(await stored('/studies', [dicomInstance({ studyUid: OWN })], true)).toBeNull()
+    expect(await stored('/studies', [dicomInstance({ studyUid: '1.2.3.9' })], false)).toBeNull()
+    expect(await stored(`/studies/${OWN}`, [dicomInstance({ studyUid: OWN })], true)).toBeNull()
+  })
+
+  it('refuses instances of a study the caller cannot read, of another study than the path, and when filing cannot be checked', async () => {
+    expect(await stored('/studies', [dicomInstance({ studyUid: OWN }), dicomInstance({ studyUid: OTHER })], true)).toMatchObject({ status: 403 })
+    expect(await stored(`/studies/${OWN}`, [dicomInstance({ studyUid: '1.2.3.9' })], false)).toMatchObject({ status: 403 })
+    expect(await stored('/studies', [dicomInstance({ studyUid: OTHER })], null)).toMatchObject({ status: 502 })
   })
 
   it('refuses an upload from an account with no record of its own', async () => {
     const d = deps([], { callerIdentity: async () => ({ patientId: null, practitioner: false }) })
-    expect((await authorizeDicomStore(MEMBER, 'Bearer t', '/studies', d)).allowed).toBe(false)
+    expect((await authorizeDicomStore(UPLOADER, 'Bearer t', '/studies', d)).allowed).toBe(false)
   })
 
   it('refuses an upload into a record its patient closed, and one it cannot check', async () => {
-    const closed = await authorizeDicomStore(MEMBER, 'Bearer t', '/studies', deps([], { refusesNewData: async () => true }))
+    const closed = await authorizeDicomStore(UPLOADER, 'Bearer t', '/studies', deps([], { refusesNewData: async () => true }))
     expect(closed).toMatchObject({ allowed: false, status: 403, error: 'record_closed' })
-    const unknown = await authorizeDicomStore(MEMBER, 'Bearer t', '/studies', deps([], { refusesNewData: async () => null }))
+    const unknown = await authorizeDicomStore(UPLOADER, 'Bearer t', '/studies', deps([], { refusesNewData: async () => null }))
     expect(unknown).toMatchObject({ allowed: false, status: 502 })
   })
 
   it('refuses adding to an existing study the caller cannot read', async () => {
-    expect((await authorizeDicomStore(MEMBER, 'Bearer t', `/studies/${OTHER}`, deps([OWN]))).allowed).toBe(false)
-    expect(await authorizeDicomStore(MEMBER, 'Bearer t', `/studies/${OWN}`, deps([OWN]))).toEqual({ allowed: true })
+    expect((await authorizeDicomStore(UPLOADER, 'Bearer t', `/studies/${OTHER}`, deps([OWN]))).allowed).toBe(false)
+    expect(await authorizeDicomStore(UPLOADER, 'Bearer t', `/studies/${OWN}`, deps([OWN]))).toEqual({ allowed: true })
   })
 })
 

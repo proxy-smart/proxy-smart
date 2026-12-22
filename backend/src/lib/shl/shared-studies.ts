@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { studyUidsOf } from '../dicom-uid'
+import { isRecord } from '../type-guards'
+import { refusal, type Refusal } from '../access-decision'
 import { logger } from '../logger'
 import { upstreamFetch, type UpstreamFetch } from '../upstream-fetch'
 import { screenSharedPatientAnswer } from './patient-scope'
@@ -64,4 +66,39 @@ export async function sharedStudyUids(shlId: string, share: ShareImaging, deps: 
   if (cache.size >= MAX_CACHED) cache.clear()
   cache.set(shlId, { uids, expiresAt: Date.now() + CACHE_TTL_MS })
   return uids
+}
+
+/** Whether any ImagingStudy on the server, whoever's, names this study as the DICOMweb proxy finds it; null when the lookup failed. */
+export async function studyFiled(fhirServerUrl: string, studyUid: string, deps: SharedStudiesDeps = defaultDeps): Promise<boolean | null> {
+  try {
+    const token = await deps.token()
+    const query = new URLSearchParams({ identifier: `urn:oid:${studyUid},${studyUid}`, _summary: 'count' })
+    const resp = await deps.fetch(`${fhirServerUrl}/ImagingStudy?${query}`, {
+      headers: { accept: 'application/fhir+json', authorization: `Bearer ${token}` },
+    })
+    const bundle: unknown = resp.ok ? await resp.json() : null
+    return isRecord(bundle) && typeof bundle.total === 'number' ? bundle.total > 0 : null
+  } catch (error) {
+    logger.auth.warn('Whether a study is filed could not be checked', { error: error instanceof Error ? error.message : String(error) })
+    return null
+  }
+}
+
+export interface ShareFiling {
+  /** The studies the share holds. */
+  studies: readonly string[]
+  /** A study-scoped share files into its own study only. */
+  studyScoped: boolean
+  fhirServerUrl: string
+}
+
+/** A share files imaging into a study it holds, or, sharing the whole record, into a study no ImagingStudy names yet. */
+export async function shareFilingRefusal(studyUid: string | null, share: ShareFiling, deps: SharedStudiesDeps = defaultDeps): Promise<Refusal | null> {
+  const outside = refusal('This link may only add imaging to the patient and studies it shares.')
+  if (!studyUid) return outside
+  if (share.studies.includes(studyUid)) return null
+  if (share.studyScoped) return outside
+  const filed = await studyFiled(share.fhirServerUrl, studyUid, deps)
+  if (filed === null) return refusal('Whether this study may be added to could not be checked right now.', 'upstream_error', 503)
+  return filed ? outside : null
 }

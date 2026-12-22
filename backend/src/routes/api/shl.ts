@@ -416,3 +416,6 @@ export const shlRoutes = new Elysia({ prefix: '/shl', tags: ['shl'] })
       hide: true,
     },
   })
+  // POST routes of their own, else a two-segment POST would match the manifest route above
+  .post('/fhir/*', shlFhirProxyHandler, { detail: { summary: 'SHL FHIR Proxy (POST)', tags: ['shl'], hide: true } })
+  .post('/dicomweb/*', shlDicomwebProxyHandler, { detail: { summary: 'SHL DICOMweb Proxy (STOW-RS)', tags: ['shl'], hide: true } })

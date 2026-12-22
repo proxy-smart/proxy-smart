@@ -7,6 +7,7 @@
  */
 
 import { isRecord, optionalString } from '../type-guards'
+import { attributeFilters, narrowAttribute, withoutStudyFilter } from '../dicom-attributes'
 
 /** `rewrittenSearch`, when present, MUST replace the upstream query string. */
 export interface ScopeDecision {
@@ -33,7 +34,10 @@ function namesOnlyPatient(params: URLSearchParams, patientId: string): boolean {
     || (IMAGING_STUDY_PATIENT_PARAMS.has(name) && (value === patientId || value === `Patient/${patientId}`)))
 }
 
-/** A share reaches the DICOMweb studies it holds, whole-patient or study-scoped alike; a store at `studies` adds a new one. */
+/**
+ * A share reaches the DICOMweb studies it holds, whole-patient or study-scoped alike, whatever spelling a study filter uses;
+ * a store at `studies` is decided per instance as it streams.
+ */
 export function isDicomPathAllowed(
   pathAfterDicomweb: string,
   search: string,
@@ -44,18 +48,17 @@ export function isDicomPathAllowed(
   if (segments[0] !== 'studies') return { allowed: false }
 
   if (segments.length >= 2) {
-    return sharedStudies.includes(segments[1]) ? { allowed: true } : { allowed: false }
+    if (!sharedStudies.includes(segments[1])) return { allowed: false }
+    const unfiltered = withoutStudyFilter(search)
+    return unfiltered ? { allowed: true, rewrittenSearch: toSearch(unfiltered) } : { allowed: true }
   }
   if (method.toUpperCase() === 'POST') return { allowed: true }
 
-  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
-  const requested = params.get('StudyInstanceUID')?.split(',').filter(Boolean)
-  if (requested) {
-    return requested.every((uid) => sharedStudies.includes(uid)) ? { allowed: true } : { allowed: false }
-  }
-  if (sharedStudies.length === 0) return { allowed: true, emptyResult: true }
-  params.set('StudyInstanceUID', sharedStudies.join(','))
-  return { allowed: true, rewrittenSearch: toSearch(params) }
+  const params = new URLSearchParams(search)
+  if (attributeFilters(params, 'StudyInstanceUID').flat().some((uid) => !sharedStudies.includes(uid))) return { allowed: false }
+  const narrowed = narrowAttribute(params, 'StudyInstanceUID', sharedStudies)
+  if (narrowed.admitted.length === 0) return { allowed: true, emptyResult: true }
+  return { allowed: true, rewrittenSearch: toSearch(narrowed.params) }
 }
 
 /** STOW-RS targets only: deeper DICOMweb paths have no POST semantics, and a PACS may misread one. */

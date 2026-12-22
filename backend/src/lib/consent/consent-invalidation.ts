@@ -3,6 +3,7 @@
 
 import { consentCache } from './consent-cache'
 import { invalidateRecordCustody } from './record-custody'
+import { clearDicomAccessCache } from '../dicomweb-access'
 import { getRuntimeConsentConfig } from '../runtime-config'
 import { PostgresFeedBackend, SharedFeed } from '../cache/shared-feed'
 import { SHARED_SYNC_INTERVAL_MS } from '../cache/pg-expiring-table'
@@ -21,10 +22,12 @@ export interface FhirWrite {
   body?: string
 }
 
+/** DICOMweb decisions are kept per token and study, not per patient, so any consent change clears them all. */
 function forget(patientId: string | null): void {
   if (patientId) consentCache.invalidatePatient(patientId)
   else consentCache.clear()
   invalidateRecordCustody(patientId ?? undefined)
+  clearDicomAccessCache()
 }
 
 const feed = new SharedFeed({

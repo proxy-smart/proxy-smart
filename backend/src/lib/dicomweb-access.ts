@@ -16,6 +16,8 @@ import type { CallerIdentity } from './caller-identity'
 import { trimTrailingSlashes } from '@proxy-smart/guards'
 import { parseResourceScope, resolveScopeGrant } from './smart-scope-grants'
 import type { FhirCaller } from './fhir-request-pipeline'
+import { narrowAttribute, withoutStudyFilter } from './dicom-attributes'
+import { inspectStowBody, type InspectedUpload } from './stow-inspection'
 
 export type DicomAccessMode = 'enforce' | 'audit-only' | 'disabled'
 
@@ -31,9 +33,12 @@ export interface DicomAccessDeps {
   callerIdentity: (caller: Record<string, unknown>, authHeader: string) => Promise<CallerIdentity>
   /** Whether this patient's record refuses new data, its holding consent withdrawn; null when unknown. */
   refusesNewData: (patientId: string, authHeader: string) => Promise<boolean | null>
+  /** Whether any ImagingStudy, whoever's, names this study; null when unknown. */
+  studyFiled: (studyUid: string) => Promise<boolean | null>
 }
 
-export type DicomAccessDecision = AccessDecision<{ rewrittenQuery?: string; emptyResult?: true }>
+/** `studyUids`: the studies a narrowed search may answer with. */
+export type DicomAccessDecision = AccessDecision<{ rewrittenQuery?: string; emptyResult?: true; studyUids?: string[] }>
 
 const STUDY_PATH = /^\/studies\/([0-9.]+)(?:\/|$)/
 const DECISION_TTL_MS = 5 * 60 * 1000
@@ -80,7 +85,7 @@ export function isSystemGrant(caller: Record<string, unknown>): boolean {
   return scopes.length > 0 && scopes.every((s) => !s.includes('/') || isSystemScope(s)) && hasSystemScope(scopes)
 }
 
-/** A system client stores imaging only with an unconstrained grant to create ImagingStudies. */
+/** Imaging is stored only under an unconstrained grant to create ImagingStudies, whatever the token's context. */
 function grantsImagingStudyCreate(caller: Record<string, unknown>): boolean {
   return resolveScopeGrant(parseTokenScopes(caller), 'ImagingStudy', 'POST', 'ImagingStudy').kind === 'full'
 }
@@ -199,14 +204,10 @@ async function narrowStudySearch(
   if (REFUSING_STATUSES.has(result.status)) return refuse(mode, 'study search refused by FHIR access control', { status: result.status })
   if (result.status !== 200) return unverifiable(mode, { status: result.status })
 
-  const params = new URLSearchParams(query)
-  const requested = params.get('StudyInstanceUID')?.split(',').filter(Boolean)
-  const readable = requested ? result.studyUids.filter((uid) => requested.includes(uid)) : result.studyUids
+  const { admitted, params } = narrowAttribute(new URLSearchParams(query), 'StudyInstanceUID', result.studyUids)
   if (mode !== 'enforce') return { allowed: true }
-  if (readable.length === 0) return { allowed: true, emptyResult: true }
-
-  params.set('StudyInstanceUID', readable.join(','))
-  return { allowed: true, rewrittenQuery: `?${params.toString()}` }
+  if (admitted.length === 0) return { allowed: true, emptyResult: true }
+  return { allowed: true, rewrittenQuery: `?${params.toString()}`, studyUids: admitted }
 }
 
 export async function authorizeDicomRead(
@@ -224,7 +225,9 @@ export async function authorizeDicomRead(
   const studyUid = studyUidOf(subPath)
   if (studyUid) {
     const permission = QIDO_PATH.test(subPath) ? 'search' : 'retrieve'
-    return decideStudy(caller, authHeader, studyUid, permission, mode, 'study not readable as an ImagingStudy', deps)
+    const decision = await decideStudy(caller, authHeader, studyUid, permission, mode, 'study not readable as an ImagingStudy', deps)
+    const unfiltered = mode === 'enforce' && decision.allowed ? withoutStudyFilter(query) : null
+    return unfiltered ? { allowed: true, rewrittenQuery: `?${unfiltered.toString()}` } : decision
   }
 
   if (trimTrailingSlashes(subPath) === '/studies') return narrowStudySearch({ tokenPayload: caller, authHeader }, query, mode, deps)
@@ -242,8 +245,8 @@ export async function authorizeDicomStore(
   if (malformed) return malformed
   const mode = deps.mode()
   if (mode === 'disabled') return { allowed: true }
+  if (!grantsImagingStudyCreate(caller)) return refuse(mode, 'store by a grant that cannot create ImagingStudies', {})
   const system = isSystemGrant(caller)
-  if (system && !grantsImagingStudyCreate(caller)) return refuse(mode, 'store by a system grant that cannot create ImagingStudies', {})
 
   const studyUid = studyUidOf(subPath)
   if (studyUid) {
@@ -262,4 +265,40 @@ export async function authorizeDicomStore(
     if (closed) return refusal('You withdrew the consent your record is held on, so nothing can be added to it.', 'record_closed')
   }
   return { allowed: true }
+}
+
+/** An instance is stored into the study its path names, if any, and only into a study the caller can find or one no ImagingStudy names yet. */
+async function admitStoredStudy(
+  caller: Record<string, unknown>,
+  authHeader: string,
+  studyUid: string | null,
+  pathStudy: string | null,
+  mode: DicomAccessMode,
+  deps: DicomAccessDeps,
+): Promise<DicomAccessDecision> {
+  if (!studyUid) return refuse(mode, 'store of a part that is not a readable DICOM instance', {})
+  if (pathStudy && studyUid !== pathStudy) return refuse(mode, 'store of an instance of another study than its path names', { studyUid, pathStudy })
+  const access = await studyAccess(caller, authHeader, studyUid, 'search', deps)
+  if (access === 'readable') return { allowed: true }
+  if (access === 'unverifiable') return unverifiable(mode, { studyUid })
+  const filed = await deps.studyFiled(studyUid).catch(() => null)
+  if (filed === null) return unverifiable(mode, { studyUid })
+  return filed ? refuse(mode, 'store of an instance of a study that is not readable', { studyUid }) : { allowed: true }
+}
+
+/** The body of an authorized store, passed on only as far as {@link admitStoredStudy} admits each instance in it. */
+export function inspectDicomStore(
+  caller: Record<string, unknown>,
+  authHeader: string,
+  subPath: string,
+  upload: { body: ReadableStream<Uint8Array> | null; contentType: string | null },
+  deps: DicomAccessDeps,
+): InspectedUpload {
+  const mode = deps.mode()
+  if (mode === 'disabled') return { body: upload.body, refusal: () => null }
+  const pathStudy = studyUidOf(subPath)
+  return inspectStowBody(upload.body, upload.contentType, async (studyUid) => {
+    const decision = await admitStoredStudy(caller, authHeader, studyUid, pathStudy, mode, deps)
+    return decision.allowed ? null : decision
+  })
 }

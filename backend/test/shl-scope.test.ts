@@ -88,9 +88,22 @@ describe('isDicomPathAllowed — study-scoped (QIDO study list)', () => {
     expect(params.get('limit')).toBe('10')
   })
 
-  it('allows a matching StudyInstanceUID filter without rewrite', () => {
+  it('allows a matching StudyInstanceUID filter', () => {
     const d = isDicomPathAllowed('studies', `?StudyInstanceUID=${STUDY}`, SHARED)
-    expect(d).toEqual({ allowed: true })
+    expect(d).toEqual({ allowed: true, rewrittenSearch: `?StudyInstanceUID=${STUDY}` })
+  })
+
+  it('denies a study filter outside the share whatever its spelling, and drops every other spelling', () => {
+    for (const name of ['0020000D', '0020000d', '0020,000D', 'studyinstanceuid']) {
+      expect(isDicomPathAllowed('studies', `?${name}=${OTHER_STUDY}`, SHARED), name).toEqual({ allowed: false })
+      expect(isDicomPathAllowed('studies', `?StudyInstanceUID=${STUDY}&${name}=${OTHER_STUDY}`, SHARED), name).toEqual({ allowed: false })
+      expect(isDicomPathAllowed('studies', `?${name}=${STUDY}`, SHARED), name).toEqual({ allowed: true, rewrittenSearch: `?StudyInstanceUID=${STUDY}` })
+    }
+    expect(isDicomPathAllowed('studies', '?StudyInstanceUID=1.2.*', SHARED)).toEqual({ allowed: false })
+  })
+
+  it('drops study filters below a shared study', () => {
+    expect(isDicomPathAllowed(`studies/${STUDY}/series`, `?0020000D=${OTHER_STUDY}&Modality=CT`, SHARED)).toEqual({ allowed: true, rewrittenSearch: '?Modality=CT' })
   })
 
   it('denies a conflicting StudyInstanceUID filter (403)', () => {
