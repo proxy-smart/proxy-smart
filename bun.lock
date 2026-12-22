@@ -52,7 +52,7 @@
         "@opentelemetry/sdk-trace": "^3.2.0",
         "@proxy-smart/app-store": "workspace:*",
         "@proxy-smart/auth": "workspace:*",
-        "@proxy-smart/consent-fhir": "^0.8.0",
+        "@proxy-smart/consent-fhir": "^0.9.0",
         "@proxy-smart/extension-api": "workspace:*",
         "@proxy-smart/guards": "workspace:*",
         "@proxy-smart/site-kit": "workspace:*",
@@ -551,7 +551,7 @@
 
     "@proxy-smart/cli": ["@proxy-smart/cli@workspace:packages/cli"],
 
-    "@proxy-smart/consent-fhir": ["@proxy-smart/consent-fhir@0.8.0", "https://npm.pkg.github.com/download/@proxy-smart/consent-fhir/0.8.0/086f87cad579ed1547ca9885d2f6b0b714c2cc86", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-h0+O3rCUO+GGiT1VShBsRTurKBvKqj9jZbTekd2nSls9Lg+PH8XHs9W+/GJ2Lo/eE5uUhjv3mlB0tC2J48gNgA=="],
+    "@proxy-smart/consent-fhir": ["@proxy-smart/consent-fhir@0.9.0", "https://npm.pkg.github.com/download/@proxy-smart/consent-fhir/0.9.0/05f5a62741a27080b21a9b9c914dcbd703d6ba8d", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-JSVXNM+APeFUSywR8RyroggHXINAQN94QW1sAC7qg2fNJOrkglCelB8KXuvFDlXe0tbgUghCgs5JJJo+GdJuHg=="],
 
     "@proxy-smart/extension-api": ["@proxy-smart/extension-api@workspace:packages/extension-api"],
 
