@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Max Health Inc.
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-# Infrastructure for the multi-node authorization suite; backend/scripts/adversarial-stack.ts starts it and the two backend nodes.
+# Infrastructure for the multi-node authorization suite; backend/test/adversarial/stack.ts starts it and the two backend nodes.
 
 services:
   postgres:
@@ -47,6 +47,32 @@ services:
       spring.datasource.url: jdbc:h2:file:/tmp/hapi/h2
     ports:
       - "127.0.0.1:${ADVERSARIAL_HAPI_PORT:-58081}:8080"
+    networks:
+      - proxy-smart
+
+  hapi-second:
+    image: ${HAPI_IMAGE:?HAPI_IMAGE is resolved from docker-compose.beta.yml}
+    environment:
+      hapi.fhir.default_encoding: json
+      hapi.fhir.fhir_version: R4
+      spring.datasource.url: jdbc:h2:file:/tmp/hapi/h2
+    ports:
+      - "127.0.0.1:${ADVERSARIAL_HAPI_SECOND_PORT:-58082}:8080"
+    networks:
+      - proxy-smart
+
+  orthanc:
+    image: ${ORTHANC_IMAGE:?ORTHANC_IMAGE is resolved from docker-compose.beta.yml}
+    environment:
+      ORTHANC__NAME: "Adversarial PACS"
+      ORTHANC__REMOTE_ACCESS_ALLOWED: "true"
+      ORTHANC__AUTHENTICATION_ENABLED: "true"
+      ORTHANC__REGISTERED_USERS: |
+        {"${ADVERSARIAL_ORTHANC_USERNAME:-orthanc}": "${ADVERSARIAL_ORTHANC_PASSWORD:-adversarial-orthanc}"}
+      ORTHANC__DICOM_WEB__ENABLE: "true"
+      ORTHANC__DICOM_WEB__ROOT: "/dicom-web/"
+    ports:
+      - "127.0.0.1:${ADVERSARIAL_ORTHANC_PORT:-58042}:8042"
     networks:
       - proxy-smart
 

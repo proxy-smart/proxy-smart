@@ -80,7 +80,7 @@ jobs:
           token: ${{ secrets.GH_PACKAGES_TOKEN }}
           registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
 
-      - name: Start Postgres, Keycloak, HAPI FHIR and two backend nodes
+      - name: Start Postgres, Keycloak, two HAPI FHIR servers, Orthanc and two backend nodes
         id: stack
         working-directory: backend
         env:

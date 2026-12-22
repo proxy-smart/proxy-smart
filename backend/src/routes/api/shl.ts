@@ -7,7 +7,7 @@
 import { Elysia, t } from 'elysia'
 import { SHL, encryptSHLFile, type SHLFileContentType } from 'kill-the-clipboard'
 import { config } from '@/config'
-import { authenticatePatientCaller } from './patient-caller'
+import { authenticateSelfPatient } from './patient-caller'
 import { authorizeShlBearer, sessionSelectiveScope, shlDicomwebProxyHandler, shlFhirProxyHandler } from './shl-proxy'
 import { logger } from '@/lib/logger'
 import { clientIp } from '@/lib/client-ip'
@@ -21,6 +21,7 @@ import { resolveClientLaunchUrl, resolveShlViewerBase } from '@/lib/client-launc
 import { shlSessionStore, type ShareScope, type ShlAttestation, type ShlWriteScope } from '@/lib/shl/session-store'
 import { isCompleteShare, shareQueryHints } from '@/lib/shl/scope'
 import { patientStudyUids } from '@/lib/shl/shared-studies'
+import { mintScopeRefusal } from '@/lib/shl/mint-scope'
 import * as crypto from 'crypto'
 import { checkPasscode, hashPasscode } from '@/lib/shl/passcode'
 import { tokenClientId } from '@/lib/jwt-claims'
@@ -97,9 +98,14 @@ export const shlRoutes = new Elysia({ prefix: '/shl', tags: ['shl'] })
 
   .post('/', async ({ body, headers, set }) => {
     try {
-      const caller = await authenticatePatientCaller(headers, set, 'SHL mint')
+      const caller = await authenticateSelfPatient(headers, set, 'SHL mint')
       if ('error' in caller) return caller
       const { payload: tokenPayload, patientId } = caller
+      const scopeRefusal = mintScopeRefusal(tokenPayload, { studyInstanceUID: body.studyInstanceUID, writeScope: body.writeScope })
+      if (scopeRefusal) {
+        set.status = 403
+        return { error: scopeRefusal }
+      }
 
       const expiresInMinutes = Math.max(1, Math.min(body.expiresInMinutes ?? 60, 4320))
       const ttlSeconds = expiresInMinutes * 60
@@ -227,7 +233,7 @@ export const shlRoutes = new Elysia({ prefix: '/shl', tags: ['shl'] })
     response: { 200: ShlResponse, 401: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, 503: ErrorResponse },
     detail: {
       summary: 'Create SMART Health Link',
-      description: 'Create a spec-compliant SHL for QR-based patient data sharing. Uses JWE (A256GCM) encryption via kill-the-clipboard.',
+      description: 'Create a spec-compliant SHL for QR-based patient data sharing. Only the patient may mint one (fhirUser is the Patient or a Person linked to it), and the token must grant, unconstrained, everything the link hands on. Uses JWE (A256GCM) encryption via kill-the-clipboard.',
       tags: ['shl'],
       security: [{ BearerAuth: [] }],
     },
@@ -322,7 +328,7 @@ export const shlRoutes = new Elysia({ prefix: '/shl', tags: ['shl'] })
       return { error: 'SHL not found or expired' }
     }
 
-    const consentStatus = await shareConsentStatus(params.id, entry.fhirServerUrl)
+    const consentStatus = await shareConsentStatus(params.id, entry)
     if (consentStatus === 'revoked') {
       await shlSessionStore.delete(params.id)
       set.status = 404

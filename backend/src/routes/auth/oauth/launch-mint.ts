@@ -78,7 +78,9 @@ export async function mintLaunchCode(
   const target = await launchServer(context)
   if (!target.ok) return target
 
-  const decision = await authorizeLaunchMint(caller, { patient: context.patient, fhirUser: context.fhirUser }, authHeader)
+  const decision = await authorizeLaunchMint(caller, {
+    patient: context.patient, fhirUser: context.fhirUser, clientId: context.clientId, server: target.server,
+  }, authHeader)
   if (!decision.allowed) {
     smartLogger.warn('Launch code refused', { reason: decision.reason, clientId: context.clientId })
     return {

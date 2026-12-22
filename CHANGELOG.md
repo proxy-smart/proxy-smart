@@ -36,6 +36,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### 🔒 Security
 
 - **consent**: a Consent's `class` is matched against the type of the records a request returns: a compartment search is decided on the type it reads, and a read of several types (`$everything`, `_include`, `_revinclude`) is screened record by record
+- **shl**: only the patient mints a SMART Health Link (`fhirUser` is the Patient or a Person linked to it), and the token must grant, unconstrained, everything the link hands on: `patient/*.rs` for the whole record, `patient/ImagingStudy.rs` and `patient/Patient.rs` for one study, and `patient/ImagingStudy.cu` for uploads. A practitioner or backend service with a patient in context gets `403`
+- **launch**: a practitioner mints an EHR launch code for a patient only when that patient's consent lets them read the record through the app being launched, decided as a FHIR read would be
+- **shl**: a share is checked against its Consent in the patient's own record only, and a deleted share Consent revokes the link once the Consent was written
 - **beta**: Keycloak's account console is no longer routed to the public host, and `management_endpoint` no longer falls back to it; without a consent app the field is left out
 
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21

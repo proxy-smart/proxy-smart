@@ -105,7 +105,7 @@ export async function authorizeShlBearer(
     set.status = 410
     return { error: 'Share link has expired' }
   }
-  const consentStatus = await shareConsentStatus(shlId, session.fhirServerUrl)
+  const consentStatus = await shareConsentStatus(shlId, session)
   if (consentStatus === 'revoked') {
     await shlSessionStore.delete(shlId)
     set.status = 410
