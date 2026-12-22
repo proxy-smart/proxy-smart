@@ -14,7 +14,7 @@ const SYNC_BOUND_MS = SHARED_SYNC_INTERVAL_MS + 1_500
 const A = PATIENT_A.patientId
 const B = PATIENT_B.patientId
 const OTHER_PRACTITIONER = { reference: 'Practitioner/dr-jane-smith' }
-const CUSTODIAN = { reference: 'Organization/adversarial-custodian' }
+const CUSTODIAN = { identifier: { system: 'urn:ietf:rfc:3986', value: 'https://adversarial.example/custodian' }, display: 'Adversarial custodian' }
 const YEAR = new Date().getUTCFullYear()
 
 describe.skipIf(!live)('PCF consent semantics, attacked through both nodes', () => {

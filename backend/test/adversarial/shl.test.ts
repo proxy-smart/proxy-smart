@@ -149,7 +149,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
           await shareFhir(env(), at, shareToken, `Observation?identifier=${MARKER}`, { method: 'PUT', body: observation }),
           await shareFhir(env(), at, shareToken, `ImagingStudy?identifier=urn:oid:1.2.3.${Date.now()}`, { method: 'PUT', body: { resourceType: 'ImagingStudy', status: 'available', subject: { reference: `Patient/${A}` } } }),
           await shareFhir(env(), at, shareToken, `Patient/${A}`, { method: 'DELETE' }),
-          await shareFhir(env(), at, shareToken, `Patient/${A}`, { method: 'PATCH', body: [{ op: 'replace', path: '/active', value: false }], headers: { 'content-type': 'application/json-patch+json' } }),
+          await shareFhir(env(), at, shareToken, `Patient/${A}`, { method: 'PATCH', body: [{ op: 'replace', path: '/active', value: false }] }),
           await attest(env(), at, shareToken),
         ]
         for (const res of attempts) expect(res.status, res.text.slice(0, 200)).toBeOneOf([403, 405])

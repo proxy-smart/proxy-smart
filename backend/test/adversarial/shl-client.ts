@@ -63,9 +63,9 @@ export async function sessionToken(env: StackEnv, node: string, link: ShareLink,
   return (await accessDocument(env, node, link, body)).token
 }
 
-/** A FHIR request through the share proxy, with the session token as bearer. */
+/** A FHIR request through the share proxy, with the session token as bearer; a body goes as JSON, which the route parses. */
 export function shareFhir(env: StackEnv, node: string, token: string, path: string, init: FhirInit = {}): Promise<HttpResult> {
-  return fhir(env, node, token, `${env.publicUrl}/api/shl/fhir/${path}`, init)
+  return fhir(env, node, token, `${env.publicUrl}/api/shl/fhir/${path}`, { ...init, headers: { 'content-type': 'application/json', ...init.headers } })
 }
 
 export function attest(env: StackEnv, node: string, token: string, name = 'Adversarial Recipient'): Promise<HttpResult> {
