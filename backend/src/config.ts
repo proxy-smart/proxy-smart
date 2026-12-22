@@ -10,7 +10,7 @@ import { resolveEmbeddingSettings, type EmbeddingSettings } from './lib/ai/embed
 import { basicAuthHeader } from './lib/http-auth'
 import { buildVersion } from './lib/build-version'
 import { ENFORCEMENT_DEFAULTS, parseAssuranceLevel, parseEnforcementMode, parseSecurityFlag, type EnforcementMode } from './lib/enforcement-mode'
-import type { IdentityAssuranceLevel } from './lib/consent/types'
+import { DEFAULT_PRIVACY_POLICY_URI, DEFAULT_SHARE_POLICY_URI, type IdentityAssuranceLevel } from './lib/consent/types'
 import { optionalString, requireRecord, sameOrigin, trimTrailingSlashes } from '@proxy-smart/guards'
 import { parseDeploymentStage, type DeploymentStage } from '@proxy-smart/site-kit/stage'
 
@@ -427,6 +427,12 @@ export const config = {
     /** URL to the consent management app (shown in 403 responses when consent is denied) */
     get appUrl(): string | null {
       return process.env.CONSENT_APP_URL || null
+    },
+    get sharePolicyUri(): string {
+      return process.env.CONSENT_SHARE_POLICY_URI || DEFAULT_SHARE_POLICY_URI
+    },
+    get privacyPolicyUri(): string {
+      return process.env.CONSENT_PRIVACY_POLICY_URI || DEFAULT_PRIVACY_POLICY_URI
     }
   },
 

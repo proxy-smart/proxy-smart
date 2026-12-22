@@ -15,6 +15,7 @@ import {
   buildConsentContext,
 } from '../src/lib/consent/consent-service'
 import { invalidateConsent } from '../src/lib/consent/consent-invalidation'
+import { makeConsentConfig } from './helpers/consent'
 import { consentCache } from '../src/lib/consent/consent-cache'
 import type {
   ConsentConfig,
@@ -194,16 +195,7 @@ function mockFhirErrorResponse(status: number): void {
 // test's imports and consent-service's internal imports (two module instances).
 // Passing config directly eliminates ALL module resolution issues.
 
-const DEFAULT_TEST_CONFIG: ConsentConfig = {
-  enabled: true,
-  mode: 'enforce',
-  cacheTtl: 60000,
-  exemptClients: [],
-  requiredForResourceTypes: [],
-  exemptResourceTypes: ['CapabilityStatement', 'metadata'],
-  appUrl: null,
-  appClientId: null,
-}
+const DEFAULT_TEST_CONFIG: ConsentConfig = makeConsentConfig({ exemptResourceTypes: ['CapabilityStatement', 'metadata'] })
 
 /** Active config for the current test — passed directly to checkConsent() */
 let activeTestConfig: ConsentConfig = DEFAULT_TEST_CONFIG
