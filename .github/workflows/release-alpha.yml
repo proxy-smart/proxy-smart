@@ -6,24 +6,12 @@ name: Alpha Release
 on:
   push:
     branches: [develop]
-    paths-ignore:
-      - '.github/workflows/deploy-beta.yml'
-      - '.github/scripts/deploy-beta-remote.sh'
-      - '.github/scripts/beta-keycloak.sh'
-      - '.github/scripts/deploy-inputs.sh'
-      - 'docker-compose.beta.yml'
-      - 'docker-compose.beta.tenants.yml'
-      - 'docker-compose.postgres.yml'
-      - 'docker-compose.caddy.yml'
-      - 'deploy/**'
   workflow_dispatch:
 
 permissions:
   actions: read
   contents: write
   pull-requests: read
-  # Propagates down orchestrator -> build-and-test so bun can install
-  # @max-health-inc/shared-ui from GitHub Packages. (release-beta already grants this.)
   packages: read
 
 concurrency:
@@ -33,16 +21,40 @@ concurrency:
 jobs:
   alpha-release:
     name: Alpha Release
-    # Only run if the last commit is not a release commit to avoid infinite loops
-    if: ${{ !contains(github.event.head_commit.message, '🔄 Update version') && !contains(github.event.head_commit.message, '🤖 Update client APIs') && !contains(github.event.head_commit.message, 'Alpha release') && !contains(github.event.head_commit.message, '🚀') && !contains(github.event.head_commit.message, 'proxy-smart-releaser') }}
     uses: ./.github/workflows/release-orchestrator.yml
     with:
       release_type: 'alpha'
       source_branch: 'develop'
-      target_branch: 'develop'
-      should_bump_version: true
       is_prerelease: true
     secrets: inherit
 
-  # Note: Alpha is a development-only release. No live deployment.
-  # The release-orchestrator bumps the version and creates a GitHub prerelease tag.
+  # Merges the standing develop → test pull request only while its head is the commit this run released,
+  # so test never receives a commit without an alpha release. A newer push merges through its own run.
+  promote:
+    name: Promote to test
+    needs: [alpha-release]
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Generate token
+        id: generate_token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Merge the promotion pull request
+        env:
+          GH_TOKEN: ${{ steps.generate_token.outputs.token }}
+          COMMIT: ${{ needs.alpha-release.outputs.commit }}
+          VERSION: ${{ needs.alpha-release.outputs.version }}
+        run: |
+          PR=$(gh pr list -R "$GITHUB_REPOSITORY" --base test --head develop --state open --json number,headRefOid \
+            --jq ".[] | select(.headRefOid == \"$COMMIT\") | .number")
+          if [ -z "$PR" ]; then
+            echo "No open develop → test pull request at $COMMIT; a newer push promotes, or there is nothing to promote." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --merge --match-head-commit "$COMMIT"
+          echo "Merged #$PR, alpha $VERSION, into test." >> "$GITHUB_STEP_SUMMARY"

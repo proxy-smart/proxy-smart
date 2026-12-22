@@ -130,6 +130,10 @@ jobs:
         bun run lint:packages
         bun run test:packages
 
+    - name: Test Release Scripts
+      if: ${{ inputs.run_tests == true || inputs.run_tests == null }}
+      run: bun run test:scripts
+
     # === Docs ===
     # Badges and in-repo links rot without ever failing a build: a version badge
     # advertising an old release, a workflow badge pointing at a renamed file, a

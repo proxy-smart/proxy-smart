@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Max Health Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
 name: Create GitHub Release
 
 on:
@@ -74,11 +77,6 @@ jobs:
           ref: ${{ inputs.commit }}
           fetch-depth: 0
           token: ${{ steps.generate_token.outputs.token }}
-
-      - name: Configure git
-        run: |
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
 
       - name: Create and push release tag
         env:
@@ -159,3 +157,21 @@ jobs:
           echo "Created release: $RELEASE_URL"
           echo "url=$RELEASE_URL" >> $GITHUB_OUTPUT
           echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
+
+      # Keeps the last 5 alpha and 3 beta pre-releases; production releases are never pruned.
+      - name: Prune old pre-releases
+        env:
+          GH_TOKEN: ${{ steps.generate_token.outputs.token }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          case "$RELEASE_TYPE" in
+            alpha) KEEP=5 ;;
+            beta) KEEP=3 ;;
+            *) exit 0 ;;
+          esac
+          gh release list --limit 100 --json tagName --jq '.[].tagName' \
+            | grep -E -- "-${RELEASE_TYPE}\." | tail -n +$((KEEP + 1)) \
+            | while read -r tag; do
+                echo "Deleting $tag"
+                gh release delete "$tag" --yes --cleanup-tag || echo "::warning::Could not delete $tag"
+              done
