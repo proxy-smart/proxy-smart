@@ -22,10 +22,11 @@ export interface ReleaseInputs {
 }
 
 const RELEASE_TAG = /^v(\d+\.\d+\.\d+)-RELEASE\.\d{12}\.[0-9a-f]+$/
+const STAGE_TAG = /^v\d+\.\d+\.\d+-(alpha|beta|RELEASE)\.\d{12}\.([0-9a-f]+)$/
 const SHA = /^[0-9a-f]{9,40}$/
 
 export function isStage(value: string): value is Stage {
-  return (STAGES as readonly string[]).includes(value)
+  return STAGES.some(stage => stage === value)
 }
 
 export function buildNumber(date: Date): string {
@@ -57,8 +58,10 @@ export function releaseVersion({ stage, packageVersion, tags, sha, committedAt }
   const commit = sha.toLowerCase()
   if (!SHA.test(commit)) throw new Error(`${sha} is not a commit sha`)
   const short = commit.slice(0, 9)
-  const own = new RegExp(`^v\\d+\\.\\d+\\.\\d+-${stage}\\.\\d{12}\\.${short}$`)
-  const released = tags.find(tag => tag.commit === commit && own.test(tag.name))
+  const released = tags.find(tag => {
+    const parsed = STAGE_TAG.exec(tag.name)
+    return tag.commit === commit && parsed?.[1] === stage && parsed[2] === short
+  })
   if (released) return released.name.slice(1)
   const base = nextReleaseVersion(baseVersion(packageVersion), latestRelease(tags, commit))
   return `${base}-${stage}.${buildNumber(committedAt)}.${short}`
@@ -74,7 +77,12 @@ if (import.meta.main) {
     console.error(`usage: bun scripts/release-version.ts <${STAGES.join('|')}> [ref]`)
     process.exit(2)
   }
-  const { version: packageVersion } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+  const manifest: unknown = JSON.parse(readFileSync('package.json', 'utf8'))
+  const packageVersion = typeof manifest === 'object' && manifest !== null && 'version' in manifest ? manifest.version : undefined
+  if (typeof packageVersion !== 'string') {
+    console.error('package.json has no version')
+    process.exit(2)
+  }
   console.log(releaseVersion({
     stage,
     packageVersion,
