@@ -248,9 +248,20 @@ export async function checkConsent(
   configOverride?: ConsentConfig
 ): Promise<ConsentCheckResult> {
   const startTime = performance.now()
-  const consentConfig = configOverride ?? getConsentConfig()
   const context = await buildConsentContext(tokenPayload, serverName, resourcePath, method)
-  const { userId } = tokenIdentity(tokenPayload)
+  return checkConsentFor(context, serverUrl, authHeader, configOverride, startTime)
+}
+
+/** The consent decision for a request described by its context rather than read off a token, e.g. a launch about to be issued. */
+export async function checkConsentFor(
+  context: ConsentCheckContext,
+  serverUrl: string,
+  authHeader: string,
+  configOverride?: ConsentConfig,
+  startTime = performance.now(),
+): Promise<ConsentCheckResult> {
+  const consentConfig = configOverride ?? getConsentConfig()
+  const { serverName, userId } = context
 
   const ownPatientOf: OwnPatientResolver = (fhirUser) =>
     resolveFhirUserForClient(fhirUser, true, serverUrl, serverName, authHeader).catch(() => undefined)
@@ -320,6 +331,12 @@ export async function checkConsent(
   }, { cached, checkDurationMs })
 
   return result
+}
+
+/** Whether enforcement refuses on this decision: a deny in enforce mode, unless a read's answer is screened record by record. */
+export function consentRefuses(result: ConsentCheckResult, consentConfig: ConsentConfig = getConsentConfig()): boolean {
+  const screened = result.perRecord === true && consentOperation(result.context.method, result.context.resourcePath) === 'read'
+  return result.decision === 'deny' && !screened && consentConfig.mode === 'enforce'
 }
 
 export interface PatientConsentDecision {

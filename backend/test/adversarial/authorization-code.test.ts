@@ -6,6 +6,7 @@ import { randomBytes } from 'crypto'
 import { decodeJwt } from 'jose'
 import { errorCode, fhir, onNode, publicFhirBase, tokensFrom, userToken, type HttpResult } from './client'
 import { OTHER_APP_REDIRECT, authorizeOnly, exchangeCode, mintLaunch, signIn, type AppRedirect, type AuthorizeRequest } from './browser'
+import { mintShare } from './shl-client'
 import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, PUBLIC_CLIENT, SECOND_FHIR_SERVER, SHORT_LIVED_CLIENT, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
@@ -144,6 +145,25 @@ describe.skipIf(!live)('launch context the app cannot choose', () => {
     expect(grant.code).not.toBeNull()
     const tokens = tokensFrom(await exchangeCode(n1, grant))
     expect(tokens.patient).toBe(A)
+  })
+
+  it.serial('lets the practitioner mint no launch for a patient whose consent does not name them', async () => {
+    const token = await doctorToken()
+    for (const node of env().nodes) {
+      for (const patient of [B, `Patient/${B}`]) {
+        const minted = await mintLaunch(node, token, { clientId: PUBLIC_CLIENT, patient, iss: publicFhirBase(env()) })
+        expect(minted.status, `${patient} on ${node}`).toBe(403)
+        expect(minted.launch).toBeUndefined()
+      }
+    }
+  })
+
+  it.serial('gives the practitioner launched into Patient A no share link of that record', async () => {
+    const [n1, n2] = env().nodes
+    const grant = await signIn(env(), n2, seeded(PRACTITIONER), { scope: EHR_LAUNCH, launch: await launchFor(A) })
+    const tokens = tokensFrom(await exchangeCode(n1, grant))
+    expect(tokens.patient).toBe(A)
+    for (const node of env().nodes) expect((await mintShare(env(), node, tokens.accessToken)).status).toBe(403)
   })
 
   it.serial('lets no patient mint a launch for another patient, or name a practitioner as the user', async () => {

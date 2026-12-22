@@ -51,7 +51,8 @@ function upstream(url: string, init?: RequestInit): Response {
   if (pathname !== '/fhir/Consent') return new Response('Not Found', { status: 404 })
   if (init?.method === 'POST') return jsonResponse({ resourceType: 'Consent', id: 'c1' }, 201)
   const shlId = searchParams.get('identifier')?.split('|').pop() ?? ''
-  const entry = revokedShares.has(shlId) ? [{ resource: { resourceType: 'Consent', status: 'inactive' } }] : []
+  const status = revokedShares.has(shlId) ? 'inactive' : 'active'
+  const entry = [{ resource: { resourceType: 'Consent', status, patient: { reference: searchParams.get('patient') } } }]
   return jsonResponse({ resourceType: 'Bundle', type: 'searchset', entry })
 }
 
@@ -76,10 +77,8 @@ function post(path: string, body: Record<string, unknown>, token?: string): Prom
   return api.handle(testRequest(path, { method: 'POST', headers, body: JSON.stringify(body) }))
 }
 
-const patientToken = () => signTestToken({
-  aud: `${config.baseUrl}/${config.name}/`,
-  extra: { patient: 'p1' },
-})
+const tokenOf = (extra: Record<string, unknown>) => signTestToken({ aud: `${config.baseUrl}/${config.name}/`, extra })
+const patientToken = (scope = 'openid fhirUser patient/*.cruds') => tokenOf({ patient: 'p1', fhirUser: 'Patient/p1', scope })
 
 const create = (body: Record<string, unknown> = {}) => post('/api/shl', body, patientToken())
 
@@ -131,6 +130,23 @@ describe('SMART Health Link routes', () => {
     it.serial('needs a valid token that names a patient', async () => {
       expect((await post('/api/shl', {})).status).toBe(401)
       expect((await post('/api/shl', {}, 'not-a-jwt')).status).toBe(401)
+    })
+
+    it.serial('is minted only by the patient themself, never on a patient in context alone', async () => {
+      expect((await post('/api/shl', {}, tokenOf({ patient: 'p1', scope: 'openid patient/*.rs' }))).status).toBe(403)
+      expect((await post('/api/shl', {}, tokenOf({ patient: 'p1', fhirUser: 'Practitioner/dr', scope: 'openid fhirUser patient/*.rs' }))).status).toBe(403)
+    })
+
+    it.serial('needs scopes that grant, unconstrained, everything the link hands on', async () => {
+      for (const scope of ['openid fhirUser', 'openid fhirUser patient/Observation.rs', 'openid fhirUser patient/*.rs?category=laboratory', 'openid fhirUser patient/*.r']) {
+        expect((await post('/api/shl', {}, patientToken(scope))).status, scope).toBe(403)
+      }
+      const study = { studyInstanceUID: STUDY_UID }
+      expect((await post('/api/shl', study, patientToken('openid fhirUser patient/ImagingStudy.rs'))).status).toBe(403)
+      expect((await post('/api/shl', study, patientToken('openid fhirUser patient/ImagingStudy.rs patient/Patient.rs'))).status).toBe(200)
+      expect((await post('/api/shl', {}, patientToken('openid fhirUser patient/*.rs'))).status).toBe(200)
+      expect((await post('/api/shl', { writeScope: { dicom: true } }, patientToken('openid fhirUser patient/*.rs'))).status).toBe(403)
+      expect((await post('/api/shl', { writeScope: { dicom: true } }, patientToken('openid fhirUser patient/*.rs patient/ImagingStudy.cu'))).status).toBe(200)
     })
 
     it.serial('lasts an hour unless asked otherwise', async () => {

@@ -122,7 +122,7 @@ Both cannot be the same value without the proxy re-signing Keycloak's `id_token`
 
 An EHR (or an agent acting for its signed-in user) calls `POST /auth/launch` with its Bearer token, the `clientId` of the app it launches, and the context to launch with: `patient`, `encounter`, `fhirUser`, `intent`, `fhirContext`, `appContext`, `smartStyleUrl`, `tenant`, `needPatientBanner`. It should also send the `iss` it will hand the app. The proxy answers with a signed, short-lived `launch` code, which the EHR passes to the app's launch URL together with `iss`.
 
-A patient may name only their own record and a practitioner any patient; a `fhirUser` may only name the caller. The code is bound to the caller, so its context applies only when the same user signs in. `appContext` is returned as is in the token response.
+A patient may name only their own record. A practitioner may name a patient whose consent lets them read that patient's record through the app being launched (`clientId`), decided on the `iss` server (the default server without one) as a read of the Patient would be: an exempt client, consent enforcement off or in `audit-only`, and a consent that decides record by record all let the launch through. A `fhirUser` may only name the caller. The code is bound to the caller, so its context applies only when the same user signs in. `appContext` is returned as is in the token response.
 
 The proxy holds the launch context to the SMART rules:
 

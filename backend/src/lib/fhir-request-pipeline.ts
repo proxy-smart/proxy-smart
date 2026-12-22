@@ -6,6 +6,7 @@ import { config } from '../config'
 import type { FHIRServerInfo } from './fhir-server-store'
 import { logger } from './logger'
 import { checkConsentWithIal, getConsentConfig } from './consent'
+import { consentRefuses } from './consent/consent-service'
 import { consentOperation } from './consent/provision-rules'
 import { enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
 import { forgetConsentWrite } from './consent/consent-invalidation'
@@ -109,7 +110,7 @@ async function checkConsent(target: FhirTarget, caller: FhirCaller, req: FhirReq
     caller.tokenPayload, target.serverName, target.serverInfo.url, req.resourcePath, req.method, caller.authHeader,
   )
   const perRecord = consentResult.perRecord === true && consentOperation(req.method, req.resourcePath) === 'read'
-  if (consentResult.decision !== 'deny' || perRecord || getConsentConfig().mode !== 'enforce') return { perRecord }
+  if (!consentRefuses(consentResult)) return { perRecord }
   const consentAppUrl = await resolveConsentAppUrl()
   return denied(403, {
     error: consentResult.ialCheck && !consentResult.ialCheck.allowed ? 'ial_verification_failed' : 'consent_denied',

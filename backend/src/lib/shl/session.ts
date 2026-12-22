@@ -74,6 +74,8 @@ export interface ShlSession {
   passcodeHash?: string
   /** Wrong passcodes entered so far */
   passcodeFailures?: number
+  /** Its Consent was written, so from then on a missing Consent means the share was withdrawn. */
+  consentMirrored?: boolean
 }
 
 const NullableText = Type.Union([Type.String(), Type.Null()])
@@ -163,7 +165,7 @@ export function toShlRow(id: string, session: ShlSession, createdAt: number): Sh
     access_count: session.accessCount,
     passcode_hash: session.passcodeHash ?? null,
     passcode_failures: session.passcodeFailures ?? 0,
-    consent_mirrored: 0,
+    consent_mirrored: session.consentMirrored ? 1 : 0,
     created_at: createdAt,
   }
 }
@@ -196,5 +198,6 @@ export function fromShlRow(row: ShlRow): ShlSession | undefined {
     accessCount: row.access_count,
     passcodeHash: row.passcode_hash ?? undefined,
     passcodeFailures: row.passcode_failures,
+    consentMirrored: row.consent_mirrored === 1,
   }
 }
