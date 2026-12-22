@@ -29,7 +29,7 @@ import { TenantMap } from '../cache/tenant-map'
 import { forEachTenant } from '../tenant-resolver'
 
 // Revocation propagates within this window: at most one FHIR round-trip per SHL per window.
-const REVOCATION_TTL_MS = 30_000
+export const REVOCATION_TTL_MS = 30_000
 export type ShareConsentStatus = 'standing' | 'revoked' | 'unverifiable'
 const revocationCache = new TenantMap<{ status: ShareConsentStatus; at: number }>()
 
