@@ -30,7 +30,8 @@ function result(status: number, text: string, request: string): HttpResult {
 async function send(url: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<HttpResult> {
   const res = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) })
   const sentHeaders = Object.entries(init.headers ?? {}).filter(([name]) => name.toLowerCase() !== 'authorization')
-  return result(res.status, await res.text(), [init.method ?? 'GET', url, JSON.stringify(sentHeaders), String(init.body ?? '')].join(' '))
+  const sent = init.body instanceof Uint8Array ? `[${init.body.byteLength} bytes]` : String(init.body ?? '')
+  return result(res.status, await res.text(), [init.method ?? 'GET', url, JSON.stringify(sentHeaders), sent].join(' '))
 }
 
 /** An HTTP/1.1 request written byte for byte, for what fetch would normalise: dot segments, repeated or forged headers. */
@@ -141,8 +142,8 @@ export function backendToken(env: StackEnv, node: string, assertion: string, sco
 export interface FhirInit {
   method?: string
   body?: unknown
-  /** A body sent as written, for JSON that JSON.stringify cannot produce, such as repeated keys. */
-  raw?: string
+  /** A body sent as written: JSON that JSON.stringify cannot produce, such as repeated keys, or bytes. */
+  raw?: string | Uint8Array<ArrayBuffer>
   form?: Record<string, string>
   headers?: Record<string, string>
 }
@@ -151,7 +152,7 @@ export interface FhirInit {
 export function fhir(env: StackEnv, node: string, token: string, path: string, init: FhirInit = {}): Promise<HttpResult> {
   const url = path.startsWith('http') ? onNode(path, node) : `${onNode(publicFhirBase(env), node)}/${path}`
   const headers: Record<string, string> = { accept: 'application/fhir+json', ...(token && { authorization: `Bearer ${token}` }), ...init.headers }
-  let body: string | undefined
+  let body: string | Uint8Array<ArrayBuffer> | undefined
   if (init.form) {
     headers['content-type'] = 'application/x-www-form-urlencoded'
     body = new URLSearchParams(init.form).toString()

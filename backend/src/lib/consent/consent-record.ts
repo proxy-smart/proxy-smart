@@ -75,6 +75,7 @@ export async function consentRecordOf(resource: unknown, base: string, author: R
   if (!isRecord(resource) || typeof resource.resourceType !== 'string' || typeof resource.id !== 'string') return null
   const adder = author ? await author(resource.resourceType, resource.id) : undefined
   return {
+    type: resource.resourceType,
     reference: `${resource.resourceType}/${resource.id}`,
     authored: authoredSpan(resource),
     related: relatedRecords(resource, base),

@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { generateKeyPairSync } from 'crypto'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import KcAdminClient from '@keycloak/keycloak-admin-client'
 import { isRecord, optionalString } from '@proxy-smart/guards'
-import { NARROW_SCOPES, PATIENT_B, PUBLIC_CLIENT, REALM, REPO_ROOT, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, stackEnvVars, type StackEnv } from './fixtures'
+import { IMAGING_SCOPES, NARROW_SCOPES, ORTHANC_USER, PATIENT_B, PUBLIC_CLIENT, REALM, REPO_ROOT, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, stackEnvVars, type StackEnv } from './fixtures'
+import { orthancAuthorization, seedDicom, seedSecondFhir, seedTenantRealm } from './seeds'
 import { summarize, writeSummary } from './summary'
 import { elapsedUntil } from './client'
 
@@ -17,14 +18,21 @@ const PORTS = {
   postgres: Number(process.env.ADVERSARIAL_PG_PORT ?? 55432),
   keycloak: Number(process.env.ADVERSARIAL_KC_PORT ?? 58080),
   hapi: Number(process.env.ADVERSARIAL_HAPI_PORT ?? 58081),
+  hapiSecond: Number(process.env.ADVERSARIAL_HAPI_SECOND_PORT ?? 58082),
+  orthanc: Number(process.env.ADVERSARIAL_ORTHANC_PORT ?? 58042),
   nodes: (process.env.ADVERSARIAL_NODE_PORTS ?? '58445,58446').split(',').map(Number),
 }
 const PUBLIC_URL = process.env.ADVERSARIAL_PUBLIC_URL ?? 'http://localhost:8445'
 const RESULTS = process.env.ADVERSARIAL_RESULTS_DIR ?? join(tmpdir(), PROJECT)
 const BACKEND = join(REPO_ROOT, 'backend')
-const SUITES = ['compartment', 'requests', 'bundles', 'tokens', 'node-state', 'consent', 'mcp']
 /** Stops the FHIR server mid-run, so it runs on its own after the others. */
 const FAILURE_SUITE = 'upstream-failure'
+const TEST_SUFFIX = '.test.ts'
+const SUITES = readdirSync(import.meta.dir)
+  .filter((file) => file.endsWith(TEST_SUFFIX))
+  .map((file) => file.slice(0, -TEST_SUFFIX.length))
+  .filter((suite) => suite !== FAILURE_SUITE)
+  .sort()
 
 /** The image a file pins, so this stack runs the versions the other stacks run. */
 function pinnedImage(file: string, pattern: RegExp): string {
@@ -36,6 +44,7 @@ function pinnedImage(file: string, pattern: RegExp): string {
 const images = (): Record<string, string> => ({
   KEYCLOAK_IMAGE: pinnedImage('Dockerfile.keycloak', /^FROM (quay\.io\/keycloak\/keycloak:\S+)/m),
   HAPI_IMAGE: pinnedImage('docker-compose.beta.yml', /image: (hapiproject\/hapi:\S+)/),
+  ORTHANC_IMAGE: pinnedImage('docker-compose.beta.yml', /image: (orthancteam\/orthanc:\S+)/),
 })
 
 function composeArgs(): string[] {
@@ -48,6 +57,10 @@ function composeEnv(): Record<string, string> {
     ADVERSARIAL_PG_PORT: String(PORTS.postgres),
     ADVERSARIAL_KC_PORT: String(PORTS.keycloak),
     ADVERSARIAL_HAPI_PORT: String(PORTS.hapi),
+    ADVERSARIAL_HAPI_SECOND_PORT: String(PORTS.hapiSecond),
+    ADVERSARIAL_ORTHANC_PORT: String(PORTS.orthanc),
+    ADVERSARIAL_ORTHANC_USERNAME: ORTHANC_USER.username,
+    ADVERSARIAL_ORTHANC_PASSWORD: ORTHANC_USER.password,
     ADVERSARIAL_PUBLIC_URL: PUBLIC_URL,
   }
 }
@@ -66,6 +79,9 @@ const answers = (url: string) => async () => (await fetch(url, { signal: AbortSi
 
 const keycloakUrl = `http://localhost:${PORTS.keycloak}`
 const hapiUrl = `http://localhost:${PORTS.hapi}/fhir`
+const hapiSecondUrl = `http://localhost:${PORTS.hapiSecond}/fhir`
+const orthancUrl = `http://localhost:${PORTS.orthanc}`
+const orthancAnswers = async () => (await fetch(`${orthancUrl}/system`, { headers: { authorization: orthancAuthorization() }, signal: AbortSignal.timeout(5000) })).ok
 
 async function seedFhir(): Promise<void> {
   const res = await fetch(hapiUrl, {
@@ -80,6 +96,7 @@ async function seedFhir(): Promise<void> {
 async function seedKeycloak(): Promise<void> {
   const admin = new KcAdminClient({ baseUrl: keycloakUrl, realmName: 'master' })
   await admin.auth({ grantType: 'password', clientId: 'admin-cli', username: 'admin', password: 'admin' })
+  await seedTenantRealm(admin, keycloakUrl)
   admin.setConfig({ realmName: REALM })
 
   if ((await admin.users.find({ username: PATIENT_B.username, exact: true })).length === 0) {
@@ -98,7 +115,7 @@ async function seedKeycloak(): Promise<void> {
   const [template] = await admin.clients.find({ clientId: PUBLIC_CLIENT })
   if (!template?.id) throw new Error(`${PUBLIC_CLIENT} is missing from the imported realm`)
   const templateId = template.id
-  for (const name of NARROW_SCOPES) {
+  for (const name of [...NARROW_SCOPES, ...IMAGING_SCOPES]) {
     const existing = (await admin.clientScopes.find()).find((scope) => scope.name === name)
     const clientScopeId = existing?.id ?? (await admin.clientScopes.create({
       name, protocol: 'openid-connect', attributes: { 'include.in.token.scope': 'true', 'display.on.consent.screen': 'false' },
@@ -144,7 +161,11 @@ function startNode(port: number, signingKeyFile: string): number {
     ALLOW_DEV_FIXTURE_SECRET: 'true',
     SHL_EXCHANGE_CLIENT_ID: 'shl-exchange',
     SHL_EXCHANGE_CLIENT_SECRET: 'shl-exchange-dev-secret',
-    FHIR_SERVER_BASE: hapiUrl,
+    FHIR_SERVER_BASE: `${hapiUrl},${hapiSecondUrl}`,
+    DICOMWEB_BASE_URL: `${orthancUrl}/dicom-web`,
+    DICOMWEB_USERNAME: ORTHANC_USER.username,
+    DICOMWEB_PASSWORD: ORTHANC_USER.password,
+    PROXY_SMART_EXTENSIONS: join(import.meta.dir, 'tenant-extension.ts'),
     DATABASE_URL: `postgres://postgres:postgres@localhost:${PORTS.postgres}/proxy_smart`,
     SMART_LAUNCH_SECRET: `adversarial-${PROJECT}-launch-secret-0123456789`,
     PROXY_SIGNING_KEY_FILE: signingKeyFile,
@@ -167,12 +188,16 @@ function hapiContainer(): string {
 
 async function up(): Promise<StackState> {
   mkdirSync(RESULTS, { recursive: true })
-  console.info(`Starting ${PROJECT}: Postgres, Keycloak, HAPI FHIR`)
+  console.info(`Starting ${PROJECT}: Postgres, Keycloak, two HAPI FHIR servers, Orthanc`)
   docker([...composeArgs(), 'up', '-d', '--wait', 'postgres'])
-  docker([...composeArgs(), 'up', '-d', 'keycloak', 'hapi'])
+  docker([...composeArgs(), 'up', '-d', 'keycloak', 'hapi', 'hapi-second', 'orthanc'])
   await waitFor('Keycloak', answers(`${keycloakUrl}/realms/${REALM}`), 240_000)
   await waitFor('HAPI FHIR', answers(`${hapiUrl}/metadata`), 240_000)
+  await waitFor('second HAPI FHIR', answers(`${hapiSecondUrl}/metadata`), 240_000)
+  await waitFor('Orthanc', orthancAnswers, 120_000)
   await seedFhir()
+  await seedSecondFhir(hapiSecondUrl)
+  await seedDicom(orthancUrl)
   await seedKeycloak()
 
   const keyDir = mkdtempSync(join(tmpdir(), `${PROJECT}-key-`))

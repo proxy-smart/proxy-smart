@@ -26,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **consent**: new `privacyPolicyUri` consent setting (`CONSENT_PRIVACY_POLICY_URI`), the policy.uri the mapper gives a grant or custody Consent that names none
 - **consent**: the proxy reads Consents in the PCF shape only: an active Consent whose base rule is untyped, carries `action` or `class`, names an actor other than an information recipient (`IRCP`), or has an untyped exception denies, and record custody counts only a custodian (`CST`) named beneath the base rule. Map stored Consents with `POST /admin/consent/migrate-pcf` and `apply` before deploying this version
 
+### 🐛 Bug Fixes
+
+- **shl**: an upload through a share link at `/api/shl/dicomweb/studies` reaches the PACS instead of the manifest route, and an ImagingStudy filed through the link is sent to the FHIR server with its body
+
 ### 🔧 Maintenance
 
 - **release**: release versions are computed at build time from the commit (`scripts/release-version.ts`) and passed to images as `BUILD_VERSION`; the repository keeps only the base version, and no workflow commits versions, changelog entries or merges between branches
@@ -35,7 +39,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🔒 Security
 
+- **consent**: a Consent's `class` is matched against the type of the records a request returns: a compartment search is decided on the type it reads, and a read of several types (`$everything`, `_include`, `_revinclude`) is screened record by record
+- **shl**: only the patient mints a SMART Health Link (`fhirUser` is the Patient or a Person linked to it), and the token must grant, unconstrained, everything the link hands on: `patient/*.rs` for the whole record, `patient/ImagingStudy.rs` and `patient/Patient.rs` for one study, and `patient/ImagingStudy.cu` for uploads. A practitioner or backend service with a patient in context gets `403`
+- **launch**: a practitioner mints an EHR launch code for a patient only when that patient's consent lets them read the record through the app being launched, decided as a FHIR read would be
+- **shl**: a share is checked against its Consent in the patient's own record only, and a deleted share Consent revokes the link once the Consent was written
 - **beta**: Keycloak's account console is no longer routed to the public host, and `management_endpoint` no longer falls back to it; without a consent app the field is left out
+- **dicomweb**: DICOMweb searches are narrowed whatever spelling a Study Instance UID filter uses (keyword, `0020000D` in any case, `0020,000D`), study search answers are kept to the studies the caller can find, and searches below a study carry no study filter of their own
+- **dicomweb**: STOW-RS needs a grant to create ImagingStudies for every kind of token, and each instance is stored only into the study its path names, a study the caller can find, or a new study no ImagingStudy names yet; parts the proxy cannot read as DICOM instances are refused
+- **dicomweb**: a Consent change clears cached DICOMweb decisions on every node, as it clears cached consent decisions
+- **shl**: an upload link stores and files imaging only for the studies it shares or new studies, and an ImagingStudy it files must be of the shared patient
 
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21
 

@@ -18,7 +18,7 @@ import { getServiceAccountToken, serviceAccountFhirHeaders, SHL_WRITE_SCOPE } fr
 import { getDefaultFhirServerUrl } from '@/lib/fhir-server-store'
 import { invalidateConsent } from '@/lib/consent/consent-invalidation'
 import { accessLookupHeaders } from '@/lib/fhir-upstream-query'
-import { isFhirConsent } from '@/lib/consent/types'
+import { compartmentPatients } from '@/lib/patient-compartment/definition'
 import { shareConsentIssuer, SHL_CONSENT_CATEGORY, SHL_CONSENT_IDENTIFIER_SYSTEM, type ShareConsentIssuer } from '@/lib/consent/share-consent-terms'
 import { bundleResources } from '@/lib/fhir-bundle'
 import { logger } from '@/lib/logger'
@@ -29,7 +29,7 @@ import { TenantMap } from '../cache/tenant-map'
 import { forEachTenant } from '../tenant-resolver'
 
 // Revocation propagates within this window: at most one FHIR round-trip per SHL per window.
-const REVOCATION_TTL_MS = 30_000
+export const REVOCATION_TTL_MS = 30_000
 export type ShareConsentStatus = 'standing' | 'revoked' | 'unverifiable'
 const revocationCache = new TenantMap<{ status: ShareConsentStatus; at: number }>()
 
@@ -85,11 +85,17 @@ export function buildShareConsent(shlId: string, session: ShlSession, issuer: Sh
   }
 }
 
-async function lookupShareConsent(shlId: string, fhirServerUrl: string, serviceToken: () => Promise<string>): Promise<ShareConsentStatus> {
+/** The share as its revocation check needs it: whose record holds its Consent, and whether that Consent was written. */
+export type ShareConsentSubject = Pick<ShlSession, 'patientId' | 'fhirServerUrl' | 'consentMirrored'>
+
+function shareConsentSearch(shlId: string, patientId: string): string {
+  return new URLSearchParams({ identifier: `${SHL_CONSENT_IDENTIFIER_SYSTEM}|${shlId}`, patient: `Patient/${patientId}` }).toString()
+}
+
+async function lookupShareConsent(shlId: string, share: ShareConsentSubject, serviceToken: () => Promise<string>): Promise<ShareConsentStatus> {
   try {
     const token = await serviceToken()
-    const query = encodeURIComponent(`${SHL_CONSENT_IDENTIFIER_SYSTEM}|${shlId}`)
-    const resp = await upstreamFetch(`${fhirServerUrl}/Consent?identifier=${query}&_count=1`, {
+    const resp = await upstreamFetch(`${share.fhirServerUrl}/Consent?${shareConsentSearch(shlId, share.patientId)}&_count=10`, {
       headers: accessLookupHeaders(`Bearer ${token}`),
     })
     if (!resp.ok) {
@@ -98,23 +104,25 @@ async function lookupShareConsent(shlId: string, fhirServerUrl: string, serviceT
     }
     const bundle: unknown = await resp.json().catch(() => null)
     if (!isRecord(bundle) || bundle.resourceType !== 'Bundle') return 'unverifiable'
-    const [consent] = bundleResources(bundle, isFhirConsent)
-    return consent?.status && consent.status !== 'active' ? 'revoked' : 'standing'
+    const owned = bundleResources(bundle, isRecord).find((resource) =>
+      resource.resourceType === 'Consent' && compartmentPatients(resource, share.fhirServerUrl).includes(share.patientId))
+    if (!owned) return share.consentMirrored ? 'revoked' : 'standing'
+    return owned.status === 'active' ? 'standing' : 'revoked'
   } catch (error) {
     logger.consent.warn('SHL revocation check failed', { shlId, error: error instanceof Error ? error.message : String(error) })
     return 'unverifiable'
   }
 }
 
-/** Whether this SHL's Consent still stands; one not mirrored yet stands, and a failed lookup is never remembered. */
+/** Whether this SHL's Consent in its patient's record still stands; one not mirrored yet stands, one mirrored and gone is revoked, and a failed lookup is never remembered. */
 export async function shareConsentStatus(
   shlId: string,
-  fhirServerUrl: string,
+  share: ShareConsentSubject,
   serviceToken: () => Promise<string> = getServiceAccountToken,
 ): Promise<ShareConsentStatus> {
   const cached = revocationCache.get(shlId)
   if (cached && Date.now() - cached.at < REVOCATION_TTL_MS) return cached.status
-  const status = await lookupShareConsent(shlId, fhirServerUrl, serviceToken)
+  const status = await lookupShareConsent(shlId, share, serviceToken)
   if (status !== 'unverifiable') revocationCache.set(shlId, { status, at: Date.now() })
   return status
 }
@@ -124,13 +132,13 @@ const MIRROR_BASE_DELAY_MS = 200
 const MIRROR_MAX_DELAY_MS = 2_000
 
 /** One POST attempt. Returns the created id, or throws so the retry loop can back off. */
-async function writeShareConsent(shlId: string, consent: MaxHealthShareConsent, fhirServerUrl: string): Promise<string | null> {
+async function writeShareConsent(shlId: string, consent: MaxHealthShareConsent, patientId: string, fhirServerUrl: string): Promise<string | null> {
   const resp = await upstreamFetch(`${fhirServerUrl}/Consent`, {
     method: 'POST',
     headers: {
       ...(await serviceAccountFhirHeaders(SHL_WRITE_SCOPE)),
       // Idempotent create, so retries and the sweep never write a second Consent.
-      'If-None-Exist': `identifier=${SHL_CONSENT_IDENTIFIER_SYSTEM}|${shlId}`,
+      'If-None-Exist': shareConsentSearch(shlId, patientId),
     },
     body: JSON.stringify(consent),
   })
@@ -161,7 +169,7 @@ export async function emitShareConsent(shlId: string, session: ShlSession, attem
   }
 
   try {
-    const consentId = await retryAsync(() => writeShareConsent(shlId, consent, fhirServerUrl), {
+    const consentId = await retryAsync(() => writeShareConsent(shlId, consent, session.patientId, fhirServerUrl), {
       attempts,
       baseDelayMs: MIRROR_BASE_DELAY_MS,
       maxDelayMs: MIRROR_MAX_DELAY_MS,

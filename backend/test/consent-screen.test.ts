@@ -6,7 +6,7 @@ import { fakeFetch } from './helpers/fake-fetch'
 import { enforceWriteConsent, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from '../src/lib/consent/consent-screen'
 import { consentCache } from '../src/lib/consent/consent-cache'
 import { executeFhirRequest, type FhirTarget } from '../src/lib/fhir-request-pipeline'
-import { actor } from './helpers/consent-pcf-fixtures'
+import { actor, resourceClass } from './helpers/consent-pcf-fixtures'
 
 const UPSTREAM = 'http://fhir.test/fhir'
 const PROXY_BASE = 'http://proxy.test/proxy-smart-backend/hapi/R4'
@@ -31,8 +31,13 @@ function datedPermitFor(client: string) {
 
 const issued = (patient: string, id: string, when: string) => ({ ...observation(patient, id), issued: when })
 
+function allButObservationsFor(client: string) {
+  return { ...permitFor(client), id: 'c-typed', provision: { type: 'permit' as const, actor: [actor('IRCP', { reference: `Organization/${client}` })], provision: [{ type: 'deny' as const, class: [resourceClass('Observation')] }] } }
+}
+
 function consentsFor(patient: string | null) {
   if (patient === 'Patient/consented') return [{ resource: permitFor('viewer') }]
+  if (patient === 'Patient/typed') return [{ resource: allButObservationsFor('viewer') }]
   return patient === 'Patient/dated' ? [{ resource: datedPermitFor('viewer') }] : []
 }
 
@@ -143,6 +148,14 @@ describe('screenUnconsentedRecords', () => {
     }
     expect(entryIds((await screenUnconsentedRecords(ctx(), answer)).body)).toEqual(['recent'])
     expect((await screenUnconsentedRecords(ctx(), { status: 200, body: issued('dated', 'old', '2019-06-01') })).status).toBe(403)
+  })
+
+  it('takes the types a consent excludes out of an answer of several types', async () => {
+    const condition = { resourceType: 'Condition', id: 'cond-typed', subject: { reference: 'Patient/typed' } }
+    const answer = { status: 200, body: { resourceType: 'Bundle', type: 'searchset', entry: [{ resource: observation('typed') }, { resource: condition }] } }
+    for (const request of [{ resourcePath: 'Patient/typed/$everything' }, { resourcePath: 'Patient', paramNames: ['_id', '_revinclude'] }]) {
+      expect(entryIds((await screenUnconsentedRecords(ctx({ ...request, screenConsent: true }), answer)).body)).toEqual(['cond-typed'])
+    }
   })
 
   it('screens a token confined to one patient when the consent decides record by record', async () => {

@@ -172,11 +172,35 @@ describe('consentRuling', () => {
     expect(consentRuling(remote, request({ organizations: new Set(['max-health']) }), NOW)).toBeNull()
   })
 
-  it('keeps a class-limited permit away from requests whose type is unknown, but applies a class-limited deny', () => {
+  it('keeps a class-limited permit away from a write of no single type, but applies a class-limited deny', () => {
     const permit = consent(grantOf({ class: [resourceClass('Observation')] }))
-    expect(consentRuling(permit, request({ resourceType: null }), NOW)).toBeNull()
+    expect(consentRuling(permit, request({ resourceType: null, operation: 'add' }), NOW)).toBeNull()
     const deny = consent({ type: 'permit', actor: [toDoctor], provision: [{ type: 'deny', class: [resourceClass('Observation')] }] })
-    expect(consentRuling(deny, request({ resourceType: null }), NOW)).toBe('deny')
+    expect(consentRuling(deny, request({ resourceType: null, operation: 'change' }), NOW)).toBe('deny')
+  })
+
+  describe('a class-limited rule on a read that returns several types', () => {
+    const typed = (type: string): ConsentRecord => ({ type, reference: `${type}/r1`, authored: null, related: new Set(), author: null })
+    const severalTypes = (type?: string) => request({ resourceType: null, ...(type && { record: typed(type) }) })
+    const wholeRecordButObservations = consent({ type: 'permit', actor: [toDoctor], provision: [{ type: 'deny', class: [resourceClass('Observation')] }] })
+    const patientOnly = consent(grantOf({ class: [resourceClass('Patient')] }))
+
+    it('rules per record until each record is known', () => {
+      expect(consentRuling(wholeRecordButObservations, severalTypes(), NOW)).toBe('per-record')
+      expect(consentRuling(patientOnly, severalTypes(), NOW)).toBe('per-record')
+    })
+
+    it('settles each record by its own type', () => {
+      expect(consentRuling(wholeRecordButObservations, severalTypes('Observation'), NOW)).toBe('deny')
+      expect(consentRuling(wholeRecordButObservations, severalTypes('Condition'), NOW)).toBe('permit')
+      expect(consentRuling(patientOnly, severalTypes('Patient'), NOW)).toBe('permit')
+      expect(consentRuling(patientOnly, severalTypes('Observation'), NOW)).toBeNull()
+    })
+
+    it('leaves a rule without class unaffected', () => {
+      const whole = consent({ type: 'permit', actor: [toDoctor] })
+      expect(consentRuling(whole, severalTypes(), NOW)).toBe('permit')
+    })
   })
 
   it('ignores rules outside their period and denies on a period it cannot read', () => {
@@ -212,6 +236,7 @@ describe('consentRuling', () => {
   describe('a rule narrowed by data or dataPeriod', () => {
     const span = (start: string, end = start) => periodSpan({ start, end })
     const record = (overrides: Partial<ConsentRecord> = {}): ConsentRecord => ({
+      type: 'Observation',
       reference: 'Observation/o1',
       authored: span('2024-05-10'),
       related: new Set(['Patient/p1', 'Encounter/e1']),

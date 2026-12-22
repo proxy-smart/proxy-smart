@@ -20,8 +20,9 @@ export interface Span {
   end: number
 }
 
-/** What a rule narrowed by `data` or `dataPeriod` is evaluated against: one record, its references and its author. */
+/** What a rule narrowed by `class`, `data` or `dataPeriod` is evaluated against: one record, its type, its references and its author. */
 export interface ConsentRecord {
+  type: string
   reference: string
   /** When the record was authored, or null when its type has no single date for that. */
   authored: Span | null
@@ -41,7 +42,7 @@ export interface ConsentRequest {
   resourceType: string | null
   operation: ConsentOperation
   serverUrl: string
-  /** The record a read returned, once known; until then a rule narrowed by data or dataPeriod can only rule per record. */
+  /** The record a read returned, once known; until then a rule narrowed by data or dataPeriod, or by class on a read of several types, can only rule per record. */
   record?: ConsentRecord
 }
 
@@ -101,11 +102,16 @@ function namesRequester(actor: ConsentProvisionActor, request: ConsentRequest): 
   return [request.fhirUser, request.practitioner].some((user) => user !== null && normalizeFhirUser(user) === named)
 }
 
-function coversClass(rule: ConsentProvision, resourceType: string | null, effective: ConsentDecision | undefined): boolean {
+type ClassFit = 'covers' | 'misses' | 'per-record'
+
+/** A read that can return several types is settled record by record; any other request of no single type meets only a deny. */
+function classFit(rule: ConsentProvision, request: ConsentRequest, effective: ConsentDecision | undefined): ClassFit {
   const classes = rule.class ?? []
-  if (classes.length === 0) return true
-  if (!resourceType) return effective === 'deny'
-  return classes.some((resourceClass) => resourceClass.code === resourceType)
+  if (classes.length === 0) return 'covers'
+  const resourceType = request.record?.type ?? request.resourceType
+  if (resourceType) return classes.some((resourceClass) => resourceClass.code === resourceType) ? 'covers' : 'misses'
+  if (request.operation === 'read') return 'per-record'
+  return effective === 'deny' ? 'covers' : 'misses'
 }
 
 function coversAction(rule: ConsentProvision, operation: ConsentOperation): boolean {
@@ -188,7 +194,8 @@ function ruleOutcome(
   const period = periodCovers(rule.period, now)
   if (period === 'invalid') return 'deny'
   const effective = rule.type ?? inherited
-  if (period === 'outside' || !coversClass(rule, request.resourceType, effective) || !coversAction(rule, request.operation)) return null
+  const classes = classFit(rule, request, effective)
+  if (period === 'outside' || classes === 'misses' || !coversAction(rule, request.operation)) return null
   const fit = recordFit(rule, request, effective)
   if (fit.misses) return null
   const actors = rule.actor ?? []
@@ -197,7 +204,7 @@ function ruleOutcome(
     nested: true,
     named: path.named || actors.length > 0,
     narrowed: path.narrowed || fit.unevaluable,
-    perRecord: path.perRecord || fit.needsRecord,
+    perRecord: path.perRecord || fit.needsRecord || classes === 'per-record',
   }
   const nested = (rule.provision ?? []).map((child) => ruleOutcome(child, request, now, effective, here))
   if (nested.includes('deny')) return 'deny'

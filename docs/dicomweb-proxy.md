@@ -190,10 +190,25 @@ Constraints on a scope apply to retrieval too. Writing an Endpoint back stores t
 
 1. Client sends `GET /dicomweb/studies` with `Authorization: Bearer <smart_token>`
 2. Proxy validates the SMART token (JWT signature, expiry, scopes)
-3. Proxy authorizes the request through the caller's FHIR access: retrieval needs a scope that reads the study's ImagingStudy, a QIDO-RS search one that searches ImagingStudies, and a QIDO study search is narrowed to the studies the caller can find. Patient, user and system-level tokens are decided the same way, so a Backend Services client needs `system/ImagingStudy.rs` (or a covering wildcard such as `system/*.rs`) and stays within the access its registration allows. A system-level store needs an unconstrained grant to create ImagingStudies (for example `system/ImagingStudy.c` or `system/*.cruds`), and a store into an existing study needs read access to it.
+3. Proxy authorizes the request through the caller's FHIR access: retrieval needs a scope that reads the study's ImagingStudy, a QIDO-RS search one that searches ImagingStudies, and a QIDO study search is narrowed to the studies the caller can find. Patient, user and system-level tokens are decided the same way, so a Backend Services client needs `system/ImagingStudy.rs` (or a covering wildcard such as `system/*.rs`) and stays within the access its registration allows. See [Access rules](#access-rules) for searches and stores.
 4. Proxy builds the upstream PACS URL and forwards the request
 5. If `DICOMWEB_UPSTREAM_AUTH` is configured, it's added as the `Authorization` header to the upstream request
 6. The PACS response is streamed back to the client
+
+## Access rules
+
+**Searches.** A QIDO-RS study search is narrowed to the studies the caller can find, whichever way a filter names the Study Instance UID: the keyword, the `0020000D` tag in any case, or the tag with a group separator such as `0020,000D`. Values may be listed with commas or backslashes and may use `*` and `?` wildcards; they only ever select among the studies the caller can find, and the search is sent to the PACS with one Study Instance UID filter. The answer is kept to those studies as well. A search below one study (`/studies/{uid}/series`, `/studies/{uid}/series/{uid}/instances`) is sent without any Study Instance UID filter, since its path names the study.
+
+**Stores.** STOW-RS needs an unconstrained grant to create ImagingStudies for every kind of token, for example `patient/ImagingStudy.c`, `user/*.cruds`, `patient/*.write` or `system/ImagingStudy.c`. The proxy reads the Study Instance UID of each instance in the multipart body as it streams, before the instance reaches the PACS, and stores it only into:
+
+- the study a `studies/{uid}` path names, and no other;
+- a study whose ImagingStudy the caller can find, or a new study no ImagingStudy names yet.
+
+The body must be `multipart/related` with one `application/dicom` Part 10 instance per part, in explicit or implicit VR little endian or a transfer syntax that keeps the dataset in explicit VR little endian. Deflated and big endian instances, parts of any other type, and instances the proxy cannot read the way a PACS would are refused. Whether a study is named by any ImagingStudy is looked up with the deployment's service account (`SHL_EXCHANGE_CLIENT_ID`); when that lookup fails, a store into a study the caller cannot find answers 502 and may be retried. The DICOM Patient ID of an instance is not compared with the caller's record: the proxy maps patients to studies through ImagingStudies only.
+
+**Consent changes.** A Consent written through the proxy clears the cached DICOMweb decisions on that node at once and on the other nodes at their next sync, together with the cached consent decisions.
+
+**Share links.** A SMART Health Link reaches the studies it shares, with the same search narrowing. An upload link stores instances of the studies it shares and, when it shares the whole record, of new studies no ImagingStudy names yet; a study-scoped upload link stores into its own study only. It files ImagingStudies by conditional update (`PUT /api/shl/fhir/ImagingStudy?identifier=...`): the body must be an ImagingStudy of the shared patient whose DICOM identifiers name studies the link may store into.
 
 ## Production Deployment
 

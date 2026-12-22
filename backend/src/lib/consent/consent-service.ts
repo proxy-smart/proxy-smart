@@ -29,6 +29,7 @@ import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patie
 import { isRecord, optionalString } from '../type-guards'
 import { PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { upstreamFetch } from '../upstream-fetch'
+import { requestResourceType } from '../fhir-request-type'
 import { accessLookupHeaders } from '../fhir-upstream-query'
 
 // The token decides whose consent governs; the path is a last resort so the check is never skipped.
@@ -49,21 +50,6 @@ async function extractPatientId(
   return null
 }
 
-function extractResourceType(resourcePath: string): string | null {
-  if (!resourcePath || resourcePath === '/') {
-    return null
-  }
-
-  const parts = resourcePath.split(/[/?]/)
-  const resourceType = parts[0]
-  
-  if (resourceType && /^[A-Z][a-zA-Z]+$/.test(resourceType)) {
-    return resourceType
-  }
-  
-  return null
-}
-
 function extractResourceId(resourcePath: string): string | null {
   const match = resourcePath.match(/^[A-Z][a-zA-Z]+\/([^/?]+)/)
   return match ? match[1] : null
@@ -73,12 +59,13 @@ export async function buildConsentContext(
   tokenPayload: SmartTokenPayload,
   serverName: string,
   resourcePath: string,
-  method: string
+  method: string,
+  paramNames: readonly string[] = [],
 ): Promise<ConsentCheckContext> {
   return {
     patientId: await extractPatientId(tokenPayload, resourcePath),
     clientId: tokenPayload.azp || tokenPayload.sub || 'unknown',
-    resourceType: extractResourceType(resourcePath),
+    resourceType: requestResourceType(resourcePath, method, paramNames),
     resourceId: extractResourceId(resourcePath),
     method: method.toUpperCase(),
     resourcePath,
@@ -245,12 +232,24 @@ export async function checkConsent(
   resourcePath: string,
   method: string,
   authHeader: string,
-  configOverride?: ConsentConfig
+  configOverride?: ConsentConfig,
+  paramNames: readonly string[] = [],
 ): Promise<ConsentCheckResult> {
   const startTime = performance.now()
+  const context = await buildConsentContext(tokenPayload, serverName, resourcePath, method, paramNames)
+  return checkConsentFor(context, serverUrl, authHeader, configOverride, startTime)
+}
+
+/** The consent decision for a request described by its context rather than read off a token, e.g. a launch about to be issued. */
+export async function checkConsentFor(
+  context: ConsentCheckContext,
+  serverUrl: string,
+  authHeader: string,
+  configOverride?: ConsentConfig,
+  startTime = performance.now(),
+): Promise<ConsentCheckResult> {
   const consentConfig = configOverride ?? getConsentConfig()
-  const context = await buildConsentContext(tokenPayload, serverName, resourcePath, method)
-  const { userId } = tokenIdentity(tokenPayload)
+  const { serverName, userId } = context
 
   const ownPatientOf: OwnPatientResolver = (fhirUser) =>
     resolveFhirUserForClient(fhirUser, true, serverUrl, serverName, authHeader).catch(() => undefined)
@@ -320,6 +319,12 @@ export async function checkConsent(
   }, { cached, checkDurationMs })
 
   return result
+}
+
+/** Whether enforcement refuses on this decision: a deny in enforce mode, unless a read's answer is screened record by record. */
+export function consentRefuses(result: ConsentCheckResult, consentConfig: ConsentConfig = getConsentConfig()): boolean {
+  const screened = result.perRecord === true && consentOperation(result.context.method, result.context.resourcePath) === 'read'
+  return result.decision === 'deny' && !screened && consentConfig.mode === 'enforce'
 }
 
 export interface PatientConsentDecision {

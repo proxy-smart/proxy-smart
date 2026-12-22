@@ -12,11 +12,23 @@ Spec-compliant SHL creation and manifest serving, for sharing a record by QR cod
 
 | Route | Caller | Purpose |
 |-------|--------|---------|
-| `POST /api/shl/` | Patient token | Mint a link. `expiresInMinutes` defaults to 60 and is capped at 4320; a `studyInstanceUID` must belong to the patient's own record. |
+| `POST /api/shl/` | The patient's own token | Mint a link. `expiresInMinutes` defaults to 60 and is capped at 4320; a `studyInstanceUID` must belong to the patient's own record. |
 | `POST /api/shl/{key}/{id}` | Anyone holding the link | The manifest. Returns the encrypted access document for the session. |
 | `POST /api/shl/attest` | Session token | The recipient's name and drawn signature, required once before a write-enabled share accepts any write. It records attribution only, since a share link stays a bearer credential. |
 | `/api/shl/fhir`, `/api/shl/fhir/*` | Session token | FHIR through the share, confined to the shared patient, including `_getpages` paging. |
 | `/api/shl/dicomweb/*` | Session token | DICOMweb through the share; a write-enabled share also takes STOW-RS uploads once `attest` has been signed. |
+
+Only the patient mints a link: the token's `fhirUser` must be the Patient, or a Person linked to it. A patient claim or launch context only says whose chart is open, so a practitioner or backend service with a patient in context gets `403`. The token must also grant, without constraints, everything the link hands on, because the share reads through a service account:
+
+| The link shares | The token needs |
+|---|---|
+| The whole record | `patient/*.rs` (or `patient/*.read`) |
+| One study (`studyInstanceUID`) | `patient/ImagingStudy.rs` and `patient/Patient.rs` |
+| Uploads (`writeScope.dicom`) | additionally `patient/ImagingStudy.cu` (or `patient/*.write`) |
+
+`user/` and `system/` scopes count the same way. The check follows the scope enforcement setting: `enforce` refuses with `403`, `audit-only` logs and mints, `disabled` skips it.
+
+A link stands while its share Consent in the patient's own record does. Setting that Consent to any status but `active`, or deleting it once it was written, revokes the link; a Consent with the same identifier in another patient's record counts for nothing. Until the Consent is first written, the link stands.
 
 No real token leaves the server. The manifest carries an opaque session token whose audience points back at `/api/shl/fhir`, so a recipient calls this proxy and the backend fetches from the FHIR server with a service account. Every manifest fetch re-derives what the link asserts — how long it is good for, and what the share covers — from the share as it stands now, so correcting the rule behind a share also corrects links already in circulation, and a revoked consent makes the session inert.
 

@@ -7,6 +7,7 @@ import { fakeFetch, jsonResponse, stubGlobalFetch } from './helpers/fake-fetch'
 import { clearDicomStorageCache } from '../src/lib/dicom-storage'
 import { jsonBody } from './helpers/http'
 import { ErrorBody } from './helpers/error-body'
+import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from './helpers/dicom-instance'
 
 /**
  * DICOMweb proxy route tests.
@@ -52,6 +53,7 @@ mock.module('../src/lib/auth', () => ({
 // The route tests cover proxying; FHIR-backed authorization has its own tests (dicomweb-access).
 // Study 1.2.3.4 is the one the caller can read.
 const READABLE_STUDY = '1.2.3.4'
+const FILED_STUDY = '1.2.3.5'
 mock.module('../src/routes/dicomweb-access-deps', () => ({
   dicomAccessDeps: {
     mode: () => process.env.ROLE_BASED_FILTERING_MODE ?? 'audit-only',
@@ -61,6 +63,7 @@ mock.module('../src/routes/dicomweb-access-deps', () => ({
     },
     callerIdentity: async () => ({ patientId: 'own-patient', practitioner: false }),
     refusesNewData: async () => false,
+    studyFiled: async (uid: string) => uid === FILED_STUDY,
   },
   dicomUploadAdmissionDeps: {
     studiesUploadedBy: async () => [READABLE_STUDY],
@@ -485,5 +488,59 @@ describe('DICOMweb proxy routes', () => {
   it('GET /dicomweb/usage requires a token', async () => {
     const res = await dicomwebRoutes.handle(new Request('http://localhost/dicomweb/usage'))
     expect(res.status).toBe(401)
+  })
+
+  it('answers a study search with the studies the caller can read only, whatever the PACS returns', async () => {
+    process.env.ROLE_BASED_FILTERING_MODE = 'enforce'
+    const record = (uid: string) => ({ '0020000D': { vr: 'UI', Value: [uid] } })
+    stubGlobalFetch(() => jsonResponse([record(READABLE_STUDY), record('9.9.9')], 200, 'application/dicom+json'))
+    const search = (query: string) => dicomwebRoutes.handle(new Request(`http://localhost/dicomweb/studies${query}`, { headers: { authorization: 'Bearer valid-token' } }))
+    const res = await search('?ModalitiesInStudy=CT')
+    const narrowed = await search('?0020000D=9.9.9')
+    delete process.env.ROLE_BASED_FILTERING_MODE
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual([record(READABLE_STUDY)])
+    expect(await narrowed.json()).toEqual([])
+  })
+
+  describe('STOW-RS under enforcement', () => {
+    beforeEach(() => {
+      process.env.ROLE_BASED_FILTERING_MODE = 'enforce'
+      extraClaims = { fhirUser: 'Patient/own-patient', scope: 'openid patient/ImagingStudy.crs' }
+    })
+    afterEach(() => {
+      delete process.env.ROLE_BASED_FILTERING_MODE
+      extraClaims = {}
+    })
+
+    const pacs = () => {
+      const received: number[] = []
+      globalThis.fetch = fakeFetch(async (_url, init) => {
+        received.push((await new Response(init?.body).arrayBuffer()).byteLength)
+        return jsonResponse({})
+      })
+      return received
+    }
+    const store = (instances: Uint8Array[]) => dicomwebRoutes.handle(stow(stowBody(instances), { 'content-type': STOW_CONTENT_TYPE }))
+
+    it('stores instances of a readable study and of a new one', async () => {
+      const received = pacs()
+      const res = await store([dicomInstance({ studyUid: READABLE_STUDY }), dicomInstance({ studyUid: '1.2.3.9' })])
+      expect(res.status).toBe(200)
+      expect(received).toHaveLength(1)
+    })
+
+    it('refuses an upload carrying an instance of a study another record holds', async () => {
+      pacs()
+      const res = await store([dicomInstance({ studyUid: READABLE_STUDY }), dicomInstance({ studyUid: FILED_STUDY })])
+      expect(res.status).toBe(403)
+    })
+
+    it('refuses an upload under a grant that cannot create ImagingStudies', async () => {
+      extraClaims = { fhirUser: 'Patient/own-patient', scope: 'openid patient/ImagingStudy.rs' }
+      const received = pacs()
+      expect((await store([dicomInstance({ studyUid: READABLE_STUDY })])).status).toBe(403)
+      expect(received).toHaveLength(0)
+    })
   })
 })
