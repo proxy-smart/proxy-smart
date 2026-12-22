@@ -5,21 +5,19 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { Value } from '@sinclair/typebox/value'
-import { ConsentKindsSchema, pcfMapperSettings, type ConsentKind } from '../src/lib/consent/pcf-mapper'
-import { formatMigrationReport, migrateStoredConsents } from '../src/lib/consent/pcf-migration'
-import { getDefaultFhirServer, getServerInfoByName } from '../src/lib/fhir-server-store'
+import { formatMigrationReport, migrateServerConsents, migrationServer, unknownServerMessage } from '../src/lib/consent/pcf-migration'
 import { loadRuntimeConfig } from '../src/lib/runtime-config'
-import { serviceAccountFhirHeaders, SHL_WRITE_SCOPE } from '../src/lib/service-account'
 import { getServiceAccountAdmin } from '../src/lib/service-account-admin'
 import { parseJson } from '../src/lib/type-guards'
-import { upstreamFetch } from '../src/lib/upstream-fetch'
+import { ConsentKindsSchema, type ConsentKind } from '../src/schemas/consent'
 
 const USAGE = `Usage: bun run consent:migrate-pcf [--server <name>] [--kinds <file.json>] [--apply]
 
 Maps the Consents stored on a FHIR server to the IHE PCF shape. Without --apply it only
 prints what it would change. --server names a registered FHIR server; the default server
 otherwise. --kinds names a JSON array of per-kind terms (category, policyUri, sourceTitle,
-document) for Consents other products write.`
+document) for Consents other products write. A deployed proxy runs the same mapping
+through POST /admin/consent/migrate-pcf.`
 
 const { values } = parseArgs({
   options: {
@@ -47,21 +45,14 @@ function readKinds(path: string | undefined): ConsentKind[] {
 
 const kinds = readKinds(values.kinds)
 await loadRuntimeConfig(await getServiceAccountAdmin())
-const server = values.server ? await getServerInfoByName(values.server) : await getDefaultFhirServer()
+const apply = values.apply === true
+const server = await migrationServer(values.server)
 if (!server) {
-  console.error(values.server ? `No FHIR server is registered as "${values.server}".` : 'No FHIR server is registered.')
+  console.error(unknownServerMessage(values.server))
   process.exit(1)
 }
+const migration = await migrateServerConsents(server, { kinds, apply })
 
-const apply = values.apply === true
-const report = await migrateStoredConsents({
-  serverUrl: server.url,
-  settings: pcfMapperSettings(kinds),
-  apply,
-  fetch: upstreamFetch,
-  headers: () => serviceAccountFhirHeaders(SHL_WRITE_SCOPE),
-})
-
-console.log(`Consents on ${server.name} (${server.url}) mapped to the PCF shape${apply ? '' : ', dry run'}\n`)
-console.log(formatMigrationReport(report, apply))
-process.exit(report.failed.length > 0 ? 1 : 0)
+console.log(`Consents on ${migration.server.name} (${migration.server.url}) mapped to the PCF shape${apply ? '' : ', dry run'}\n`)
+console.log(formatMigrationReport(migration.report, apply))
+process.exit(migration.report.failed.length > 0 ? 1 : 0)

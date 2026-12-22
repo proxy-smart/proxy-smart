@@ -4,7 +4,7 @@
 import { validateMaxHealthConsent, validateMaxHealthShareConsent } from '@proxy-smart/consent-fhir'
 import { getShareConsentActorRoleVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentActorRoleVS'
 import { getShareConsentScopeVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentScopeVS'
-import { Type, type Static } from '@sinclair/typebox'
+import type { ConsentKind, ConsentMappingOutcome } from '@/schemas/consent'
 import type { Attachment, CodeableConcept, Coding, Consent, ConsentProvision, ConsentProvisionActor, Reference } from 'fhir/r4'
 import { getRuntimeConsentConfig } from '../runtime-config'
 import { consentRuling, isR4Consent, periodSpan, type ConsentOperation, type ConsentRequest, type ConsentRuling } from './provision-rules'
@@ -22,20 +22,6 @@ const STRANGER: Partial<ConsentRequest> = { clientId: 'no-such-client', fhirUser
 const CLIENT_TYPES: ReadonlySet<string> = new Set(['Device', 'Organization'])
 
 export const LEGACY_SHL_CONSENT_CATEGORY_SYSTEM = 'https://maxhealth.tech/fhir/consent-category'
-
-export const ConsentKindSchema = Type.Object({
-  category: Type.Object({ system: Type.String(), code: Type.String() }, { description: 'The category coding that marks a Consent of this kind' }),
-  policyUri: Type.Optional(Type.String({ format: 'uri', description: 'policy.uri for a Consent of this kind that names no policy' })),
-  sourceTitle: Type.Optional(Type.String({ description: 'sourceAttachment.title for a Consent of this kind that names no source' })),
-  document: Type.Optional(Type.Object({
-    identifierSystems: Type.Array(Type.String()),
-    contentType: Type.String(),
-  }, { description: 'sourceAttachment.contentType when the Consent carries an identifier of one of these systems' })),
-})
-
-export type ConsentKind = Static<typeof ConsentKindSchema>
-
-export const ConsentKindsSchema = Type.Array(ConsentKindSchema)
 
 /** What the mapper fills in where a Consent states nothing: the share writer's issuer, the privacy policy, and per-kind terms. */
 export interface PcfMapperSettings {
@@ -281,7 +267,7 @@ function describeDrift({ request, now, was, is }: DecisionDrift): string {
   return `would decide ${is ?? 'nothing'} instead of ${was ?? 'nothing'} for ${who} ${request.operation} ${request.resourceType ?? 'any type'} at ${new Date(now).toISOString()}`
 }
 
-export type MappingOutcome = 'current' | 'rewrite' | 'refused' | 'unsupported' | 'ignored'
+export type MappingOutcome = ConsentMappingOutcome
 
 export interface ConsentMapping {
   reference: string

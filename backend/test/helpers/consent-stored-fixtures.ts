@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import type { Consent } from 'fhir/r4'
-import type { ConsentKind, PcfMapperSettings } from '../../src/lib/consent/pcf-mapper'
+import type { PcfMapperSettings } from '../../src/lib/consent/pcf-mapper'
+import type { ConsentKind } from '../../src/schemas/consent'
 import { SHL_CONSENT_IDENTIFIER_SYSTEM } from '../../src/lib/consent/share-consent-terms'
 import { action, actor, custodian, doctor, holder, resourceClass } from './consent-pcf-fixtures'
 
