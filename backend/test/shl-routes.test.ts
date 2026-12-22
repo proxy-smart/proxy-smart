@@ -15,6 +15,7 @@ import { jsonBody } from './helpers/http'
 import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from './helpers/dicom-instance'
 
 const FHIR = 'http://fhir.test/fhir'
+const nativeFetch = globalThis.fetch
 const PASSCODE = 'correct-horse'
 const SIGNATURE = 'data:image/png;base64,AAAA'
 const MINUTE = 60_000
@@ -309,6 +310,18 @@ describe('SMART Health Link routes', () => {
     const pacsWrites = () => writes.filter((write) => write.url.startsWith(PACS))
     const imagingStudy = (patient: string, uid: string) => ({
       resourceType: 'ImagingStudy', status: 'available', subject: { reference: `Patient/${patient}` }, identifier: [{ system: 'urn:dicom:uid', value: `urn:oid:${uid}` }],
+    })
+
+    it.serial('routes an upload at studies to the share proxy on a running server, not to the manifest', async () => {
+      const server = new Elysia().use(api).listen(0)
+      try {
+        const res = await nativeFetch(`http://localhost:${server.server?.port}/api/shl/dicomweb/studies`, {
+          method: 'POST', headers: { authorization: 'Bearer unknown-token', 'content-type': STOW_CONTENT_TYPE }, body: stowBody([dicomInstance({ studyUid: NEW_STUDY })]),
+        })
+        expect(res.status).toBe(401)
+      } finally {
+        await server.stop(true)
+      }
     })
 
     it.serial('reaches the PACS at studies with instances of shared and of new studies', async () => {
