@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **consent**: record custody recognises a custodian named in a nested provision, as PCF requires
 - **seed**: the demo Consents use the PCF shape
 
+### 🔒 Security
+
+- **beta**: Keycloak's account console is no longer routed to the public host, and `management_endpoint` no longer falls back to it; without a consent app the field is left out
+
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21
 
 ### 🐛 Bug Fixes

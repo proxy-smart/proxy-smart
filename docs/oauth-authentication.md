@@ -172,7 +172,7 @@ Keycloak records the revocation, so introspection reports the token inactive fro
 
 ### Managing app access
 
-`management_endpoint` in `.well-known/smart-configuration` points the user to where they see and revoke the apps they authorized: the consent app when one is configured (a SMART app chosen in the consent settings, else a consent app served under `/apps/`, else the `appUrl` setting or `CONSENT_APP_URL`), otherwise the Keycloak account console's applications page (`{KEYCLOAK_PUBLIC_URL}/realms/{realm}/account/applications`).
+`management_endpoint` in `.well-known/smart-configuration` points the user to where they see and revoke the apps they authorized: the consent app when one is configured (a SMART app chosen in the consent settings, else a consent app served under `/apps/`, else the `appUrl` setting or `CONSENT_APP_URL`). Without one the field is left out, since Keycloak's account console is not served on the public host.
 
 ### Sharing a sign-in between apps
 

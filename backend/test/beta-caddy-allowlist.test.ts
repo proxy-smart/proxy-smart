@@ -49,10 +49,10 @@ describe('beta reverse proxy allowlist', () => {
     expect(routes.filter((path) => caddyMatches(keycloak, path))).toEqual([])
   })
 
-  it('exposes the Keycloak account console that management_endpoint points at', () => {
+  it('keeps the Keycloak account console off the public host, where the consent app manages app access', () => {
     const keycloak = caddyPaths('@keycloak')
     for (const path of ['/auth/realms/proxy-smart/account', '/auth/realms/proxy-smart/account/applications']) {
-      expect(caddyMatches(keycloak, path)).toBe(true)
+      expect(caddyMatches(keycloak, path)).toBe(false)
     }
   })
 
@@ -81,7 +81,7 @@ describe('beta tenant hosts', () => {
   it('serves every Keycloak browser path of the main host for any realm', () => {
     const wildcarded = caddyPaths('@keycloak').map((p) => p.replace(`/auth/realms/${realm}/`, '/auth/realms/*/'))
     expect(wildcarded.filter((p) => !tenantKeycloak.includes(p))).toEqual([])
-    expect(caddyMatches(tenantKeycloak, '/auth/realms/acme/account/resources/r1/permissions')).toBe(true)
+    expect(caddyMatches(tenantKeycloak, '/auth/realms/acme/account/resources/r1/permissions')).toBe(false)
   })
 
   it('leaves every backend /auth route to the backend on tenant hosts', () => {
