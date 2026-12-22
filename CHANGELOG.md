@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **consent**: share Consents are marked under the Proxy Smart category, and only that coding marks a share
 - **consent**: `bun run consent:migrate-pcf` (in `backend/`) maps the patient-privacy Consents stored on a FHIR server to the PCF shape in place: grants, shares and custody Consents, with a share's earlier marker moved to the Proxy Smart category and a missing organization, source and policy filled in; `--kinds` adds per-kind terms for Consents other products write. It is a dry run unless given `--apply`, leaves Consents already in the PCF shape alone, writes only mappings that decide every request as before and pass the Consent IG profile, and retries a version conflict once. A deployed proxy runs the same mapping through `POST /admin/consent/migrate-pcf` (`server`, `kinds`, `apply`), which answers per Consent what it changes or why it refuses
 - **consent**: new `privacyPolicyUri` consent setting (`CONSENT_PRIVACY_POLICY_URI`), the policy.uri the mapper gives a grant or custody Consent that names none
+- **consent**: the proxy reads Consents in the PCF shape only: an active Consent whose base rule is untyped, carries `action` or `class`, names an actor other than an information recipient (`IRCP`), or has an untyped exception denies, and record custody counts only a custodian (`CST`) named beneath the base rule. Map stored Consents with `POST /admin/consent/migrate-pcf` and `apply` before deploying this version
 
 ### 🔧 Maintenance
 

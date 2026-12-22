@@ -6,6 +6,7 @@ import type { Consent } from 'fhir/r4'
 import { fakeFetch, jsonResponse } from './helpers/fake-fetch'
 import { makeConsentConfig } from './helpers/consent'
 import { mockKcAdminFactory } from './helpers/keycloak-admin'
+import { action, actor } from './helpers/consent-pcf-fixtures'
 
 mockKcAdminFactory(async () => null)
 
@@ -14,7 +15,6 @@ const { checkConsent } = await import('../src/lib/consent/consent-service')
 const { consentCache } = await import('../src/lib/consent/consent-cache')
 
 const BASE = 'http://fhir.test/fhir'
-const ACTION_SYSTEM = 'http://terminology.hl7.org/CodeSystem/consentaction'
 const CONFIG = makeConsentConfig()
 const originalFetch = globalThis.fetch
 
@@ -27,9 +27,9 @@ function grant(...actions: string[]): Consent {
     category: [{ coding: [{ code: '59284-0' }] }],
     patient: { reference: 'Patient/p1' },
     provision: {
-      type: 'permit',
-      actor: [{ role: { coding: [{ code: 'PRCP' }] }, reference: { reference: 'Practitioner/dr-1' } }],
-      action: actions.map((code) => ({ coding: [{ system: ACTION_SYSTEM, code }] })),
+      type: 'deny',
+      actor: [actor('IRCP', { reference: 'Practitioner/dr-1' })],
+      provision: [{ type: 'permit', action: actions.map(action) }],
     },
   }
 }
