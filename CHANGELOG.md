@@ -21,6 +21,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **seed**: the demo Consents use the PCF shape
 - **beta**: public demo accounts declared in `scripts/seed/demo-users/` are created on deploy and get their profile and password back on every deploy; `sam` signs in as Sam Example
 
+### 🔧 Maintenance
+
+- **release**: release versions are computed at build time from the commit (`scripts/release-version.ts`) and passed to images as `BUILD_VERSION`; the repository keeps only the base version, and no workflow commits versions, changelog entries or merges between branches
+- **release**: promotion pull requests come from the shared `auto-pr.yml`; Alpha Release merges develop → test only at the commit it released
+- **release**: GitHub Release notes are the `CHANGELOG.md` `[Unreleased]` entries added since the previous release, else a summary of the commits
+- **release**: the manual version bump workflow and the pre-push version hook are removed; bump the base with `bun run version:bump:minor` or `version:set`
+
 ### 🔒 Security
 
 - **beta**: Keycloak's account console is no longer routed to the public host, and `management_endpoint` no longer falls back to it; without a consent app the field is left out

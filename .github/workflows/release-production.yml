@@ -67,14 +67,11 @@ jobs:
   production-release:
     name: Production Release
     needs: [check-changes]
-    # Only run if the last commit is not a release commit AND there are non-documentation changes
-    if: ${{ needs.check-changes.outputs.should_release == 'true' && !contains(github.event.head_commit.message || '', '🔄 Update version') && !contains(github.event.head_commit.message || '', '🤖 Update client APIs') && !contains(github.event.head_commit.message || '', 'Production release') && !contains(github.event.head_commit.message || '', '🎉') }}
+    if: needs.check-changes.outputs.should_release == 'true'
     uses: ./.github/workflows/release-orchestrator.yml
     with:
       release_type: "RELEASE"
       source_branch: "main"
-      target_branch: "main"
-      should_bump_version: false
       is_prerelease: false
     secrets: inherit
 
@@ -112,79 +109,3 @@ jobs:
       keycloak_url: ${{ needs.deploy-production.outputs.keycloak_url }}
       app_version: ${{ needs.production-release.outputs.version }}
     secrets: inherit
-
-  # Reverts main only when the images were never published, so main claims a version nothing can deploy.
-  # A refused version (no release_commit) and a failure after publishing revert nothing: a re-run finishes those.
-  revert-on-failure:
-    name: Revert Changes on Failure
-    runs-on: ubuntu-latest
-    needs: [production-release, deploy-production]
-    if: ${{ failure() && needs.deploy-production.result == 'failure' && needs.deploy-production.outputs.release_commit != '' && needs.deploy-production.outputs.images_published != 'true' }}
-
-    steps:
-      - name: Generate token
-        id: generate_token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          token: ${{ steps.generate_token.outputs.token }}
-
-      - name: Configure git
-        run: |
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-
-      - name: Revert to previous commit
-        run: |
-          echo "🚨 Production release failed - creating revert commit"
-
-          # Get the commit hash we want to revert to
-          PREVIOUS_COMMIT=$(git rev-parse HEAD~1)
-          echo "Previous commit: $PREVIOUS_COMMIT"
-
-          # Create a revert commit instead of force pushing. A test→main promotion
-          # HEAD is a MERGE commit, which git revert needs `-m 1` (mainline parent)
-          # to undo; a plain (version-bump) HEAD must NOT get -m. Detect which.
-          if git rev-parse -q --verify HEAD^2 >/dev/null; then
-            git revert --no-edit -m 1 HEAD
-          else
-            git revert --no-edit HEAD
-          fi
-
-          # Push the revert commit (this respects branch protection rules)
-          git push origin main
-
-          echo "✅ Successfully created revert commit for failed production release"
-
-          # Create a PR from test branch to track the failed release and retry
-          gh pr create \
-            --title "� RETRY: Production Release Failed - Using Test Branch" \
-            --body "**Production release pipeline failed and a revert commit has been created.**
-
-          **Details:**
-          - Revert commit: \`$(git rev-parse HEAD)\`
-          - Failed commit: \`$(git rev-parse HEAD~1)\`
-          - Failed workflow: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          - Timestamp: $(date -u)
-
-          **What happened:**
-          The production release pipeline failed, so the changes have been reverted from main.
-
-          **Next Steps:**
-          1. Investigate the release failure in the workflow logs
-          2. Fix any issues that caused the release to fail in the test branch
-          3. Re-test the changes thoroughly
-          4. Merge this PR when ready to retry the production release
-          
-          **This PR uses the test branch to retry the failed production release.**" \
-            --base main \
-            --head "test" \
-            --label "retry,release-failure,high-priority"
-        env:
-          GH_TOKEN: ${{ steps.generate_token.outputs.token }}

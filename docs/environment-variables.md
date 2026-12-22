@@ -363,6 +363,7 @@ Only a deployment from the paid AWS Marketplace listing sets `MARKETPLACE_PRODUC
 | Variable | Description | Default |
 |---|---|---|
 | `BUILD_SHA` | Git commit the image was built from, appended to the reported version as +sha. Values that are not a 7 to 40 character hex string are ignored. Set by the platform or build, not by an operator. | -- |
+| `BUILD_VERSION` | Release version the image was built as, reported instead of the base version in package.json. Values that are not a semantic version are ignored. Set by the platform or build, not by an operator. | -- |
 | `GITHUB_SHA` | Commit SHA provided by GitHub Actions, used as the build commit when BUILD_SHA is unset. Values that are not a 7 to 40 character hex string are ignored. Set by the platform or build, not by an operator. | -- |
 | `JWT_AUDIENCE` | Value written as x-audience into the exported OpenAPI document by the export-openapi build script. It does not affect token validation at runtime. When unset: BASE_URL. Set by the platform or build, not by an operator. | -- |
 <!-- /guido:fields -->

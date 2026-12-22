@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Max Health Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
 name: Release Orchestrator
 
 on:
@@ -8,24 +11,15 @@ on:
         required: true
         type: string
       source_branch:
-        description: "Source branch for the release"
+        description: "Branch the release is built from"
         required: true
         type: string
-      target_branch:
-        description: "Target branch to push changes to"
-        required: true
-        type: string
-      should_bump_version:
-        description: "Whether to bump the version number"
-        required: false
-        type: boolean
-        default: false
       is_prerelease:
         description: "Whether this is a prerelease"
         required: false
         type: boolean
         default: false
-    
+
     outputs:
       version:
         description: "The version that was released"
@@ -45,6 +39,10 @@ on:
         required: true
       APP_PRIVATE_KEY:
         required: true
+      GH_PACKAGES_TOKEN:
+        required: false
+      MAXHEALTH_NPM_TOKEN:
+        required: false
       OPENAI_API_KEY:
         required: false
       DISCORD_WEBHOOK_URL:
@@ -57,19 +55,51 @@ on:
         required: false
 
 jobs:
-  # Manage version
+  # The version is stamped from the checked-out commit and never committed (docs/tutorials/version-management.md).
   version:
-    name: Version Management
-    uses: ./.github/workflows/version-operations.yml
-    with:
-      operation: 'update'
-      release_type: ${{ inputs.release_type }}
-      should_bump_version: ${{ inputs.should_bump_version }}
-    secrets:
-      APP_ID: ${{ secrets.APP_ID }}
-      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      new_version: ${{ steps.stamp.outputs.version }}
+      build_number: ${{ steps.stamp.outputs.build_number }}
+      short_sha: ${{ steps.stamp.outputs.short_sha }}
+      release_commit: ${{ steps.stamp.outputs.commit }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-  # Generate or extract changelog
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun-version
+        with:
+          checkout: 'false'
+
+      - name: Install Dependencies (Workspace)
+        timeout-minutes: 10
+        uses: ./.github/actions/bun-install
+        with:
+          token: ${{ secrets.GH_PACKAGES_TOKEN }}
+          registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
+
+      - name: Stamp the version
+        id: stamp
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          VERSION=$(bun scripts/release-version.ts "$RELEASE_TYPE")
+          bash .github/scripts/check-release-version.sh "$VERSION" > /dev/null
+          [[ "$VERSION" =~ \.([0-9]{12})\.([0-9a-f]+)$ ]]
+          {
+            echo "version=$VERSION"
+            echo "build_number=${BASH_REMATCH[1]}"
+            echo "short_sha=${BASH_REMATCH[2]}"
+            echo "commit=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION, built from $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+  # Release notes: what CHANGELOG.md's [Unreleased] gained since the previous release, else a summary of the commits.
   changelog:
     name: Generate Changelog
     needs: [version]
@@ -83,75 +113,57 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Try to extract from CHANGELOG.md
+      - name: Find the previous release
+        id: previous
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          LAST_TAG=""
+          if [ "$RELEASE_TYPE" = "RELEASE" ]; then
+            LAST_TAG=$(git tag -l 'v*-RELEASE.*' --no-contains HEAD --sort=-v:refname | head -1)
+          fi
+          [ -n "$LAST_TAG" ] || LAST_TAG=$(git tag -l 'v*' --no-contains HEAD --sort=-v:refname | head -1)
+          [ -n "$LAST_TAG" ] || LAST_TAG=$(git rev-list --max-parents=0 HEAD | tail -1)
+          echo "ref=$LAST_TAG" >> "$GITHUB_OUTPUT"
+          echo "Previous release: $LAST_TAG"
+
+      - name: Take the new [Unreleased] entries
         id: extract
+        env:
+          SINCE: ${{ steps.previous.outputs.ref }}
         run: |
           python3 << 'PYEOF'
-          import json, re, sys
+          import os, re, subprocess
 
-          with open('package.json', encoding='utf-8') as f:
-              version = json.load(f).get('version', 'unknown')
+          def unreleased(text):
+              match = re.search(r'^## \[Unreleased\][^\n]*\n(.*?)(?=^## \[|\Z)', text, re.S | re.M)
+              return match.group(1).splitlines() if match else []
 
-          # Strip build metadata (+...) and prerelease suffix (-alpha.xxx, -beta.xxx, -RELEASE.xxx)
-          # to get the base semver, e.g. "0.0.3-RELEASE.202604101219.41a64d4f" -> "0.0.3"
-          semver_base = re.sub(r'[-+].*$', '', version)
+          with open('CHANGELOG.md', encoding='utf-8') as f:
+              current = unreleased(f.read())
+          before = subprocess.run(['git', 'show', f"{os.environ['SINCE']}:CHANGELOG.md"], capture_output=True, encoding='utf-8')
+          seen = {line.strip() for line in unreleased(before.stdout or '')}
 
-          try:
-              with open('CHANGELOG.md', 'r', encoding='utf-8') as f:
-                  content = f.read()
-          except FileNotFoundError:
-              print("found=false", file=sys.stderr)
-              sys.exit(0)
+          notes, heading = [], None
+          for line in current:
+              stripped = line.strip()
+              if stripped.startswith('#'):
+                  heading = line
+              elif stripped and not stripped.startswith('<!--') and stripped not in seen:
+                  if heading:
+                      notes += ['', heading] if notes else [heading]
+                      heading = None
+                  notes.append(line)
 
-          # First try exact match (for alpha/beta where version_base exists in CHANGELOG)
-          version_no_build = version.split('+')[0]
-          exact_pattern = rf'## \[{re.escape(version_no_build)}[^\]]*\][^\n]*\n(.*?)(?=\n## \[|$)'
-          exact_match = re.search(exact_pattern, content, re.DOTALL)
-
-          if exact_match and exact_match.group(1).strip():
-              notes = exact_match.group(1).strip()
+          if notes:
               with open('changelog.txt', 'w', encoding='utf-8') as f:
-                  f.write(notes)
-              print(f"✅ Extracted changelog for {version_no_build}", file=sys.stderr)
-          else:
-              # For production releases: collect ALL sections matching the base semver
-              # e.g. "0.0.3" matches "0.0.3-alpha.xxx", "0.0.3-beta.xxx", "0.0.3"
-              all_pattern = rf'## \[{re.escape(semver_base)}[^\]]*\][^\n]*\n(.*?)(?=\n## \[|$)'
-              matches = re.findall(all_pattern, content, re.DOTALL)
-
-              if matches:
-                  # Collect unique non-empty lines from all matching sections, preserving order
-                  seen = set()
-                  lines = []
-                  for body in matches:
-                      for line in body.strip().splitlines():
-                          stripped = line.strip()
-                          # Skip empty lines, "Full Changelog" links, and "None" entries
-                          if not stripped:
-                              continue
-                          if stripped.startswith('**Full Changelog**'):
-                              continue
-                          if stripped == '- None':
-                              continue
-                          if stripped not in seen:
-                              seen.add(stripped)
-                              lines.append(line)
-
-                  if lines:
-                      notes = '\n'.join(lines)
-                      with open('changelog.txt', 'w', encoding='utf-8') as f:
-                          f.write(notes)
-                      print(f"✅ Aggregated changelog from {len(matches)} section(s) for {semver_base}", file=sys.stderr)
-                  else:
-                      print(f"⚠️  Changelog sections found for {semver_base} but all empty", file=sys.stderr)
-              else:
-                  print(f"⚠️  No changelog section for {version_no_build} or {semver_base}", file=sys.stderr)
+                  f.write('\n'.join(notes).strip() + '\n')
           PYEOF
 
           if [ -s changelog.txt ]; then
-            echo "found=true" >> $GITHUB_OUTPUT
+            echo "found=true" >> "$GITHUB_OUTPUT"
           else
-            echo "found=false" >> $GITHUB_OUTPUT
+            echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set up Python 3.11
@@ -177,45 +189,25 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_BRANCH: ${{ inputs.source_branch }}
           RELEASE_TYPE: ${{ inputs.release_type }}
+          LAST_TAG: ${{ steps.previous.outputs.ref }}
         run: |
-          # For production releases, find the last RELEASE tag to get a meaningful commit range.
-          # For alpha/beta, use the most recent tag of any kind.
-          if [ "$RELEASE_TYPE" = "RELEASE" ] || [ "$RELEASE_TYPE" = "production" ]; then
-            LAST_TAG=$(git tag -l 'v*-RELEASE*' --sort=-v:refname | head -1)
-            if [ -z "$LAST_TAG" ]; then
-              LAST_TAG=$(git tag -l 'v*' --sort=-v:refname | head -1)
-            fi
-          else
-            LAST_TAG=$(git tag -l 'v*' --sort=-v:refname | head -1)
-          fi
-
-          if [ -z "$LAST_TAG" ]; then
-            FIRST_COMMIT=$(git rev-list --max-parents=0 HEAD)
-            LAST_TAG="$FIRST_COMMIT"
-          fi
-
           echo "📊 Collecting commits from $LAST_TAG to HEAD"
-          git log $LAST_TAG..HEAD --pretty=tformat:"[%h] %an: %s" --no-merges > commit_messages.txt
+          git log "$LAST_TAG..HEAD" --pretty=tformat:"[%h] %an: %s" --no-merges > commit_messages.txt
+          echo "✅ Found $(wc -l < commit_messages.txt) commits since $LAST_TAG"
 
-          COMMIT_COUNT=$(wc -l < commit_messages.txt)
-          echo "✅ Found $COMMIT_COUNT commits since $LAST_TAG"
-
-          # Try AI generation
           if [ -n "$OPENAI_API_KEY" ]; then
-            CHANGELOG_FROM_REF="$LAST_TAG" python scripts/workflows/generate_changelog_ai.py && true
+            CHANGELOG_FROM_REF="$LAST_TAG" python scripts/workflows/generate_changelog_ai.py || true
           fi
 
-          # Fallback to manual categorization
           if [ ! -s changelog_entry.txt ]; then
             echo "📝 Falling back to manual categorization"
             python3 scripts/workflows/categorize_commits.py
           fi
 
-          # Copy result
           if [ -s changelog_entry.txt ]; then
             cp changelog_entry.txt changelog.txt
           else
-            echo "- Release ${{ inputs.release_type }}" > changelog.txt
+            echo "- Release $RELEASE_TYPE" > changelog.txt
           fi
 
       - name: Output changelog

@@ -1,6 +1,6 @@
 {
   "name": "proxy-smart",
-  "version": "0.9.23-beta.202612220023.989dae192",
+  "version": "0.9.23",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/proxy-smart/proxy-smart.git"
@@ -77,6 +77,7 @@
     "typecheck:packages": "bun run --filter './packages/*' typecheck",
     "test:cli": "cd packages/cli && bun run test",
     "test:packages": "bun run --filter './packages/*' test",
+    "test:scripts": "bun test ./scripts",
     "lint": "concurrently \"bun run lint:backend\" \"bun run lint:packages\"",
     "lint:backend": "cd backend && bun run lint",
     "lint:packages": "bun run --filter './packages/*' lint",
@@ -116,7 +117,7 @@
     "docker:logs": "docker compose logs -f",
     "keycloak:start": "docker compose up -d keycloak",
     "keycloak:stop": "docker compose stop keycloak",
-    "setup": "bun install && cd backend && bun install && cd .. && node scripts/setup-hooks.js",
+    "setup": "bun install && cd backend && bun install",
     "version:sync": "node scripts/version.js sync",
     "version:bump": "node scripts/version.js bump",
     "version:bump:minor": "node scripts/version.js bump minor",
@@ -124,7 +125,6 @@
     "version:set": "node scripts/version.js set",
     "version:check": "node scripts/version.js check",
     "version:base": "node scripts/version.js base",
-    "precommit": "bun run version:sync",
     "generate:clients:api": "cd packages/api-client && bun run build",
     "check:theme-env": "node scripts/check-theme-env.mjs docker-compose.beta.yml docker-compose.yml docker-compose.prod.yml .github/workflows/smart-compliance-tests.yml",
     "check:bun-version": "node scripts/check-bun-version.mjs"
