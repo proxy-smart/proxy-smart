@@ -57,8 +57,8 @@ describe('an MCP-audienced token at the admin call site', () => {
     expect(await rejects(validateAdminToken(mcpToken([PRODUCT_ADMIN_ROLE])))).toBe(false)
   })
 
-  it('is accepted for a legacy admin role too, during transition', async () => {
-    expect(await rejects(validateAdminToken(mcpToken(['realm-admin'])))).toBe(false)
+  it('is refused for a generic admin role name that is not the product role', async () => {
+    expect(await rejects(validateAdminToken(mcpToken(['realm-admin'])))).toBe(true)
   })
 
   it('is still REFUSED when the user holds no admin role', async () => {
@@ -88,7 +88,7 @@ describe('the separation the audience check exists for is preserved', () => {
         iss: ISSUER,
         sub: 'user-1',
         azp,
-        realmRoles: ['admin'],
+        realmRoles: [PRODUCT_ADMIN_ROLE],
       })
       expect(await rejects(validateAdminToken(token))).toBe(false)
     }

@@ -164,7 +164,7 @@ The proxy reads Consents in the PCF shape only. An active Consent that is not, s
 
 #### Mapping stored Consents to the PCF shape
 
-`bun run consent:migrate-pcf` in `backend/` maps the patient-privacy Consents stored on a FHIR server to the PCF shape, in place:
+The PCF mapper maps the patient-privacy Consents stored on a FHIR server to the PCF shape, in place:
 
 - A grant becomes a base deny to its recipients (role `IRCP`), with its `action`, `class`, `data`, `dataPeriod` and `purpose` moved to the nested permit.
 - A share becomes a base deny to the link holder with one nested permit, as the share writer writes it, and a marker under the earlier `https://maxhealth.tech/fhir/consent-category` moves to the Proxy Smart category.
@@ -173,7 +173,7 @@ The proxy reads Consents in the PCF shape only. An active Consent that is not, s
 
 The id, identifiers, status, extensions, `dateTime`, periods and every other category stay as they are. A Consent with another scope, or without a provision, is left alone.
 
-Consents other products write can carry their own terms. `--kinds` names a JSON array; a Consent with one of these category codings gets that kind's `policyUri` and `sourceTitle`, and `contentType` on its source when it carries an identifier of one of `document.identifierSystems`:
+Consents other products write can carry their own terms, given as `kinds`; a Consent with one of these category codings gets that kind's `policyUri` and `sourceTitle`, and `contentType` on its source when it carries an identifier of one of `document.identifierSystems`:
 
 ```json
 [
@@ -188,7 +188,16 @@ Consents other products write can carry their own terms. `--kinds` names a JSON 
 
 Each mapping must decide every request as the stored Consent did and pass the Consent IG profile, or it is refused and not written. A Consent already in the PCF shape is left alone, so the script can run again. A Consent that has no PCF form deciding alike, for example a base rule naming no recipient, is reported and left alone.
 
-The script is a dry run by default and prints what it would change for each Consent. Run it from a checkout of this version with the backend's environment, so it reaches Keycloak and the FHIR server as the deployment does:
+A run is a dry run unless `apply` is set, and answers for each Consent what it changes or why it refuses. On a deployment, run it through the admin API (the MCP tool `create_admin_consent_migrate-pcf`), which reaches Keycloak and the FHIR server as the proxy does. After a write it drops the cached consent decisions:
+
+```bash
+curl -X POST "$PROXY/admin/consent/migrate-pcf" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{ "kinds": [ ... ] }'                      # dry run against the default FHIR server
+# add "server": "<name>" for another registered server, and "apply": true to write
+```
+
+From a checkout with the backend's environment, the same mapping runs as a script, with `--kinds` naming a JSON file of the kinds above:
 
 ```bash
 cd backend

@@ -193,7 +193,7 @@ Request → JWT Validation → Consent + IAL → SMART Scopes → Role-Based Fil
 |---|---|---|
 | **JWT Validation** | Verifies token signature, expiry, issuer and revocation | Always active |
 | **Audience Binding** | Accepts a token only at the FHIR server its `aud` names | **Enforced** |
-| **Consent + IAL** | Enforces patient consent policies and identity assurance level | **Enforced** |
+| **Consent + IAL** | Enforces the patient's FHIR Consents, read as IHE Privacy Consent on FHIR (PCF) 1.1.0 Intermediate, and the identity assurance level | **Enforced** |
 | **SMART Scope Enforcement** | Checks the token's `scope` claim permits the requested resource type and operation (e.g., `patient/Observation.read` → allow GET on Observation). Supports SMART v1 and v2 scope syntax. | **Enforced** |
 | **Role-Based Filtering** | Confines requests to the patient compartment the token and `fhirUser` allow -- Patients only see their own data, Practitioners only see assigned patients. | **Enforced** |
 

@@ -8,7 +8,6 @@ import {
   getServerInfoByName,
   deleteServer,
   refreshServer,
-  setStrictCapabilities,
   setServerSettings,
 } from '@/lib/fhir-server-store'
 import { logger } from '@/lib/logger'
@@ -164,45 +163,6 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
     }
   })
   .use(fhirServersMtlsRoutes)
-  .patch('/:server_id/strict-capabilities', async ({ params, body, set }) => {
-    try {
-      const updated = await setStrictCapabilities(params.server_id, body.strict)
-
-      return {
-        success: true,
-        message: `Strict capability enforcement ${body.strict ? 'enabled' : 'disabled'} for server '${params.server_id}'`,
-        strictCapabilities: updated.strictCapabilities ?? false
-      }
-    } catch (error) {
-      const notFound = storeNotFound(error)
-      if (notFound) {
-        set.status = 404
-        return notFound
-      }
-      logger.fhir.error('Failed to update strict capabilities', { error, serverId: params.server_id })
-      return handleAdminError(error, set)
-    }
-  }, {
-    params: ServerIdParam,
-    body: t.Object({
-      strict: t.Boolean({ description: 'Whether to enforce the FHIR CapabilityStatement strictly' })
-    }, { title: 'SetStrictCapabilitiesRequest' }),
-    response: {
-      200: t.Object({
-        success: t.Boolean(),
-        message: t.String(),
-        strictCapabilities: t.Boolean()
-      }, { title: 'SetStrictCapabilitiesResponse' }),
-      ...CommonErrorResponses
-    },
-    detail: {
-      deprecated: true,
-      summary: 'Toggle Strict Capability Enforcement',
-      description: 'Enable or disable strict CapabilityStatement enforcement on the FHIR proxy for this server. When strict, the proxy rejects requests for interactions/operations not declared in the server\'s CapabilityStatement.',
-      tags: ['servers'],
-      security: [{ BearerAuth: [] }]
-    }
-  })
   .patch('/:server_id/settings', async ({ params, body, set }) => {
     try {
       const server = fhirServerView(await setServerSettings(params.server_id, body))

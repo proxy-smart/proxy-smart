@@ -10,11 +10,6 @@ function autoJoinLink(organizationId: string, soleOrganization: boolean): Organi
   return { organizationId, autoMembership: true, membershipType: soleOrganization ? 'MANAGED' : 'UNMANAGED' }
 }
 
-export interface OrganizationLinkRequest {
-  organizationIds?: string[]
-  organizationId?: string
-}
-
 export interface OrganizationLinkChanges {
   linked: string[]
   unlinked: string[]
@@ -29,10 +24,8 @@ export function linkedOrganizationIds(provider: IdentityProviderRepresentation):
   return provider.organizationId ? [provider.organizationId] : []
 }
 
-/** The links a request asks for, or undefined when it leaves them alone. `organizationIds` wins. */
-export function requestedOrganizationIds(request: OrganizationLinkRequest): string[] | undefined {
-  const requested = request.organizationIds
-    ?? (request.organizationId === undefined ? undefined : [request.organizationId])
+/** The links a request asks for, or undefined when it leaves them alone. */
+export function requestedOrganizationIds(requested: readonly string[] | undefined): string[] | undefined {
   if (requested === undefined) return undefined
   return [...new Set(requested.filter((id) => id !== ''))]
 }
