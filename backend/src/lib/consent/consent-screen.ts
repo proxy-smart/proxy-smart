@@ -4,6 +4,7 @@
 import { parseTokenScopes } from '@proxy-smart/auth'
 import { logger } from '../logger'
 import { parseFhirPath } from '../fhir-capabilities'
+import { formParams, queryParams, requestResourceType } from '../fhir-request-type'
 import { operationOutcome } from '../fhir-operation-outcome'
 import { compartmentPatients, PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { isRecord } from '../type-guards'
@@ -21,6 +22,8 @@ export interface ConsentScreenContext {
   authHeader: string
   resourcePath: string
   method: string
+  /** Names of the request's search parameters, from its query and a POST search form. */
+  paramNames?: readonly string[]
   /** The answer is screened for consent whatever the token's scopes, as when the patient's consents decide record by record. */
   screenConsent?: boolean
 }
@@ -38,7 +41,6 @@ export type ScreenableQuery = { allowed: true; queryString: string } | { allowed
 const BROAD_CONTEXTS = ['user/', 'system/', 'agent/']
 const CONSENT_DENIED = 'The patient has not granted this client access to their record.'
 const UNSCREENABLE_SUMMARIES: ReadonlySet<string> = new Set(['count', 'text'])
-const INCLUDE_PARAM_RE = /^_(rev)?include(:|$)/
 
 export function screensConsent(tokenPayload: SmartTokenPayload): boolean {
   return [...parseTokenScopes(tokenPayload)].some((scope) => BROAD_CONTEXTS.some((context) => scope.startsWith(context)))
@@ -56,7 +58,7 @@ function governedPatients(resource: unknown, config: ConsentConfig, referenceBas
 async function patientDecisions(ctx: ConsentScreenContext, config: ConsentConfig, patientIds: readonly string[]): Promise<Map<string, PatientConsentDecision>> {
   const decisions = new Map<string, PatientConsentDecision>()
   if (patientIds.length === 0) return decisions
-  const base = await buildConsentContext(ctx.tokenPayload, ctx.serverName, ctx.resourcePath, ctx.method)
+  const base = await buildConsentContext(ctx.tokenPayload, ctx.serverName, ctx.resourcePath, ctx.method, ctx.paramNames)
   if (config.exemptClients.includes(base.clientId)) return decisions
   await Promise.all([...new Set(patientIds)].map(async (patientId) => {
     const context = { ...base, patientId }
@@ -113,13 +115,6 @@ function governedType(config: ConsentConfig, resourceType: string): boolean {
   return config.requiredForResourceTypes.length === 0 || config.requiredForResourceTypes.includes(resourceType)
 }
 
-/** The resource type a read returns records of, or null when it can return several types. */
-function readType(resourcePath: string, method: string): string | null {
-  const path = parseFhirPath(resourcePath, method)
-  if (path.isOperation) return null
-  return path.compartmentType ?? path.resourceType
-}
-
 /** Whether this read's answer is screened per patient: consent is on and no exemption covers the client, scopes or type. */
 function screensRead(req: ScreenedRequest, config: ConsentConfig): boolean {
   if (!config.enabled || config.mode === 'disabled') return false
@@ -128,16 +123,7 @@ function screensRead(req: ScreenedRequest, config: ConsentConfig): boolean {
   if (config.exemptClients.includes(clientId)) return false
   const path = parseFhirPath(req.resourcePath, req.method)
   if (!path.resourceType) return path.isOperation || path.hasSearchSemantics
-  return governedType(config, readType(req.resourcePath, req.method) ?? path.resourceType)
-}
-
-function queryOf(queryString: string): URLSearchParams {
-  return new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
-}
-
-function formBody(req: ScreenedRequest): URLSearchParams {
-  const searchesByForm = req.method === 'POST' && parseFhirPath(req.resourcePath, req.method).isSearchEndpoint
-  return new URLSearchParams(searchesByForm && req.body ? req.body : '')
+  return governedType(config, path.resourceType)
 }
 
 function elementRoots(resourceType: string): string[] {
@@ -155,8 +141,8 @@ function unscreenable(message: string): ScreenableQuery {
 export function screenableQuery(req: ScreenedRequest, queryString: string): ScreenableQuery {
   const config = getConsentConfig()
   if (!screensRead(req, config)) return { allowed: true, queryString }
-  const query = queryOf(queryString)
-  const form = formBody(req)
+  const query = queryParams(queryString)
+  const form = formParams(req.resourcePath, req.method, req.body)
   const params = [...query, ...form]
   const summary = params.find(([name, value]) => name === '_summary' && UNSCREENABLE_SUMMARIES.has(value))?.[1]
   const hasElements = params.some(([name]) => name === '_elements')
@@ -169,8 +155,8 @@ export function screenableQuery(req: ScreenedRequest, queryString: string): Scre
   if (summary) {
     return unscreenable(`_summary=${summary} answers without the patient references consent is checked against. Search without it while consent is enforced.`)
   }
-  const type = readType(req.resourcePath, req.method)
-  if (!type || form.has('_elements') || params.some(([name]) => INCLUDE_PARAM_RE.test(name))) {
+  const type = requestResourceType(req.resourcePath, req.method, params.map(([name]) => name))
+  if (!type || form.has('_elements')) {
     return unscreenable('_elements on a read that returns several resource types, or sent in a form body, would drop the patient references consent is checked against. Leave _elements out while consent is enforced.')
   }
   const requested = query.getAll('_elements').flatMap((value) => value.split(',')).map((name) => name.trim()).filter(Boolean)

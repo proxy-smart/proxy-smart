@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🔒 Security
 
+- **consent**: a Consent's `class` is matched against the type of the records a request returns: a compartment search is decided on the type it reads, and a read of several types (`$everything`, `_include`, `_revinclude`) is screened record by record
 - **beta**: Keycloak's account console is no longer routed to the public host, and `management_endpoint` no longer falls back to it; without a consent app the field is left out
 
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21

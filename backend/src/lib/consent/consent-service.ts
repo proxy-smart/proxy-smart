@@ -29,6 +29,7 @@ import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patie
 import { isRecord, optionalString } from '../type-guards'
 import { PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { upstreamFetch } from '../upstream-fetch'
+import { requestResourceType } from '../fhir-request-type'
 import { accessLookupHeaders } from '../fhir-upstream-query'
 
 // The token decides whose consent governs; the path is a last resort so the check is never skipped.
@@ -49,21 +50,6 @@ async function extractPatientId(
   return null
 }
 
-function extractResourceType(resourcePath: string): string | null {
-  if (!resourcePath || resourcePath === '/') {
-    return null
-  }
-
-  const parts = resourcePath.split(/[/?]/)
-  const resourceType = parts[0]
-  
-  if (resourceType && /^[A-Z][a-zA-Z]+$/.test(resourceType)) {
-    return resourceType
-  }
-  
-  return null
-}
-
 function extractResourceId(resourcePath: string): string | null {
   const match = resourcePath.match(/^[A-Z][a-zA-Z]+\/([^/?]+)/)
   return match ? match[1] : null
@@ -73,12 +59,13 @@ export async function buildConsentContext(
   tokenPayload: SmartTokenPayload,
   serverName: string,
   resourcePath: string,
-  method: string
+  method: string,
+  paramNames: readonly string[] = [],
 ): Promise<ConsentCheckContext> {
   return {
     patientId: await extractPatientId(tokenPayload, resourcePath),
     clientId: tokenPayload.azp || tokenPayload.sub || 'unknown',
-    resourceType: extractResourceType(resourcePath),
+    resourceType: requestResourceType(resourcePath, method, paramNames),
     resourceId: extractResourceId(resourcePath),
     method: method.toUpperCase(),
     resourcePath,
@@ -245,11 +232,12 @@ export async function checkConsent(
   resourcePath: string,
   method: string,
   authHeader: string,
-  configOverride?: ConsentConfig
+  configOverride?: ConsentConfig,
+  paramNames: readonly string[] = [],
 ): Promise<ConsentCheckResult> {
   const startTime = performance.now()
   const consentConfig = configOverride ?? getConsentConfig()
-  const context = await buildConsentContext(tokenPayload, serverName, resourcePath, method)
+  const context = await buildConsentContext(tokenPayload, serverName, resourcePath, method, paramNames)
   const { userId } = tokenIdentity(tokenPayload)
 
   const ownPatientOf: OwnPatientResolver = (fhirUser) =>

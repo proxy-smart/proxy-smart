@@ -12,9 +12,10 @@ export async function buildConsentContextWithIal(
   tokenPayload: SmartTokenPayload,
   serverName: string,
   resourcePath: string,
-  method: string
+  method: string,
+  paramNames: readonly string[] = [],
 ): Promise<ConsentCheckContextWithIal> {
-  const baseContext = await buildConsentContext(tokenPayload, serverName, resourcePath, method)
+  const baseContext = await buildConsentContext(tokenPayload, serverName, resourcePath, method, paramNames)
   const ialConfig = getIalConfig()
 
   return {
@@ -42,12 +43,13 @@ export async function checkConsentWithIal(
   serverUrl: string,
   resourcePath: string,
   method: string,
-  authHeader: string
+  authHeader: string,
+  paramNames: readonly string[] = [],
 ): Promise<ConsentCheckResultWithIal> {
   const startTime = performance.now()
   const consentConfig = getConsentConfig()
   const ialConfig = getIalConfig()
-  const context = await buildConsentContextWithIal(tokenPayload, serverName, resourcePath, method)
+  const context = await buildConsentContextWithIal(tokenPayload, serverName, resourcePath, method, paramNames)
   const { userId } = tokenIdentity(tokenPayload)
 
   let ialCheckResult = null
@@ -87,7 +89,7 @@ export async function checkConsentWithIal(
     }
   }
 
-  const consentResult = await checkConsent(tokenPayload, serverName, serverUrl, resourcePath, method, authHeader)
+  const consentResult = await checkConsent(tokenPayload, serverName, serverUrl, resourcePath, method, authHeader, undefined, paramNames)
 
   const combinedResult: ConsentCheckResultWithIal = {
     ...consentResult,

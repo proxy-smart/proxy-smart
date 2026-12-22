@@ -4,6 +4,7 @@
 // Create, update, patch and delete under a patient-confined grant stay inside that patient's compartment.
 
 import { parseFhirPath } from '../fhir-capabilities'
+import { queryParams } from '../fhir-request-type'
 import { RECORD_UPDATE_OPERATIONS, resolveScopeOperation } from '../smart-scope-grants'
 import { isRecord, parseJson } from '../type-guards'
 import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
@@ -23,7 +24,7 @@ const PASSIVE_PARAMS: ReadonlySet<string> = new Set(['_format', '_pretty'])
 
 /** What makes a request conditional or cascading, which no check of one resource can bound; null for a plain one. */
 export function conditionalRequest(method: string, queryString: string, headers?: Headers): string | null {
-  const query = new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
+  const query = queryParams(queryString)
   if ([...query.keys()].some((name) => !PASSIVE_PARAMS.has(name)) || headers?.has('x-cascade')) return 'Conditional and cascading requests'
   if (method === 'POST' && headers?.has('if-none-exist')) return 'A conditional create'
   return null

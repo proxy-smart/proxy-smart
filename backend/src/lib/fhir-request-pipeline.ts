@@ -7,6 +7,7 @@ import type { FHIRServerInfo } from './fhir-server-store'
 import { logger } from './logger'
 import { checkConsentWithIal, getConsentConfig } from './consent'
 import { consentOperation } from './consent/provision-rules'
+import { searchParamNames } from './fhir-request-type'
 import { enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
 import { forgetConsentWrite } from './consent/consent-invalidation'
 import { enforceRecordCustody, screenClosedRecords, writtenPatients, type CustodyContext } from './consent/record-custody'
@@ -107,6 +108,7 @@ function denied(status: number | undefined, body: Record<string, unknown> | unde
 async function checkConsent(target: FhirTarget, caller: FhirCaller, req: FhirRequestInput): Promise<FhirAuthorization | { perRecord: boolean }> {
   const consentResult = await checkConsentWithIal(
     caller.tokenPayload, target.serverName, target.serverInfo.url, req.resourcePath, req.method, caller.authHeader,
+    searchParamNames(req.resourcePath, req.method, req.queryString, req.body),
   )
   const perRecord = consentResult.perRecord === true && consentOperation(req.method, req.resourcePath) === 'read'
   if (consentResult.decision !== 'deny' || perRecord || getConsentConfig().mode !== 'enforce') return { perRecord }
@@ -357,7 +359,12 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
   })
   const closedScreened = authorization.screenReads ? await screenClosedRecords(custodyContext(target, caller), result) : result
   const screened = await screenUnconsentedRecords(
-    { ...consentScreenContext(target, caller, req.resourcePath, req.method), screenConsent: authorization.screenConsent }, closedScreened,
+    {
+      ...consentScreenContext(target, caller, req.resourcePath, req.method),
+      paramNames: searchParamNames(req.resourcePath, req.method, req.queryString, req.body),
+      screenConsent: authorization.screenConsent,
+    },
+    closedScreened,
   )
   await rememberPages(target, caller, screened.body, { screenReads: authorization.screenReads, screenConsent: authorization.screenConsent === true })
   return { ...result, ...screened, headers: { ...responseHeaders, ...result.headers } }

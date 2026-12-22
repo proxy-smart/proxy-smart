@@ -138,7 +138,7 @@ A rule applies when its `period`, `class` (resource type), `action` and `actor` 
 
 - A date-only or partial `period` bound covers its whole day, month or year. A bound that is not a valid FHIR date makes the Consent deny.
 - `action` is matched by code, as the Consent IG's `ConsentReadActionVS`, `ConsentAddActionVS` and `ConsentChangeActionVS` define them. `access`, `use`, `disclose` and `correct` cover reads (including searches and operations). `collect` and `correct` cover adding a record (`POST`). Only `correct` covers changing or deleting one (`PUT`, `PATCH`, `DELETE`), with one exception: a grant to add also covers changing a record the requester added themselves, as the signed added-by Provenance the proxy keeps for every created record shows. That lets a viewer finish an upload it started. A rule without `action` covers all three.
-- A rule limited by `class` does not grant a request whose resource type cannot be determined, but a deny limited by `class` still applies to it.
+- `class` is matched against the type of the records a request reads or writes: a compartment search such as `Patient/123/Observation` reads Observations. A read that can return several types (an operation such as `$everything`, or a search with `_include` or `_revinclude`) is settled record by record, each record by its own type, and its answer is screened accordingly. Any other request whose type cannot be determined is not granted by a rule limited by `class`, while a deny limited by `class` still applies to it.
 - Nested `provision.provision` rules are exceptions to their parent.
 
 #### The PCF shape

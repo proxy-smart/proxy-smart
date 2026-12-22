@@ -146,7 +146,7 @@ describe('mapping a stored Consent to the PCF shape', () => {
     }
     const after = mapped(storedGrant)
     const widened: Consent = { ...after, provision: { ...after.provision, provision: [{ type: 'permit', action: [action('access')] }] } }
-    expect(decisionDrift(storedGrant, widened, SERVER)).toMatchObject({ request: { fhirUser: 'Practitioner/dr-1', resourceType: null }, was: null, is: 'permit' })
+    expect(decisionDrift(storedGrant, widened, SERVER)).toMatchObject({ request: { fhirUser: 'Practitioner/dr-1', resourceType: null }, was: 'per-record', is: 'permit' })
   })
 
   it('refuses a mapping the profile rejects', async () => {
