@@ -236,11 +236,6 @@ export const config = {
       if (!base || !this.realm) return null
       return `${base}/realms/${this.realm}`
     },
-
-    get accountApplicationsUrl() {
-      const realmUrl = this.expectedIssuer
-      return realmUrl ? `${realmUrl}/account/applications` : null
-    },
   },
 
   database: {

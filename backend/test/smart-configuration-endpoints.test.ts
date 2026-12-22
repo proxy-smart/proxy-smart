@@ -64,10 +64,10 @@ describe('SMART configuration advertises revocation, management and authorize-po
     expect(smart.capabilities).toContain('authorize-post')
   })
 
-  it("points management_endpoint at Keycloak's account console when no consent app is set", async () => {
+  it('publishes no management_endpoint when no consent app is set', async () => {
     const smart = await smartConfigService.getSmartConfiguration()
 
-    expect(smart.management_endpoint).toBe(`${TEST_KC_PUBLIC_URL}/realms/${TEST_REALM}/account/applications`)
+    expect(smart.management_endpoint).toBeUndefined()
   })
 
   it('keeps each tenant\'s configuration apart from the deployment\'s cached one', async () => {
