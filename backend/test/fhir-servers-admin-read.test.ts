@@ -27,7 +27,6 @@ mockFhirServerStore({
   updateServer: mock(async () => null),
   deleteServer: mock(async () => {}),
   refreshServer: mock(async () => null),
-  setStrictCapabilities: mock(async () => null),
 })
 
 const { fhirServersAdminRoutes } = await import('../src/routes/fhir-servers/admin')

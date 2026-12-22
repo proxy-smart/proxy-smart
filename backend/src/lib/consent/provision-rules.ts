@@ -5,6 +5,7 @@ import type { ConsentProvision, ConsentProvisionActor, ConsentProvisionData, Per
 import { isValidConsentAddActionVSCode } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ConsentAddActionVS'
 import { isValidConsentChangeActionVSCode } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ConsentChangeActionVS'
 import { isValidConsentReadActionVSCode } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ConsentReadActionVS'
+import { getShareConsentActorRoleVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ShareConsentActorRoleVS'
 import { literalReferenceTarget } from '@proxy-smart/guards'
 import { normalizeFhirUser } from '../patient-context'
 import type { ConsentDecision, ConsentR4, FhirConsent } from './types'
@@ -116,6 +117,7 @@ function coversAction(rule: ConsentProvision, operation: ConsentOperation): bool
 }
 
 const UNEVALUATED_RESTRICTIONS = ['purpose', 'securityLabel', 'code'] as const
+const RECIPIENT_ROLE = getShareConsentActorRoleVSConcept('IRCP')
 
 interface RecordFit {
   misses: boolean
@@ -215,33 +217,52 @@ export function isR4Consent(consent: FhirConsent): consent is ConsentR4 {
   return !('decision' in consent) && !('except' in consent) && !('provision' in consent && Array.isArray(consent.provision))
 }
 
+/** PCF Intermediate: a typed base rule without action or class, its actors information recipients, every exception typed. */
+export function isPcfProvision(rule: ConsentProvision): boolean {
+  return rule.type !== undefined
+    && (rule.action ?? []).length === 0
+    && (rule.class ?? []).length === 0
+    && (rule.actor ?? []).every((actor) => (actor.role.coding ?? []).some((coding) =>
+      coding.system === RECIPIENT_ROLE.system && coding.code === RECIPIENT_ROLE.code))
+    && (rule.provision ?? []).every((child) => child.type !== undefined)
+}
+
+/** How a Consent's rule tree reads whatever its shape; the engine applies it only to PCF Consents, the PCF mapper to stored ones. */
+export function ruleTreeRuling(consent: ConsentR4, request: ConsentRequest, now: number = Date.now()): ConsentRuling | null {
+  if (consent.status !== 'active' || !consent.provision) return null
+  return ruleOutcome(consent.provision, request, now, undefined, { nested: false, named: false, narrowed: false, perRecord: false })
+}
+
 /**
  * What one Consent says about this request: a deny anywhere on the matching path wins, save a base deny that only
  * bounds its own recipients' exceptions, a permit needs an actor naming the requester, a permit on a path narrowed by
  * an element the engine does not evaluate grants nothing, and a rule narrowed by data or dataPeriod rules per record
- * until the request carries one.
+ * until the request carries one. An active Consent not in the PCF shape denies.
  */
 export function consentRuling(consent: FhirConsent, request: ConsentRequest, now: number = Date.now()): ConsentRuling | null {
   if (consent.status !== 'active') return null
   if (!isR4Consent(consent)) return 'deny'
-  if (!consent.provision) return null
-  return ruleOutcome(consent.provision, request, now, undefined, { nested: false, named: false, narrowed: false, perRecord: false })
+  if (consent.provision && !isPcfProvision(consent.provision)) return 'deny'
+  return ruleTreeRuling(consent, request, now)
 }
 
 const RULING_PRECEDENCE: readonly ConsentRuling[] = ['deny', 'per-record', 'permit']
 
-/** The consent that decides a request among several: any deny wins, then a per-record ruling, then a permit. */
+/** Among several rulings any deny wins, then a per-record ruling, then a permit. */
+export function strongestRuling(rulings: readonly (ConsentRuling | null)[]): ConsentRuling | null {
+  return RULING_PRECEDENCE.find((ruling) => rulings.includes(ruling)) ?? null
+}
+
+/** The consent that decides a request among several, by the strongest ruling. */
 export function decidingConsent(
   consents: readonly FhirConsent[],
   request: ConsentRequest,
   now: number = Date.now(),
 ): { consent: FhirConsent; ruling: ConsentRuling } | undefined {
   const rulings = consents.map((consent) => ({ consent, ruling: consentRuling(consent, request, now) }))
-  for (const ruling of RULING_PRECEDENCE) {
-    const deciding = rulings.find((entry) => entry.ruling === ruling)
-    if (deciding) return { consent: deciding.consent, ruling }
-  }
-  return undefined
+  const ruling = strongestRuling(rulings.map((entry) => entry.ruling))
+  const deciding = ruling && rulings.find((entry) => entry.ruling === ruling)
+  return ruling && deciding ? { consent: deciding.consent, ruling } : undefined
 }
 
 function someProvision(consents: readonly FhirConsent[], matches: (rule: ConsentProvision) => boolean): boolean {

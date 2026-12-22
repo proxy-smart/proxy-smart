@@ -7,13 +7,12 @@ import { getShareConsentScopeVSConcept } from '@proxy-smart/consent-fhir/valuese
 import type { ConsentKind, ConsentMappingOutcome } from '@/schemas/consent'
 import type { Attachment, CodeableConcept, Coding, Consent, ConsentProvision, ConsentProvisionActor, Reference } from 'fhir/r4'
 import { getRuntimeConsentConfig } from '../runtime-config'
-import { consentRuling, isR4Consent, periodSpan, type ConsentOperation, type ConsentRequest, type ConsentRuling } from './provision-rules'
+import { consentRuling, isPcfProvision, isR4Consent, periodSpan, ruleTreeRuling, type ConsentOperation, type ConsentRequest, type ConsentRuling } from './provision-rules'
 import { CUSTODIAN_ROLE } from './record-custody'
 import { isShareConsent, shareConsentIssuer, SHL_CONSENT_CATEGORY } from './share-consent-terms'
 import type { FhirConsent } from './types'
 
 const NARROWING = ['action', 'class', 'data', 'dataPeriod', 'purpose', 'securityLabel', 'code'] as const
-const PCF_FORBIDDEN_AT_BASE = ['action', 'class'] as const
 const RECIPIENT_ROLE = getShareConsentActorRoleVSConcept('IRCP')
 const PRIVACY_SCOPE = getShareConsentScopeVSConcept('patient-privacy')
 const OPERATIONS: readonly ConsentOperation[] = ['read', 'add', 'change']
@@ -87,14 +86,6 @@ function uniqueRecipients(actors: readonly ConsentProvisionActor[]): ConsentProv
     seen.add(key)
     return true
   })
-}
-
-/** PCF Intermediate: a typed base rule without action or class, its actors information recipients, every exception typed. */
-export function isPcfProvision(rule: ConsentProvision): boolean {
-  return rule.type !== undefined
-    && PCF_FORBIDDEN_AT_BASE.every((key) => !present(rule[key]))
-    && (rule.actor ?? []).every((actor) => hasRole(actor, RECIPIENT_ROLE))
-    && (rule.provision ?? []).every((child) => child.type !== undefined)
 }
 
 function withPeriod(exception: ConsentProvision, base: ConsentProvision): ConsentProvision {
@@ -252,10 +243,10 @@ export interface DecisionDrift {
   is: ConsentRuling | null
 }
 
-/** The first request the mapped Consent would decide differently from the stored one, if any. */
+/** The first request the engine would decide on the mapped Consent differently from how the stored one reads, if any. */
 export function decisionDrift(before: Consent, after: Consent, serverUrl: string): DecisionDrift | null {
   for (const { request, now } of requestsTold(before, serverUrl)) {
-    const was = consentRuling(before, request, now)
+    const was = ruleTreeRuling(before, request, now)
     const is = consentRuling(after, request, now)
     if (was !== is) return { request, now, was, is }
   }

@@ -7,6 +7,7 @@ import { useTestEnv, applyEnv } from './helpers/test-env'
 import { consentCache } from '../src/lib/consent/consent-cache'
 import { executeFhirRequest, type FhirTarget } from '../src/lib/fhir-request-pipeline'
 import { isRecord } from '../src/lib/type-guards'
+import { actor } from './helpers/consent-pcf-fixtures'
 
 const UPSTREAM = 'http://fhir.test/fhir'
 const originalFetch = globalThis.fetch
@@ -54,7 +55,7 @@ describe('consent screening of reads without a patient context', () => {
     upstreamAnswer = () => json(searchset([{ resource: observation('consented') }, { resource: observation('other') }]))
     globalThis.fetch = fakeFetch((url) => {
       const patient = new URL(url).searchParams.get('patient')
-      const permit = { resourceType: 'Consent', id: 'c1', status: 'active', provision: { type: 'permit', actor: [{ role: { coding: [{ code: 'GRANTEE' }] }, reference: { reference: 'Organization/viewer' } }] } }
+      const permit = { resourceType: 'Consent', id: 'c1', status: 'active', provision: { type: 'deny', actor: [actor('IRCP', { reference: 'Organization/viewer' })], provision: [{ type: 'permit' }] } }
       const entry = patient === 'Patient/consented' ? [{ resource: permit }] : []
       return new Response(JSON.stringify(searchset(entry)), { status: 200, headers: { 'content-type': 'application/fhir+json' } })
     })

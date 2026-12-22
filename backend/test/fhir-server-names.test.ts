@@ -56,7 +56,7 @@ describe('FHIR server names', () => {
     expect(legacy.name).toBe('HAPI FHIR')
     expect(store.publicServerName(legacy)).toBe(store.DEFAULT_PUBLIC_SERVER_NAME)
 
-    await store.setStrictCapabilities('legacy', true)
+    await store.setServerSettings('legacy', { strictCapabilities: true })
     expect(persisted('legacy')).toEqual({ url: LEGACY_SERVER, strictCapabilities: true })
   })
 

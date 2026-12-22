@@ -72,7 +72,7 @@ describe('FHIR servers added through the admin API', () => {
 
   it('keep a server another task added while this one saves a setting', async () => {
     await changeOnOtherTask((servers) => { servers.late = { url: 'http://late.test/fhir' } })
-    await store.setStrictCapabilities('saved', false)
+    await store.setServerSettings('saved', { strictCapabilities: false })
     expect(await savedOnOtherTask()).toHaveProperty('late')
   })
 })

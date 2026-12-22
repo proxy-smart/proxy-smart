@@ -160,11 +160,11 @@ The Consent the proxy writes for each SMART Health Link share (`MaxHealthShareCo
 
 The share is marked with category `https://proxy-smart.com/fhir/CodeSystem/consent-category#smart-health-link`, and only that coding (or the SHL session identifier) marks a share.
 
-Consents written before PCF, with an untyped base rule carrying `actor`, `action` and `class` above a nested permit, are still read as before and decide the same way.
+The proxy reads Consents in the PCF shape only. An active Consent that is not, such as one written before PCF with an untyped base rule carrying `actor`, `action` and `class` above a nested permit, denies every request for its patient, so stored Consents are mapped to the PCF shape before a version that reads only that shape is deployed (see below).
 
 #### Mapping stored Consents to the PCF shape
 
-`bun run consent:migrate-pcf` in `backend/` maps the patient-privacy Consents stored on a FHIR server to the PCF shape, in place:
+The PCF mapper maps the patient-privacy Consents stored on a FHIR server to the PCF shape, in place:
 
 - A grant becomes a base deny to its recipients (role `IRCP`), with its `action`, `class`, `data`, `dataPeriod` and `purpose` moved to the nested permit.
 - A share becomes a base deny to the link holder with one nested permit, as the share writer writes it, and a marker under the earlier `https://maxhealth.tech/fhir/consent-category` moves to the Proxy Smart category.
@@ -173,7 +173,7 @@ Consents written before PCF, with an untyped base rule carrying `actor`, `action
 
 The id, identifiers, status, extensions, `dateTime`, periods and every other category stay as they are. A Consent with another scope, or without a provision, is left alone.
 
-Consents other products write can carry their own terms. `--kinds` names a JSON array; a Consent with one of these category codings gets that kind's `policyUri` and `sourceTitle`, and `contentType` on its source when it carries an identifier of one of `document.identifierSystems`:
+Consents other products write can carry their own terms, given as `kinds`; a Consent with one of these category codings gets that kind's `policyUri` and `sourceTitle`, and `contentType` on its source when it carries an identifier of one of `document.identifierSystems`:
 
 ```json
 [
@@ -188,7 +188,16 @@ Consents other products write can carry their own terms. `--kinds` names a JSON 
 
 Each mapping must decide every request as the stored Consent did and pass the Consent IG profile, or it is refused and not written. A Consent already in the PCF shape is left alone, so the script can run again. A Consent that has no PCF form deciding alike, for example a base rule naming no recipient, is reported and left alone.
 
-The script is a dry run by default and prints what it would change for each Consent. Run it from a checkout of this version with the backend's environment, so it reaches Keycloak and the FHIR server as the deployment does:
+A run is a dry run unless `apply` is set, and answers for each Consent what it changes or why it refuses. On a deployment, run it through the admin API (the MCP tool `create_admin_consent_migrate-pcf`), which reaches Keycloak and the FHIR server as the proxy does. After a write it drops the cached consent decisions:
+
+```bash
+curl -X POST "$PROXY/admin/consent/migrate-pcf" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{ "kinds": [ ... ] }'                      # dry run against the default FHIR server
+# add "server": "<name>" for another registered server, and "apply": true to write
+```
+
+From a checkout with the backend's environment, the same mapping runs as a script, with `--kinds` naming a JSON file of the kinds above:
 
 ```bash
 cd backend
@@ -220,7 +229,7 @@ A permit nested beneath a rule narrowed by `purpose`, `securityLabel` or `code` 
 
 A permit needs an actor naming the requester somewhere on the path to it, so **a provision with no actor grants nothing.** An actor carrying only a `display` and no reference -- as an SHL mirror does -- likewise grants no FHIR access. A deny needs no actor: an actor-less deny applies to everyone.
 
-Among a patient's Consents, any applicable deny wins over any permit, whatever their order, except a PCF base deny that only bounds its own grant (see [The PCF shape](#the-pcf-shape)). A Consent in a shape other than R4 (a list of provisions, a top-level `decision`, or R3 `except`) denies.
+Among a patient's Consents, any applicable deny wins over any permit, whatever their order, except a PCF base deny that only bounds its own grant (see [The PCF shape](#the-pcf-shape)). A Consent in a shape other than R4 (a list of provisions, a top-level `decision`, or R3 `except`), or an R4 Consent not in the PCF shape, denies.
 
 #### Self-access
 
@@ -232,7 +241,7 @@ Self-access answers only *whether the patient consented*. It does not decide *wh
 
 #### Closed records
 
-A Consent with a provision whose `actor` carries the role `http://terminology.hl7.org/CodeSystem/v3-ParticipationType#CST` (custodian, the Consent IG's `ConsentCustodianRoleVS`) is the consent a record is held on. PCF fixes the base rule's actor role to `IRCP`, so a PCF Consent names the custodian in a nested provision, for example `{ "type": "permit", "actor": [IRCP Organization/x], "provision": [{ "type": "permit", "actor": [CST Organization/x] }] }`; a Consent written before PCF names it on the base rule, and both count. When a patient has such Consents and none is `active` any more, they withdrew it, and the proxy treats the record as closed. A patient with no custodian Consent is not governed by this rule.
+A Consent with a provision whose `actor` carries the role `http://terminology.hl7.org/CodeSystem/v3-ParticipationType#CST` (custodian, the Consent IG's `ConsentCustodianRoleVS`) is the consent a record is held on. PCF fixes the base rule's actor role to `IRCP`, so the custodian is named in a nested provision, for example `{ "type": "permit", "actor": [IRCP Organization/x], "provision": [{ "type": "permit", "actor": [CST Organization/x] }] }`. A custodian named only on the base rule does not count. When a patient has such Consents and none is `active` any more, they withdrew it, and the proxy treats the record as closed. A patient with no custodian Consent is not governed by this rule.
 
 A closed record stays where it is, but:
 

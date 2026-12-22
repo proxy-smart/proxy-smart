@@ -26,7 +26,7 @@ features:
 
 # Proxy Smart
 
-Proxy Smart sits between SMART on FHIR applications and the FHIR servers that hold the records. It terminates the OAuth flow, validates and narrows scopes, enforces consent, and forwards what survives. Clinical data is never stored on the way through, which keeps the proxy out of the compliance surface that holding records would create.
+Proxy Smart sits between SMART on FHIR applications and the FHIR servers that hold the records. It terminates the OAuth flow, validates and narrows scopes, enforces the patient's consent, read as [IHE Privacy Consent on FHIR (PCF)](https://profiles.ihe.net/ITI/PCF/) Intermediate, and forwards what survives. Clinical data is never stored on the way through, which keeps the proxy out of the compliance surface that holding records would create.
 
 Around that core sit an admin dashboard for the platform itself, a patient picker for standalone launches, an App Store for the SMART apps a deployment registers, and an MCP endpoint that exposes the admin API to AI clients.
 

@@ -29,7 +29,7 @@
     },
     "backend": {
       "name": "proxy-smart-backend",
-      "version": "0.9.23",
+      "version": "0.10.0",
       "dependencies": {
         "@ai-sdk/amazon-bedrock": "^5.0.163",
         "@ai-sdk/openai": "^4.0.136",
@@ -87,7 +87,7 @@
     },
     "packages/api-client": {
       "name": "@proxy-smart/api-client",
-      "version": "0.9.23",
+      "version": "0.10.0",
     },
     "packages/app-store": {
       "name": "@proxy-smart/app-store",
@@ -102,7 +102,7 @@
     },
     "packages/auth": {
       "name": "@proxy-smart/auth",
-      "version": "0.9.23",
+      "version": "0.10.0",
       "dependencies": {
         "@proxy-smart/guards": "workspace:*",
       },
@@ -117,7 +117,7 @@
     },
     "packages/cli": {
       "name": "@proxy-smart/cli",
-      "version": "0.9.23",
+      "version": "0.10.0",
       "bin": {
         "proxy-smart": "./src/index.ts",
       },
@@ -159,7 +159,7 @@
     },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
-      "version": "0.9.23",
+      "version": "0.10.0",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.1",
         "@max-health-inc/shared-ui": "^0.91.1",

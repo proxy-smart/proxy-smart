@@ -386,12 +386,6 @@
       "summary": "Update FHIR Server Settings"
     },
     {
-      "method": "PATCH",
-      "path": "/admin/fhir-servers/:server_id/strict-capabilities",
-      "tool": "update_admin_fhir-servers_server_id_strict-capabilities",
-      "summary": "Toggle Strict Capability Enforcement"
-    },
-    {
       "method": "GET",
       "path": "/admin/healthcare-users/",
       "tool": "get_admin_healthcare-users_",

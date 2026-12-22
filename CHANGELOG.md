@@ -6,12 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.9.23-beta.202612220023.989dae192] - 2026-12-22
+### ⚠️ Breaking Changes
 
-### ✨ Features
-
-- **beta**: seed the public demo accounts on every deploy
-
+- **admin**: only `proxy-smart-admin` grants admin by default, as a realm role or as a role on the admin UI client; the generic names `admin`, `realm-admin`, `manage-users`, `manage-clients`, `manage-realm` and `realm-management` no longer do. Keycloak's own `realm-management` write roles still count. A deployment that relied on the old names grants `proxy-smart-admin` or lists its roles in `KEYCLOAK_ADMIN_REALM_ROLES` / `KEYCLOAK_ADMIN_CLIENT_ROLES`
+- **fhir-servers**: `PATCH /admin/fhir-servers/:server_id/strict-capabilities` is removed; set `strictCapabilities` through `PATCH /admin/fhir-servers/:server_id/settings`
+- **idps**: the single `organizationId` is removed from identity provider requests and responses; `organizationIds` lists every linked organization
 
 ### ✨ Features
 
@@ -25,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **consent**: share Consents are marked under the Proxy Smart category, and only that coding marks a share
 - **consent**: `bun run consent:migrate-pcf` (in `backend/`) maps the patient-privacy Consents stored on a FHIR server to the PCF shape in place: grants, shares and custody Consents, with a share's earlier marker moved to the Proxy Smart category and a missing organization, source and policy filled in; `--kinds` adds per-kind terms for Consents other products write. It is a dry run unless given `--apply`, leaves Consents already in the PCF shape alone, writes only mappings that decide every request as before and pass the Consent IG profile, and retries a version conflict once. A deployed proxy runs the same mapping through `POST /admin/consent/migrate-pcf` (`server`, `kinds`, `apply`), which answers per Consent what it changes or why it refuses
 - **consent**: new `privacyPolicyUri` consent setting (`CONSENT_PRIVACY_POLICY_URI`), the policy.uri the mapper gives a grant or custody Consent that names none
+- **consent**: the proxy reads Consents in the PCF shape only: an active Consent whose base rule is untyped, carries `action` or `class`, names an actor other than an information recipient (`IRCP`), or has an untyped exception denies, and record custody counts only a custodian (`CST`) named beneath the base rule. Map stored Consents with `POST /admin/consent/migrate-pcf` and `apply` before deploying this version
 
 ### 🔧 Maintenance
 

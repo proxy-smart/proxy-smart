@@ -59,12 +59,15 @@ describe('the product admin role', () => {
     expect(hasAdminRole({ realm_access: { roles: [PRODUCT_ADMIN_ROLE] } })).toBe(true)
   })
 
-  it('keeps the legacy roles during transition', () => {
-    // Nobody holds proxy-smart-admin yet, and on beta the only working admin passes via the
-    // realm-management branch. Shipping a narrower set would lock every environment out.
-    for (const legacy of ['admin', 'realm-admin', 'manage-users', 'manage-realm']) {
-      expect(hasAdminRole({ realm_access: { roles: [legacy] } })).toBe(true)
+  it('grants admin by proxy-smart-admin alone, not by the generic names Keycloak itself uses', () => {
+    for (const generic of ['admin', 'realm-admin', 'manage-users', 'manage-realm', 'realm-management']) {
+      expect(hasAdminRole({ realm_access: { roles: [generic] } })).toBe(false)
     }
+    for (const generic of ['admin', 'manage-users', 'manage-clients', 'manage-realm']) {
+      expect(hasAdminRole({ resource_access: { 'admin-ui': { roles: [generic] } } })).toBe(false)
+    }
+    expect(hasAdminRole({ realm_access: { roles: ['proxy-smart-admin'] } })).toBe(true)
+    expect(hasAdminRole({ resource_access: { 'admin-ui': { roles: ['proxy-smart-admin'] } } })).toBe(true)
   })
 })
 
@@ -86,8 +89,8 @@ describe('hasAdminRole', () => {
     // The original defect. With the ui client id overridden, roles under the OLD literal name
     // must no longer count, and roles under the configured name must.
     setEnv(UI_CLIENT_ENV, 'my-console')
-    expect(hasAdminRole({ resource_access: { 'my-console': { roles: ['admin'] } } })).toBe(true)
-    expect(hasAdminRole({ resource_access: { 'admin-ui': { roles: ['admin'] } } })).toBe(false)
+    expect(hasAdminRole({ resource_access: { 'my-console': { roles: ['proxy-smart-admin'] } } })).toBe(true)
+    expect(hasAdminRole({ resource_access: { 'admin-ui': { roles: ['proxy-smart-admin'] } } })).toBe(false)
   })
 
   it('counts only write-capable realm-management roles, so a read-only console role confers no write', () => {

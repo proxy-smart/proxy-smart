@@ -31,7 +31,7 @@ const adminToken = () => signTestToken({
   sub: 'admin-user',
   aud: ADMIN_CLIENT_ID,
   azp: ADMIN_CLIENT_ID,
-  realmRoles: ['admin'],
+  realmRoles: ['proxy-smart-admin'],
   preferred_username: 'admin',
 })
 

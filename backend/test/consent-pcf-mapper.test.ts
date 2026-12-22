@@ -3,8 +3,8 @@
 
 import { describe, expect, it } from 'bun:test'
 import type { Consent } from 'fhir/r4'
-import { decisionDrift, isPcfProvision, mapToPcf, planPcfMapping, validateMappedConsent, type ConsentValidator } from '../src/lib/consent/pcf-mapper'
-import { consentRuling, decidingConsent } from '../src/lib/consent/provision-rules'
+import { decisionDrift, mapToPcf, planPcfMapping, validateMappedConsent, type ConsentValidator } from '../src/lib/consent/pcf-mapper'
+import { consentRuling, decidingConsent, isPcfProvision, ruleTreeRuling, strongestRuling } from '../src/lib/consent/provision-rules'
 import { SHL_CONSENT_CATEGORY } from '../src/lib/consent/share-consent-terms'
 import { action, actor, CASES, consent, custodian, doctor, FIXTURES, resourceClass, SERVER } from './helpers/consent-pcf-fixtures'
 import {
@@ -31,11 +31,11 @@ function mapped(old: Consent): Consent {
 }
 
 describe('mapping a stored Consent to the PCF shape', () => {
-  it.each(FIXTURES.map((pair) => [pair.name, pair] as const))('%s decides as it did, for every request', (_name, { legacy }) => {
+  it.each(FIXTURES.map((pair) => [pair.name, pair] as const))('%s decides as its stored rules read, for every request', (_name, { legacy }) => {
     const after = mapped(legacy)
     expect(after.provision && isPcfProvision(after.provision)).toBe(true)
     for (const { request, now } of CASES) {
-      expect({ request, now, ruling: consentRuling(after, request, now) }).toEqual({ request, now, ruling: consentRuling(legacy, request, now) })
+      expect({ request, now, ruling: consentRuling(after, request, now) }).toEqual({ request, now, ruling: ruleTreeRuling(legacy, request, now) })
     }
   })
 
@@ -44,7 +44,7 @@ describe('mapping a stored Consent to the PCF shape', () => {
       for (const second of FIXTURES) {
         const [firstAfter, secondAfter] = [mapped(first.legacy), mapped(second.legacy)]
         for (const { request, now } of CASES) {
-          const before = decidingConsent([first.legacy, second.legacy], request, now)?.ruling ?? null
+          const before = strongestRuling([ruleTreeRuling(first.legacy, request, now), ruleTreeRuling(second.legacy, request, now)])
           const after = decidingConsent([firstAfter, secondAfter], request, now)?.ruling ?? null
           expect({ pair: [first.name, second.name], request, now, after }).toEqual({ pair: [first.name, second.name], request, now, after: before })
         }

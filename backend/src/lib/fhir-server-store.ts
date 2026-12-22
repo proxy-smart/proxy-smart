@@ -554,9 +554,6 @@ export async function setServerSettings(serverIdentifier: string, settings: Serv
   return updated
 }
 
-export const setStrictCapabilities = (serverIdentifier: string, strict: boolean): Promise<FHIRServerInfo> =>
-  setServerSettings(serverIdentifier, { strictCapabilities: strict })
-
 export async function setServerOrganizations(serverIdentifier: string, organizationIds: string[]): Promise<FHIRServerInfo> {
   const ids = organizationIds.length > 0 ? organizationIds : undefined
   const updated = await saveServerSetting(serverIdentifier, { organizationIds: ids })

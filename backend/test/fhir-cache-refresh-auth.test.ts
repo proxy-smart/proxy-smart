@@ -57,7 +57,7 @@ describe('POST .../cache/refresh', () => {
   })
 
   it('lets an admin refresh the server', async () => {
-    const admin = signTestToken({ iss: ISSUER, aud: 'admin-ui', azp: 'admin-ui', realmRoles: ['admin'] })
+    const admin = signTestToken({ iss: ISSUER, aud: 'admin-ui', azp: 'admin-ui', realmRoles: ['proxy-smart-admin'] })
     expect((await refresh(admin)).status).toBe(200)
     expect(refreshed).toEqual(['hapi'])
   })
