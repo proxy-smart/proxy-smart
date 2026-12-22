@@ -15,6 +15,7 @@ import {
   saveIalConfig,
 } from '../src/lib/runtime-config'
 import { BASE_TEST_ENV, useTestEnv } from './helpers/test-env'
+import { DEFAULT_PRIVACY_POLICY_URI, DEFAULT_SHARE_POLICY_URI } from '../src/lib/consent/types'
 
 function fakeRealmAdmin(attributes: Record<string, string>) {
   const realm = { attributes: { ...attributes } }
@@ -72,6 +73,24 @@ describe('the consent app as a SMART app', () => {
 
     expect(realm.attributes['consent_settings.app_client_id']).toBe('consent-app')
     expect(getRuntimeConsentConfig().appClientId).toBe('consent-app')
+  })
+})
+
+describe.each([
+  ['sharePolicyUri', 'share_policy_uri', DEFAULT_SHARE_POLICY_URI],
+  ['privacyPolicyUri', 'privacy_policy_uri', DEFAULT_PRIVACY_POLICY_URI],
+] as const)('the %s consent setting', (key, attribute, fallback) => {
+  useTestEnv()
+
+  it.serial('is saved per realm and dropped once set back to the default', async () => {
+    const { admin, realm } = fakeRealmAdmin({})
+    await saveConsentConfig(admin, { ...getRuntimeConsentConfig(), [key]: 'https://clinic.example/policy' })
+    expect(realm.attributes[`consent_settings.${attribute}`]).toBe('https://clinic.example/policy')
+    expect(getRuntimeConsentConfig()[key]).toBe('https://clinic.example/policy')
+
+    await saveConsentConfig(admin, { ...getRuntimeConsentConfig(), [key]: fallback })
+    expect(realm.attributes[`consent_settings.${attribute}`]).toBeUndefined()
+    expect(getRuntimeConsentConfig()[key]).toBe(fallback)
   })
 })
 

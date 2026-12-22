@@ -8,6 +8,7 @@
 
 import { describe, it, expect, afterEach, mock } from 'bun:test'
 import { tokenContextStore } from '../src/lib/token-context-store'
+import { makeConsentConfig } from './helpers/consent'
 
 const personLinks: Record<string, string | undefined> = { 'member-1': 'Patient/patient-123' }
 
@@ -22,16 +23,7 @@ mock.module('../src/lib/consent/person-resolver', () => ({
 
 const { checkConsent } = await import('../src/lib/consent/consent-service')
 
-const config = {
-  enabled: true,
-  mode: 'enforce' as const,
-  cacheTtl: 0,
-  exemptClients: [],
-  requiredForResourceTypes: [],
-  exemptResourceTypes: ['CapabilityStatement', 'metadata'],
-  appUrl: null,
-  appClientId: null,
-}
+const config = makeConsentConfig({ cacheTtl: 0, exemptResourceTypes: ['CapabilityStatement', 'metadata'] })
 
 const ORIGINAL_FETCH = globalThis.fetch
 

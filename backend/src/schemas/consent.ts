@@ -53,6 +53,14 @@ export const ConsentConfig = t.Object({
   appUrl: t.Union([t.String(), t.Null()], { description: 'URL to the consent management app (shown in 403 responses when consent is denied)' }),
   appClientId: t.Optional(t.Union([t.String(), t.Null()], {
     description: 'Client ID of the SMART app serving as the consent app. Its URL wins over appUrl, which stays the fallback. Omitted on update keeps the saved value.'
+  })),
+  sharePolicyUri: t.Optional(t.String({
+    format: 'uri',
+    description: 'Consent.policy.uri of the Consent mirroring each SMART Health Link share: the policy the patient shares under. Omitted on update keeps the saved value. Defaults to CONSENT_SHARE_POLICY_URI.'
+  })),
+  privacyPolicyUri: t.Optional(t.String({
+    format: 'uri',
+    description: 'Consent.policy.uri the PCF mapper gives a grant or custody Consent that names no policy: the privacy policy patients consent under. Omitted on update keeps the saved value. Defaults to CONSENT_PRIVACY_POLICY_URI.'
   }))
 }, { title: 'ConsentConfig' })
 
@@ -128,6 +136,50 @@ export const ConsentCacheInvalidateResponse = t.Object({
   entriesInvalidated: t.Number(),
   timestamp: t.String()
 })
+
+export const ConsentKindSchema = t.Object({
+  category: t.Object({ system: t.String(), code: t.String() }, { description: 'The category coding that marks a Consent of this kind' }),
+  policyUri: t.Optional(t.String({ format: 'uri', description: 'policy.uri for a Consent of this kind that names no policy' })),
+  sourceTitle: t.Optional(t.String({ description: 'sourceAttachment.title for a Consent of this kind that names no source' })),
+  document: t.Optional(t.Object({
+    identifierSystems: t.Array(t.String()),
+    contentType: t.String(),
+  }, { description: 'sourceAttachment.contentType when the Consent carries an identifier of one of these systems' })),
+})
+
+export type ConsentKind = Static<typeof ConsentKindSchema>
+
+export const ConsentKindsSchema = t.Array(ConsentKindSchema)
+
+export const ConsentPcfMigrationRequest = t.Object({
+  server: t.Optional(t.String({ description: 'Name of a registered FHIR server; the default server otherwise' })),
+  kinds: t.Optional(t.Array(ConsentKindSchema, { description: 'Per-kind terms for Consents other products write' })),
+  apply: t.Optional(t.Boolean({ description: 'Write the mappings; without it nothing is written (default: false)' })),
+}, { title: 'ConsentPcfMigrationRequest' })
+
+export const ConsentMappingOutcome = t.Union([
+  t.Literal('current'),
+  t.Literal('rewrite'),
+  t.Literal('refused'),
+  t.Literal('unsupported'),
+  t.Literal('ignored'),
+])
+
+export type ConsentMappingOutcome = Static<typeof ConsentMappingOutcome>
+
+export const ConsentPcfMigrationResponse = t.Object({
+  server: t.Object({ name: t.String(), url: t.String() }),
+  apply: t.Boolean(),
+  totals: t.Record(ConsentMappingOutcome, t.Number()),
+  mappings: t.Array(t.Object({
+    reference: t.String(),
+    outcome: ConsentMappingOutcome,
+    changes: t.Array(t.String()),
+    problems: t.Array(t.String()),
+  })),
+  written: t.Array(t.String()),
+  failed: t.Array(t.Object({ reference: t.String(), error: t.String() })),
+}, { title: 'ConsentPcfMigrationResponse' })
 
 const AccessControlMode = t.Union(ConsentMode.anyOf, { description: 'Access control enforcement mode' })
 

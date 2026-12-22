@@ -814,6 +814,24 @@
       "checked": false
     },
     {
+      "name": "CONSENT_PRIVACY_POLICY_URI",
+      "value": "https://proxy-smart.com/fhir/policy/patient-privacy",
+      "info": "The privacy policy patients consent under, written as Consent.policy.uri when the PCF mapper (bun run consent:migrate-pcf) rewrites a grant or custody Consent that names no policy. The consent settings in the admin UI override it per realm.",
+      "example": "https://example-hospital.org/policies/privacy",
+      "range": "url",
+      "link": "docs/environment-variables.md#consent-enforcement",
+      "checked": false
+    },
+    {
+      "name": "CONSENT_SHARE_POLICY_URI",
+      "value": "https://proxy-smart.com/fhir/policy/smart-health-link",
+      "info": "The policy a patient shares under, written as Consent.policy.uri on the Consent that mirrors each SMART Health Link share. Point it at the deployment's sharing or privacy policy. The consent settings in the admin UI override it per realm.",
+      "example": "https://example-hospital.org/policies/record-sharing",
+      "range": "url",
+      "link": "docs/environment-variables.md#consent-enforcement",
+      "checked": false
+    },
+    {
       "name": "IAL_ALLOW_ON_PERSON_LOOKUP_FAILURE",
       "value": false,
       "info": "Allows access when the Person resource for the user cannot be fetched. Leave it false to fail closed. Accepts true or false; any other value stops the backend from starting.",

@@ -1,22 +1,17 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-/**
- * SHL → Consent mirror: the built resource must conform to the
- * MaxHealthShareConsent profile so active SHLs surface correctly in the
- * consent portal.
- */
 import { describe, it, expect } from 'bun:test'
 import { validateMaxHealthShareConsent } from '@proxy-smart/consent-fhir'
-import { MaxHealthConsentCategoryVSConcepts } from '@proxy-smart/consent-fhir/valuesets/ValueSet-MaxHealthConsentCategoryVS'
-import {
-  buildShareConsent,
-  SHL_CONSENT_IDENTIFIER_SYSTEM,
-  SHL_CONSENT_CATEGORY_SYSTEM,
-  SHL_CONSENT_CATEGORY_CODE,
-} from '../src/lib/consent/shl-consent'
+import { buildShareConsent } from '../src/lib/consent/shl-consent'
+import { isShareConsent, shareConsentIssuer, SHL_CONSENT_CATEGORY, SHL_CONSENT_IDENTIFIER_SYSTEM } from '../src/lib/consent/share-consent-terms'
 import { buildShlAccessAuditEvent } from '../src/lib/consent/shl-audit'
 import type { ShlSession } from '../src/lib/shl/session-store'
+import { DEFAULT_SHARE_POLICY_URI } from '../src/lib/consent/types'
+
+const permitOf = (consent: ReturnType<typeof buildShareConsent>) => consent.provision?.provision?.[0]
+const actionCodes = (consent: ReturnType<typeof buildShareConsent>) =>
+  permitOf(consent)?.action?.flatMap((a) => a.coding?.map((c) => c.code) ?? []) ?? []
 
 function makeSession(overrides: Partial<ShlSession> = {}): ShlSession {
   return {
@@ -34,17 +29,11 @@ function makeSession(overrides: Partial<ShlSession> = {}): ShlSession {
 
 describe('buildShareConsent', () => {
   it('records a read-only share as access alone', () => {
-    const consent = buildShareConsent('shl-read', makeSession())
-    const codes = consent.provision?.action?.flatMap((a) => a.coding?.map((c) => c.code) ?? []) ?? []
-    expect(codes).toEqual(['access'])
+    expect(actionCodes(buildShareConsent('shl-read', makeSession()))).toEqual(['access'])
   })
 
   it('records a write-enabled share as access AND collect', () => {
-    // Without the second code an upload-capable link mirrors as a read-only grant,
-    // and the consent portal is where the patient reviews what they gave away.
-    const consent = buildShareConsent('shl-write', makeSession({ writeScope: { dicom: true } }))
-    const codes = consent.provision?.action?.flatMap((a) => a.coding?.map((c) => c.code) ?? []) ?? []
-    expect(codes).toEqual(['access', 'collect'])
+    expect(actionCodes(buildShareConsent('shl-write', makeSession({ writeScope: { dicom: true } })))).toEqual(['access', 'collect'])
   })
 
   it('names the intended recipient while still saying it is a bearer link', () => {
@@ -54,31 +43,59 @@ describe('buildShareConsent', () => {
     expect(display).toContain('holder of the share link')
   })
 
-  it('produces a profile-valid, active, permit Consent tied to the SHL id', async () => {
+  it('produces a profile-valid, active Consent in the PCF shape, tied to the SHL id', async () => {
     const consent = buildShareConsent('shl-abc', makeSession())
 
     expect(consent.resourceType).toBe('Consent')
     expect(consent.status).toBe('active')
-    expect(consent.provision?.type).toBeUndefined()
-    expect(consent.provision?.provision).toEqual([{ type: 'permit' }])
+    expect(consent.provision?.type).toBe('deny')
+    expect(consent.provision?.action).toBeUndefined()
+    expect(consent.provision?.class).toBeUndefined()
+    expect(consent.provision?.provision?.map((rule) => rule.type)).toEqual(['permit'])
     expect(consent.identifier?.[0]).toEqual({ system: SHL_CONSENT_IDENTIFIER_SYSTEM, value: 'shl-abc' })
     expect(consent.patient?.reference).toBe('Patient/patient-123')
     expect(consent.provision?.period?.end).toBeString()
+    expect(consent.policyRule).toBeUndefined()
 
     const { errors } = await validateMaxHealthShareConsent(consent)
     expect(errors).toEqual([])
   })
 
-  it('maps period.end to the SHL expiry', () => {
+  it('passes the share profile for every kind of share', async () => {
+    const sessions = [
+      makeSession({ writeScope: { dicom: true }, studyInstanceUID: '1.2.3' }),
+      makeSession({ shl: { url: 'u', key: 'k' }, recipientName: 'Dr. Müller' }),
+    ]
+    for (const session of sessions) {
+      expect((await validateMaxHealthShareConsent(buildShareConsent('shl-kind', session))).errors).toEqual([])
+    }
+  })
+
+  it('names the deployment organization and the share policy from the existing config', () => {
+    const issuer = shareConsentIssuer()
+    expect(issuer.policyUri).toBe(DEFAULT_SHARE_POLICY_URI)
+    expect(issuer.organization.identifier?.value).toBeString()
+    expect(issuer.organization.display).toBeString()
+    const consent = buildShareConsent('shl-org', makeSession(), { organization: { display: 'Example Clinic' }, policyUri: 'https://example.test/policy' })
+    expect(consent.organization).toEqual([{ display: 'Example Clinic' }])
+    expect(consent.policy).toEqual([{ uri: 'https://example.test/policy' }])
+  })
+
+  it('titles its source with the share label, or as a share when it has none', () => {
+    expect(buildShareConsent('shl-src', makeSession()).sourceAttachment?.title).toBe('Dr. Smith')
+    expect(buildShareConsent('shl-src', makeSession({ shl: { url: 'u', key: 'k' } })).sourceAttachment?.title).toBe('SMART Health Link share')
+  })
+
+  it('maps period.end to the SHL expiry, on the base rule and its permit', () => {
     const expiresAt = Date.parse('2030-01-01T00:00:00.000Z')
     const consent = buildShareConsent('shl-x', makeSession({ expiresAt }))
     expect(consent.provision?.period?.end).toBe(new Date(expiresAt).toISOString())
+    expect(permitOf(consent)?.period?.end).toBe(new Date(expiresAt).toISOString())
   })
 
-  it('scopes provision.class to ImagingStudy for a study-scoped share', () => {
+  it('scopes the permit to ImagingStudy for a study-scoped share', () => {
     const consent = buildShareConsent('shl-study', makeSession({ studyInstanceUID: '1.2.3' }))
-    const codes = consent.provision?.class?.map((c) => c.code)
-    expect(codes).toEqual(['ImagingStudy'])
+    expect(permitOf(consent)?.class?.map((c) => c.code)).toEqual(['ImagingStudy'])
   })
 
   it('omits provision.class for a whole-patient share (no fabricated type list)', () => {
@@ -86,8 +103,7 @@ describe('buildShareConsent', () => {
       'shl-whole',
       makeSession({ shareScope: { excludedTypes: ['Condition'], excludedIds: [], excludedObservationCategories: [] } }),
     )
-    // Empty class = all resources; the SHL proxy scope filter enforces exclusions.
-    expect(consent.provision?.class).toBeUndefined()
+    expect(permitOf(consent)?.class).toBeUndefined()
   })
 
   it('carries no named recipient — actor is the anonymous link-holder grantee', () => {
@@ -109,19 +125,16 @@ describe('buildShareConsent', () => {
     expect(SHL_CONSENT_IDENTIFIER_SYSTEM).toBe('https://maxhealth.tech/fhir/shl-session')
   })
 
-  it('tags the consent as a SMART Health Link share for UI detection', () => {
+  it('tags the consent as a SMART Health Link share under the Proxy Smart category only', () => {
     const consent = buildShareConsent('shl-cat', makeSession())
-    const codes = consent.category?.flatMap((c) => c.coding?.map((x) => x.code) ?? []) ?? []
-    expect(codes).toContain(SHL_CONSENT_CATEGORY_CODE)
+    const codings = consent.category?.flatMap((c) => c.coding ?? []) ?? []
+    expect(codings).toContainEqual(SHL_CONSENT_CATEGORY)
+    expect(codings.filter((c) => c.code === SHL_CONSENT_CATEGORY.code)).toEqual([SHL_CONSENT_CATEGORY])
   })
 })
 
 /** Revocation matches the identifier system exactly, so these hold the wire values to the IG. */
 describe('share consent conforms to the IG terminology', () => {
-  it('sources the category coding from the IG ValueSet', () => {
-    expect(SHL_CONSENT_CATEGORY_SYSTEM).toBe(MaxHealthConsentCategoryVSConcepts[0].system)
-    expect(SHL_CONSENT_CATEGORY_CODE).toBe(MaxHealthConsentCategoryVSConcepts[0].code)
-  })
 
   it('rejects a drifted identifier system', async () => {
     const consent = buildShareConsent('shl-abc', makeSession())
@@ -138,6 +151,20 @@ describe('share consent conforms to the IG terminology', () => {
 
     const { errors } = await validateMaxHealthShareConsent(consent)
     expect(errors.join(' ')).toContain('category:shareMarker')
+  })
+})
+
+describe('the share marker', () => {
+  const marked = (system: string) => ({ category: [{ coding: [{ system, code: SHL_CONSENT_CATEGORY.code }] }] })
+
+  it('is recognised under the Proxy Smart canonical only', () => {
+    expect(isShareConsent(marked(SHL_CONSENT_CATEGORY.system))).toBe(true)
+    expect(isShareConsent(marked('https://maxhealth.tech/fhir/consent-category'))).toBe(false)
+    expect(isShareConsent({ category: [{ coding: [{ system: SHL_CONSENT_CATEGORY.system, code: 'onboarding' }] }] })).toBe(false)
+  })
+
+  it('is recognised by the SHL session identifier alone', () => {
+    expect(isShareConsent({ identifier: [{ system: SHL_CONSENT_IDENTIFIER_SYSTEM, value: 'shl-x' }] })).toBe(true)
   })
 })
 

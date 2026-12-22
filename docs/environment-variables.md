@@ -164,6 +164,8 @@ address, and test harnesses that request many tokens, need a limit with headroom
 | `CONSENT_EXEMPT_RESOURCE_TYPES` | Comma-separated FHIR resource types that never require consent, in addition to CapabilityStatement and metadata. Resource types outside the patient compartment are skipped automatically. When unset: CapabilityStatement and metadata are always exempt; listed types are added to them. | -- |
 | `CONSENT_MODE` | How consent decisions are applied: enforce denies requests without consent, audit-only logs what would be denied, disabled skips checks. Any other value stops the backend from starting. The default is the access posture in backend/src/lib/access-posture.json. | `enforce` |
 | `CONSENT_REQUIRED_RESOURCE_TYPES` | Comma-separated FHIR resource types to restrict consent checks to. When set, only these types are checked and every other type skips consent; leave it empty to check all patient-compartment types. | -- |
+| `CONSENT_PRIVACY_POLICY_URI` | The privacy policy patients consent under, written as Consent.policy.uri when the PCF mapper (bun run consent:migrate-pcf) rewrites a grant or custody Consent that names no policy. The consent settings in the admin UI override it per realm. | `https://proxy-smart.com/fhir/policy/patient-privacy` |
+| `CONSENT_SHARE_POLICY_URI` | The policy a patient shares under, written as Consent.policy.uri on the Consent that mirrors each SMART Health Link share. Point it at the deployment's sharing or privacy policy. The consent settings in the admin UI override it per realm. | `https://proxy-smart.com/fhir/policy/smart-health-link` |
 <!-- /guido:fields -->
 
 ## Identity Assurance Level (IAL)

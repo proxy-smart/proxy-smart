@@ -234,6 +234,12 @@
     },
     {
       "method": "POST",
+      "path": "/admin/consent/migrate-pcf",
+      "tool": "create_admin_consent_migrate-pcf",
+      "summary": "Map Stored Consents to IHE PCF"
+    },
+    {
+      "method": "POST",
       "path": "/admin/consent/webhook",
       "tool": "create_admin_consent_webhook",
       "summary": "Consent Update Webhook"
