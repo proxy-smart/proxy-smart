@@ -1,33 +1,30 @@
 # Organizations
 
-The Organizations page manages Keycloak organizations within your realm. Organizations represent healthcare entities such as hospitals, clinics, or departments, and allow grouping users with shared branding and access policies.
-
-## Accessing
-
-Navigate to **Organizations** in the admin sidebar.
-
-## Organization List
-
-The main view lists every organization with its name, domain, and member count, searchable by name or domain, with edit and delete available inline.
+Keycloak organizations within the realm represent healthcare entities such as hospitals, clinics, or departments, and allow grouping users with shared branding and access policies.
 
 ## Creating an Organization
 
-Click **Add Organization** to create a new organization:
+`POST /admin/organizations/` takes:
 
 | Field | Description |
 |---|---|
-| **Name** | Display name of the organization |
-| **Domains** | Email domains associated with this organization |
-| **Description** | Optional description |
-| **Attributes** | Custom key-value attributes |
+| `name` | Display name, required and unique in the realm |
+| `alias` | URL-friendly alias, derived from the name when left out; it cannot change after creation. Tokens carry it in the `organization` claim |
+| `domains` | Email domains of the organization, each with `name` and `verified` |
+| `description` | Free text |
+| `redirectUrl` | Where a user goes after registration or an invitation |
+| `enabled` | Defaults to `true` |
+| `attributes` | Custom attributes, each a list of strings |
 
-## Editing an Organization
+`PUT /admin/organizations/:orgId` changes the same fields except `alias`.
 
-Clicking an organization opens a dialog with two tabs. **General** edits the same fields as creation: name, domains, description, and attributes. **Branding** sets a logo URL, name, website, and portal details that override the global brand, which is how a sub-organization appears as its own entry in the SMART User-Access Brand Bundle instead of inheriting the parent's identity.
+## Organization Branding
+
+`PUT /admin/organizations/:orgId/branding` sets a logo, name, website and portal details that override the global brand. An organization with branding appears as its own entry in the SMART User-Access Brand Bundle; see [Relationship to Branding](#relationship-to-branding).
 
 ## Member Management
 
-Membership is assignment, not creation: an existing Keycloak user is added to or removed from the organization. Members inherit the organization's branding and any organization-scoped access policies, so moving a user between organizations changes what patient apps display for them.
+`POST /admin/organizations/:orgId/members` adds an existing Keycloak user by `userId`, and the `DELETE` route removes one; neither creates or deletes users. Members inherit the organization's branding and any organization-scoped access policies, so moving a user between organizations changes what patient apps display for them.
 
 ## Several Organizations in One Realm
 
@@ -62,4 +59,4 @@ Organizations do not separate sign-in sessions. See [Sharing a sign-in between a
 
 Organization branding integrates with the SMART 2.2.0 User-Access Brand Bundle. When an organization has custom branding configured, it appears as a separate brand entry in the published bundle, allowing patient apps to display the correct logo and portal link for each sub-organization.
 
-See [Brand Management](branding) for global branding configuration.
+See [Branding](./branding.md) for the global brand.

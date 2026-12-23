@@ -1,6 +1,6 @@
 # Federated JWT Client Authentication
 
-Proxy Smart uses Keycloak's **Federated JWT** (`client-auth-federated`) preview feature to authenticate SMART Backend Services clients. Instead of sharing secrets between the proxy and Keycloak, the proxy validates a client's JWT assertion against the client's registered JWKS, then re-signs it with its own key. Keycloak verifies the proxy's signature via an Identity Provider, creating a trust chain.
+Proxy Smart uses Keycloak's **Federated JWT** (`client-auth-federated`) feature to authenticate SMART Backend Services clients. Instead of sharing secrets between the proxy and Keycloak, the proxy validates a client's JWT assertion against the client's registered JWKS, then re-signs it with its own key. Keycloak verifies the proxy's signature via an Identity Provider, creating a trust chain.
 
 ## Token Flow
 
@@ -33,9 +33,8 @@ Proxy Smart uses Keycloak's **Federated JWT** (`client-auth-federated`) preview 
                                                   │    → federated-jwt authenticator
                                                   │    → matches jwt.credential.issuer
                                                   │      to "proxy-smart-signing" IdP
-                                                  │    → fetches JWKS from IdP
-                                                  │      (http://backend:8445/
-                                                  │       .well-known/jwks.json)
+                                                  │    → fetches the proxy JWKS
+                                                  │      (PROXY_SIGNING_JWKS_URL)
                                                   │    → verifies proxy signature
                                                   │    → matches jwt.credential.sub
                                                   │      to client's clientId
@@ -49,34 +48,34 @@ Proxy Smart uses Keycloak's **Federated JWT** (`client-auth-federated`) preview 
 
 ### Keycloak Feature Flag
 
-`client-auth-federated` is enabled by default since it graduated, so no `--features` entry
-is needed. See [keycloak-features.md](keycloak-features.md) for the flags proxy-smart does set.
+`client-auth-federated` is on by default in Keycloak, so `Dockerfile.keycloak` does not list it
+under `--features`. See [keycloak-features.md](keycloak-features.md) for the flags it does set.
 
 ### Identity Provider ("proxy-smart-signing")
 
-An OIDC Identity Provider is created automatically by `ensureProxySigningIdp()` in `backend/src/init.ts`:
+An OIDC Identity Provider is created, and corrected when its settings drift, by `ensureProxySigningIdp()` in `backend/src/init/federated-jwt.ts`:
 
 | Setting | Value |
 |---------|-------|
 | `alias` | `proxy-smart-signing` |
 | `providerId` | `oidc` |
 | `issuer` | `config.baseUrl` (e.g. `https://beta.proxy-smart.com`) |
-| `jwksUrl` | `http://backend:8445/.well-known/jwks.json` |
+| `jwksUrl` | `PROXY_SIGNING_JWKS_URL`, see below |
 | `useJwksUrl` | `true` |
 | `validateSignature` | `true` |
 | `supportsClientAssertions` | `true` |
 | `hideOnLogin` | `true` |
 
-**Critical:** The `supportsClientAssertions` flag must be `"true"`. Without it, the OIDC IdP won't participate in federated-jwt client authentication, even if signatures and JWKS are configured correctly. This was the root cause of `invalid_client_credentials` errors where everything else looked correct.
+`supportsClientAssertions` must be `"true"`. Without it the IdP takes no part in federated-jwt client authentication, and every assertion fails with `invalid_client_credentials` even when signatures and keys are correct.
 
-The JWKS URL uses the Docker service name (`backend`) so Keycloak can reach it within the container network.
+The JWKS URL is `PROXY_SIGNING_JWKS_URL` when set. Otherwise it is derived as `http://localhost:<PORT>/.well-known/jwks.json` when Keycloak runs on a loopback host, and `http://backend:<PORT>/.well-known/jwks.json` (the compose service name) when it does not. Set the variable wherever Keycloak cannot reach the backend under that name, for example on ECS. A derived loopback URL while Keycloak runs elsewhere is never written; startup logs a warning and keeps the provider as it is.
 
 ### Client Authentication Flow
 
-The built-in "clients" flow does **not** include `federated-jwt` for realms created before the feature was enabled. The backend auto-configures this on startup:
+When the realm's client authentication flow has no `federated-jwt` execution, the backend sets one up on startup. Built-in flows cannot be changed, so it:
 
-1. Copies the built-in "clients" flow → **"clients with federated-jwt"**
-2. Adds the `federated-jwt` execution (set to `ALTERNATIVE`)
+1. Copies the built-in "clients" flow to **"clients with federated-jwt"**
+2. Adds the `federated-jwt` execution and sets it to `ALTERNATIVE`
 3. Binds the new flow as the realm's `clientAuthenticationFlow`
 
 Final flow executions:
@@ -91,27 +90,25 @@ Final flow executions:
 
 ### Client Attributes
 
-Each SMART Backend Services client needs:
+Every `private_key_jwt` client, which includes each SMART Backend Services client, carries:
 
 | Attribute | Value | Purpose |
 |-----------|-------|---------|
 | `clientAuthenticatorType` | `federated-jwt` | Tells KC to use the federated authenticator |
 | `jwt.credential.issuer` | `proxy-smart-signing` | Must match the IdP alias |
 | `jwt.credential.sub` | Client's own `clientId` | KC matches the JWT `sub` claim to this |
-| `jwks.string` | JSON string with client's public keys | Used by the proxy to validate client assertions |
-| `use.jwks.string` | `true` | Enables inline JWKS (vs JWKS URL) |
-| `serviceAccountsEnabled` | `true` | Required for `client_credentials` grant |
+| `jwks.url` with `use.jwks.url=true`, or `jwks.string` with `use.jwks.string=true` | The client's JWKS URL, or its public keys inline | The proxy validates client assertions against these |
+| `serviceAccountsEnabled` | `true` | Required for the `client_credentials` grant |
 
-These are auto-migrated by `ensureProxySigningIdp()` for any client with `use.jwks.string=true`.
+The admin API sets them when it creates or updates a backend service app.
 
 ## Startup Initialization
 
-`ensureProxySigningIdp()` in `backend/src/init.ts` performs these steps on every boot (all idempotent):
+`ensureProxySigningIdp()` runs these steps on every start, each of them idempotent:
 
-1. **Self-assign roles** -- ensures `admin-service` has `manage-identity-providers` role
-2. **Create/update IdP** -- ensures `proxy-smart-signing` exists with correct JWKS URL
-3. **Configure auth flow** -- ensures `federated-jwt` execution exists in the client auth flow
-4. **Migrate clients** -- ensures all JWKS clients use `federated-jwt` with correct attributes
+1. **Role**: gives the admin service account (`KEYCLOAK_ADMIN_CLIENT_ID`) the `manage-identity-providers` role
+2. **IdP**: creates `proxy-smart-signing`, or reconciles the settings above when they drift
+3. **Flow**: makes sure the client authentication flow has the `federated-jwt` execution
 
 ## Troubleshooting
 
@@ -138,7 +135,7 @@ KC found the client via `federated-jwt` but failed to verify the JWT. Possible c
 - `jwt.credential.issuer` doesn't match any IdP alias
 - `jwt.credential.sub` doesn't match the JWT's `sub` claim
 
-### Error: `Invalid token audience` (from proxy, not KC)
+### Error: `Invalid token audience` (from the proxy)
 
 The client's JWT `aud` claim must be one value, and that value must be the `issuer` in `/.well-known/oauth-authorization-server` (RFC 10070) or the token endpoint, `{BASE_URL}/auth/token` (SMART App Launch 2.2). An `aud` naming anything else, or more than one value, is refused.
 
@@ -161,9 +158,9 @@ A status page can check that a client still signs in. It sends the `sign-in-chec
 
 | File | Purpose |
 |------|---------|
-| `Dockerfile.keycloak` | Feature flags baked into KC image |
-| `backend/src/init.ts` | `ensureProxySigningIdp()` -- IdP, flow, and client setup |
-| `backend/src/lib/proxy-signing.ts` | `signProxyAssertion()` -- creates proxy-signed JWTs |
-| `backend/src/routes/auth/backend-services.ts` | `translateClientAssertion()` -- validates client JWT, triggers re-signing |
-| `backend/src/routes/auth/oauth.ts` | Token endpoint -- intercepts `client_assertion`, calls translation |
+| `Dockerfile.keycloak` | Feature flags built into the Keycloak image |
+| `backend/src/init/federated-jwt.ts` | `ensureProxySigningIdp()`: role, IdP and flow setup |
+| `backend/src/lib/proxy-signing.ts` | `signProxyAssertion()`: creates proxy-signed JWTs |
+| `backend/src/routes/auth/backend-services.ts` | `translateClientAssertion()`: validates the client JWT and re-signs it |
+| `backend/src/routes/auth/oauth/token.ts`, `introspection.ts`, `revocation.ts` | Token, introspection and revocation endpoints: translate a `client_assertion` before calling Keycloak |
 | `keycloak/realm-export.json` | Client definitions with `federated-jwt` attributes |

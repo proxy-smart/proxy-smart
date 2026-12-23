@@ -24,7 +24,7 @@ The seven tests omitted on `dev` are the TLS checks, which do not apply to the p
 - [x] `code_challenge_methods_supported` with `S256` and never `plain`, in every discovery document
 - [x] `grant_types_supported`, `response_types_supported`, `token_endpoint_auth_methods_supported` and `token_endpoint_auth_signing_alg_values_supported` list only what works through the proxy: its own supported list (`PROXY_OAUTH_SUPPORT` in `backend/src/lib/oidc-discovery.ts`) intersected with Keycloak's. That is `authorization_code`, `refresh_token`, `client_credentials`, token exchange and `device_code`; response type `code`; `client_secret_basic`, `client_secret_post`, `private_key_jwt` and `none`; and `RS`, `PS` and `ES` 256/384/512, the algorithms the proxy verifies client assertions with. Keycloak's `implicit`, `password`, CIBA, UMA, hybrid response types, `client_secret_jwt`, `tls_client_auth`, `HS*` and `EdDSA` are left out. `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server` advertise the same lists, and the OIDC document filters the introspection and revocation auth methods likewise
 - [x] `scopes_supported` names only scopes that exist as Keycloak client scopes, without Keycloak's plumbing (`web-origins`, `roles`, `acr`, `microprofile-jwt`, `basic`, `service_account`, `resource-indicators`). The advertised SMART scopes, the v2 wildcards such as `patient/*.rs` included, are created in Keycloak at startup (`backend/src/lib/smart-scope-provisioning.ts`), so the spec's example requests do not fail with `invalid_scope`
-- [x] `issuer` (Keycloak's realm issuer) only when `sso-openid-connect` is advertised, as the spec requires; `jwks_uri` is Keycloak's key set. See Issuer identifiers below
+- [x] `issuer` (Keycloak's realm issuer) only when `sso-openid-connect` is advertised, as the spec requires; `jwks_uri` is Keycloak's key set. See [Issuer identifiers](#issuer-identifiers)
 - [x] An unknown FHIR server or a FHIR version the proxy does not serve answers `404` with a JSON error, and an unreachable Keycloak answers `503` with `{"error":"temporarily_unavailable"}`; every answer is `application/json`
 - [x] `end_session_endpoint` (proxy `/auth/logout`) when Keycloak offers one. Without an `id_token_hint`, or with a `post_logout_redirect_uri` the client did not register, the user gets Keycloak's logout confirmation
 - [x] `user_access_brand_bundle` and `user_access_brand_identifier` (SMART 2.2, RECOMMENDED)
@@ -35,12 +35,7 @@ The seven tests omitted on `dev` are the TLS checks, which do not apply to the p
 
 ### Issuer identifiers
 
-Two documents name an issuer, and they name different ones on purpose:
-
-- The RFC 9207 `iss` on every authorization response, and the `issuer` of the proxy's RFC 8414 metadata (`/.well-known/oauth-authorization-server`, `/.well-known/openid-configuration`), is the proxy origin (`BASE_URL`). MCP clients discover the proxy as their authorization server and compare `iss` against that metadata.
-- The `issuer` in `.well-known/smart-configuration` is Keycloak's realm issuer, because it is what the `id_token` carries in `iss`, and a SMART app validates the `id_token` against it and `jwks_uri`.
-
-Unifying them would need the proxy to re-sign Keycloak's `id_token` under its own issuer and keys. It does not, so neither value changes.
+The proxy origin is the issuer of its RFC 8414 metadata and of the RFC 9207 `iss`; Keycloak's realm issuer is the `issuer` in `.well-known/smart-configuration`, since it signs the `id_token`. See [Issuer identifiers](./oauth-authentication.md#issuer-identifiers).
 
 ### Capabilities advertised by default
 
@@ -58,6 +53,7 @@ Unifying them would need the proxy to re-sign Keycloak's `id_token` under its ow
 ### EHR launch
 
 - [x] `POST /auth/launch` mints a signed launch code for an authenticated caller, carrying patient, encounter, fhirUser, intent, `fhirContext`, `need_patient_banner` and `smart_style_url` (`backend/src/routes/auth/oauth/launch.ts`)
+- [x] A patient may name only their own record, and a practitioner only a patient whose Consent lets them read the record with the app being launched, decided as a read of the Patient on the launch's server (`backend/src/lib/launch-authorization.ts`)
 - [x] Every code is bound to a client: `POST /auth/launch` requires `clientId`, a Task launch takes the client of the matched app, and `/auth/authorize` refuses a code bound to no client or to another one (`packages/auth/src/authorize-interceptor.ts`)
 - [x] A code is single use within its TTL: its `jti` is spent by the first authorization request that passes validation, in the store that holds client-assertion `jti`s, so it is shared across nodes through PostgreSQL (`backend/src/lib/cache/jti-replay-cache.ts`)
 - [x] `aud` equals the launch's `iss`: a code minted with an `iss` (optional on `POST /auth/launch`, always set by a Task launch) carries that FHIR base, and an authorization request whose `aud` names another one gets `invalid_target`
@@ -207,7 +203,7 @@ Each deployment declares its mode in its environment rather than inheriting the 
 - [x] One Organization per Keycloak Organization, linked by `partOf`, listing only the endpoints that organization may use
 - [x] Bundle validated against the IG's constraints when built
 
-Choosing a provider from the Brand Bundle ("Connect to my records") is the patient app's job, not the server's. Inside the organization, `useBranding` in `shared-ui` and the AIHR portal read the bundle the server advertises.
+Choosing a provider from the Brand Bundle ("Connect to my records") is left to the patient app. `useBranding` in `shared-ui` reads the bundle the server advertises.
 
 ## Task-based launch (SMART 2.1, experimental)
 

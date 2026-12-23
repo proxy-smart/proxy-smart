@@ -52,6 +52,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **shl**: an upload link stores and files imaging only for the studies it shares or new studies, and an ImagingStudy it files must be of the shared patient
 - **fhir**: an ImagingStudy created, updated or patched through the FHIR proxy, alone or in a batch or transaction, names only studies the caller can already find or new studies no ImagingStudy names yet; a patch may not change `identifier`, and an ImagingStudy body must be JSON. When whether a study is named cannot be checked, the write answers `502`
 
+### 📚 Documentation
+
+- **docs**: the pages are checked against the code: the admin areas are described as the platform provides them under `docs/admin/` (the admin UI's user guide ships with the admin UI), enforcement defaults follow the access posture, pages link the environment variable reference instead of repeating it, and removed routes, settings and history are gone
+
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21
 
 ### 🐛 Bug Fixes

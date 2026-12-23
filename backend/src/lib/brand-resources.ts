@@ -21,7 +21,7 @@ export const PRIMARY_BRAND_ID = 'primary-brand'
 export const ORGANIZATION_BRAND_URL = 'http://hl7.org/fhir/StructureDefinition/organization-brand'
 export const ORGANIZATION_PORTAL_URL = 'http://hl7.org/fhir/StructureDefinition/organization-portal'
 export const ENDPOINT_FHIR_VERSION_URL = 'http://hl7.org/fhir/StructureDefinition/endpoint-fhir-version'
-const DEVELOPER_DOCS_PATH = '/docs/admin-ui/smart-apps'
+const DEVELOPER_DOCS_PATH = '/docs/admin/smart-apps'
 
 export interface BrandServer {
   identifier: string

@@ -1,6 +1,6 @@
 # Launch Context
 
-SMART launch context (the patient, encounter, `fhirUser` and the rest an app receives with its token) is resolved during each authorization, not configured per user. There is no admin API for storing it on a user.
+SMART launch context (the patient, encounter, `fhirUser` and the rest an app receives with its token) is resolved during each authorization. There is no admin API for storing it on a user.
 
 ## Where context comes from
 
