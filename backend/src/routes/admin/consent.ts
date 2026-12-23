@@ -15,10 +15,7 @@ import {
   IalConfigUpdateResponse,
   ConsentCacheInvalidateRequest,
   ConsentCacheInvalidateResponse,
-  ConsentPcfMigrationRequest,
-  ConsentPcfMigrationResponse,
 } from '@/schemas'
-import { migrateServerConsents, migrationServer, migrationTotals, unknownServerMessage } from '@/lib/consent/pcf-migration'
 import { logger } from '@/lib/logger'
 import { getRuntimeConsentConfig, getRuntimeIalConfig, saveConsentConfig, saveIalConfig } from '@/lib/runtime-config'
 import { runtimeSettingsRoutes } from '@/lib/runtime-settings-routes'
@@ -178,44 +175,6 @@ export const consentAdminRoutes = new Elysia({ prefix: '/consent', tags: ['admin
     detail: {
       summary: 'Cleanup Expired Consent Cache Entries',
       description: 'Remove expired entries from the consent cache',
-      tags: ['admin'],
-      security: [{ BearerAuth: [] }]
-    }
-  })
-
-  .post('/migrate-pcf', async ({ set, headers, body }) => {
-    try {
-      await validateAdminToken(requireBearerToken(headers))
-      const server = await migrationServer(body.server)
-      if (!server) {
-        set.status = 404
-        return { error: unknownServerMessage(body.server) }
-      }
-      const apply = body.apply === true
-      const { report } = await migrateServerConsents(server, { kinds: body.kinds, apply })
-      if (report.written.length) await invalidateConsent(null)
-      logger.consent.info('Stored Consents mapped to the PCF shape', { server: server.name, apply, totals: migrationTotals(report), written: report.written.length, failed: report.failed.length })
-      return {
-        server,
-        apply,
-        totals: migrationTotals(report),
-        mappings: report.mappings.map(({ reference, outcome, changes, problems }) => ({ reference, outcome, changes, problems })),
-        written: report.written,
-        failed: report.failed,
-      }
-    } catch (error) {
-      logger.consent.error('Failed to map stored Consents to the PCF shape', { error })
-      return handleAdminError(error, set)
-    }
-  }, {
-    body: ConsentPcfMigrationRequest,
-    response: {
-      200: ConsentPcfMigrationResponse,
-      ...CommonErrorResponses
-    },
-    detail: {
-      summary: 'Map Stored Consents to IHE PCF',
-      description: 'Map every Consent stored on a FHIR server to the IHE PCF shape. A mapping is written only with apply, and only when the mapped Consent decides every request alike and passes its profile; without apply nothing is written.',
       tags: ['admin'],
       security: [{ BearerAuth: [] }]
     }

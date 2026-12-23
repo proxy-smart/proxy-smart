@@ -29,6 +29,33 @@ export interface ExtensionLogger {
   error(message: string, meta?: Record<string, unknown>): void
 }
 
+/** Who a request to an upstream server is made for; absent for the proxy's own lookups. Never carries the caller's token. */
+export interface UpstreamCaller {
+  /** The token's `sub`. */
+  subject: string
+  clientId?: string
+  /** The tenant realm, inside a tenant. */
+  tenant?: string
+  /** The scopes the caller's token was granted. */
+  scopes: string[]
+}
+
+/** A request the backend is about to send to an upstream server, without the caller's Authorization header. */
+export interface UpstreamRequest {
+  url: string
+  method: string
+  headers: Headers
+  body?: Uint8Array<ArrayBuffer>
+  caller?: UpstreamCaller
+}
+
+/** Authenticates the backend's requests to the upstream servers an admin assigned it to (the server's `upstreamAuth` setting). */
+export interface UpstreamAuth {
+  name: string
+  /** The headers to send instead of the request's own; called last, so a signature covers every header and the exact body. */
+  authenticate(request: UpstreamRequest): Promise<Headers>
+}
+
 /** What the backend hands an extension at startup. */
 export interface ProxySmartExtensionApi {
   readonly version: typeof EXTENSION_API_VERSION
@@ -47,6 +74,8 @@ export interface ProxySmartExtensionApi {
   /** Queries the deployment's database; rejects when it has none. */
   query<Row extends Record<string, unknown>>(sql: string, params?: unknown[]): Promise<Row[]>
   readonly logger: ExtensionLogger
+  /** Absent on a backend that predates it. */
+  registerUpstreamAuth?(auth: UpstreamAuth): void
 }
 
 export interface ProxySmartExtension {

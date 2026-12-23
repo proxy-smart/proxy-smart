@@ -38,20 +38,6 @@ retention window. `summary.json` carries the counts and a link back to the run:
 }
 ```
 
-## Why these are not in the repository
-
-They used to be committed to `develop` after each run. Because the Inferno log
-and the Keycloak log are regenerated every time, each run produced a few hundred
-lines of diff, which meant a promotion PR that changed no source at all still
-looked like a real change — [#954][pr954] carried 75 additions and 151 deletions
-of pure log churn.
-
-Publishing them as artifacts also let the compliance workflow drop `contents:
-write` and the app token it needed to push past branch protection.
-
-For the specification-level view of what is covered, see the
-[SMART 2.2.0 Checklist](/SMART_2.2.0_CHECKLIST).
-
 ## Adversarial multi-node suite
 
 Inferno shows that the proxy speaks SMART correctly. The [Adversarial
@@ -212,4 +198,3 @@ genuine is fixed the same way and its rule raised to `FAIL`.
 [dast]: https://github.com/proxy-smart/proxy-smart/actions/workflows/dast.yml
 
 [workflow]: https://github.com/proxy-smart/proxy-smart/actions/workflows/smart-compliance-tests.yml
-[pr954]: https://github.com/proxy-smart/proxy-smart/pull/954

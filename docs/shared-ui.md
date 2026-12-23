@@ -7,14 +7,14 @@
 Apps depend on it under its own name, as `packages/patient-picker` and the admin UI do:
 
 ```json
-"@max-health-inc/shared-ui": "^0.44.0"
+"@max-health-inc/shared-ui": "^0.91.1"
 ```
 
 GitHub Packages needs a token even to read, so `bunfig.toml` maps the `@max-health-inc` scope to it and reads `$GH_PACKAGES_TOKEN` (locally `export GH_PACKAGES_TOKEN=$(gh auth token)`).
 
 ## SmartAppShell
 
-The primary component -- replaces ~60 lines of duplicated auth state rendering in every SMART app.
+The primary component. It renders every SMART sign-in state (loading, callback, sign-in landing, session expired, error) and the authenticated layout, so an app supplies only its content.
 
 ```tsx
 import { SmartAppShell } from "@max-health-inc/shared-ui"
@@ -43,17 +43,21 @@ export default function App() {
 |------|------|-------------|
 | `smartAuth` | `SmartAuthLike` | The SmartAuth instance (from `createSmartAuth`) |
 | `hookOptions` | `Omit<UseSmartAuthOptions, "smartAuth">` | Options passed to `useSmartAuth` (e.g., `ehrLaunch`, `skip`, `onAuthenticated`, `startAuth`) |
-| `header` | `Omit<AppHeaderProps, "authenticated" \| "onSignOut">` | Props for the `AppHeader` (title, icon, maxWidth, children) |
+| `header` | `Omit<AppHeaderProps, "authenticated" \| "onSignOut" \| "onSwitchPatient" \| "userName" \| "accountUrl">` | Props for the `AppHeader` (title, icon, maxWidth, children); the shell supplies the user name and account link |
+| `accountUrl` | `string` | Account management URL the signed-in identity links to (default: `VITE_ACCOUNT_URL`) |
 | `title` | `string` | Title on the unauthenticated landing screen |
 | `description` | `string` | Description on the unauthenticated landing screen |
-| `icon` | `LucideIcon` | Fallback icon when no branding logo is set |
+| `icon` | `LucideIcon \| ComponentType<{ className?: string }>` | Fallback icon when no branding logo is set |
 | `maxWidth` | `string` | Tailwind max-width class (default: `"max-w-5xl"`) |
 | `children` | `ReactNode` | Content rendered when authenticated |
 | `wrapper` | `(children: ReactNode) => ReactNode` | Wrap the entire shell (e.g., `ModalStackProvider`, i18n provider) |
 | `renderLoading` | `(state) => ReactNode` | Override loading/callback state |
 | `renderError` | `(error, retry) => ReactNode` | Override error state |
-| `renderUnauthenticated` | `(login) => ReactNode` | Override unauthenticated state |
+| `renderUnauthenticated` | `(login, pending) => ReactNode` | Override unauthenticated state |
 | `renderSessionExpired` | `(error, login) => ReactNode` | Override session-expired state |
+| `switchPatient` | `boolean` | Offer a Switch Patient button to a practitioner on a standalone launch holding `launch/patient` (default: `false`) |
+| `fullBleed` | `boolean` | Render the signed-in app without the header and padded column |
+| `t` | `TFn` | The app's translate function; strings fall back to the package's own catalogue |
 
 ### Advanced Usage
 
@@ -107,7 +111,6 @@ const onAuthenticated = useCallback(() => setLaunchMode(smartAuth.getLaunchMode(
 | `PageHeader` | Page title with breadcrumb |
 | `FilterToolbar` | Filter bar for lists |
 | `StatCard` | Dashboard statistic cards |
-| `PatientBanner` | FHIR Patient context display |
 | `Toaster` | Toast notifications (sonner) |
 | `ErrorBoundary` | React error boundary |
 | `ScrollArea` | Custom scrollbar |

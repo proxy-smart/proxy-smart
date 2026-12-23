@@ -49,7 +49,7 @@ Proxy Smart sits between your SMART apps and FHIR servers, handling authenticati
 
 ## Quick Start
 
-To try Proxy Smart without installing anything, use the free sandbox or a hosted trial at [developers.maxhealth.tech](https://developers.maxhealth.tech).
+To try Proxy Smart without installing anything, use the free sandbox or a hosted test instance at [developers.maxhealth.tech](https://developers.maxhealth.tech).
 
 To run it yourself:
 
@@ -84,7 +84,7 @@ Then open:
 | Keycloak | http://localhost:8080 |
 | Orthanc (DICOMweb) | http://localhost:8042 |
 
-The dev stack talks to the public test FHIR server `hapi.fhir.org` until you register your own in the admin UI. The admin UI is a separate product from its own repository and not part of this repository or its image, so `/webapp` serves an explanatory page unless a deployment mounts the UI there; the admin API and `/mcp` carry the same surface.
+The dev stack talks to the public test FHIR server `hapi.fhir.org` until you register your own through the admin API or the admin UI. The admin UI is a separate product from its own repository and not part of this repository or its image, so `/webapp` serves an explanatory page unless a deployment mounts the UI there; the admin API and `/mcp` carry the same surface.
 
 ## Features
 
@@ -195,7 +195,7 @@ Request → JWT Validation → Consent + IAL → SMART Scopes → Role-Based Fil
 | **Audience Binding** | Accepts a token only at the FHIR server its `aud` names | **Enforced** |
 | **Consent + IAL** | Enforces the patient's FHIR Consents, read as IHE Privacy Consent on FHIR (PCF) 1.1.0 Intermediate, and the identity assurance level | **Enforced** |
 | **SMART Scope Enforcement** | Checks the token's `scope` claim permits the requested resource type and operation (e.g., `patient/Observation.read` → allow GET on Observation). Supports SMART v1 and v2 scope syntax. | **Enforced** |
-| **Role-Based Filtering** | Confines requests to the patient compartment the token and `fhirUser` allow -- Patients only see their own data, Practitioners only see assigned patients. | **Enforced** |
+| **Role-Based Filtering** | Confines a patient-level grant or a patient user to one patient's compartment. A practitioner's reach is governed by the patient's Consent. | **Enforced** |
 
 Each stage runs in `enforce` (blocks with HTTP 403), `audit-only` (logs what `enforce` would refuse and lets the request through) or `disabled`. The defaults are declared once, in [`backend/src/lib/access-posture.json`](backend/src/lib/access-posture.json), and a probe fails any deployment that enforces less than it declares; see [Access posture](docs/fhir-proxy.md#access-posture). The variables that override them for one deployment, with every other setting the backend reads, are in [Environment Variables](docs/environment-variables.md).
 
@@ -246,8 +246,8 @@ Base memory per Keycloak pod: **1,250 MB** (includes caches for 10,000 sessions)
 </td>
 <td width="50%" valign="top">
 
-### Admin UI
-- [Dashboard](docs/admin-ui/dashboard.md) and the rest of the [admin guides](docs/index.md)
+### Administration
+- [Admin API areas](docs/admin/index.md): apps, users, servers, scopes, identity providers, branding, monitoring
 
 ### SMART on FHIR
 - [SMART 2.2.0 Implementation Status](docs/SMART_2.2.0_CHECKLIST.md)
@@ -316,7 +316,9 @@ See the [implementation checklist](docs/SMART_2.2.0_CHECKLIST.md) for the per-re
 | `main` | Production releases (auto-tagged) |
 | `test` | Beta releases (`-beta` suffix) |
 | `develop` | Alpha releases (`-alpha` suffix) |
-| `dev/*` | Feature branches (no PR required) |
+| `dev/*` | Feature branches, built and tested on every push |
+
+Versions are computed at build time from the commit; see [Version Management](docs/tutorials/version-management.md).
 
 ## Contributing
 

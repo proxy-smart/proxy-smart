@@ -21,22 +21,14 @@ export const holder = { display: 'Dr Example, any holder of the share link' }
 const year: Period = { start: '2026-12-21', end: '2027-12-21' }
 const month: Period = { start: '2026-12-21T22:54:25.511Z', end: '2027-01-21T00:00:00.000Z' }
 
-export interface ShapePair {
+export interface PcfFixture {
   name: string
-  legacy: Consent
   pcf: Consent
 }
 
-export const FIXTURES: readonly ShapePair[] = [
+export const FIXTURES: readonly PcfFixture[] = [
   {
     name: 'consent-app read grant',
-    legacy: consent('grant', {
-      period: year,
-      actor: [actor('PRCP', doctor)],
-      action: [action('access')],
-      class: [resourceClass('Observation'), resourceClass('Condition')],
-      provision: [{ type: 'permit' }],
-    }),
     pcf: consent('grant', {
       type: 'deny',
       actor: [actor('IRCP', doctor)],
@@ -46,13 +38,6 @@ export const FIXTURES: readonly ShapePair[] = [
   },
   {
     name: 'consent-app write grant',
-    legacy: consent('grant-write', {
-      period: { start: '2026-12-21' },
-      actor: [actor('PRCP', doctor)],
-      action: [action('collect')],
-      class: [resourceClass('Observation')],
-      provision: [{ type: 'permit' }],
-    }),
     pcf: consent('grant-write', {
       type: 'deny',
       actor: [actor('IRCP', doctor)],
@@ -62,12 +47,6 @@ export const FIXTURES: readonly ShapePair[] = [
   },
   {
     name: 'typed-root grant',
-    legacy: consent('typed-grant', {
-      type: 'permit',
-      actor: [actor('PRCP', doctor)],
-      action: [action('access'), action('correct')],
-      class: [resourceClass('ImagingStudy')],
-    }),
     pcf: consent('typed-grant', {
       type: 'deny',
       actor: [actor('IRCP', doctor)],
@@ -76,23 +55,14 @@ export const FIXTURES: readonly ShapePair[] = [
   },
   {
     name: 'seeded grant',
-    legacy: consent('seed', { actor: [actor('PRCP', doctor)], action: [action('access')], provision: [{ type: 'permit' }] }),
     pcf: consent('seed', { type: 'deny', actor: [actor('IRCP', doctor)], provision: [{ type: 'permit', action: [action('access')] }] }),
   },
   {
     name: 'whole-record share',
-    legacy: consent('share-whole', { period: month, actor: [actor('IRCP', holder)], action: [action('access')], provision: [{ type: 'permit' }] }),
     pcf: consent('share-whole', { type: 'deny', actor: [actor('IRCP', holder)], period: month, provision: [{ type: 'permit', period: month, action: [action('access')] }] }),
   },
   {
     name: 'study share with uploads',
-    legacy: consent('share-study', {
-      period: month,
-      actor: [actor('IRCP', holder)],
-      action: [action('access'), action('collect')],
-      class: [resourceClass('ImagingStudy')],
-      provision: [{ type: 'permit' }],
-    }),
     pcf: consent('share-study', {
       type: 'deny',
       actor: [actor('IRCP', holder)],
@@ -102,7 +72,6 @@ export const FIXTURES: readonly ShapePair[] = [
   },
   {
     name: 'record custody',
-    legacy: consent('custody', { period: { start: '2026-12-21T10:00:00Z' }, actor: [actor('CST', custodian)], provision: [{ type: 'permit' }] }),
     pcf: consent('custody', {
       type: 'permit',
       period: { start: '2026-12-21T10:00:00Z' },

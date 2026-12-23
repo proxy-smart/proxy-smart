@@ -6,18 +6,12 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { bundleResources } from '../src/lib/fhir-bundle'
 import { isFhirConsent } from '../src/lib/consent/types'
-import { consentRuling, decidingConsent, isPcfProvision, isR4Consent, ruleTreeRuling, strongestRuling, type ConsentRequest } from '../src/lib/consent/provision-rules'
-import { actor, CASES, consent, doctor, FIXTURES, resourceClass, SERVER, type ShapePair } from './helpers/consent-pcf-fixtures'
+import { consentRuling, decidingConsent, isPcfProvision, isR4Consent, type ConsentRequest } from '../src/lib/consent/provision-rules'
+import { actor, CASES, consent, doctor, FIXTURES, resourceClass, SERVER, type PcfFixture } from './helpers/consent-pcf-fixtures'
 
 describe('a consent in the PCF shape', () => {
-  it.each(FIXTURES.map((pair) => [pair.name, pair] as const))('%s decides as the same consent read before PCF', (_name, { legacy, pcf }) => {
-    for (const { request, now } of CASES) {
-      expect({ request, now, ruling: consentRuling(pcf, request, now) }).toEqual({ request, now, ruling: ruleTreeRuling(legacy, request, now) })
-    }
-  })
-
   it('permits through each grant and the custody consent, and through no share', () => {
-    const permits = (pair: ShapePair) => CASES.filter(({ request, now }) => consentRuling(pair.pcf, request, now) === 'permit').length
+    const permits = (pair: PcfFixture) => CASES.filter(({ request, now }) => consentRuling(pair.pcf, request, now) === 'permit').length
     expect(Object.fromEntries(FIXTURES.map((pair) => [pair.name, permits(pair) > 0]))).toEqual({
       'consent-app read grant': true,
       'consent-app write grant': true,
@@ -27,18 +21,6 @@ describe('a consent in the PCF shape', () => {
       'study share with uploads': false,
       'record custody': true,
     })
-  })
-
-  it('decides alike for every pair of consents a patient holds at once', () => {
-    for (const first of FIXTURES) {
-      for (const second of FIXTURES) {
-        for (const { request, now } of CASES) {
-          const before = strongestRuling([ruleTreeRuling(first.legacy, request, now), ruleTreeRuling(second.legacy, request, now)])
-          const pcf = decidingConsent([first.pcf, second.pcf], request, now)?.ruling ?? null
-          expect({ pair: [first.name, second.name], request, now, pcf }).toEqual({ pair: [first.name, second.name], request, now, pcf: before })
-        }
-      }
-    }
   })
 })
 
@@ -53,9 +35,16 @@ describe('the seeded Consents', () => {
 })
 
 describe('a consent not in the PCF shape', () => {
-  it.each(FIXTURES.map((pair) => [pair.name, pair] as const))('%s denies every request while active, so a stored one must be mapped first', (_name, { legacy }) => {
-    for (const { request, now } of CASES) expect(consentRuling(legacy, request, now)).toBe('deny')
-    for (const { request, now } of CASES) expect(consentRuling({ ...legacy, status: 'inactive' }, request, now)).toBeNull()
+  const malformed = [
+    consent('untyped', { actor: [actor('IRCP', doctor)], provision: [{ type: 'permit' }] }),
+    consent('base-class', { type: 'permit', actor: [actor('IRCP', doctor)], class: [resourceClass('Observation')] }),
+    consent('custodian-base', { type: 'permit', actor: [actor('CST', doctor)] }),
+    consent('untyped-exception', { type: 'deny', actor: [actor('IRCP', doctor)], provision: [{ class: [resourceClass('Observation')] }] }),
+  ]
+
+  it.each(malformed.map((stored) => [stored.id, stored] as const))('%s denies every request while active', (_id, stored) => {
+    for (const { request, now } of CASES) expect(consentRuling(stored, request, now)).toBe('deny')
+    for (const { request, now } of CASES) expect(consentRuling({ ...stored, status: 'inactive' }, request, now)).toBeNull()
   })
 })
 

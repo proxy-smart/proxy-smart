@@ -18,6 +18,7 @@ import { parseResourceScope, resolveScopeGrant } from './smart-scope-grants'
 import type { FhirCaller } from './fhir-request-pipeline'
 import { narrowAttribute, withoutStudyFilter } from './dicom-attributes'
 import { inspectStowBody, type InspectedUpload } from './stow-inspection'
+import { studyFiling, type StudyAccess } from './imaging/study-filing'
 
 export type DicomAccessMode = 'enforce' | 'audit-only' | 'disabled'
 
@@ -48,9 +49,6 @@ const MAX_CACHED_DECISIONS = 20_000
 const STUDY_SEARCH_LIMIT = 200
 /** FHIR answers that refuse the caller on the merits; any other non-200 means the lookup itself failed. */
 const REFUSING_STATUSES = new Set([401, 403])
-
-/** `unverifiable`: the lookup failed, so the answer is neither a grant nor a refusal, and is never cached. */
-type StudyAccess = 'readable' | 'unreadable' | 'unverifiable'
 
 const decisions = new Map<string, { access: StudyAccess; expiresAt: number }>()
 const inflight = new Map<string, Promise<StudyAccess>>()
@@ -129,6 +127,13 @@ function accessOf(result: ImagingStudySearch, studyUid: string): StudyAccess {
   return REFUSING_STATUSES.has(result.status) ? 'unreadable' : 'unverifiable'
 }
 
+/** Whether the caller finds this study as an ImagingStudy, asked afresh; an unverifiable answer is never cached. */
+export function findStudy(caller: FhirCaller, studyUid: string, search: DicomAccessDeps['searchImagingStudies']): Promise<StudyAccess> {
+  return search(caller, `identifier=urn:oid:${studyUid}&_count=1`)
+    .then((result) => accessOf(result, studyUid))
+    .catch((): StudyAccess => 'unverifiable')
+}
+
 async function studyAccess(
   caller: Record<string, unknown>,
   authHeader: string,
@@ -143,10 +148,7 @@ async function studyAccess(
   const pending = inflight.get(key)
   if (pending) return pending
 
-  const lookup = deps
-    .searchImagingStudies(callerFor(permission, caller, authHeader), `identifier=urn:oid:${studyUid}&_count=1`)
-    .then((result) => accessOf(result, studyUid))
-    .catch((): StudyAccess => 'unverifiable')
+  const lookup = findStudy(callerFor(permission, caller, authHeader), studyUid, deps.searchImagingStudies)
     .then((access) => {
       if (access === 'unverifiable') return access
       if (decisions.size >= MAX_CACHED_DECISIONS) decisions.clear()
@@ -278,12 +280,10 @@ async function admitStoredStudy(
 ): Promise<DicomAccessDecision> {
   if (!studyUid) return refuse(mode, 'store of a part that is not a readable DICOM instance', {})
   if (pathStudy && studyUid !== pathStudy) return refuse(mode, 'store of an instance of another study than its path names', { studyUid, pathStudy })
-  const access = await studyAccess(caller, authHeader, studyUid, 'search', deps)
-  if (access === 'readable') return { allowed: true }
-  if (access === 'unverifiable') return unverifiable(mode, { studyUid })
-  const filed = await deps.studyFiled(studyUid).catch(() => null)
-  if (filed === null) return unverifiable(mode, { studyUid })
-  return filed ? refuse(mode, 'store of an instance of a study that is not readable', { studyUid }) : { allowed: true }
+  const filing = await studyFiling(await studyAccess(caller, authHeader, studyUid, 'search', deps), () => deps.studyFiled(studyUid))
+  if (filing === 'admitted') return { allowed: true }
+  if (filing === 'unverifiable') return unverifiable(mode, { studyUid })
+  return refuse(mode, 'store of an instance of a study that is not readable', { studyUid })
 }
 
 /** The body of an authorized store, passed on only as far as {@link admitStoredStudy} admits each instance in it. */

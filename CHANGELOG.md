@@ -8,12 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### ⚠️ Breaking Changes
 
+- **packages**: `@proxy-smart/healthlake` is no longer published from this repository; the HealthLake integration ships with the AWS Marketplace editions of Proxy Smart. A HealthLake data store is still registered like any other FHIR server ([AWS HealthLake](docs/healthlake.md))
+- **consent**: the one-off PCF mapper is removed with the last Consents it converted: `POST /admin/consent/migrate-pcf`, `bun run consent:migrate-pcf` and the `privacyPolicyUri` consent setting (`CONSENT_PRIVACY_POLICY_URI`) are gone, and nothing reads the earlier Consent shape or share category any more
 - **admin**: only `proxy-smart-admin` grants admin by default, as a realm role or as a role on the admin UI client; the generic names `admin`, `realm-admin`, `manage-users`, `manage-clients`, `manage-realm` and `realm-management` no longer do. Keycloak's own `realm-management` write roles still count. A deployment that relied on the old names grants `proxy-smart-admin` or lists its roles in `KEYCLOAK_ADMIN_REALM_ROLES` / `KEYCLOAK_ADMIN_CLIENT_ROLES`
 - **fhir-servers**: `PATCH /admin/fhir-servers/:server_id/strict-capabilities` is removed; set `strictCapabilities` through `PATCH /admin/fhir-servers/:server_id/settings`
 - **idps**: the single `organizationId` is removed from identity provider requests and responses; `organizationIds` lists every linked organization
 
 ### ✨ Features
 
+- **fhir-servers**: upstream authentication for upstreams that accept only their own credentials: an extension registers it through `registerUpstreamAuth` (`@proxy-smart/extension-api` 0.2.0), and the new `upstreamAuth` server setting (`PATCH /admin/fhir-servers/:server_id/settings`) assigns it to a FHIR server. Every request to that server, the proxy's own lookups included, then goes through it instead of carrying the caller's token, with the caller's `sub`, client, tenant and granted scopes passed along when the request is made for them. A server whose upstream authentication is not loaded gets no request ([Upstream Authentication](docs/fhir-proxy.md#upstream-authentication))
 - **fhir**: Consent IG 0.8.0 builds on IHE ITI Privacy Consent on FHIR (PCF) 1.1.0: `MaxHealthConsent` derives from PCF Intermediate, a share denies by default and states what its link permits in nested permits, and `ConsentCustodianRoleVS` names the custodian role
 - **consent**: Consents in the PCF shape decide as their earlier shape did; a base deny scoped to its recipients with exceptions beneath it only bounds its own grant, while a nested deny, a base deny without exceptions and an actor-less base deny still overrule any permit
 - **consent**: record custody recognises a custodian named in a nested provision, as PCF requires
@@ -32,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🔧 Maintenance
 
+- **web**: every deployment asks crawlers to stay away: `robots.txt` disallows everything and every response carries `x-robots-tag: noindex, nofollow`, whatever the stage; Proxy Smart's public pages are on proxy-smart.com
 - **release**: release versions are computed at build time from the commit (`scripts/release-version.ts`) and passed to images as `BUILD_VERSION`; the repository keeps only the base version, and no workflow commits versions, changelog entries or merges between branches
 - **release**: promotion pull requests come from the shared `auto-pr.yml`; Alpha Release merges develop → test only at the commit it released
 - **release**: GitHub Release notes are the `CHANGELOG.md` `[Unreleased]` entries added since the previous release, else a summary of the commits
@@ -48,6 +52,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **dicomweb**: STOW-RS needs a grant to create ImagingStudies for every kind of token, and each instance is stored only into the study its path names, a study the caller can find, or a new study no ImagingStudy names yet; parts the proxy cannot read as DICOM instances are refused
 - **dicomweb**: a Consent change clears cached DICOMweb decisions on every node, as it clears cached consent decisions
 - **shl**: an upload link stores and files imaging only for the studies it shares or new studies, and an ImagingStudy it files must be of the shared patient
+- **fhir**: an ImagingStudy created, updated or patched through the FHIR proxy, alone or in a batch or transaction, names only studies the caller can already find or new studies no ImagingStudy names yet; a patch may not change `identifier`, and an ImagingStudy body must be JSON. When whether a study is named cannot be checked, the write answers `502`
+
+### 📚 Documentation
+
+- **docs**: the pages are checked against the code: the admin areas are described as the platform provides them under `docs/admin/` (the admin UI's user guide ships with the admin UI), enforcement defaults follow the access posture, pages link the environment variable reference instead of repeating it, and removed routes, settings and history are gone
 
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21
 

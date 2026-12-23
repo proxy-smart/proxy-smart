@@ -13,6 +13,7 @@ import { getSharedPool, hasDatabaseUrl } from './pg-pool'
 import { currentTenant, runInTenant } from './tenant-context'
 import { forEachTenant, registerTenantResolver } from './tenant-resolver'
 import { isRecord } from './type-guards'
+import { registerUpstreamAuth } from './upstream-auth'
 
 let platformHandler: ((request: Request) => Promise<Response>) | null = null
 const loaded: ProxySmartExtension[] = []
@@ -43,6 +44,7 @@ const api: ProxySmartExtensionApi = {
     warn: (message, meta) => logger.server.warn(message, meta),
     error: (message, meta) => logger.server.error(message, meta),
   },
+  registerUpstreamAuth,
 }
 
 /** /platform/* is served by an extension's platform handler; without one, and on tenant hosts, it does not exist. */

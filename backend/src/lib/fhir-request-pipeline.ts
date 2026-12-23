@@ -41,7 +41,12 @@ import { withProxyDicomEndpoints } from './imaging/endpoints'
 import { getRuntimeDicomServers } from './dicom-server-config'
 import { enforceServerAudience, invalidTokenChallenge } from './fhir-audience-binding'
 import { pageCursorCache, pageCursorOwner, type PageCursorGrant } from './cache/page-cursor-cache'
-import { resolveConsentAppUrl } from './runtime-config'
+import { getRuntimeAccessControlConfig, resolveConsentAppUrl } from './runtime-config'
+import { studyUidsOf } from './dicom-uid'
+import type { DicomAccessDeps, ImagingStudySearch } from './dicomweb-access'
+import { studyFiled } from './imaging/study-filing'
+import { imagingStudyWriteRefusal } from './imaging/imaging-study-writes'
+import { getServiceAccountToken } from './service-account'
 
 /** One upstream FHIR server as the proxy reaches it. */
 export interface FhirTarget {
@@ -128,8 +133,33 @@ async function checkConsent(target: FhirTarget, caller: FhirCaller, req: FhirReq
   })
 }
 
-/** Audience, policy, client server access, consent, tenant, scopes (with includes and constraints) and compartment; the query carries their narrowing. */
+/** {@link authorizeRecordAccess}, then the studies a written ImagingStudy names. */
 export async function authorizeFhirRequest(target: FhirTarget, caller: FhirCaller, req: FhirRequestInput): Promise<FhirAuthorization> {
+  const authorization = await authorizeRecordAccess(target, caller, req)
+  if (!authorization.allowed) return authorization
+  const filing = await imagingStudyWriteRefusal(caller, req, {
+    mode: () => getRuntimeAccessControlConfig().roleBasedFiltering,
+    ...imagingStudyLookups(target),
+  })
+  return filing ? denied(filing.status, { error: filing.error, message: filing.message }) : authorization
+}
+
+/** ImagingStudy searches as the caller through this pipeline, and whether any ImagingStudy names a study, on one server. */
+export function imagingStudyLookups(target: FhirTarget): Pick<DicomAccessDeps, 'searchImagingStudies' | 'studyFiled'> {
+  return {
+    searchImagingStudies: async (caller, query): Promise<ImagingStudySearch> => {
+      const { status, body } = await executeFhirRequest(target, caller, {
+        method: 'GET', resourcePath: 'ImagingStudy', queryString: `?${query}`,
+        headers: new Headers({ authorization: caller.authHeader, accept: 'application/fhir+json' }),
+      })
+      return { status, studyUids: status === 200 ? studyUidsOf(body) : [] }
+    },
+    studyFiled: (studyUid) => studyFiled(target.serverInfo.url, studyUid, { fetch: target.upstreamFetch, token: () => getServiceAccountToken() }),
+  }
+}
+
+/** Audience, policy, client server access, consent, tenant, scopes (with includes and constraints) and compartment; the query carries their narrowing. */
+async function authorizeRecordAccess(target: FhirTarget, caller: FhirCaller, req: FhirRequestInput): Promise<FhirAuthorization> {
   if (req.resourcePath && !isPlainFhirPath(req.resourcePath)) {
     return denied(400, operationOutcome('invalid', 'A FHIR path is made of resource types, ids, _ keywords and $ operations only.'))
   }

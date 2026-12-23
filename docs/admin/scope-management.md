@@ -16,11 +16,11 @@ Scopes follow the SMART v2 pattern:
 | `user/` | Data accessible to the authenticated user |
 | `system/` | Backend service access (no user session) |
 
-Interactions: `read`, `write`, `cruds` (create + read + update + delete + search).
+Interactions are any of `c` (create), `r` (read), `u` (update), `d` (delete) and `s` (search), in that order, such as `rs` or `cruds`. The SMART v1 forms `read`, `write` and `*` are accepted too.
 
-Examples: `patient/Observation.read`, `user/Patient.cruds`, `system/Bundle.read`.
+Examples: `patient/Observation.rs`, `user/Patient.cruds`, `system/Bundle.read`.
 
-## API Endpoints -- Client Scopes
+## Client Scopes
 
 <!-- generated:admin-routes /admin/smart-scopes -->
 | Method | Path | Summary |
@@ -49,7 +49,7 @@ The batch endpoint accepts an array of scope names and creates any that don't al
 }
 ```
 
-## API Endpoints -- Protocol Mappers
+## Protocol Mappers
 
 Protocol mappers ensure that granted scopes appear correctly in access tokens. The scope-mappers endpoints check health and auto-fix missing mappers.
 
@@ -80,16 +80,26 @@ These scopes are typically needed for SMART STU2 compliance:
 | `patient/Observation.read` | Read clinical observations |
 | `user/Patient.read` | Practitioner access to patients |
 
-## Admin UI Sub-Tabs
+## Scope Sets
 
-The **SMART Config** page in the admin UI contains three sub-tabs:
+A scope set is a named, reusable list of scopes to assign to apps.
 
-- **Scopes** -- scope CRUD (documented above)
-- **Launch Context** -- how launch context is resolved during authorization; see [Launch Context](./launch-context.md)
-- **Protocol Mappers** -- diagnostic view showing mapper health + one-click fix via `POST /admin/scope-mappers/fix`
+<!-- generated:admin-routes /admin/scope-sets -->
+| Method | Path | Summary |
+|---|---|---|
+| `GET` | `/admin/scope-sets/` | List scope sets |
+| `POST` | `/admin/scope-sets/` | Create scope set |
+| `GET` | `/admin/scope-sets/:id` | Get scope set by ID |
+| `PUT` | `/admin/scope-sets/:id` | Update scope set |
+| `DELETE` | `/admin/scope-sets/:id` | Delete scope set |
+<!-- /generated:admin-routes -->
+
+## Where scopes are enforced
+
+Consent enforcement, IAL thresholds and the scope, role, audience and tenant enforcement modes are set through `/admin/consent` and `/admin/smart-access-control`; see [Consent & IAL Enforcement](../fhir-proxy.md#_4-consent-ial-enforcement) and [Access posture](../fhir-proxy.md#access-posture). Launch context needs no configuration; see [Launch Context](./launch-context.md).
 
 ## Related
 
-- [SMART Apps](./smart-apps.md) -- assign allowed scopes to app registrations
-- [User Management](./user-management.md) -- users whose tokens carry these scopes
+- [SMART Apps](./smart-apps.md): assign allowed scopes to app registrations
+- [Users and Roles](./users.md): users whose tokens carry these scopes
 

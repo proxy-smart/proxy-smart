@@ -15,13 +15,7 @@ The DICOMweb proxy enables SMART-authorized applications to query and retrieve m
 
 ## Configuration
 
-| Environment Variable | Default | Description |
-|---|---|---|
-| `DICOMWEB_BASE_URL` | -- | DICOMweb root URL (e.g. `http://orthanc:8042/dicom-web`). Enables the proxy when set. |
-| `DICOMWEB_WADO_ROOT` | same as base | Override the WADO-RS root URL |
-| `DICOMWEB_QIDO_ROOT` | same as base | Override the QIDO-RS root URL |
-| `DICOMWEB_UPSTREAM_AUTH` | -- | Authorization header for the upstream PACS (e.g. `Basic dXNlcjpwYXNz`) |
-| `DICOMWEB_TIMEOUT_MS` | `30000` | Upstream request timeout in milliseconds |
+DICOM servers are registered through the admin API (see [FHIR and DICOM Servers](admin/fhir-servers#dicom-servers)); `DICOMWEB_BASE_URL` creates a default one when none is registered. The variables are listed under [DICOMweb Proxy](environment-variables#dicomweb-proxy).
 
 ## Endpoints
 
@@ -58,7 +52,7 @@ Query parameters are passed through to the upstream PACS. Common QIDO-RS query k
 
 ### Multiple DICOM servers
 
-Every DICOM server configured in the admin UI is reachable under its own base, `/dicomweb/servers/{serverId}/...`, with the same QIDO-RS, WADO-RS and STOW-RS paths as above. The unscoped `/dicomweb/*` routes go to the default server.
+Every DICOM server registered through the admin API is reachable under its own base, `/dicomweb/servers/{serverId}/...`, with the same QIDO-RS, WADO-RS and STOW-RS paths as above. The unscoped `/dicomweb/*` routes go to the default server.
 
 Clients discover the servers without a token, the same way `/fhir-servers` works for FHIR:
 
@@ -205,6 +199,8 @@ Constraints on a scope apply to retrieval too. Writing an Endpoint back stores t
 - a study whose ImagingStudy the caller can find, or a new study no ImagingStudy names yet.
 
 The body must be `multipart/related` with one `application/dicom` Part 10 instance per part, in explicit or implicit VR little endian or a transfer syntax that keeps the dataset in explicit VR little endian. Deflated and big endian instances, parts of any other type, and instances the proxy cannot read the way a PACS would are refused. Whether a study is named by any ImagingStudy is looked up with the deployment's service account (`SHL_EXCHANGE_CLIENT_ID`); when that lookup fails, a store into a study the caller cannot find answers 502 and may be retried. The DICOM Patient ID of an instance is not compared with the caller's record: the proxy maps patients to studies through ImagingStudies only.
+
+**ImagingStudy writes.** Since access to a study follows the ImagingStudies that name it, an ImagingStudy written through the FHIR proxy is held to the same rule as a store. A create or update (including a conditional one, or an entry of a batch or transaction) may name, among its DICOM identifiers and any `urn:oid:` identifier value, only studies whose ImagingStudy the caller can find or new studies no ImagingStudy names yet. A patch of an ImagingStudy may not change `identifier` (update the whole resource instead), and an ImagingStudy body must be JSON. The rule follows `ROLE_BASED_FILTERING_MODE`: `audit-only` logs what it would refuse. When the service account lookup fails, the write answers 502 and may be retried.
 
 **Consent changes.** A Consent written through the proxy clears the cached DICOMweb decisions on that node at once and on the other nodes at their next sync, together with the cached consent decisions.
 

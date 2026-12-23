@@ -52,20 +52,17 @@ git checkout -b dev/add-oauth-metrics
 
 ### 4. Push Your Branch
 
+Add a line for each user-visible change under `## [Unreleased]` in `CHANGELOG.md`, in the same commit as the change.
+
 ```bash
-git add .
+git add path/to/changed/files CHANGELOG.md
 git commit -m "Add OAuth metrics dashboard with real-time monitoring"
 git push origin dev/your-feature-name
 ```
 
-### 5. Automated Pipeline
+### 5. Open a Pull Request
 
-Our CI/CD pipeline will automatically:
-
-- ✅ Run tests and quality checks
-- 📝 Generate a commit summary comment
-- 📋 Include your changes in the changelog
-- 🔄 Handle the PR creation
+Every push to a `dev/*` branch runs Build & Test (`build-and-test.yml`): type checks, lint, the generated-docs check and the test suites. Open a pull request into `develop` once it passes; the pull request runs the same checks. From `develop` the release flow in [Version Management](docs/tutorials/version-management.md) takes over.
 
 ### 6. Include CLA Agreement
 
@@ -77,7 +74,7 @@ Signed-off-by: Your Name <your.email@example.com>
 I agree to the Contributor License Agreement as outlined in CONTRIBUTING.md
 ```
 
-## � Branch Naming Convention
+## Branch Naming Convention
 
 Use the `dev/*` prefix for all development branches:
 
@@ -87,8 +84,8 @@ dev/bug-fix               # ✅ Good
 dev/oauth-improvements    # ✅ Good
 dev/ui-dashboard-update   # ✅ Good
 
-feature/something         # ❌ Won't trigger pipeline
-fix/bug                   # ❌ Won't trigger pipeline
+feature/something         # ❌ No checks until a pull request is opened
+fix/bug                   # ❌ No checks until a pull request is opened
 develop                   # ❌ Protected branch
 main                      # ❌ Protected branch
 ```

@@ -168,13 +168,9 @@ export interface ConsentConfig {
   appClientId: string | null
   /** Consent.policy.uri of the Consent mirroring a SMART Health Link share */
   sharePolicyUri: string
-  /** Consent.policy.uri of a grant or custody Consent that names no policy, as the PCF mapper fills it in */
-  privacyPolicyUri: string
 }
 
 export const DEFAULT_SHARE_POLICY_URI = 'https://proxy-smart.com/fhir/policy/smart-health-link'
-
-export const DEFAULT_PRIVACY_POLICY_URI = 'https://proxy-smart.com/fhir/policy/patient-privacy'
 
 /** NIST SP 800-63-3 IAL, as carried in FHIR Person.link.assurance. */
 export const IDENTITY_ASSURANCE_LEVELS = ['level1', 'level2', 'level3', 'level4'] as const

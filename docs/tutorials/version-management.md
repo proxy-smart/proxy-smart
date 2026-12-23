@@ -25,7 +25,7 @@ bun scripts/release-version.ts alpha        # HEAD
 bun scripts/release-version.ts RELEASE main # another ref
 ```
 
-- **Base**: the latest production release (`v*-RELEASE.*` tag) with its patch bumped, unless `package.json` was set ahead of it. After `0.9.23` is released, the next builds are `0.9.24`.
+- **Base**: the latest production release (`v*-RELEASE.*` tag) with its patch bumped, unless `package.json` was set ahead of it. After `0.10.0` is released, the next builds are `0.10.1`.
 - **Build number**: the commit time in UTC, `YYYYMMDDHHmm`, so re-running a build of the same commit gives the same version.
 - **sha9**: the first nine characters of the commit the version is built from.
 - A commit that already carries a tag of the stage keeps that version.
@@ -46,9 +46,9 @@ Re-running the newest release is safe: it computes the same version and finishes
 Patch releases need no bump. For a minor or major release, change the base in one commit on `develop`:
 
 ```bash
-bun run version:bump:minor   # 0.9.23 -> 0.10.0
-bun run version:bump:major   # 0.9.23 -> 1.0.0
-bun run version:set 0.10.0   # a specific base
+bun run version:bump:minor   # 0.10.0 -> 0.11.0
+bun run version:bump:major   # 0.10.0 -> 1.0.0
+bun run version:set 0.11.0   # a specific base
 bun run version:check        # every lockstep manifest agrees
 ```
 

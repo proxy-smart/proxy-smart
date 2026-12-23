@@ -19,16 +19,16 @@ features:
   - title: SMART App Launch 2.2.0
     details: OAuth 2.0 with PKCE, JWT validation, scope enforcement and refresh tokens, verified against Inferno.
   - title: Administered, not configured
-    details: Apps, users, servers, scopes, and identity providers are managed through a React admin UI backed by Keycloak.
+    details: Apps, users, servers, scopes and identity providers are managed at runtime through the admin API, backed by Keycloak.
   - title: Readable by agents
-    details: The same admin surface is exposed over MCP at /mcp, so an AI client can operate the platform through the tools the UI uses.
+    details: The admin API is exposed over MCP at /mcp, so an AI client can operate the platform with the same routes.
 ---
 
 # Proxy Smart
 
 Proxy Smart sits between SMART on FHIR applications and the FHIR servers that hold the records. It terminates the OAuth flow, validates and narrows scopes, enforces the patient's consent, read as [IHE Privacy Consent on FHIR (PCF)](https://profiles.ihe.net/ITI/PCF/) Intermediate, and forwards what survives. Clinical data is never stored on the way through, which keeps the proxy out of the compliance surface that holding records would create.
 
-Around that core sit an admin dashboard for the platform itself, a patient picker for standalone launches, an App Store for the SMART apps a deployment registers, and an MCP endpoint that exposes the admin API to AI clients.
+Around that core sit an [admin API](./admin/) for the platform itself, a patient picker for standalone launches, an App Store for the SMART apps a deployment registers, and an MCP endpoint that exposes the admin API to AI clients.
 
 ## Where it sits
 
@@ -49,20 +49,15 @@ Around that core sit an admin dashboard for the platform itself, a patient picke
      └─────────┘ └─────────┘ └──────────┘
 ```
 
-Keycloak is the identity provider; the proxy never issues its own tokens. FHIR servers and DICOMweb endpoints are registered at runtime through the admin UI rather than baked into configuration.
+Keycloak is the identity provider; the proxy never issues its own tokens. FHIR servers and DICOMweb endpoints are registered at runtime through the admin API rather than baked into configuration.
 
 ## Apps
 
-Every image ships two apps:
+The image ships the [Patient Picker](./apps/patient-picker.md) at `/patient-picker`, built from `packages/patient-picker/`, where the user chooses the patient or encounter during a standalone SMART launch.
 
-| App | Path | Source | Purpose |
-|-----|------|--------|---------|
-| [Admin UI](./apps/admin-ui.md) | `/webapp` | [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) (private) | Platform administration dashboard |
-| [Patient Picker](./apps/patient-picker.md) | `/patient-picker` | `packages/patient-picker/` | Patient selection during standalone SMART launch |
+The admin UI is a separate product from [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) with its own user guide; a deployment that mounts its build serves it at `/webapp` (see [Apps in the image](./deployment.md#apps-in-the-image)). A deployment without it still works: every [admin area](./admin/) is reachable over the API and, since each admin route is derived into an MCP tool, over `/mcp` as well.
 
-The admin UI is a separate product from its own repository; a deployment that mounts its build serves it at `/webapp`. A deployment without it still works: every admin surface is reachable over the API and, since each admin route is derived into an MCP tool, over `/mcp` as well.
-
-The App Store at `/apps` starts empty. SMART apps are registered through the admin API or the admin UI and run wherever their vendor hosts them.
+The App Store at `/apps` starts empty. SMART apps are registered through the [admin API](./admin/smart-apps.md) and run wherever their vendor hosts them.
 
 ### Compatible apps
 
@@ -70,7 +65,7 @@ Max Health builds SMART apps that run on Proxy Smart: [Patient Portal](https://p
 
 ## Where to start
 
-If you are deploying the platform, read [Deployment](./deployment.md) and then [Environment Variables](./environment-variables.md). If you are integrating an app against it, [OAuth & Authentication](./oauth-authentication.md) and the [FHIR Proxy](./fhir-proxy.md) describe the two surfaces you will talk to. If you are assessing spec conformance, the [SMART 2.2.0 Checklist](./SMART_2.2.0_CHECKLIST.md) tracks implementation status and [Compliance Reports](./compliance-reports.md) publishes the Inferno results from each environment.
+If you are deploying the platform, read [Deployment](./deployment.md), then [Environment Variables](./environment-variables.md) and [Administration](./admin/). If you are integrating an app against it, [OAuth & Authentication](./oauth-authentication.md) and the [FHIR Proxy](./fhir-proxy.md) describe the two surfaces you will talk to. If you are assessing spec conformance, the [SMART 2.2.0 Checklist](./SMART_2.2.0_CHECKLIST.md) tracks implementation status and [Compliance Reports](./compliance-reports.md) publishes the Inferno results from each environment.
 
 Everything else is in the sidebar.
 

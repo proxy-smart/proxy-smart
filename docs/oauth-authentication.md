@@ -25,11 +25,12 @@ SMART App  ──►  /proxy-smart/…   ──►  FHIR Server (with validated 
 | `GET /auth/.well-known/openid-configuration` | Keycloak's OIDC discovery metadata, rewritten to the proxy's endpoints |
 | `GET /auth/.well-known/oauth-authorization-server` | OAuth 2.0 AS Metadata (RFC 8414) |
 | `GET /{name}/{server}/{version}/.well-known/smart-configuration` | SMART configuration per FHIR server; `404` JSON for an unknown server or version, `503` JSON while Keycloak is unreachable |
-
-Every discovery document advertises only what works through the proxy: the proxy's supported list (`PROXY_OAUTH_SUPPORT` in `backend/src/lib/oidc-discovery.ts`) intersected with what Keycloak declares. Grants are `authorization_code`, `refresh_token`, `client_credentials`, token exchange and `device_code`; the response type is `code`; client authentication is `client_secret_basic`, `client_secret_post`, `private_key_jwt` or `none`; client assertions may be signed `RS`, `PS` or `ES` 256/384/512, which the proxy verifies itself. `scopes_supported` lists the Keycloak client scopes a client can request, without Keycloak's internal ones. The SMART scopes the proxy advertises, including the v2 wildcards such as `patient/*.rs`, are created in Keycloak at startup.
 | `GET /auth/config` | Returns Keycloak connectivity status and realm info |
 | `GET /.well-known/oauth-protected-resource` | RFC 9728 Protected Resource Metadata for MCP clients |
 | `GET /.well-known/jwks.json` | JSON Web Key Set for token verification |
+
+
+Every discovery document advertises only what works through the proxy: the proxy's supported list (`PROXY_OAUTH_SUPPORT` in `backend/src/lib/oidc-discovery.ts`) intersected with what Keycloak declares. Grants are `authorization_code`, `refresh_token`, `client_credentials`, token exchange and `device_code`; the response type is `code`; client authentication is `client_secret_basic`, `client_secret_post`, `private_key_jwt` or `none`; client assertions may be signed `RS`, `PS` or `ES` 256/384/512, which the proxy verifies itself. `scopes_supported` lists the Keycloak client scopes a client can request, without Keycloak's internal ones. The SMART scopes the proxy advertises, including the v2 wildcards such as `patient/*.rs`, are created in Keycloak at startup.
 
 ### Authorization Flow
 
@@ -38,7 +39,7 @@ Every discovery document advertises only what works through the proxy: the proxy
 | `GET /auth/authorize` | Redirects to Keycloak's authorization endpoint |
 | `POST /auth/authorize` | The same, with the parameters as an `application/x-www-form-urlencoded` body (SMART `authorize-post`); answers with a 303 |
 | `GET /auth/logout` | Ends the Keycloak session, then redirects to `post_logout_redirect_uri` when the client registered it. Without a usable `id_token_hint` Keycloak asks the user to confirm |
-| `GET /auth/signed-out` | Where a brokered identity provider returns the browser after its own sign-out (see `browserSignOut` in [Identity Providers](admin-ui/identity-providers)); continues to the app's post-logout address |
+| `GET /auth/signed-out` | Where a brokered identity provider returns the browser after its own sign-out (see `browserSignOut` in [Identity Providers](admin/identity-providers)); continues to the app's post-logout address |
 | `GET /auth/identity-providers` | Public list of the identity providers shown as sign-in buttons (enabled, not hidden on the login page); alias, type and label only |
 
 ### Launch
@@ -86,7 +87,7 @@ A registration gets the requested scopes that the registration settings' allowed
    |---|---|
    | `invalid_request` | PKCE missing or not `S256`; `aud` missing on a SMART request; a `launch` value that is invalid, expired, already used, bound to no client or to another client |
    | `invalid_target` | `aud` names no resource this proxy serves, or not the `iss` of the launch |
-   | `access_denied` | No patient can be established for a request that needs one (see below), or a picker submission the session never offered. For an account linked to no FHIR record, `error_uri` points at the patient onboarding page when one is set (Identity Assurance settings in the admin UI, defaulting to `PATIENT_ONBOARDING_URL`) |
+   | `access_denied` | No patient can be established for a request that needs one (see below), or a picker submission the session never offered. For an account linked to no FHIR record, `error_uri` points at the patient onboarding page when one is set (the IAL setting `onboardingUrl` under `/admin/consent/ial`, defaulting to `PATIENT_ONBOARDING_URL`) |
    | `interaction_required` | A patient has to be chosen but the request carried `prompt=none` |
 
    A `redirect_uri` that is not registered gets a plain `400` with the same `error`, since an unverified address is never redirected to. An app that was refused `access_denied` because the wrong account was signed in can start again with `prompt=login`, which the proxy passes to Keycloak.
@@ -178,15 +179,15 @@ Keycloak records the revocation, so introspection reports the token inactive fro
 
 Apps in one realm share Keycloak's single sign-on session: a user signed in to one app enters the next without being asked again. To keep apps apart without a second realm:
 
-- **Restrict who may use an app.** `allowedFhirUserTypes` and `requiredRoles` on a [SMART app](admin-ui/smart-apps) refuse every other account, whether or not it is already signed in. This is the control to rely on.
+- **Restrict who may use an app.** `allowedFhirUserTypes` and `requiredRoles` on a [SMART app](admin/smart-apps) refuse every other account, whether or not it is already signed in. This is the control to rely on.
 - **Ask for the sign-in again.** An app that sends `prompt=login` on its authorization request gets a fresh sign-in, for example to switch accounts.
 - **Use separate browser profiles** for two accounts side by side, such as an administrator and a clinician on one computer.
 
-Several organizations also fit in one realm: see [Organizations](admin-ui/organizations#several-organizations-in-one-realm).
+Several organizations also fit in one realm: see [Organizations](admin/organizations#several-organizations-in-one-realm).
 
 ### UserInfo
 
-`GET /auth/userinfo` returns the OpenID Connect UserInfo claims of the bearer token: `sub`, `given_name`, `family_name`, `preferred_username`, `email` and `fhirUser`. The admin UI's profile fields come with them: `id` (the same as `sub`), `name` as `[{ text }]`, `username`, `firstName`, `lastName` and the realm `roles`.
+`GET /auth/userinfo` returns the OpenID Connect UserInfo claims of the bearer token: `sub`, `given_name`, `family_name`, `preferred_username`, `email` and `fhirUser`. Profile fields for the admin API's clients come with them: `id` (the same as `sub`), `name` as `[{ text }]`, `username`, `firstName`, `lastName` and the realm `roles`.
 
 The proxy asks Keycloak, as its own introspection client, whether the token is still active. A token whose session ended, for example because the user signed out in another app, gets `401` with `error="invalid_token"`, so an app can recheck a session here. When Keycloak cannot be asked, the answer is `503`, which says nothing about the session.
 
@@ -196,12 +197,4 @@ If Keycloak is unreachable when a user tries to authenticate, the proxy returns 
 
 ## Environment Variables
 
-| Variable | Description | Default |
-|---|---|---|
-| `KEYCLOAK_BASE_URL` | Internal Keycloak URL | -- |
-| `KEYCLOAK_PUBLIC_URL` | Browser-facing Keycloak URL (if different from internal) | derives from `KEYCLOAK_BASE_URL` |
-| `KEYCLOAK_REALM` | Keycloak realm name | -- |
-| `KEYCLOAK_ADMIN_CLIENT_ID` | Service account client ID for admin API calls | -- |
-| `KEYCLOAK_ADMIN_CLIENT_SECRET` | Service account client secret | -- |
-| `KEYCLOAK_DOMAIN` | Domain override for public URL generation | -- |
-| `SMART_INTROSPECTION_SCOPE` | Scope a SMART bearer token needs to call `/auth/introspect` | `token-introspection` |
+The Keycloak connection is configured under [Keycloak](environment-variables#keycloak), and token, JWKS and launch settings under [SMART Configuration](environment-variables#smart-configuration).

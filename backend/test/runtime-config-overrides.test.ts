@@ -15,7 +15,7 @@ import {
   saveIalConfig,
 } from '../src/lib/runtime-config'
 import { BASE_TEST_ENV, useTestEnv } from './helpers/test-env'
-import { DEFAULT_PRIVACY_POLICY_URI, DEFAULT_SHARE_POLICY_URI } from '../src/lib/consent/types'
+import { DEFAULT_SHARE_POLICY_URI } from '../src/lib/consent/types'
 
 function fakeRealmAdmin(attributes: Record<string, string>) {
   const realm = { attributes: { ...attributes } }
@@ -78,7 +78,6 @@ describe('the consent app as a SMART app', () => {
 
 describe.each([
   ['sharePolicyUri', 'share_policy_uri', DEFAULT_SHARE_POLICY_URI],
-  ['privacyPolicyUri', 'privacy_policy_uri', DEFAULT_PRIVACY_POLICY_URI],
 ] as const)('the %s consent setting', (key, attribute, fallback) => {
   useTestEnv()
 
