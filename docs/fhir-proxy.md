@@ -397,7 +397,7 @@ Upstream bodies, binary ones included, stream through unchanged in both cases.
 
 ## Upstream Authentication
 
-By default the proxy forwards the caller's access token to the upstream server. Some upstreams accept only their own credentials instead. An extension (see [`@proxy-smart/extension-api`](packages)) can register an upstream authentication for those, and an admin assigns it to a FHIR server through the server's `upstreamAuth` setting (see [FHIR Servers](admin-ui/fhir-servers#server-settings)).
+By default the proxy forwards the caller's access token to the upstream server. Some upstreams accept only their own credentials instead. An extension (see [`@proxy-smart/extension-api`](packages)) can register an upstream authentication for those, and an admin assigns it to a FHIR server through the server's `upstreamAuth` setting (see [FHIR Servers](admin/fhir-servers#server-settings)).
 
 For a server with `upstreamAuth` set:
 
