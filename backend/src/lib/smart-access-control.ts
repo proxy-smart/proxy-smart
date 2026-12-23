@@ -15,6 +15,7 @@ import { resolveFhirUserForClient } from './consent/person-resolver'
 import { resolveScopeGrant, resolveScopeOperation, scopedResourceType, type ScopeConstraint } from './smart-scope-grants'
 import { confinePatientWrite, isCompartmentWrite, type WriteRequest } from './patient-compartment/write-confinement'
 import { confinePatientRead } from './patient-compartment/read-confinement'
+import type { AnswerConfinement } from './patient-compartment/answer-confinement'
 import type { UpstreamFetch } from './upstream-fetch'
 import { optionalString } from './type-guards'
 import { operationReadRefusal } from './operation-scopes'
@@ -52,6 +53,7 @@ export interface AccessControlResult {
   modifiedQueryString?: string
   /** Set when only SMART 2.0 constrained scopes grant the request; see enforceScopeConstraints */
   scopeConstraints?: ScopeConstraint[]
+  confined?: AnswerConfinement
 }
 
 // ── SMART Scope Enforcement ──────────────────────────────────────────────────
@@ -122,11 +124,11 @@ export async function enforceRoleBasedFiltering(
   const isWrite = isCompartmentWrite(ctx.method, ctx.resourcePath)
   const confine = (compartment: string) => isWrite
     ? confinePatientWrite(ctx, queryString, write, compartment, isEnforce)
-    : confinePatientRead(ctx, queryString, compartment, { narrow: isEnforce, refuse: isEnforce })
+    : confinePatientRead(ctx, queryString, compartment, { narrow: isEnforce, refuse: isEnforce }, write.body)
   // A patient user's searches were narrowed before patient grants were confined; audit-only keeps that.
   const confineUser = (compartment: string) => isWrite
     ? confinePatientWrite(ctx, queryString, write, compartment, isEnforce)
-    : confinePatientRead(ctx, queryString, compartment, { narrow: true, refuse: isEnforce })
+    : confinePatientRead(ctx, queryString, compartment, { narrow: true, refuse: isEnforce }, write.body)
 
   // ── 1. Patient-compartment grants: SMART scopes them to the launch patient, whoever the user is ─
   const grantedScopes = parseTokenScopes(ctx.tokenPayload)

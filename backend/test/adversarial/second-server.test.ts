@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { beforeAll, describe, expect, it } from 'bun:test'
-import { errorCode, fhir, publicFhirBase, resourcesNaming, userToken } from './client'
-import { PATIENT_A, PRACTITIONER, SECOND_FHIR_SERVER, requireStack, seeded, stackEnv } from './fixtures'
+import { errorCode, fhir, publicFhirBase, resourcesNaming, secondFhirBase, userToken } from './client'
+import { PATIENT_A, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
@@ -11,7 +11,7 @@ const A = PATIENT_A.patientId
 describe.skipIf(!live)('a second FHIR server behind the same proxy', () => {
   const env = () => requireStack(live)
   const firstBase = () => publicFhirBase(env())
-  const secondBase = () => firstBase().replace(/\/[^/]+\/R4$/, `/${SECOND_FHIR_SERVER}/R4`)
+  const secondBase = () => secondFhirBase(env())
   const tokens = { first: '', second: '', doctorFirst: '', doctorSecond: '' }
 
   beforeAll(async () => {

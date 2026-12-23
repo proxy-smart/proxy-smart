@@ -5,16 +5,17 @@ import { join } from 'path'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import { isRecord } from '@proxy-smart/guards'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from '../helpers/realm-exports'
-import { ORTHANC_USER, PATIENT_B, REPO_ROOT, STUDY_B, TENANT, TENANT_ONLY_USER, seedBundle, seededStudyUid } from './fixtures'
+import { LINKED_A, LINKED_B, ORTHANC_USER, PATIENT_B, REPO_ROOT, STUDY_B, TENANT, TENANT_ONLY_USER, UNLINKED_DEVICE, seedBundle, seededStudyUid } from './fixtures'
 
 export const orthancAuthorization = (): string => `Basic ${Buffer.from(`${ORTHANC_USER.username}:${ORTHANC_USER.password}`).toString('base64')}`
 
-/** The seed without its Consents, so nothing a patient agreed to on the first server exists on the second. */
+/** The seed without its Consents and with the linked records, so nothing a patient agreed to on the first server exists on the second. */
 export async function seedSecondFhir(baseUrl: string): Promise<void> {
   const bundle = seedBundle()
-  const entry = (Array.isArray(bundle.entry) ? bundle.entry : [])
-    .filter((item) => !(isRecord(item) && isRecord(item.resource) && item.resource.resourceType === 'Consent'))
-  const res = await fetch(baseUrl, { method: 'POST', headers: { 'content-type': 'application/fhir+json' }, body: JSON.stringify({ ...bundle, entry }) })
+  const seeded: unknown[] = Array.isArray(bundle.entry) ? bundle.entry : []
+  const entry = seeded.filter((item) => !(isRecord(item) && isRecord(item.resource) && item.resource.resourceType === 'Consent'))
+  const linked = [LINKED_A, ...LINKED_B, UNLINKED_DEVICE].map((resource) => ({ resource, request: { method: 'PUT', url: `${resource.resourceType}/${resource.id}` } }))
+  const res = await fetch(baseUrl, { method: 'POST', headers: { 'content-type': 'application/fhir+json' }, body: JSON.stringify({ ...bundle, entry: [...entry, ...linked] }) })
   if (!res.ok) throw new Error(`seeding the second FHIR server answered ${res.status}: ${(await res.text()).slice(0, 500)}`)
 }
 
