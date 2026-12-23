@@ -59,7 +59,7 @@ mockFhirServerStore({
 const { fhirRoutes } = await import('../src/routes/fhir')
 const { dicomAccessDeps } = await import('../src/routes/dicomweb-access-deps')
 const { authorizeDicomRead, clearDicomAccessCache } = await import('../src/lib/dicomweb-access')
-const { createFhirTarget, executeFhirRequest } = await import('../src/lib/fhir-request-pipeline')
+const { authorizeFhirRequest, createFhirTarget, executeFhirRequest } = await import('../src/lib/fhir-request-pipeline')
 const { smartConfigService } = await import('../src/lib/smart-config')
 const { config } = await import('../src/config')
 
@@ -107,5 +107,14 @@ describe('SMART Imaging Access', () => {
     expect(await retrieve('patient/ImagingStudy.r')).toEqual({ allowed: true })
     expect(await retrieve('patient/ImagingStudy.r', '9.9.9')).toMatchObject({ allowed: false, status: 403 })
     expect(await retrieve('patient/ImagingStudy.s')).toMatchObject({ allowed: false, status: 403 })
+  })
+
+  it.serial('files an ImagingStudy naming a study the caller finds, and fails closed when filing cannot be checked', async () => {
+    const file = (uid: string) => authorizeFhirRequest(createFhirTarget(SERVERS[0], 'imaging', 'R4'), { tokenPayload: caller('patient/ImagingStudy.crs'), authHeader: 'Bearer t' }, {
+      method: 'POST', resourcePath: 'ImagingStudy', queryString: '', headers: new Headers({ 'content-type': 'application/fhir+json' }),
+      body: JSON.stringify({ ...study, id: undefined, identifier: [{ system: 'urn:dicom:uid', value: `urn:oid:${uid}` }] }),
+    })
+    expect(await file(STUDY)).toMatchObject({ allowed: true })
+    expect(await file('9.9.9')).toMatchObject({ allowed: false, status: 502 })
   })
 })

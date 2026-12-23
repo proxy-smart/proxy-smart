@@ -291,6 +291,10 @@ R4 leaves `Binary` out of the CompartmentDefinition and says instead that access
 
 A read by id fetches the stored Binary as JSON (`Binary?_id={id}`) and checks its `securityContext`, so the bytes can still be requested with `Accept: <contentType>`. A patch may not touch `securityContext`.
 
+#### ImagingStudy
+
+For every caller, practitioners and backend services included, an ImagingStudy that is created, updated or patched names only studies the caller can already find as ImagingStudies, or new studies no ImagingStudy names yet, because DICOMweb access follows those ImagingStudies. See [ImagingStudy writes](dicomweb-proxy.md#access-rules).
+
 #### Modes
 
 `enforce` applies everything above. `audit-only` evaluates the same decisions for a `patient/` grant and for a patient user alike, upstream ownership checks included, and changes nothing: a search it would narrow goes upstream as sent (logged as `Patient-compartment narrowing not applied (audit-only)` with the query `enforce` would send), and a read or write it would refuse is admitted (logged as `Read outside the patient compartment` or `Write outside the patient compartment` with `wouldDeny: true`). `disabled` checks nothing. The default is `audit-only`, so a deployment that relies on the compartment, for patient users as much as for `patient/` grants, sets `enforce`.

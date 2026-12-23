@@ -285,4 +285,49 @@ describe.skipIf(!live)('DICOMweb proxy', () => {
       expect((await dicom(node, tokens.aWriter, '/studies', { method: 'POST', raw: STOW_BODY, headers: { 'content-type': STOW_TYPE } })).status).toBe(403)
     }
   })
+
+  it.serial('refuses Patient A an ImagingStudy naming Patient B\'s study, by create, update, patch or transaction, and still files a new study', async () => {
+    const imagingStudy = (uid: string): Record<string, unknown> => ({
+      resourceType: 'ImagingStudy', status: 'available', subject: { reference: `Patient/${PATIENT_A.patientId}` },
+      identifier: [{ system: 'urn:dicom:uid', value: `urn:oid:${uid}` }],
+    })
+    const own = await fhir(env(), env().nodes[0], tokens.aWriter, `ImagingStudy/${STUDY_A}`)
+    expect(own.status, own.text.slice(0, 200)).toBe(200)
+    const stored = isRecord(own.body) ? own.body : {}
+    const storedIdentifiers: unknown[] = Array.isArray(stored.identifier) ? stored.identifier : []
+    const intoB = { system: 'urn:dicom:uid', value: `urn:oid:${studyB}` }
+    const doctorWriter = (await userToken(env(), env().nodes[0], seeded(PRACTITIONER), 'openid fhirUser user/*.*')).accessToken
+    for (const node of env().nodes) {
+      const attempts: Array<[string, Promise<HttpResult>]> = [
+        ['create by the practitioner', fhir(env(), node, doctorWriter, 'ImagingStudy', { body: imagingStudy(studyB) })],
+        ['create', fhir(env(), node, tokens.aWriter, 'ImagingStudy', { body: imagingStudy(studyB) })],
+        ['create naming it without urn:oid', fhir(env(), node, tokens.aWriter, 'ImagingStudy', { body: { ...imagingStudy(studyB), identifier: [{ system: 'urn:dicom:uid', value: studyB }] } })],
+        ['update adding it', fhir(env(), node, tokens.aWriter, `ImagingStudy/${STUDY_A}`, { method: 'PUT', body: { ...stored, identifier: [...storedIdentifiers, intoB] } })],
+        ['patch adding it', fhir(env(), node, tokens.aWriter, `ImagingStudy/${STUDY_A}`, {
+          method: 'PATCH', body: [{ op: 'add', path: '/identifier/-', value: intoB }], headers: { 'content-type': 'application/json-patch+json' },
+        })],
+        ['transaction', fhir(env(), node, tokens.aWriter, '', { body: {
+          resourceType: 'Bundle', type: 'transaction', entry: [{ fullUrl: `urn:uuid:${crypto.randomUUID()}`, resource: imagingStudy(studyB), request: { method: 'POST', url: 'ImagingStudy' } }],
+        } })],
+      ]
+      for (const [label, attempt] of attempts) {
+        const res = await attempt
+        expect(res.status, `${label} on ${node}: ${res.text.slice(0, 200)}`).toBe(403)
+      }
+      const batch = await fhir(env(), node, tokens.aWriter, '', { body: {
+        resourceType: 'Bundle', type: 'batch', entry: [{ resource: imagingStudy(studyB), request: { method: 'POST', url: 'ImagingStudy' } }],
+      } })
+      const entries: unknown[] = isRecord(batch.body) && Array.isArray(batch.body.entry) ? batch.body.entry : []
+      const [entry] = entries
+      expect(String(isRecord(entry) && isRecord(entry.response) ? entry.response.status : batch.status), batch.text.slice(0, 200)).toStartWith('403')
+      for (const path of [`/studies/${studyB}/metadata`, `/studies/${studyB}/series`]) {
+        const res = await dicom(node, tokens.aWriter, path)
+        expect(res.status, `${path} on ${node} after the attempts`).toBe(403)
+        expect(leaked(res), path).toEqual([])
+      }
+      const filed = await fhir(env(), node, tokens.aWriter, 'ImagingStudy', { body: imagingStudy(freshStudyUid()) })
+      expect(filed.status, `a new study on ${node}: ${filed.text.slice(0, 200)}`).toBe(201)
+      if (isRecord(filed.body) && typeof filed.body.id === 'string') await fhir(env(), node, tokens.aWriter, `ImagingStudy/${filed.body.id}`, { method: 'DELETE' })
+    }
+  })
 })
