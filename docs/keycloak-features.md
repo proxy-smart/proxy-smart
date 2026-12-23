@@ -19,7 +19,7 @@ pinned exactly because 26.7.0 to 26.7.2 broke `client_credentials` auth (below).
 | `@keycloak/keycloak-admin-client` (backend lib) | **26.8.3** (exact pin, no caret) | `backend/package.json` |
 
 > The prod/beta image tag is `ghcr.io/proxy-smart/proxy-smart/keycloak:<env>-latest`, built
-> from `Dockerfile.keycloak` in CI — the KC version lives in the Dockerfile, not the compose files.
+> from `Dockerfile.keycloak` in CI. The KC version lives in the Dockerfile; the compose files take it from there.
 
 ## admin-client 26.7.0 to 26.7.2 regression (fixed in 26.7.3)
 
@@ -59,7 +59,7 @@ stack built from `Dockerfile.keycloak`.
 
 | 26.8 change | Effect here |
 | --- | --- |
-| Identity provider `organizationId` replaced by organization links (many-to-many) | Keycloak ignores `organizationId` on IdP writes and no longer returns it. `/admin/idps` now links through the organization endpoints: `organizationIds` on create, update and read (`organizationId` stays as a deprecated alias for the first link). A provider with one organization gets an auto-join `MANAGED` link, as before; a provider shared by several gets auto-join `UNMANAGED` links, because Keycloak allows one managing organization per provider. |
+| Identity provider `organizationId` replaced by organization links (many-to-many) | Keycloak ignores `organizationId` on IdP writes and no longer returns it. `/admin/idps` links through the organization endpoints: `organizationIds` on create, update and read. A provider with one organization gets an auto-join `MANAGED` link, as before; a provider shared by several gets auto-join `UNMANAGED` links, because Keycloak allows one managing organization per provider. |
 | IdP update rejected (400) when the masked client secret is sent while `clientId`, `clientAuthMethod`, `tokenUrl`, `tokenIntrospectionUrl`, `baseUrl`, `tenantId` or `sandbox` change | `PUT /admin/idps/:alias` checks this first and answers 400 naming the changed keys. The startup reconcile of `proxy-smart-signing` always sends its real (unused) secret. `providerId` cannot change; the update schema never accepted it. |
 | IdP mappers may not grant admin roles or admin groups unless the provider has `allowAdminRoleMapping` (only `manage-realm` can set it) | `config.allowAdminRoleMapping` is declared on the IdP schema, and Keycloak's 403 reason now reaches the caller instead of a generic refusal. The SMART attribute mappers grant no roles. |
 | Disabled or removed clients never appear in `aud` or `resource_access` | Token exchange no longer names a disabled client as the audience for a `resource` (`lib/resource-audience.ts`). |
@@ -104,7 +104,7 @@ A security release. `Profile.java` and the v2 login templates our overrides star
 
 ## Feature flags
 
-`kc.sh build --features=<list>` **adds** to Keycloak's default-on set — it does not replace it.
+`kc.sh build --features=<list>` **adds** to Keycloak's default-on set and leaves the default features on.
 So only features that are **not** enabled-by-default need to be listed. proxy-smart lists
 exactly two:
 
@@ -115,9 +115,9 @@ exactly two:
 | Feature | KC 26.8.3 status | In `--features`? | Why proxy-smart needs it |
 | --- | --- | --- | --- |
 | `cimd` | **Experimental** | yes | OAuth Client ID Metadata Document. Kept on so realms that still hold a CIMD policy load; the proxy implements CIMD itself and disables that policy. |
-| `resource-indicators` | **Experimental** | yes | RFC 8707 Resource Indicators — binds access-token `aud` to the requested FHIR/MCP resource so SMART + MCP audience validation is **fail-closed**. Needs an audience mapper to keep `aud` non-null. |
-| `token-exchange-standard:v2` | **Default (on)** | no (automatic) | RFC 8693 Standard Token Exchange — required for SMART Health Links (SHL). On by default since it graduated; no flag needed. |
-| `client-auth-federated` | **Default (on)** | no (automatic) | Federated-JWT client auth — validates proxy-signed client assertions. Graduated to default-on; no flag needed. |
+| `resource-indicators` | **Experimental** | yes | RFC 8707 Resource Indicators: binds access-token `aud` to the requested FHIR/MCP resource so SMART + MCP audience validation is **fail-closed**. Needs an audience mapper to keep `aud` non-null. |
+| `token-exchange-standard:v2` | **Default (on)** | no (automatic) | RFC 8693 Standard Token Exchange: required for SMART Health Links (SHL). On by default since it graduated; no flag needed. |
+| `client-auth-federated` | **Default (on)** | no (automatic) | Federated-JWT client auth: validates proxy-signed client assertions. Graduated to default-on; no flag needed. |
 | `organization` | **Default (on)** | no | KC Organizations. Enabled per-realm **at runtime** via a realm attribute (see `backend/src/init.ts` → `ensureOrganizationsEnabled`), not via `--features`. |
 | `token-exchange` (legacy preview) | Preview, **deprecated** | no (removed) | Superseded by `token-exchange-standard:v2` (default-on). Removed from every deployment, dev compose and CI included. |
 
@@ -128,7 +128,7 @@ exactly two:
   (CIMD allow list, client_credentials null guard, custom-audience match), see above.
   Treat both `cimd` and `resource-indicators` as
   experimental-in-production.
-- Experimental features can be removed or changed between minor releases — re-verify against
+- Experimental features can be removed or changed between minor releases; re-verify against
   `Profile.java` for the target tag on every Keycloak bump.
 
 ## Upgrade checklist (when bumping Keycloak)
@@ -150,8 +150,8 @@ exactly two:
 7. Keycloak's database migrations are one-way. Snapshot the production database before the
    first start on a new minor; an image rollback alone does not undo them.
 8. `--http-relative-path` in the build **must** match the runtime `KC_HTTP_RELATIVE_PATH`
-   (`/auth`) — a mismatch makes KC re-build *without* features at startup, crashing realm import.
-9. Run `bun run test` (the `--isolate` variant) in `backend/` — plain `bun test` has known
+   (`/auth`); a mismatch makes KC re-build *without* features at startup, crashing realm import.
+9. Run `bun run test` (the `--isolate` variant) in `backend/`; plain `bun test` has known
    cross-test pollution and will report false failures.
 10. Deploy to **beta first**; `--import-realm` is a no-op on an existing realm, so realm/client
    config changes in the export do **not** apply to already-provisioned environments.
@@ -160,7 +160,7 @@ exactly two:
 
 `--import-realm` writes straight into Keycloak's schema, so the export is bound by
 that schema's column widths. Overflowing one aborts the import, and Keycloak then
-**refuses to start at all** — the failure looks like a broken deployment, not a bad
+**refuses to start at all**, and the failure looks like a broken deployment, not a bad
 JSON value:
 
 ```
@@ -185,7 +185,7 @@ export.
 
 ### The default role must be declared twice
 
-`default-roles-<realm>` is Keycloak's own role, not ours — every realm gets one, and
+`default-roles-<realm>` is Keycloak's own role: every realm gets one, and
 it is the set of roles every newly created user receives automatically. Ours grants
 `offline_access` and `user` (stock would be `offline_access` + `uma_authorization`
 plus the `account` client roles, so this is a deliberate trim).
@@ -197,7 +197,7 @@ does:
 realm.setDefaultRole(RepresentationToModel.createRole(realm, rep.getDefaultRole()));
 ```
 
-and `createRole` does **not** wire composites — those are attached by the separate
+and `createRole` does **not** wire composites; those are attached by the separate
 pass over `roles.realm[]`. Declared only under `defaultRole`, the role is created
 **empty**, and every user holding it silently gets nothing.
 
@@ -212,13 +212,13 @@ for its own administrators in the `master` realm and `realm-admin` for full righ
 realm (a role of the `realm-management` client), so this realm defines neither name.
 Give `proxy-smart-admin` to everyone who administers the deployment.
 
-A realm created by an older version may still have plain `admin` and `realm-admin` realm
-roles. They are accepted until 0.10.0 and can be deleted once their holders have
-`proxy-smart-admin`. Keycloak's own `realm-management` roles stay accepted.
+Plain `admin` and `realm-admin` realm roles, which a realm created by an older version
+may still have, grant nothing here; delete them once their holders have `proxy-smart-admin`.
+Keycloak's own `realm-management` client roles with write rights are accepted.
 
 `proxy-smart-admin` is a composite of the `realm-management` roles the admin API
 acts with (view, query and manage for realm, users, clients, identity providers,
 authorization and events, plus `create-client`). The backend calls Keycloak's Admin API
 with the admin's own token, and Keycloak authorizes those calls by `realm-management`
 roles alone, so a user holding only `proxy-smart-admin` would otherwise get 403 on
-every admin page. `impersonation` is left out on purpose.
+every admin route. `impersonation` is left out on purpose.

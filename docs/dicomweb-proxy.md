@@ -52,7 +52,7 @@ Query parameters are passed through to the upstream PACS. Common QIDO-RS query k
 
 ### Multiple DICOM servers
 
-Every DICOM server configured in the admin UI is reachable under its own base, `/dicomweb/servers/{serverId}/...`, with the same QIDO-RS, WADO-RS and STOW-RS paths as above. The unscoped `/dicomweb/*` routes go to the default server.
+Every DICOM server registered through the admin API is reachable under its own base, `/dicomweb/servers/{serverId}/...`, with the same QIDO-RS, WADO-RS and STOW-RS paths as above. The unscoped `/dicomweb/*` routes go to the default server.
 
 Clients discover the servers without a token, the same way `/fhir-servers` works for FHIR:
 

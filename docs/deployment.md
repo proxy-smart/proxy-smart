@@ -34,17 +34,17 @@ The development stack provides:
 - **Orthanc PACS** on port `8042` (HTTP and DICOMweb)
 - **Backend** on port `8445`, either from the compose `app` service or locally with `bun run dev`
 
-No FHIR server runs locally. `FHIR_SERVER_BASE` in the development compose points at the public `hapi.fhir.org` test server; register your own through the admin UI to replace it.
+No FHIR server runs locally. `FHIR_SERVER_BASE` in the development compose points at the public `hapi.fhir.org` test server; register your own through the admin API to replace it.
 
-## Upgrading from before 0.9.16
+## Upgrading from an older version
 
-Admin settings are read from the admin config store only. To keep settings saved by an older version:
+Admin settings are read from the admin config store only. To keep settings saved by a version before 0.9.16:
 
 1. Run 0.9.15 once. It moves DICOM servers into the store by itself.
 2. In that version, save a change to one FHIR server and to one scope set, which stores both lists.
 3. Without a database, rename `app-store-config.json` in the data directory to `app-store.json`.
 
-Startup adds the `proxy-smart-admin` role to a realm that lacks it, and gives it its Keycloak rights if it has none. Assign it to every administrator before 0.10.0, which stops accepting the plain `admin` and `realm-admin` roles (see [keycloak-features.md](keycloak-features.md)).
+Startup adds the `proxy-smart-admin` role to a realm that lacks it, and gives it its Keycloak rights if it has none. From 0.10.0 on, plain `admin` and `realm-admin` realm roles grant no admin access, so assign `proxy-smart-admin` to every administrator before upgrading (see [The `proxy-smart-admin` role](keycloak-features.md#the-proxy-smart-admin-role)).
 
 ## Production Deployment
 
@@ -80,7 +80,7 @@ To make one, start from `keycloak/realm-export.json` and then:
   [keycloak-features.md](keycloak-features)), or every user silently gets no roles
 
 `backend/test/realm-export-importable.test.ts` encodes the constraints that stop
-Keycloak booting — column-width limits and rejected fields. Point it at your file
+Keycloak booting: column-width limits and rejected fields. Point it at your file
 with `REALM_EXPORT_PATHS=/path/to/realm-export.json bun test` to check it before
 you deploy.
 
@@ -135,7 +135,7 @@ links to this account by email.
 
 Do not add `"//"` pseudo-comment keys to the file. Keycloak parses
 `users[]` into `UserRepresentation`, which rejects unknown fields, and the whole
-realm import fails with `Unrecognized field "//"` — which stops Keycloak from
+realm import fails with `Unrecognized field "//"`, which stops Keycloak from
 starting at all. JSON has no comments; document intent here instead.
 
 ### PostgreSQL

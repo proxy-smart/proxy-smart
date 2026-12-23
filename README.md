@@ -195,7 +195,7 @@ Request → JWT Validation → Consent + IAL → SMART Scopes → Role-Based Fil
 | **Audience Binding** | Accepts a token only at the FHIR server its `aud` names | **Enforced** |
 | **Consent + IAL** | Enforces the patient's FHIR Consents, read as IHE Privacy Consent on FHIR (PCF) 1.1.0 Intermediate, and the identity assurance level | **Enforced** |
 | **SMART Scope Enforcement** | Checks the token's `scope` claim permits the requested resource type and operation (e.g., `patient/Observation.read` → allow GET on Observation). Supports SMART v1 and v2 scope syntax. | **Enforced** |
-| **Role-Based Filtering** | Confines requests to the patient compartment the token and `fhirUser` allow -- Patients only see their own data, Practitioners only see assigned patients. | **Enforced** |
+| **Role-Based Filtering** | Confines a patient-level grant or a patient user to one patient's compartment. A practitioner's reach is governed by the patient's Consent. | **Enforced** |
 
 Each stage runs in `enforce` (blocks with HTTP 403), `audit-only` (logs what `enforce` would refuse and lets the request through) or `disabled`. The defaults are declared once, in [`backend/src/lib/access-posture.json`](backend/src/lib/access-posture.json), and a probe fails any deployment that enforces less than it declares; see [Access posture](docs/fhir-proxy.md#access-posture). The variables that override them for one deployment, with every other setting the backend reads, are in [Environment Variables](docs/environment-variables.md).
 
@@ -316,7 +316,9 @@ See the [implementation checklist](docs/SMART_2.2.0_CHECKLIST.md) for the per-re
 | `main` | Production releases (auto-tagged) |
 | `test` | Beta releases (`-beta` suffix) |
 | `develop` | Alpha releases (`-alpha` suffix) |
-| `dev/*` | Feature branches (no PR required) |
+| `dev/*` | Feature branches, built and tested on every push |
+
+Versions are computed at build time from the commit; see [Version Management](docs/tutorials/version-management.md).
 
 ## Contributing
 

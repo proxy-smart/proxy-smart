@@ -30,17 +30,15 @@ The table is generated from each package's `package.json` by `bun run docs:gener
 
 ## `packages/auth` is internal
 
-The SMART authorization layer — launch context, session handling, scope narrowing, token enrichment — is a workspace package but is **not published**. It is `private: true`, so the publish pipeline skips it.
+The SMART authorization layer (launch context, session handling, scope narrowing, token enrichment) is a workspace package but is **not published**. It is `private: true`, so the publish pipeline skips it.
 
 It is framework-agnostic and IdP-pluggable, and it stays that way because those are good properties for the code regardless of who installs it. But it is linked into the backend rather than talked to over a wire, so it is part of the same work as far as this repository's licence is concerned. Publishing it as a separately-licensed artifact would put a build dependency of an AGPL program outside that program's Corresponding Source, which is not a thing to do to anyone who takes this repository at its word.
 
-That it is unpublished costs nothing in practice: nothing outside this repository consumed it.
+## `elysia-mcp`
 
-## `elysia-mcp` moved out
+Deriving MCP tools and resources from an Elysia route table has nothing to do with SMART or FHIR, so it lives in its own repository, [Max-Health-Inc/elysia-mcp](https://github.com/Max-Health-Inc/elysia-mcp), and ships to public npm as [`@maxhealth.tech/elysia-mcp`](https://www.npmjs.com/package/@maxhealth.tech/elysia-mcp) under Apache-2.0, next to the `@maxhealth.tech/mcp-http` edge that serves what it derives. The backend installs it like any other dependency. Its source is public, so it stays inside the Corresponding Source a deployment of this repository has to offer, which is the property `packages/auth` is kept in-tree to protect.
 
-Deriving MCP tools and resources from an Elysia route table has nothing to do with SMART or FHIR, so it now lives in its own repository, [Max-Health-Inc/elysia-mcp](https://github.com/Max-Health-Inc/elysia-mcp), and ships to public npm as [`@maxhealth.tech/elysia-mcp`](https://www.npmjs.com/package/@maxhealth.tech/elysia-mcp) under Apache-2.0, next to the `@maxhealth.tech/mcp-http` edge that serves what it derives. The backend installs it like any other dependency. Its source is public, so it stays inside the Corresponding Source a deployment of this repository has to offer, which is the property `packages/auth` is kept in-tree to protect.
-
-The cost is that a change to the derivation no longer lands in the same commit as the route it serves: it is released there first, then picked up here by a version bump.
+A change to the derivation is released there first and picked up here by a version bump.
 
 ## Versioning
 
