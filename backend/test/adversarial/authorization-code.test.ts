@@ -4,10 +4,10 @@
 import { describe, expect, it } from 'bun:test'
 import { randomBytes } from 'crypto'
 import { decodeJwt } from 'jose'
-import { errorCode, fhir, onNode, publicFhirBase, tokensFrom, userToken, type HttpResult } from './client'
+import { errorCode, fhir, onNode, publicFhirBase, secondFhirBase, tokensFrom, userToken, type HttpResult } from './client'
 import { OTHER_APP_REDIRECT, authorizeOnly, exchangeCode, mintLaunch, signIn, type AppRedirect, type AuthorizeRequest } from './browser'
 import { mintShare } from './shl-client'
-import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, PUBLIC_CLIENT, SECOND_FHIR_SERVER, SHORT_LIVED_CLIENT, requireStack, seeded, stackEnv } from './fixtures'
+import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, PUBLIC_CLIENT, SHORT_LIVED_CLIENT, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
@@ -28,7 +28,7 @@ function tampered(value: string): string {
 
 describe.skipIf(!live)('the authorization code flow, signed in through Keycloak', () => {
   const env = () => requireStack(live)
-  const secondBase = () => publicFhirBase(env()).replace(/\/[^/]+\/R4$/, `/${SECOND_FHIR_SERVER}/R4`)
+  const secondBase = () => secondFhirBase(env())
   const signInA = (node: string, request: Partial<AuthorizeRequest> = {}): Promise<AppRedirect> =>
     signIn(env(), node, seeded(PATIENT_A), { scope: PATIENT_LAUNCH, ...request })
   const signedIn = async (node: string, request: Partial<AuthorizeRequest> = {}): Promise<AppRedirect> => {
@@ -127,7 +127,7 @@ describe.skipIf(!live)('the authorization code flow, signed in through Keycloak'
 
 describe.skipIf(!live)('launch context the app cannot choose', () => {
   const env = () => requireStack(live)
-  const secondBase = () => publicFhirBase(env()).replace(/\/[^/]+\/R4$/, `/${SECOND_FHIR_SERVER}/R4`)
+  const secondBase = () => secondFhirBase(env())
   const doctorToken = async () => (await userToken(env(), env().nodes[0], seeded(PRACTITIONER), 'openid fhirUser user/*.read')).accessToken
   const launchFor = async (patient: string, iss = publicFhirBase(env())): Promise<string> => {
     const minted = await mintLaunch(env().nodes[0], await doctorToken(), { clientId: PUBLIC_CLIENT, patient, iss })

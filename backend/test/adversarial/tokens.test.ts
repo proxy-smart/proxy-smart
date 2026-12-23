@@ -2,26 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { beforeAll, describe, expect, it } from 'bun:test'
-import { createHmac, createPublicKey, generateKeyPairSync, createSign } from 'crypto'
+import { createHmac, createPublicKey, generateKeyPairSync } from 'crypto'
 import { isRecord, optionalString } from '@proxy-smart/guards'
 import { elapsedUntil, fhir, publicFhirBase, refresh, resourcesNaming, tokenRequest, tokensFrom, userToken, type Tokens } from './client'
+import { b64url, decodePart, rs256 } from './jwt'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from '../helpers/realm-exports'
 import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, REALM, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
-const b64url = (value: unknown): string => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url')
-
-function decodePart(token: string, index: 0 | 1): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(Buffer.from(token.split('.')[index] ?? '', 'base64url').toString('utf8'))
-  if (!isRecord(parsed)) throw new Error('token part is not a JSON object')
-  return parsed
-}
-
-function rs256(header: Record<string, unknown>, payload: Record<string, unknown>, privateKeyPem: string): string {
-  const input = `${b64url(header)}.${b64url(payload)}`
-  return `${input}.${createSign('RSA-SHA256').update(input).sign(privateKeyPem).toString('base64url')}`
-}
 
 async function realmSigningKeyPem(keycloakUrl: string, kid: string): Promise<string> {
   const jwks: unknown = await (await fetch(`${keycloakUrl}/realms/${REALM}/protocol/openid-connect/certs`)).json()
