@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **consent**: a record its patient closed is recognised when a resource refers to the patient by an absolute URL
 - **shl**: an upload through a share link at `/api/shl/dicomweb/studies` reaches the PACS instead of the manifest route, and an ImagingStudy filed through the link is sent to the FHIR server with its body
 
 ### 🔧 Maintenance

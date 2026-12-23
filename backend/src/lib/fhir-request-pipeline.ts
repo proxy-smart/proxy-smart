@@ -388,7 +388,7 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
     resourceType: fhirCtx.resourceType || 'unknown',
     tenantOrgId: authorization.tenantOrgId,
   })
-  const closedScreened = authorization.screenReads ? await screenClosedRecords(custodyContext(target, caller), result) : result
+  const closedScreened = authorization.screenReads ? await screenClosedRecords({ ...custodyContext(target, caller), referenceBase: proxyBaseUrl(target) }, result) : result
   const screened = await screenUnconsentedRecords(
     {
       ...consentScreenContext(target, caller, req.resourcePath, req.method),
@@ -448,7 +448,7 @@ export async function executeFhirPage(target: FhirTarget, caller: FhirCaller, qu
     return { status: 403, headers: {}, body: operationOutcome('forbidden', 'This page is not part of a search this client ran, or it has expired. Run the search again.') }
   }
   const result = await forwardToUpstream(target, caller, { method: 'GET', resourcePath: '', queryString, headers }, { resourceType: 'Bundle' })
-  const closedScreened = grant.screenReads ? await screenClosedRecords(custodyContext(target, caller), result) : result
+  const closedScreened = grant.screenReads ? await screenClosedRecords({ ...custodyContext(target, caller), referenceBase: proxyBaseUrl(target) }, result) : result
   const screened = await screenUnconsentedRecords({ ...consentScreenContext(target, caller, '', 'GET'), screenConsent: grant.screenConsent }, closedScreened)
   await rememberPages(target, caller, screened.body, grant)
   return { ...result, ...screened }
