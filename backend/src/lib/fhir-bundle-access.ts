@@ -200,6 +200,9 @@ async function transactionRefusal(index: number, raw: unknown, ctx: BundleContex
   if (decision.screenConsent && req.method === 'GET') {
     return { status: 403, message: 'This read could reach records of patients who have not consented, which a transaction cannot screen. Send it in a batch.' }
   }
+  if (decision.confined?.reaches) {
+    return { status: 403, message: 'This read could reach records of other patients, which a transaction cannot check. Send it in a batch.' }
+  }
   if (!narrowingAlreadyPresent(req.queryString, decision.queryString)) {
     return {
       status: 403,

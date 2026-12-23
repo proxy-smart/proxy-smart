@@ -10,6 +10,14 @@ export function queryParams(queryString: string): URLSearchParams {
   return new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
 }
 
+export const PRESENTATION_PARAMS: ReadonlySet<string> = new Set(['_format', '_pretty'])
+
+/** A query kept to what shapes the answer's serialization, never what the request does. */
+export function presentationQuery(queryString: string): string {
+  const kept = new URLSearchParams([...queryParams(queryString)].filter(([name]) => PRESENTATION_PARAMS.has(name)))
+  return kept.size > 0 ? `?${kept}` : ''
+}
+
 /** The parameters a POST `_search` sends as a form; none for any other request. */
 export function formParams(resourcePath: string, method: string, body: string | undefined): URLSearchParams {
   const searchesByForm = method === 'POST' && parseFhirPath(resourcePath, method).isSearchEndpoint

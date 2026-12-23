@@ -22,6 +22,7 @@ import {
 import { proxyBaseUrl } from '../lib/fhir-proxy-base'
 import { handleFhirBundle } from '../lib/fhir-bundle-access'
 import { isPageContinuation } from '../lib/fhir-capabilities'
+import { presentationQuery } from '../lib/fhir-request-type'
 import { enforceServerAudience, invalidTokenChallenge, type AudienceTarget } from '../lib/fhir-audience-binding'
 import { TenantMap } from '../lib/cache/tenant-map'
 import { runAsUpstreamCaller } from '../lib/upstream-auth'
@@ -163,7 +164,7 @@ export async function proxyFHIR({ params, request, set }: FhirProxyContext) {
         authorize: (req) => authorizeFhirRequest(target, caller, req),
         execute: (req) => executeFhirRequest(target, caller, req),
         forwardTransaction: (bundle) => forwardToUpstream(target, caller, {
-          method: 'POST', resourcePath: '', queryString: requestUrl.search, headers, body: bundle,
+          method: 'POST', resourcePath: '', queryString: presentationQuery(requestUrl.search), headers, body: bundle,
         }, { resourceType: 'Bundle' }),
       })
       : executeFhirRequest(target, caller, {

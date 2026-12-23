@@ -158,7 +158,8 @@ describe('a record-holding consent, naming the custodian beneath its base as PCF
   })
 
   describe('screenClosedRecords', () => {
-    const custody = (u: Upstream) => ({ serverUrl: BASE, serverId: 'hapi', serverName: 'hapi', authHeader: 'Bearer t', upstreamFetch: fetcher(u) })
+    const PUBLISHED = 'https://proxy.example.com/proxy-smart-backend/hapi/R4'
+    const custody = (u: Upstream) => ({ serverUrl: BASE, referenceBase: PUBLISHED, serverId: 'hapi', serverName: 'hapi', authHeader: 'Bearer t', upstreamFetch: fetcher(u) })
 
     it('takes closed records out of a search, and refuses a closed resource read on its own', async () => {
       const u = upstream()
@@ -170,6 +171,11 @@ describe('a record-holding consent, naming the custodian beneath its base as PCF
       expect(screened.body).toMatchObject({ entry: [{ resource: { subject: { reference: 'Patient/open' } } }] })
       expect((await screenClosedRecords(custody(u), { status: 200, body: { resourceType: 'Patient', id: 'closed' } })).status).toBe(403)
       expect((await screenClosedRecords(custody(u), { status: 200, body: observationResource('open') })).status).toBe(200)
+    })
+
+    it('knows a closed record by a reference on the published base', async () => {
+      const observation = { ...observationResource('closed'), subject: { reference: `${PUBLISHED}/Patient/closed` } }
+      expect((await screenClosedRecords(custody(upstream()), { status: 200, body: observation })).status).toBe(403)
     })
   })
 

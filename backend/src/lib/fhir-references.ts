@@ -11,13 +11,11 @@ export function asArray(value: unknown): unknown[] {
   return value === undefined ? [] : [value]
 }
 
-/** Every `reference` string in an element and the elements nested inside it, a few levels deep. */
-export function collectReferences(value: unknown, out: string[] = [], depth = 0): string[] {
-  if (depth > REFERENCE_DEPTH) return out
-  for (const item of asArray(value)) {
-    if (!isRecord(item)) continue
-    if (typeof item.reference === 'string') out.push(item.reference)
-    for (const nested of Object.values(item)) collectReferences(nested, out, depth + 1)
-  }
-  return out
+/** Every `reference` string in an element and the elements nested inside it, a few levels deep unless told otherwise. */
+export function collectReferences(value: unknown, levels: number = REFERENCE_DEPTH): string[] {
+  if (levels < 0) return []
+  return asArray(value).filter(isRecord).flatMap((item) => [
+    ...(typeof item.reference === 'string' ? [item.reference] : []),
+    ...Object.values(item).flatMap((nested) => collectReferences(nested, levels - 1)),
+  ])
 }

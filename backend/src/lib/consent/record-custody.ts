@@ -167,10 +167,10 @@ export async function enforceRecordCustody(ctx: AccessControlContext, body?: str
 }
 
 /** Take closed records out of an answer: entries leave a Bundle, a single closed resource is refused. */
-export async function screenClosedRecords(ctx: CustodyContext, answer: ScreenedAnswer): Promise<ScreenedAnswer> {
+export async function screenClosedRecords(ctx: CustodyContext & { referenceBase: string }, answer: ScreenedAnswer): Promise<ScreenedAnswer> {
   const enforce = getRuntimeConsentConfig().mode === 'enforce'
   return screenAnswer(answer, {
-    patientsOf: (resource) => (isRecord(resource) ? compartmentPatients(resource, ctx.serverUrl) : []),
+    patientsOf: (resource) => (isRecord(resource) ? compartmentPatients(resource, ctx.referenceBase) : []),
     refusedAmong: async (patientIds) => refusesPatients(await closedRecords(ctx, patientIds)),
     enforce,
     refusal: { status: 403, body: { error: 'record_closed', message: CLOSED_MESSAGE } },
