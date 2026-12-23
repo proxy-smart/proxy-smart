@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { parseTokenScopes } from '@proxy-smart/auth'
 import type { UpstreamAuth, UpstreamCaller } from '@proxy-smart/extension-api'
 import { ConfigurationError } from './admin-utils'
 import { tokenClientId, type ClaimSet } from './jwt-claims'
@@ -44,7 +45,7 @@ export function upstreamCallerOf(tokenPayload: ClaimSet): UpstreamCaller | undef
   if (!subject) return undefined
   const clientId = tokenClientId(tokenPayload)
   const tenant = currentTenant()?.realm
-  return { subject, ...(clientId ? { clientId } : {}), ...(tenant ? { tenant } : {}) }
+  return { subject, ...(clientId ? { clientId } : {}), ...(tenant ? { tenant } : {}), scopes: [...parseTokenScopes(tokenPayload)] }
 }
 
 export function runAsUpstreamCaller<T>(caller: { tokenPayload: ClaimSet; authHeader: string }, fn: () => T): T {

@@ -36,6 +36,8 @@ export interface UpstreamCaller {
   clientId?: string
   /** The tenant realm, inside a tenant. */
   tenant?: string
+  /** The scopes the caller's token was granted. */
+  scopes: string[]
 }
 
 /** A request the backend is about to send to an upstream server, without the caller's Authorization header. */

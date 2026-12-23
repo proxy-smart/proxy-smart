@@ -403,7 +403,7 @@ For a server with `upstreamAuth` set:
 
 - **The caller's token is never forwarded.** The proxy authorizes the request as usual (scopes, consent, role isolation), removes the `Authorization` header and hands the request to the extension, which returns the headers to send. The proxy is then the only place the caller's scopes are enforced.
 - **Every upstream call goes through it**: proxied requests, `/metadata` and the SMART configuration, consent, custody and Person lookups, and the proxy's own service-account lookups. The extension sees the URL, method, headers and the exact body bytes, after every other header is set.
-- **Who the request is for.** When a request carries the caller's own token, the extension is told the caller's `sub`, client and tenant realm, never the token itself. The proxy's own lookups carry no caller.
+- **Who the request is for.** When a request carries the caller's own token, the extension is told the caller's `sub`, client, tenant realm and granted scopes, never the token itself, so it can narrow the credentials it uses to what the token allows. The proxy's own lookups carry no caller.
 - **Fail closed.** If the named upstream authentication is not registered (the extension is not loaded), the proxy sends nothing to the server and answers `503`.
 
 Per-server mTLS applies on top.
