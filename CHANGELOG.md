@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🔧 Maintenance
 
+- **web**: every deployment asks crawlers to stay away: `robots.txt` disallows everything and every response carries `x-robots-tag: noindex, nofollow`, whatever the stage; Proxy Smart's public pages are on proxy-smart.com
 - **release**: release versions are computed at build time from the commit (`scripts/release-version.ts`) and passed to images as `BUILD_VERSION`; the repository keeps only the base version, and no workflow commits versions, changelog entries or merges between branches
 - **release**: promotion pull requests come from the shared `auto-pr.yml`; Alpha Release merges develop → test only at the commit it released
 - **release**: GitHub Release notes are the `CHANGELOG.md` `[Unreleased]` entries added since the previous release, else a summary of the commits
