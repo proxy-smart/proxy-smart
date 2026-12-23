@@ -1,38 +1,30 @@
 # Identity Providers
 
-The Identity Providers page manages external authentication sources (SAML, OIDC, social logins) integrated through Keycloak. This enables federated login so users can authenticate with their existing institutional credentials.
-
-## Accessing
-
-Navigate to **Identity Providers** in the admin sidebar.
-
-## Provider List
-
-The main view shows each configured provider by alias and display name, with its protocol (SAML, OIDC, Google, Microsoft, and so on) and enabled state, above a count of enabled versus total.
+External identity providers (SAML, OIDC, social logins) are brokered through Keycloak, so users sign in with their existing institutional credentials.
 
 ## Adding a Provider
 
-Click **Add Identity Provider** to configure a new external authentication source:
+`POST /admin/idps/` takes:
 
 | Field | Description |
 |---|---|
-| **Alias** | Unique identifier for the provider (used in URLs) |
-| **Display Name** | User-facing name shown on the login page |
-| **Provider Type** | Protocol -- `saml`, `oidc`, `google`, `microsoft`, etc. |
-| **Enabled** | Whether the provider is active |
-| **Trust Email** | Trust email addresses from this provider without verification |
-| **Store Token** | Store the external token for later use |
-| **Link Only** | Only link accounts, don't create new users |
-| **Hide on Login** | Hide from the login page (for programmatic linking only) |
-| **First Broker Login Flow** | Authentication flow for first-time federated users |
-| **Post Broker Login Flow** | Authentication flow after broker login |
-| **Organizations** | `organizationIds`: the Keycloak organizations the provider is linked to. Users brokered through it join each as managed members. Saving replaces the links; an empty list removes them all. See [Organizations](./organizations.md) |
+| `alias` | Unique identifier for the provider, used in URLs |
+| `displayName` | Name shown on the login page |
+| `providerId` | Protocol: `saml`, `oidc`, `google`, `microsoft` and so on |
+| `enabled` | Whether the provider is active |
+| `trustEmail` | Trust email addresses from this provider without verification |
+| `storeToken` | Store the provider's token for later use |
+| `linkOnly` | Only link existing accounts; create no users |
+| `hideOnLogin` | Leave the provider off the login page |
+| `firstBrokerLoginFlowAlias` | Authentication flow for a user's first sign-in through the provider |
+| `postBrokerLoginFlowAlias` | Authentication flow after each broker sign-in |
+| `organizationIds` | The Keycloak organizations the provider is linked to. Users brokered through it join each as managed members. Saving replaces the links; an empty list removes them all. See [Organizations](./organizations.md) |
 
 ## Provider Configuration
 
-The remaining fields live in the provider's `config` object and depend on its protocol. OIDC providers take the authorization, token, and logout URLs, a client ID and secret, the issuer and JWKS URL, and the scopes and PKCE method to request. SAML providers take the SSO service URL and entity ID, the signing and encryption certificates, and the NameID format and binding type.
+The remaining settings live in the provider's `config` object and depend on its protocol. OIDC providers take the authorization, token, and logout URLs, a client ID and secret, the issuer and JWKS URL, and the scopes and PKCE method to request. SAML providers take the SSO service URL and entity ID, the signing and encryption certificates, and the NameID format and binding type.
 
-Keys the form does not list are passed through to Keycloak unchanged, so a
+Keys the API does not name are passed through to Keycloak unchanged, so a
 provider can carry anything its type supports.
 
 ### Signing out and picking a different account
@@ -80,13 +72,13 @@ from the Keycloak user by the token endpoint, the consent service and the
 session resolver, so without an import mapper a brokered user cannot be launched
 into a SMART app.
 
-The **Claim Mapping** column shows, per provider, whether the expected imports
-are in place. Open **Claim Mappers** from the row menu to:
-
-- See every mapper on the provider as `external claim → user attribute`, with its sync mode
-- Provision the expected imports with one action, which leaves existing mappers alone
-- Add a mapper of any type the provider supports, with the form built from the type's own properties
-- Delete a mapper
+`GET /admin/idps/mapper-status` reports, per provider, whether the expected imports
+are in place (`missingRequired`, `missingOptional`, and `misconfigured` for a mapper
+that exists but differs, such as `syncMode` `IMPORT` where `FORCE` is expected), and
+`GET /admin/idps/:alias/mapper-status` does so for one provider.
+`POST /admin/idps/:alias/mappers/fix` provisions the missing ones and leaves existing
+mappers alone. `GET /admin/idps/:alias/mapper-types` lists the mapper types the provider
+supports with the properties each takes.
 
 Expected imports:
 
@@ -96,32 +88,31 @@ Expected imports:
 | `organization-import` | `organization` claim → `organization` user attribute | No |
 
 Both are provisioned with sync mode `FORCE`, so a change upstream propagates on
-the user's next login. Creating a provider through the admin API or the admin UI
-provisions them automatically; the action above exists for providers created
+the user's next login. Creating a provider through the admin API
+provisions them automatically; the fix route is for providers created
 elsewhere and for repairing drift.
 
 The mapper type used depends on the provider: Keycloak ships
 `oidc-user-attribute-idp-mapper` for OIDC and `saml-user-attribute-idp-mapper`
 for SAML, while social providers register their own variants. The proxy asks
-Keycloak which types a provider supports and picks the matching one, so provider
-types with no attribute mapper at all are reported as **Not applicable**.
+Keycloak which types a provider supports and picks the matching one.
 
-Two kinds of provider are exempt from these expectations and shown as
-**Not applicable**, because no admin action could make them healthy:
+Two kinds of provider are exempt from these expectations, because no admin action
+could make them healthy:
 
-- Provider types Keycloak offers no claim-to-attribute mapper for.
-- Machine trust anchors: providers configured with `supportsClientAssertions`,
+- Provider types Keycloak offers no claim-to-attribute mapper for, reported with `unsupported: true`.
+- Machine trust anchors, reported with `userFacing: false`: providers configured with `supportsClientAssertions`,
   such as `proxy-smart-signing`. They federate signed client assertions for
   SMART Backend Services clients, so no user ever logs in through them and
   no user attribute is ever imported. See [Federated JWT](../federated-jwt.md).
 
 ## Connection Testing
 
-A provider's connection can be tested from its row, which verifies the configuration without putting a production login at risk.
+`POST /admin/idps/:alias/test-connection` checks the provider's configuration without a real sign-in.
 
-## Editing and Deleting
+## Deleting
 
-Clicking a provider opens its configuration for editing. Deleting one also breaks every user account linked through it, so it is not a reversible cleanup.
+Deleting a provider also removes every user's link to it, and those users can no longer sign in through it.
 
 ## API Endpoints
 

@@ -38,7 +38,7 @@ Every discovery document advertises only what works through the proxy: the proxy
 | `GET /auth/authorize` | Redirects to Keycloak's authorization endpoint |
 | `POST /auth/authorize` | The same, with the parameters as an `application/x-www-form-urlencoded` body (SMART `authorize-post`); answers with a 303 |
 | `GET /auth/logout` | Ends the Keycloak session, then redirects to `post_logout_redirect_uri` when the client registered it. Without a usable `id_token_hint` Keycloak asks the user to confirm |
-| `GET /auth/signed-out` | Where a brokered identity provider returns the browser after its own sign-out (see `browserSignOut` in [Identity Providers](admin-ui/identity-providers)); continues to the app's post-logout address |
+| `GET /auth/signed-out` | Where a brokered identity provider returns the browser after its own sign-out (see `browserSignOut` in [Identity Providers](admin/identity-providers)); continues to the app's post-logout address |
 | `GET /auth/identity-providers` | Public list of the identity providers shown as sign-in buttons (enabled, not hidden on the login page); alias, type and label only |
 
 ### Launch
@@ -178,11 +178,11 @@ Keycloak records the revocation, so introspection reports the token inactive fro
 
 Apps in one realm share Keycloak's single sign-on session: a user signed in to one app enters the next without being asked again. To keep apps apart without a second realm:
 
-- **Restrict who may use an app.** `allowedFhirUserTypes` and `requiredRoles` on a [SMART app](admin-ui/smart-apps) refuse every other account, whether or not it is already signed in. This is the control to rely on.
+- **Restrict who may use an app.** `allowedFhirUserTypes` and `requiredRoles` on a [SMART app](admin/smart-apps) refuse every other account, whether or not it is already signed in. This is the control to rely on.
 - **Ask for the sign-in again.** An app that sends `prompt=login` on its authorization request gets a fresh sign-in, for example to switch accounts.
 - **Use separate browser profiles** for two accounts side by side, such as an administrator and a clinician on one computer.
 
-Several organizations also fit in one realm: see [Organizations](admin-ui/organizations#several-organizations-in-one-realm).
+Several organizations also fit in one realm: see [Organizations](admin/organizations#several-organizations-in-one-realm).
 
 ### UserInfo
 

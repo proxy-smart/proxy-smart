@@ -280,7 +280,7 @@ export const docsRoutes = new Elysia({ prefix: '/docs-api' })
       },
       detail: {
         summary: 'Get markdown document',
-        description: 'Returns the raw markdown content of a documentation file. Supports nested paths like admin-ui/dashboard.md',
+        description: 'Returns the raw markdown content of a documentation file. Supports nested paths like admin/smart-apps.md',
         tags: ['Documentation'],
       },
     }

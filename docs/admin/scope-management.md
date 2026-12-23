@@ -20,7 +20,7 @@ Interactions are any of `c` (create), `r` (read), `u` (update), `d` (delete) and
 
 Examples: `patient/Observation.rs`, `user/Patient.cruds`, `system/Bundle.read`.
 
-## API Endpoints -- Client Scopes
+## Client Scopes
 
 <!-- generated:admin-routes /admin/smart-scopes -->
 | Method | Path | Summary |
@@ -49,7 +49,7 @@ The batch endpoint accepts an array of scope names and creates any that don't al
 }
 ```
 
-## API Endpoints -- Protocol Mappers
+## Protocol Mappers
 
 Protocol mappers ensure that granted scopes appear correctly in access tokens. The scope-mappers endpoints check health and auto-fix missing mappers.
 
@@ -80,7 +80,7 @@ These scopes are typically needed for SMART STU2 compliance:
 | `patient/Observation.read` | Read clinical observations |
 | `user/Patient.read` | Practitioner access to patients |
 
-## API Endpoints -- Scope Sets
+## Scope Sets
 
 A scope set is a named, reusable list of scopes to assign to apps.
 
@@ -94,20 +94,12 @@ A scope set is a named, reusable list of scopes to assign to apps.
 | `DELETE` | `/admin/scope-sets/:id` | Delete scope set |
 <!-- /generated:admin-routes -->
 
-## Admin UI Sub-Tabs
+## Where scopes are enforced
 
-The **SMART Config** page in the admin UI contains five sub-tabs:
-
-- **Scopes** -- scope CRUD (documented above)
-- **Scope Sets** -- reusable scope lists
-- **Protocol Mappers** -- diagnostic view showing mapper health + one-click fix via `POST /admin/scope-mappers/fix`
-- **Consent Enforcement** -- the consent mode and webhooks, see [FHIR Proxy](../fhir-proxy.md)
-- **Access Control** -- the scope enforcement, role filtering, audience and tenant isolation modes
-
-Launch context needs no configuration; see [Launch Context](./launch-context.md).
+Consent enforcement, IAL thresholds and the scope, role, audience and tenant enforcement modes are set through `/admin/consent` and `/admin/smart-access-control`; see [Consent & IAL Enforcement](../fhir-proxy.md#_4-consent-ial-enforcement) and [Access posture](../fhir-proxy.md#access-posture). Launch context needs no configuration; see [Launch Context](./launch-context.md).
 
 ## Related
 
-- [SMART Apps](./smart-apps.md) -- assign allowed scopes to app registrations
-- [User Management](./user-management.md) -- users whose tokens carry these scopes
+- [SMART Apps](./smart-apps.md): assign allowed scopes to app registrations
+- [Users and Roles](./users.md): users whose tokens carry these scopes
 

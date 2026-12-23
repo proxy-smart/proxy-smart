@@ -36,8 +36,8 @@ For servers that require mutual TLS (client certificates), the `/mtls` routes ab
 
 Fields:
 
-- **Base URL** (required) -- upstream FHIR server endpoint (e.g., `http://hapi-fhir:8080/fhir`)
-- **Name** (optional) -- what clients are told the server is called
+- **Base URL** (required): upstream FHIR server endpoint (e.g., `http://hapi-fhir:8080/fhir`)
+- **Name** (optional): what clients are told the server is called
 
 On creation, the backend fetches the server's `CapabilityStatement` to discover its FHIR version and supported resources and operations. The `server_name` in proxy URLs is derived from the software name the server reports (e.g., `hapi-fhir-server`) and does not change when you rename the server. If an upstream from `FHIR_SERVER_BASE` is unreachable when the proxy starts, the server is listed under a name taken from its host until it answers; the first request for its usual `server_name` after that re-reads its metadata and puts it back under that name. A server whose settings were saved keeps the name they were saved under throughout.
 
@@ -60,6 +60,19 @@ Once registered, the server is accessible through the proxy at:
 Example: `/proxy-smart-backend/hapi-fhir/R4/Patient/123`
 
 All requests through the proxy pass through the authorization pipeline (token validation, scope enforcement, consent checks).
+
+## Capabilities
+
+The proxy caches each server's `CapabilityStatement` and reads it to normalize search parameters and, with `strictCapabilities`, to refuse what the server does not declare (see [Capability-Aware Normalization](../fhir-proxy.md#_7-capability-aware-normalization)). These routes read the cache and refresh it:
+
+<!-- generated:admin-routes /admin/capabilities -->
+| Method | Path | Summary |
+|---|---|---|
+| `GET` | `/admin/capabilities/` | List All Server Capabilities |
+| `GET` | `/admin/capabilities/:server_id` | Get Server Capabilities |
+| `GET` | `/admin/capabilities/:server_id/:resource_type` | Get Resource Type Capabilities |
+| `POST` | `/admin/capabilities/refresh` | Refresh Capabilities Cache |
+<!-- /generated:admin-routes -->
 
 ## Server settings
 
@@ -87,7 +100,7 @@ PACS/DICOMweb servers are managed separately, and the [DICOMweb Proxy](../dicomw
 
 ## Related
 
-- [FHIR Proxy](../fhir-proxy.md) -- the request pipeline that processes proxied requests
-- [SMART Apps](./smart-apps.md) -- apps that access FHIR servers through the proxy
-- [Scope Management](./scope-management.md) -- scopes enforced at the proxy layer
-- [Monitoring](./monitoring.md) -- server availability, response times, and the audit trail
+- [FHIR Proxy](../fhir-proxy.md): the request pipeline that processes proxied requests
+- [SMART Apps](./smart-apps.md): apps that access FHIR servers through the proxy
+- [Scope Management](./scope-management.md): scopes enforced at the proxy layer
+- [Monitoring](./monitoring.md): server availability, response times, and the audit trail

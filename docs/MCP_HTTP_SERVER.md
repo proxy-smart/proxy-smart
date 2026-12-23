@@ -178,28 +178,7 @@ It also registers **`show_form`**, which is the input side of the same idea. Giv
 
 ### Controlling exposure
 
-Exposure is configured through the admin UI (**AI Tools → MCP Endpoint**) and persisted by [`backend/src/lib/mcp-endpoint-config.ts`](https://github.com/proxy-smart/proxy-smart/blob/main/backend/src/lib/mcp-endpoint-config.ts): PostgreSQL when `DATABASE_URL` is set, otherwise `DATA_DIR/mcp-endpoint.json`. Whether the endpoint is enabled is part of this configuration and has no environment variable, so it can be toggled from the admin UI without a redeploy.
-
-| Field | Meaning |
-|---|---|
-| `enabled` | Master switch. When false, `/mcp` answers 404. |
-| `enabledTools` | Allowlist. When non-null it wins outright: only these are exposed. |
-| `disabledTools` | Blocklist, used when `enabledTools` is null. |
-
-A deployment with no saved configuration starts with an empty allowlist, so it exposes only the protected tools below until an admin enables more.
-| `exposeResourcesAsTools` | Whether `read_resource` is registered. |
-
-These stay exposed regardless of configuration, so you cannot lock yourself out of the endpoint that would let you undo it:
-
-<!-- generated:protected-tools -->
-| Route | Tool |
-|---|---|
-| `GET /admin/mcp-endpoint/` | `get_admin_mcp-endpoint_` |
-| `PATCH /admin/mcp-endpoint/` | `update_admin_mcp-endpoint_` |
-| `PUT /admin/mcp-endpoint/tools/:toolName` | `update_admin_mcp-endpoint_tools_toolName` |
-<!-- /generated:protected-tools -->
-
-Reads are synchronous and come from a short-TTL cache, so a write from one task is observed by every task within seconds.
+Whether the endpoint is served, an allowlist or blocklist of tools, `read_resource` and Prefab UI are admin settings that need no redeploy, and the endpoint's own configuration tools always stay exposed. See [MCP Endpoint](./admin/mcp-endpoint.md).
 
 ## FHIR tools
 
@@ -211,7 +190,7 @@ Reads are synchronous and come from a short-TTL cache, so a write from one task 
 | Variable | Description | Default |
 |---|---|---|
 | `MCP_ENDPOINT_PATH` | Path under BASE_URL where the Streamable HTTP MCP endpoint is mounted; it is also the MCP resource indicator and an accepted token audience. Must start with a slash. | `/mcp` |
-| `MCP_PREFAB_UI` | Default for rendering MCP tool results as prefab UIs for MCP Apps hosts such as VS Code or Claude Desktop; the Prefab UI toggle on the AI Tools page overrides it. When on, tools stop advertising an outputSchema; only the exact value true enables it. | `false` |
+| `MCP_PREFAB_UI` | Default for rendering MCP tool results as prefab UIs for MCP Apps hosts such as VS Code or Claude Desktop; an admin can override it with the MCP endpoint setting prefabUi. When on, tools stop advertising an outputSchema; only the exact value true enables it. | `false` |
 | `OPENAI_API_KEY` | OpenAI API key for documentation search embeddings. Set alone, it selects the openai embedding provider; with EMBEDDING_BASE_URL it is sent to that OpenAI-compatible server instead. | *secret* |
 | `EMBEDDING_PROVIDER` | Embedding provider behind documentation search (the docs API and the search_documentation MCP tool). bedrock uses the task's AWS credentials and region, so no key is needed and queries stay in the AWS account; openai reaches OpenAI or any OpenAI-compatible server; none turns search off. When unset: openai if OPENAI_API_KEY is set, otherwise none. | -- |
 | `EMBEDDING_MODEL` | Embedding model for documentation search. Changing the provider, endpoint or model re-embeds the documentation. When unset: text-embedding-3-small for openai, amazon.titan-embed-text-v2:0 for bedrock. | -- |

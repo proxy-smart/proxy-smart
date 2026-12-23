@@ -18,7 +18,7 @@ https://api.proxy-smart.com/proxy-smart-backend/hapi-fhir/R4/Patient/123
 | Segment | Description |
 |---|---|
 | `proxy-smart-backend` | Fixed prefix (derived from the backend package name) |
-| `server_name` | Identifier of a registered FHIR server (see [FHIR Servers](admin-ui/fhir-servers)) |
+| `server_name` | Identifier of a registered FHIR server (see [FHIR Servers](admin/fhir-servers)) |
 | `fhir_version` | FHIR version -- `R4`, `R5`, etc. (configured via `FHIR_SUPPORTED_VERSIONS`) |
 | `resource_path` | Standard FHIR path -- `Patient/123`, `Observation?patient=123`, etc. |
 
@@ -389,7 +389,7 @@ Response bodies are rewritten so that all FHIR resource URLs point back through 
 
 The proxy can present a client certificate to its upstreams over `https`, so a FHIR server or PACS that requires mutual TLS accepts only the proxy. Every upstream call carries it: proxied requests, `/metadata`, consent and Person lookups, SMART Health Links, the patient picker and DICOMweb.
 
-- **Per server.** An admin uploads a client certificate for one FHIR server (see [FHIR Servers](admin-ui/fhir-servers)). It applies to every URL under that server's base.
+- **Per server.** An admin uploads a client certificate for one FHIR server (see [FHIR Servers](admin/fhir-servers)). It applies to every URL under that server's base.
 - **Per deployment.** `UPSTREAM_MTLS_CERT_*`, `UPSTREAM_MTLS_KEY_*` and `UPSTREAM_MTLS_CA_*` give the proxy one identity and trust anchor for the hosts listed in `UPSTREAM_MTLS_HOSTS`. Use it when the platform issues the certificates, as for servers that only listen behind an mTLS sidecar. A per-server certificate takes precedence. See [Environment Variables](environment-variables#tls).
 
 Upstream bodies, binary ones included, stream through unchanged in both cases.
@@ -400,7 +400,7 @@ Each FHIR server exposes a `/.well-known/smart-configuration` endpoint through t
 
 ## Monitoring
 
-All proxied requests are tracked with metrics including server name, HTTP method, resource type, status code, response time, and client ID. These metrics are available via the [Monitoring](admin-ui/monitoring) dashboard.
+All proxied requests are tracked with metrics including server name, HTTP method, resource type, status code, response time, and client ID. These metrics are served under `/admin/monitoring/fhir-proxy`; see [Monitoring](admin/monitoring#fhir-proxy-monitoring).
 
 ## Environment Variables
 

@@ -84,7 +84,7 @@ Then open:
 | Keycloak | http://localhost:8080 |
 | Orthanc (DICOMweb) | http://localhost:8042 |
 
-The dev stack talks to the public test FHIR server `hapi.fhir.org` until you register your own in the admin UI. The admin UI is a separate product from its own repository and not part of this repository or its image, so `/webapp` serves an explanatory page unless a deployment mounts the UI there; the admin API and `/mcp` carry the same surface.
+The dev stack talks to the public test FHIR server `hapi.fhir.org` until you register your own through the admin API or the admin UI. The admin UI is a separate product from its own repository and not part of this repository or its image, so `/webapp` serves an explanatory page unless a deployment mounts the UI there; the admin API and `/mcp` carry the same surface.
 
 ## Features
 
@@ -246,8 +246,8 @@ Base memory per Keycloak pod: **1,250 MB** (includes caches for 10,000 sessions)
 </td>
 <td width="50%" valign="top">
 
-### Admin UI
-- [Dashboard](docs/admin-ui/dashboard.md) and the rest of the [admin guides](docs/index.md)
+### Administration
+- [Admin API areas](docs/admin/index.md): apps, users, servers, scopes, identity providers, branding, monitoring
 
 ### SMART on FHIR
 - [SMART 2.2.0 Implementation Status](docs/SMART_2.2.0_CHECKLIST.md)

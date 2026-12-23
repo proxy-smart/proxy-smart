@@ -1,6 +1,6 @@
-# Healthcare Users
+# Users and Roles
 
-Manage Keycloak users that participate in SMART on FHIR flows. Users created here get Keycloak accounts and can optionally be linked to FHIR Person/Practitioner resources and external identity providers.
+Healthcare users are the Keycloak accounts that take part in SMART on FHIR flows. Each can be linked to the FHIR resource it acts as, to Person resources on each FHIR server, and to external identity providers.
 
 ## API Endpoints
 
@@ -23,21 +23,16 @@ Manage Keycloak users that participate in SMART on FHIR flows. Users created her
 
 ## Creating a User
 
-Required fields:
+`POST /admin/healthcare-users/` requires `username` (unique in the realm), `email`, `firstName` and `lastName`. Optional:
 
-- **Username** -- Keycloak login name, unique in the realm
-- **Email** -- used for password resets and notifications
-- **First name / Last name**
+- `password`, with `temporaryPassword` to make the user change it at first sign-in
+- `enabled` (default `true`) and `emailVerified`
+- `fhirUser`: the FHIR resource the user acts as, such as `Practitioner/456` or `Patient/123`
+- `fhirPersons`: Person resources on each FHIR server, see [FHIR Person Links](#fhir-person-links)
+- `organization`: the `organization` user attribute, the one an identity provider's `organization-import` mapper writes; Keycloak organization membership is set through `/admin/organizations`
+- `realmRoles` and `clientRoles`, for example `practitioner`, or `proxy-smart-admin`, which administers the deployment
 
-Optional fields:
-
-- **Password** -- initial password; `temporaryPassword` makes the user change it at first sign-in
-- **Enabled** -- whether the account is active immediately (default: on)
-- **Email verified**
-- **fhirUser** -- the FHIR resource the user acts as, such as `Practitioner/456` or `Patient/123`
-- **FHIR Persons** -- Person resources to create and link, see [FHIR Person Links](#fhir-person-links)
-- **Organization** -- the Keycloak organization the user belongs to
-- **Realm and client roles** -- for example `practitioner`, or `proxy-smart-admin`, which administers the deployment
+`PUT /admin/healthcare-users/:userId` changes the same fields except `username`.
 
 ## Federated Identity Links
 
@@ -50,7 +45,7 @@ Use the federated-identities endpoints to:
 
 ## FHIR Person Links
 
-A user's `fhir_persons` attribute records which Person resource they are on each FHIR server. The console searches, creates and links those Persons through the admin API below, and the backend calls the FHIR server with its own service account: an admin console token is issued for the admin API, and the FHIR proxy refuses it. Links point at a Patient, Practitioner or RelatedPerson on the same server, and replacing them is refused with 409 when the Person changed since it was read.
+A user's `fhir_persons` attribute records which Person resource they are on each FHIR server. The routes below search, create and link those Persons. The backend calls the FHIR server with its own service account, because an admin token is issued for the admin API and the FHIR proxy refuses it. Links point at a Patient, Practitioner or RelatedPerson on the same server, and replacing them is refused with 409 when the Person changed since it was read.
 
 <!-- generated:admin-routes /admin/fhir-persons -->
 | Method | Path | Summary |
@@ -67,7 +62,7 @@ Launch context is resolved during each authorization rather than stored on the u
 
 ## Roles
 
-Roles are managed separately:
+Realm roles, client roles and composite roles. `proxy-smart-admin` and `proxy-smart-auditor` decide who may use the admin API (see [Who may call it](./index.md#who-may-call-it)); other roles such as `practitioner` can gate an app through its `requiredRoles` (see [SMART Apps](./smart-apps.md#client-configuration)).
 
 <!-- generated:admin-routes /admin/roles -->
 | Method | Path | Summary |
@@ -89,11 +84,11 @@ Roles are managed separately:
 
 ## Organizations
 
-Users can be members of Keycloak organizations; membership and per-organization branding are managed on the [Organizations](./organizations.md) page.
+Users can be members of Keycloak organizations; see [Organizations](./organizations.md).
 
 ## Related
 
-- [Identity Providers](./identity-providers.md) -- configure the external IdPs users can link to
-- [Scope Management](./scope-management.md) -- what scopes apps can request on behalf of users
-- [Launch Context](./launch-context.md) -- how launch context reaches a token
-- [User Federation](./user-federation.md) -- LDAP directory connections, sync operations, and attribute mapping
+- [Identity Providers](./identity-providers.md): configure the external IdPs users can link to
+- [Scope Management](./scope-management.md): what scopes apps can request on behalf of users
+- [Launch Context](./launch-context.md): how launch context reaches a token
+- [User Federation](./user-federation.md): LDAP directory connections, sync operations, and attribute mapping

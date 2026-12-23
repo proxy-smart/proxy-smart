@@ -13,7 +13,7 @@ Proxy Smart includes a comprehensive monitoring system covering OAuth flows, FHI
 | **Email Events** | `/admin/monitoring/email` | 2 (events, analytics) | 2 | `logs/email-events/` |
 | **Consent** | `/admin/monitoring/consent` | 2 (events, analytics) | 4 | `logs/consent-metrics/` |
 | **Admin Audit** | `/admin/monitoring/admin-audit` | 2 (events, analytics) | 3 | `logs/admin-audit/` |
-| **System Status** | `/health`, `/status`, `/admin/status` | -- | 3 | `logs/keycloak/` |
+| **System Status** | `/health`, `/status`, `/admin/status` |: | 3 | `logs/keycloak/` |
 
 ### Where events are kept
 
@@ -25,28 +25,11 @@ All monitoring endpoints live under `/admin` and need an `Authorization: Bearer`
 
 An external uptime checker or public status page should probe the unauthenticated `GET /health` instead. It always answers 200 while the process runs, so read the body: `status` is `healthy` when the FHIR servers and Keycloak are usable, `unhealthy` when sign-in cannot work (Keycloak unreachable, its realm missing, or its Admin API rejecting the backend's service account), and `degraded` for a partial outage such as a FHIR server down. Treat `unhealthy`, a 5xx, a timeout or a body without `status` as down, and `degraded` as a degraded service. `GET /admin/status` names the cause in `keycloak.reason` and `keycloak.adminApi`. Usage analytics are a separate concern and are not part of this monitoring.
 
-## Admin UI
-
-The **Monitoring** tab in the admin dashboard is a tabbed container with:
-
-| Tab | Content |
-|-----|---------|
-| **Dashboard** | OAuth flow summary stats + FHIR server uptime widget |
-| **FHIR Proxy** | Proxied FHIR request metrics -- throughput, response times, error rates by server and resource type |
-| **OAuth** | Live OAuth event table and analytics charts with predictive insights |
-| **Auth** | Keycloak authentication events (logins, failures, session activity) |
-| **Email** | Email delivery events from Keycloak (verification, password reset) |
-| **Door Access** | Physical access events, shown only when the deployment has a facility service |
-| **Consent** | Consent decision monitoring dashboard |
-| **Audit Log** | Admin audit event log with filtering and JSONL export |
-
-FHIR server health is also shown on the main **Dashboard** page as a status card.
-
 ## OAuth Monitoring
 
 Tracks all OAuth 2.0 authorization flows: token requests, refresh grants, authorization codes, errors.
 
-### Endpoints -- `/admin/monitoring/oauth`
+### Endpoints: `/admin/monitoring/oauth`
 
 | Method | Path | Type | Description |
 |--------|------|------|-------------|
@@ -60,23 +43,23 @@ Tracks all OAuth 2.0 authorization flows: token requests, refresh grants, author
 
 ### Analytics Fields
 
-- `totalRequests`, `successfulRequests`, `failedRequests`, `successRate` -- counted over the last 24 hours. A silent sign-in (`prompt=none`) the identity provider declines with `login_required`, `interaction_required`, `consent_required` or `account_selection_required` counts as successful: the app then shows its sign-in. The event keeps the code
+- `totalRequests`, `successfulRequests`, `failedRequests`, `successRate`: counted over the last 24 hours. A silent sign-in (`prompt=none`) the identity provider declines with `login_required`, `interaction_required`, `consent_required` or `account_selection_required` counts as successful: the app then shows its sign-in. The event keeps the code
 - `averageResponseTime`
-- `activeTokens` -- access tokens issued in the window that have not expired yet; revocations are not subtracted
-- `topClients` -- ranked by request count with per-client success rate
-- `flowsByType` -- breakdown by grant type (authorization_code, refresh_token, etc.)
-- `errorsByType` -- breakdown by error category
-- `hourlyStats` -- time series (hour, success, error, total)
-- `predictiveInsights` -- trend direction, next-hour forecast, anomaly risk assessment
-- `weekdayInsights` -- per-weekday averages with projections
+- `activeTokens`: access tokens issued in the window that have not expired yet; revocations are not subtracted
+- `topClients`: ranked by request count with per-client success rate
+- `flowsByType`: breakdown by grant type (authorization_code, refresh_token, etc.)
+- `errorsByType`: breakdown by error category
+- `hourlyStats`: time series (hour, success, error, total)
+- `predictiveInsights`: trend direction, next-hour forecast, anomaly risk assessment
+- `weekdayInsights`: per-weekday averages with projections
 
 ### Health
 
 `/health` derives each status from the analytics window, once there are at least 10 OAuth requests to judge:
 
-- `oauthServer.status` -- `unhealthy` at 50% failed requests, `degraded` at 10% or when requests average over 1 s. A refresh refused with `invalid_grant` is not a failure here: the session behind it ended (idle timeout, sign-out, withdrawn access). It still shows in `errorsByType`
-- `network.status` -- the same failure thresholds, without the latency rule
-- `tokenStore.status` -- `degraded` when the in-memory event buffer is full and analytics cover less than 24 hours
+- `oauthServer.status`: `unhealthy` at 50% failed requests, `degraded` at 10% or when requests average over 1 s. A refresh refused with `invalid_grant` is not a failure here: the session behind it ended (idle timeout, sign-out, withdrawn access). It still shows in `errorsByType`
+- `network.status`: the same failure thresholds, without the latency rule
+- `tokenStore.status`: `degraded` when the in-memory event buffer is full and analytics cover less than 24 hours
 
 Each non-healthy status comes with an alert that names the numbers behind it.
 
@@ -86,22 +69,22 @@ An alternative WebSocket transport is available at `/oauth/monitoring/websocket`
 
 ### Log Files
 
-- `logs/oauth-metrics/oauth-events.jsonl` -- event log (one JSON object per line)
-- `logs/oauth-metrics/oauth-analytics.json` -- latest analytics snapshot
+- `logs/oauth-metrics/oauth-events.jsonl`: event log (one JSON object per line)
+- `logs/oauth-metrics/oauth-analytics.json`: latest analytics snapshot
 
 ## FHIR Server Health Monitoring
 
-Background poller that checks every registered FHIR server (configured or added in the admin UI) every 30 seconds.
+Background poller that checks every registered FHIR server (configured or added through the admin API) every 30 seconds.
 
 ### How It Works
 
 1. On startup, `FhirHealthLogger` initializes and replays recent checks from JSONL
-2. `start()` begins polling -- asks each server's `/metadata` live, never from the metadata cache, over the same upstream connection (and client certificate) the proxy uses
+2. `start()` begins polling: asks each server's `/metadata` live, never from the metadata cache, over the same upstream connection (and client certificate) the proxy uses
 3. Each check produces a `FhirHealthCheck` under the server's registered identifier, with its response time and status: `healthy` for a CapabilityStatement of a supported FHIR version, `degraded` for an answer the proxy cannot use or one slower than `FHIR_SLOW_RESPONSE_MS` (1000 ms by default), `unhealthy` for an HTTP error or no answer
 4. Results are persisted to JSONL and broadcast to SSE subscribers
 5. After each full sweep, uptime summaries are computed and broadcast
 
-### Endpoints -- `/admin/monitoring/fhir`
+### Endpoints: `/admin/monitoring/fhir`
 
 | Method | Path | Type | Description |
 |--------|------|------|-------------|
@@ -113,16 +96,16 @@ Background poller that checks every registered FHIR server (configured or added 
 ### Summary Fields (per server)
 
 - `serverName`, `serverUrl`, `currentStatus`
-- `uptimePercent` -- percentage of checks the server answered, slowly or not
-- `avgResponseTimeMs`, `p95ResponseTimeMs` -- average and 95th percentile response time across all checks; one check in 20 was slower than the p95
-- `checksSlow` -- checks answered slower than `FHIR_SLOW_RESPONSE_MS`
+- `uptimePercent`: percentage of checks the server answered, slowly or not
+- `avgResponseTimeMs`, `p95ResponseTimeMs`: average and 95th percentile response time across all checks; one check in 20 was slower than the p95
+- `checksSlow`: checks answered slower than `FHIR_SLOW_RESPONSE_MS`
 - `checksTotal`, `checksHealthy`
 - `lastChecked`, `lastError`
-- `recentChecks` -- last ~1 hour of individual check results
+- `recentChecks`: last ~1 hour of individual check results
 
 ### Log Files
 
-- `logs/fhir-health/health-checks.jsonl` -- check history
+- `logs/fhir-health/health-checks.jsonl`: check history
 
 ### Memory Limits
 
@@ -132,7 +115,7 @@ Ring buffer holds 2,880 entries per server (~24 hours at 30-second intervals).
 
 Tracks all proxied FHIR requests with per-request metrics.
 
-### Endpoints -- `/admin/monitoring/fhir-proxy`
+### Endpoints: `/admin/monitoring/fhir-proxy`
 
 | Method | Path | Type | Description |
 |--------|------|------|-------------|
@@ -153,7 +136,7 @@ Over the last 24 hours the analytics report `avgResponseTimeMs`, `p95ResponseTim
 
 Polls Keycloak authentication events (login, logout, session expiry, failed attempts) every 60 seconds.
 
-### Endpoints -- `/admin/monitoring/auth`
+### Endpoints: `/admin/monitoring/auth`
 
 | Method | Path | Type | Description |
 |--------|------|------|-------------|
@@ -166,7 +149,7 @@ Polls Keycloak authentication events (login, logout, session expiry, failed atte
 
 Polls Keycloak email delivery events (verification emails, password resets, account notifications) every 60 seconds.
 
-### Endpoints -- `/admin/monitoring/email`
+### Endpoints: `/admin/monitoring/email`
 
 | Method | Path | Type | Description |
 |--------|------|------|-------------|
@@ -179,7 +162,7 @@ Polls Keycloak email delivery events (verification emails, password resets, acco
 
 Tracks patient consent decisions during authorization flows.
 
-### Endpoints -- `/admin/monitoring/consent`
+### Endpoints: `/admin/monitoring/consent`
 
 | Method | Path | Type | Description |
 |--------|------|------|-------------|
@@ -198,8 +181,8 @@ Available at `/consent/monitoring/websocket` with the same message protocol as t
 
 - `totalDecisions`, `permitRate`, `denyRate`
 - `averageCheckDuration`, `cacheHitRate`
-- `decisionsByMode` -- enforce, audit-only, disabled
-- `decisionsByResourceType` -- e.g., Patient, Observation, MedicationRequest
+- `decisionsByMode`: enforce, audit-only, disabled
+- `decisionsByResourceType`: e.g., Patient, Observation, MedicationRequest
 - `topDeniedClients`, `topDeniedPatients`
 - `hourlyStats`
 
@@ -214,8 +197,8 @@ Each consent event includes:
 
 ### Log Files
 
-- `logs/consent-metrics/consent-events.jsonl` -- event log
-- `logs/consent-metrics/consent-analytics.json` -- latest analytics
+- `logs/consent-metrics/consent-events.jsonl`: event log
+- `logs/consent-metrics/consent-analytics.json`: latest analytics
 
 ## Admin Audit Monitoring
 
@@ -225,7 +208,7 @@ Tracks all admin mutations (create, update, delete actions) with actor identific
 
 The `adminAuditPlugin` hooks into the Elysia request lifecycle and captures every admin route mutation, so routes need no instrumentation of their own.
 
-### Endpoints -- `/admin/monitoring/admin-audit`
+### Endpoints: `/admin/monitoring/admin-audit`
 
 | Method | Path | Type | Description |
 |--------|------|------|-------------|
@@ -247,13 +230,13 @@ The `adminAuditPlugin` hooks into the Elysia request lifecycle and captures ever
 
 - `totalActions`, `successRate`
 - `actionsByType`, `actionsByResource`
-- `topActors` -- most active admin users
+- `topActors`: most active admin users
 - `hourlyStats`
-- `recentFailures` -- last failed admin operations
+- `recentFailures`: last failed admin operations
 
 ### Log Files
 
-- `logs/admin-audit/admin-audit.jsonl` -- the audit log without a database; a restart loads the last 7 days into memory
+- `logs/admin-audit/admin-audit.jsonl`: the audit log without a database; a restart loads the last 7 days into memory
 
 ## System Status & Health
 
@@ -279,10 +262,10 @@ Public: `overall`, `version` and `timestamp` from the same cached status.
 
 The full check, probed fresh, for admins and auditors:
 
-- **FHIR Servers** -- per-server reachability, response time and upstream version
-- **Keycloak** -- connection status, realm accessibility, Admin API access, last connected time
-- **Memory** -- heap usage, RSS, external
-- **Overall** -- aggregate health status
+- **FHIR Servers**: per-server reachability, response time and upstream version
+- **Keycloak**: connection status, realm accessibility, Admin API access, last connected time
+- **Memory**: heap usage, RSS, external
+- **Overall**: aggregate health status
 
 Keycloak connection events are logged to `logs/keycloak/connections.jsonl` and `logs/keycloak/last-connection.json`.
 
@@ -290,15 +273,15 @@ Keycloak connection events are logged to `logs/keycloak/connections.jsonl` and `
 
 All SSE streams follow the same pattern:
 
-1. **Connection event** -- sent immediately on connect
+1. **Connection event**: sent immediately on connect
    ```
    data: {"type":"connection","message":"Connected to ...","timestamp":"..."}
    ```
-2. **Data events** -- sent as they occur
+2. **Data events**: sent as they occur
    ```
    data: {"id":"...","type":"...","timestamp":"..."}
    ```
-3. **Keepalive** -- every 30 seconds
+3. **Keepalive**: every 30 seconds
    ```
    data: {"type":"keepalive","timestamp":"..."}
    ```

@@ -154,9 +154,9 @@ starting at all. JSON has no comments; document intent here instead.
 
 #### Apps in the image
 
-The image ships the Patient Picker, built from `packages/patient-picker` in this repository. The Admin UI is a separate product from [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) and is not in the image: a deployment mounts its build at `/app/backend/public/webapp`, or sets `ADMIN_UI_URL` to serve it elsewhere (see [Admin UI](apps/admin-ui#development)). Without either, `/webapp` serves an explanatory page.
+The image ships the Patient Picker, built from `packages/patient-picker` in this repository. The Admin UI is a separate product from [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) and is not in the image: a deployment mounts its build at `/app/backend/public/webapp`, or sets `ADMIN_UI_URL` to serve it elsewhere. Without either, `/webapp` serves an explanatory page. Each admin UI release states the backend versions it works with as `proxySmart.apiCompat` in its package manifest; pair a backend with a release whose range covers it. The UI calls the backend through [`@proxy-smart/api-client`](packages.md), and its user guide ships in its own repository. Everything it does is also reachable through the [admin API](admin/).
 
-The App Store starts empty: an image built with the default `DEPLOY_ENV` seeds it from `deploy/default/app-store.json`, which lists no apps. A SMART app is registered as a client through the admin API or the admin UI and published to the store from there (see [SMART Apps](admin-ui/smart-apps#app-store)). The app itself runs wherever its vendor hosts it; the store links to its launch URL.
+The App Store starts empty: an image built with the default `DEPLOY_ENV` seeds it from `deploy/default/app-store.json`, which lists no apps. A SMART app is registered as a client through the admin API or the admin UI and published to the store from there (see [SMART Apps](admin/smart-apps#app-store)). The app itself runs wherever its vendor hosts it; the store links to its launch URL.
 
 ### Orthanc (Development)
 

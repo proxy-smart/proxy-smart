@@ -21,15 +21,14 @@ Register and manage SMART on FHIR OAuth clients. Each SMART app corresponds to a
 
 ## App Registration
 
-When creating a SMART app, you provide:
+`POST /admin/smart-apps/` needs `clientId`, unique in the realm, and `name`. The other fields are optional; the ones most apps set are:
 
-- **Client ID** -- unique identifier used in OAuth flows
-- **App Name** -- human-readable display name
-- **Redirect URIs** -- allowed OAuth callback URLs
-- **Launch URI** -- the URL opened when the app is launched from an EHR context
-- **Client Type** -- `public` (SPA, native) or `confidential` (backend service)
-- **Grant Types** -- `authorization_code`, `client_credentials`, etc.
-- **Scopes** -- which SMART scopes the app is allowed to request
+- `appType` and `clientType` (`public` or `confidential`), see [App Types](#app-types)
+- `redirectUris`, the allowed OAuth callback URLs
+- `launchUrl`, the URL an EHR or task launch opens
+- `defaultClientScopes` and `optionalClientScopes`, or `scopeSetId` for a [scope set](./scope-management.md#scope-sets)
+- `tokenEndpointAuthMethod`, and for `private_key_jwt` a `jwksUri` or `jwksString` (see [Federated JWT](../federated-jwt.md))
+- `serverAccessType` and `allowedServerIds`, which FHIR servers the app may reach
 
 ## App Types
 
@@ -52,24 +51,15 @@ An agent never holds a token without a user behind it, so it sees only what that
 
 The backend stores the full Keycloak client configuration and adds SMART-specific metadata:
 
-- **PKCE enforcement** -- `S256` for every client that runs the authorization code flow, as SMART App Launch 2 requires; `requirePkce: false` turns it off for one client
-- **Token lifetimes** -- access token and refresh token expiry
-- **Allowed scopes** -- restrict which scopes the app can request
-- **Web origins** -- CORS origins for browser-based apps. Each entry is an exact origin, `http(s)://host[:port]` with no path, or `+` for the origins of the app's redirect URIs. `*` and wildcard hosts or ports are refused with a 400. At startup the backend logs a warning naming each registered client whose stored web origins do not follow this rule; it does not change them. A dynamically registered client gets the origins of its redirect URIs, allowed as soon as its registration answers
-- **Logo URI** -- displayed in consent screens and app store
-- **Who may sign in** -- `allowedFhirUserTypes` (for example `Practitioner`) and `requiredRoles`, which a user must all hold. Anyone else is refused at sign-in and at the token endpoint. Empty means no restriction
-- **Preferred identity provider** -- the brokered provider the app's users sign in with. Authorize requests that name none get `kc_idp_hint` for it, so users skip the provider choice and a silent sign-in (`prompt=none`) can reach that provider's session. Must name an enabled provider that signs people in; empty clears it. See [Identity Providers](identity-providers)
-- **Required ACR** -- an `acr` the brokered provider must report for the sign-in, one the provider lists in its `acr_values_supported`. Authorize requests that name no `acr_values` ask the provider for it. The token endpoint only issues tokens whose `upstream_acr` claim matches, refreshes included. A Keycloak session that started with another sign-in method has to end before the app can be used. See [Identity Providers](identity-providers#how-the-user-signed-in-at-the-provider-upstream-acr)
+- **PKCE enforcement**: `S256` for every client that runs the authorization code flow, as SMART App Launch 2 requires; `requirePkce: false` turns it off for one client
+- **Lifetimes**: `accessTokenLifespan`, `clientSessionIdleTimeout` and `clientSessionMaxLifespan` in seconds override the realm defaults for this client
+- **Web origins** (`webOrigins`): CORS origins for browser-based apps. Each entry is an exact origin, `http(s)://host[:port]` with no path, or `+` for the origins of the app's redirect URIs. `*` and wildcard hosts or ports are refused with a 400. At startup the backend logs a warning naming each registered client whose stored web origins do not follow this rule; it does not change them. A dynamically registered client gets the origins of its redirect URIs, allowed as soon as its registration answers
+- **Logo URI** (`logoUri`): shown on consent screens and in the App Store
+- **Who may sign in**: `allowedFhirUserTypes` (for example `Practitioner`) and `requiredRoles`, which a user must all hold. Anyone else is refused at sign-in and at the token endpoint. Empty means no restriction
+- **Preferred identity provider** (`preferredIdentityProvider`): the brokered provider the app's users sign in with. Authorize requests that name none get `kc_idp_hint` for it, so users skip the provider choice and a silent sign-in (`prompt=none`) can reach that provider's session. Must name an enabled provider that signs people in; empty clears it. See [Identity Providers](identity-providers)
+- **Required ACR** (`requiredAcr`): an `acr` the brokered provider must report for the sign-in, one the provider lists in its `acr_values_supported`. Authorize requests that name no `acr_values` ask the provider for it. The token endpoint only issues tokens whose `upstream_acr` claim matches, refreshes included. A Keycloak session that started with another sign-in method has to end before the app can be used. See [Identity Providers](identity-providers#how-the-user-signed-in-at-the-provider-upstream-acr)
 
-## Sub-Tabs
-
-The SMART Apps page contains three sub-tabs.
-
-### Registered Apps
-
-The main view for managing manually registered SMART client applications, documented above.
-
-### App Store
+## App Store
 
 Publication and visibility are separate actions, which is what lets an app be pulled from view without losing its catalog entry:
 
@@ -90,9 +80,9 @@ Publication and visibility are separate actions, which is what lets an app be pu
 | `POST` | `/admin/app-store/publish` | Publish App to Store |
 <!-- /generated:admin-routes -->
 
-### Dynamic Client Registration
+## Dynamic Client Registration
 
-Manages the RFC 7591 Dynamic Client Registration policy: which requirements and defaults apply to clients that register themselves rather than being entered here by an administrator. The policy can be viewed, updated, or reset to its factory defaults.
+Manages the RFC 7591 Dynamic Client Registration policy: which requirements and defaults apply to clients that register themselves at `/auth/register`. The policy can be viewed, updated, or reset to its factory defaults.
 
 <!-- generated:admin-routes /admin/client-registration -->
 | Method | Path | Summary |
@@ -104,7 +94,7 @@ Manages the RFC 7591 Dynamic Client Registration policy: which requirements and 
 
 ## Related
 
-- [Scope Management](./scope-management.md) -- configure which scopes exist
-- [Launch Context](./launch-context.md) -- where the patient, encounter and `fhirUser` an app receives come from
-- [FHIR Servers](./fhir-servers.md) -- the upstream servers apps will access
+- [Scope Management](./scope-management.md): configure which scopes exist
+- [Launch Context](./launch-context.md): where the patient, encounter and `fhirUser` an app receives come from
+- [FHIR and DICOM Servers](./fhir-servers.md): the upstream servers apps reach
 
