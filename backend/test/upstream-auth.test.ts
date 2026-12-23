@@ -61,7 +61,7 @@ function registerSigner() {
   })
 }
 
-const USER = { tokenPayload: { sub: 'user-1', azp: 'app-1' }, authHeader: 'Bearer user-token' }
+const USER = { tokenPayload: { sub: 'user-1', azp: 'app-1', scope: 'openid patient/Observation.rs patient/Patient.cruds' }, authHeader: 'Bearer user-token' }
 
 describe('upstream authentication', () => {
   it.serial("replaces the caller's token on a server assigned to it, with the exact body and the caller named", async () => {
@@ -74,7 +74,7 @@ describe('upstream authentication', () => {
     expect(response.status).toBe(200)
     const bytes = new TextEncoder().encode(body).byteLength
     expect(received).toEqual([{ authorization: null, signed: `POST ${bytes} user-1`, body }])
-    expect(seen[0]?.caller).toEqual({ subject: 'user-1', clientId: 'app-1' })
+    expect(seen[0]?.caller).toEqual({ subject: 'user-1', clientId: 'app-1', scopes: ['openid', 'patient/Observation.rs', 'patient/Patient.cruds'] })
     expect(seen[0]?.headers.get('authorization')).toBeNull()
     servers.mockRestore()
   })
