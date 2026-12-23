@@ -260,7 +260,7 @@ Public: `overall`, `version` and `timestamp` from the same cached status.
 
 ### `GET /admin/status`
 
-The full check, probed fresh, for admins and auditors:
+The full check, probed fresh, for administrators:
 
 - **FHIR Servers**: per-server reachability, response time and upstream version
 - **Keycloak**: connection status, realm accessibility, Admin API access, last connected time

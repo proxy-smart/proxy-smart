@@ -9,9 +9,9 @@ The Proxy Smart admin UI is one client of this API. It is a separate product fro
 Every admin route needs a bearer token issued by the deployment's realm to the admin UI client (`KEYCLOAK_ADMIN_UI_CLIENT_ID`, default `admin-ui`) or to the admin service account (`KEYCLOAK_ADMIN_CLIENT_ID`).
 
 - **Administrators** hold the `proxy-smart-admin` realm or client role, or one of Keycloak's `realm-management` write roles. `KEYCLOAK_ADMIN_REALM_ROLES` and `KEYCLOAK_ADMIN_CLIENT_ROLES` name other roles instead. See [The `proxy-smart-admin` role](../keycloak-features.md#the-proxy-smart-admin-role).
-- **Auditors** hold `proxy-smart-auditor` (or the roles in `KEYCLOAK_AUDITOR_ROLES`) and may call the read routes only.
+- **Auditors** hold `proxy-smart-auditor` (or the roles in `KEYCLOAK_AUDITOR_ROLES`) and may call the `GET` routes under `/admin/fhir-servers`, `/admin/idps` and `/admin/monitoring`.
 
-A missing or invalid token answers 401, a token without one of these roles 403. Every change made through the API is recorded in the [admin audit log](./monitoring.md#admin-audit-monitoring).
+A missing or invalid token answers 401; a token issued to another client, or without one of these roles, answers 403. Every change made through the API is recorded in the [admin audit log](./monitoring.md#admin-audit-monitoring).
 
 ## Areas
 
