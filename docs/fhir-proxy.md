@@ -251,7 +251,7 @@ Two rules, in order:
 
 **A user who IS a patient** (`fhirUser: Patient/…`) sees only their own data.
 
-Either way the compartment is the [FHIR R4 Patient CompartmentDefinition](https://hl7.org/fhir/R4/compartmentdefinition-patient.html), held as a typed table in `backend/src/lib/patient-compartment/definition.ts`. For each of its 66 resource types the table names the search parameter that narrows a search to one patient (`patient` where R4 defines it, otherwise the definition's own: `subject` for `AdverseEvent` and `SupplyRequest`, `member` for `Group`, `actor` for `Schedule`), the elements that parameter searches, and every reference element the definition lists. Types outside the compartment (`Practitioner`, `Organization`, `Medication`, terminology, ...) are not patient data and pass unchanged. It is applied as:
+Either way the compartment is the [FHIR R4 Patient CompartmentDefinition](https://hl7.org/fhir/R4/compartmentdefinition-patient.html), held as a typed table in `backend/src/lib/patient-compartment/definition.ts`. For each of its 66 resource types the table names the search parameter that narrows a search to one patient (`patient` where R4 defines it, otherwise the definition's own: `subject` for `AdverseEvent` and `SupplyRequest`, `member` for `Group`, `actor` for `Schedule`), the elements that parameter searches, and every reference element the definition lists. A second table there names the types R4 leaves out although a search parameter ties them to a patient (`Task`, `Device`, `GuidanceResponse`, `Contract`): reads of them are confined the same way, and writes stay refused. Other types (`Practitioner`, `Organization`, `Medication`, terminology, ...) are not narrowed; their answers are checked, see [Answers](#answers). It is applied as:
 
 | Request | Result |
 |---|---|
@@ -263,12 +263,25 @@ Either way the compartment is the [FHIR R4 Patient CompartmentDefinition](https:
 | `POST Observation/_search` | the parameter added to the URL, which the server combines with the form body |
 | `GET [base]?_type=…`, `[base]/_history`, `POST [base]/_search`, operations at the base | `403`: they span every type and no parameter can confine them (`metadata` still answers) |
 | `GET Observation/_history`, `Observation/$lastn`, `Patient/$everything` (type level, compartment types) | `403`, for the same reason |
+| `GET Task/{id}`, `GET Device/{id}`, ... (linked types) | the answer is checked; a Device that names no patient is served |
+| `GET Practitioner?_has:Encounter:…`, or `_has` inside a chain | `403` when it searches a type tied to a patient; `_has` directly on a narrowed search stays available |
 | `POST Observation` | the body must be in the patient's compartment; `403` otherwise |
 | `PUT Observation/{id}` | the stored resource (if any) and the new body must both be in the compartment |
 | `PATCH Observation/{id}` | the stored resource must be in the compartment, and the patch may not touch the elements that decide it |
 | `DELETE Observation/{id}` | the stored resource (if any) must be in the compartment |
 | `POST Binary`, `PUT`/`PATCH`/`DELETE Binary/{id}`, `GET Binary/{id}` | judged by `Binary.securityContext`, see below |
 | `GET Binary`, `POST Binary/_search`, `Binary/_history`, `Binary/{id}/_history`, Binary operations | `403`: R4 gives Binary no patient search parameter |
+
+#### Answers
+
+A query can only narrow the type it searches. Whatever else an answer holds is checked record by record before it is returned, on every page:
+
+- a resource whose compartment elements name another patient is taken out of a Bundle, and a single one is refused with `403`
+- an included resource whose patient reference cannot be resolved is taken out
+- a resource that names no patient but refers to patient records (a `Provenance`, a `MessageHeader`) stays only beside a returned record it refers to
+- everything else stays: `Practitioner`, `Organization`, `Schedule`, terminology
+
+Where records of other types can come back (`_include`, `_revinclude`, or a type outside both tables), `_elements` and `_summary` are left out of the query so the check sees whole resources, a non-JSON answer is `406`, and the read is refused inside a transaction; send it alone or in a batch. `$graphql` is refused, and an operation on such a type may not name another patient.
 
 #### Writes
 

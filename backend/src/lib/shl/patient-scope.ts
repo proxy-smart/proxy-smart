@@ -6,6 +6,7 @@ import { literalReferenceTarget } from '@proxy-smart/guards'
 import {
   PATIENT_COMPARTMENT, compartmentSearchParam, confinedBySecurityContext, patientCompartmentVerdict,
 } from '../patient-compartment/definition'
+import { standingOf } from '../patient-compartment/answer-confinement'
 import { isRecord } from '../type-guards'
 import { toSearch, type ScopeDecision, type SelectiveFilterResult } from './scope'
 
@@ -93,7 +94,7 @@ function belongsToSharedPatient(resource: Record<string, unknown>, shared: Share
   const type = resource.resourceType
   if (typeof type !== 'string') return true
   if (type === PATIENT) return resource.id === shared.patientId
-  if (!PATIENT_COMPARTMENT.has(type) && !confinedBySecurityContext(type)) return true
+  if (!PATIENT_COMPARTMENT.has(type) && !confinedBySecurityContext(type)) return standingOf(resource, shared.patientId, shared.serverUrl) !== 'other'
   return patientCompartmentVerdict(resource, shared.patientId, shared.serverUrl).member
 }
 

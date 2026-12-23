@@ -78,7 +78,7 @@ function hasVerifiedStatus(resource: FhirResource): boolean {
 
 function versionAttested(resource: FhirResource): boolean {
   if (hasVerifiedStatus(resource)) return true
-  return ATTESTING_FIELDS.some((field) => collectReferences(resource[field], []).some(isClinicianReference))
+  return ATTESTING_FIELDS.some((field) => collectReferences(resource[field]).some(isClinicianReference))
 }
 
 function provenanceAttested(provenance: FhirResource): boolean {
@@ -110,7 +110,7 @@ function selfReported(versions: FhirResource[], member: Set<string>): boolean {
   const created = creationOf(versions)
   const chart = created && chartPatientOf(created)
   if (!created || !chart || !member.has(chart)) return false
-  const authors = ATTESTING_FIELDS.flatMap((field) => collectReferences(created[field], [])).map(localReference)
+  const authors = ATTESTING_FIELDS.flatMap((field) => collectReferences(created[field])).map(localReference)
   return authors.every((author) => author !== undefined && member.has(author))
 }
 

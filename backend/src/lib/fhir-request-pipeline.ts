@@ -14,6 +14,8 @@ import { forgetConsentWrite } from './consent/consent-invalidation'
 import { enforceRecordCustody, screenClosedRecords, writtenPatients, type CustodyContext } from './consent/record-custody'
 import { enforceScopeAccess, enforceRoleBasedFiltering, type AccessControlContext } from './smart-access-control'
 import { enforceScopeConstraints } from './smart-scope-constraints'
+import { confineAnswer, type AnswerConfinement } from './patient-compartment/answer-confinement'
+import type { ScreenedAnswer } from './consent/screen-answer'
 import { enforceTenantIsolation } from './tenant-isolation'
 import { enforceOperationPolicy } from './fhir-operation-policy'
 import { enforceClientServerAccess } from './client-server-access'
@@ -77,7 +79,7 @@ export interface FhirRequestInput {
 export type FhirAuthorization =
   /** `screenReads`: the answer may hold records whose patient closed them, which must come out. */
   /** `screenConsent`: the answer is screened for patient consent, record by record where the consents ask for it. */
-  | { allowed: true; queryString: string; tenantOrgId: string | null; screenReads: boolean; screenConsent?: boolean }
+  | { allowed: true; queryString: string; tenantOrgId: string | null; screenReads: boolean; screenConsent?: boolean; confined?: AnswerConfinement }
   | { allowed: false; status: number; body: Record<string, unknown>; headers?: Record<string, string> }
 
 export interface FhirProxyResult {
@@ -224,6 +226,7 @@ async function authorizeRecordAccess(target: FhirTarget, caller: FhirCaller, req
     queryString: role.modifiedQueryString ?? queryString,
     tenantOrgId: tenant.tenant.organizationId,
     screenReads,
+    confined: role.confined,
     screenConsent: (perRecord || screensConsent(caller.tokenPayload)) && getConsentConfig().enabled && getConsentConfig().mode !== 'disabled',
   }
 }
@@ -388,7 +391,8 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
     resourceType: fhirCtx.resourceType || 'unknown',
     tenantOrgId: authorization.tenantOrgId,
   })
-  const closedScreened = authorization.screenReads ? await screenClosedRecords({ ...custodyContext(target, caller), referenceBase: proxyBaseUrl(target) }, result) : result
+  const confined = confinedAnswer(target, req.resourcePath, result, authorization.confined, fhirCtx.hasSearchSemantics ? fhirCtx.resourceType : null)
+  const closedScreened = authorization.screenReads ? await screenClosedRecords({ ...custodyContext(target, caller), referenceBase: proxyBaseUrl(target) }, confined) : confined
   const screened = await screenUnconsentedRecords(
     {
       ...consentScreenContext(target, caller, req.resourcePath, req.method),
@@ -397,8 +401,21 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
     },
     closedScreened,
   )
-  await rememberPages(target, caller, screened.body, { screenReads: authorization.screenReads, screenConsent: authorization.screenConsent === true })
+  await rememberPages(target, caller, screened.body, {
+    screenReads: authorization.screenReads, screenConsent: authorization.screenConsent === true, confined: authorization.confined,
+  })
   return { ...result, ...screened, headers: { ...responseHeaders, ...result.headers } }
+}
+
+function confinedAnswer(target: FhirTarget, resourcePath: string, result: FhirProxyResult, confinement: AnswerConfinement | undefined, searchedType: string | null): ScreenedAnswer {
+  if (!confinement) return result
+  const { answer, removed } = confineAnswer(result, confinement, proxyBaseUrl(target), searchedType)
+  if (removed === 0) return result
+  const enforce = getRuntimeAccessControlConfig().roleBasedFiltering === 'enforce'
+  logger.fhir.warn('Records outside the patient compartment taken out of an answer', {
+    resourcePath, server: target.serverName, removed, wouldDeny: !enforce,
+  })
+  return enforce ? answer : result
 }
 
 function consentScreenContext(target: FhirTarget, caller: FhirCaller, resourcePath: string, method: string): ConsentScreenContext {
@@ -431,10 +448,10 @@ export function bundlePageCursors(body: unknown): string[] {
   return cursors
 }
 
-async function rememberPages(target: FhirTarget, caller: FhirCaller, body: unknown, screening: Pick<PageCursorGrant, 'screenReads' | 'screenConsent'>): Promise<void> {
+async function rememberPages(target: FhirTarget, caller: FhirCaller, body: unknown, screening: Omit<PageCursorGrant, 'owner' | 'server'>): Promise<void> {
   const cursors = bundlePageCursors(body)
   if (cursors.length === 0) return
-  await pageCursorCache.remember(cursors, { owner: pageCursorOwner(caller.tokenPayload), server: target.serverName, screenReads: screening.screenReads, screenConsent: screening.screenConsent })
+  await pageCursorCache.remember(cursors, { owner: pageCursorOwner(caller.tokenPayload), server: target.serverName, screenReads: screening.screenReads, screenConsent: screening.screenConsent, confined: screening.confined })
 }
 
 export async function executeFhirPage(target: FhirTarget, caller: FhirCaller, queryString: string, headers: Headers): Promise<FhirProxyResult> {
@@ -448,7 +465,8 @@ export async function executeFhirPage(target: FhirTarget, caller: FhirCaller, qu
     return { status: 403, headers: {}, body: operationOutcome('forbidden', 'This page is not part of a search this client ran, or it has expired. Run the search again.') }
   }
   const result = await forwardToUpstream(target, caller, { method: 'GET', resourcePath: '', queryString, headers }, { resourceType: 'Bundle' })
-  const closedScreened = grant.screenReads ? await screenClosedRecords({ ...custodyContext(target, caller), referenceBase: proxyBaseUrl(target) }, result) : result
+  const confined = confinedAnswer(target, '', result, grant.confined, null)
+  const closedScreened = grant.screenReads ? await screenClosedRecords({ ...custodyContext(target, caller), referenceBase: proxyBaseUrl(target) }, confined) : confined
   const screened = await screenUnconsentedRecords({ ...consentScreenContext(target, caller, '', 'GET'), screenConsent: grant.screenConsent }, closedScreened)
   await rememberPages(target, caller, screened.body, grant)
   return { ...result, ...screened }

@@ -6,7 +6,7 @@ import { connect } from 'net'
 import { SignJWT, importJWK } from 'jose'
 import { isRecord, optionalString, parseJson, stringArray } from '@proxy-smart/guards'
 import { bundleResources, nextPageUrl } from '../../src/lib/fhir-bundle'
-import { BACKEND_CLIENT, FHIR_SERVER, PUBLIC_CLIENT, backendClientKey, type Credentials, type StackEnv } from './fixtures'
+import { BACKEND_CLIENT, FHIR_SERVER, PUBLIC_CLIENT, SECOND_FHIR_SERVER, backendClientKey, type Credentials, type StackEnv } from './fixtures'
 
 export interface HttpResult {
   status: number
@@ -87,6 +87,10 @@ export function onNode(url: string, node: string): string {
 /** The FHIR base the proxy publishes, as the token audience names it. */
 export function publicFhirBase(env: StackEnv): string {
   return `${env.publicUrl}/proxy-smart-backend/${FHIR_SERVER}/R4`
+}
+
+export function secondFhirBase(env: StackEnv): string {
+  return publicFhirBase(env).replace(`/${FHIR_SERVER}/`, `/${SECOND_FHIR_SERVER}/`)
 }
 
 export function tokensFrom(result: HttpResult): Tokens {
