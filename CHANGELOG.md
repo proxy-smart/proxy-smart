@@ -57,6 +57,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **dicomweb**: a Consent change clears cached DICOMweb decisions on every node, as it clears cached consent decisions
 - **shl**: an upload link stores and files imaging only for the studies it shares or new studies, and an ImagingStudy it files must be of the shared patient
 - **fhir**: an ImagingStudy created, updated or patched through the FHIR proxy, alone or in a batch or transaction, names only studies the caller can already find or new studies no ImagingStudy names yet; a patch may not change `identifier`, and an ImagingStudy body must be JSON. When whether a study is named cannot be checked, the write answers `502`
+- **fhir-servers**: public discovery (`GET /fhir-servers`, `GET /fhir-servers/:server_id`) no longer carries `organizationIds` and `upstreamAuth`; `GET /admin/fhir-servers` does
+- **fhir-servers**: an upstream authentication receives a request's FHIR, content negotiation and tracing headers only, and redirects from its server are not followed
+- **fhir**: headers that ask a server for another method or URL, or for a cascading delete, are not forwarded upstream
+- **admin**: the admin API answers `401` or `403` before it validates the request
+- **dicomweb**: a study search answered as DICOM XML is checked against the studies the caller can read, as DICOM JSON is; any other answer to it is `406`
+- **auth**: a client's key set is read up to 256 KB
 
 ### 📚 Documentation
 
