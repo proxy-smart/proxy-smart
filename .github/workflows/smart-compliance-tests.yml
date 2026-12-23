@@ -79,10 +79,11 @@ on:
   schedule:
     - cron: '0 6 * * 1'  # Every Monday at 6 AM UTC
 
-# A newer run supersedes an older one only for the same stage on the same ref
+# A newer run supersedes an older one only for the same stage on the same ref.
+# Release tags of one tree queue behind each other, so a later tag finds the record instead of racing it.
 concurrency:
-  group: compliance-tests-${{ inputs.test_stage || 'dev' }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ startsWith(github.ref, 'refs/tags/') && format('compliance-tree-{0}', github.event.head_commit.tree_id || github.sha) || format('compliance-tests-{0}-{1}', inputs.test_stage || 'dev', github.ref) }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read   # The report is an artifact now, so nothing here writes to the repo

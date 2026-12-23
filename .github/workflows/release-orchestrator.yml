@@ -65,7 +65,17 @@ jobs:
       build_number: ${{ steps.stamp.outputs.build_number }}
       short_sha: ${{ steps.stamp.outputs.short_sha }}
       release_commit: ${{ steps.stamp.outputs.commit }}
+      built: ${{ steps.built.outputs.verified }}
     steps:
+      # Looked up here, in a job that runs anyway, so an already built tree starts no Build and Test job.
+      - name: Tree already built and tested
+        id: built
+        if: github.event_name != 'workflow_dispatch'
+        uses: max-network/.github/.github/actions/verified-tree@main
+        with:
+          mode: lookup
+          key: build-and-test
+
       - name: Checkout code
         uses: actions/checkout@v7
         with:
@@ -223,6 +233,7 @@ jobs:
   build:
     name: Build and Test
     needs: [version]
+    if: needs.version.outputs.built != 'true'
     uses: ./.github/workflows/build-and-test.yml
     with:
       run_tests: true
@@ -232,6 +243,7 @@ jobs:
   release:
     name: Create GitHub Release
     needs: [version, changelog, build]
+    if: ${{ !cancelled() && !failure() }}
     uses: ./.github/workflows/create-release.yml
     with:
       release_type: ${{ inputs.release_type }}
@@ -251,7 +263,7 @@ jobs:
   notify-success:
     name: Discord Success Notification
     needs: [version, changelog, release]
-    if: ${{ success() }}
+    if: ${{ !cancelled() && !failure() && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
