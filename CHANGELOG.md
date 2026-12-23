@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### ⚠️ Breaking Changes
 
+- **packages**: `@proxy-smart/healthlake` is no longer published from this repository; the HealthLake connector ships with the AWS Marketplace editions of Proxy Smart. A HealthLake data store is still registered like any other FHIR server ([AWS HealthLake](docs/healthlake.md))
 - **consent**: the one-off PCF mapper is removed with the last Consents it converted: `POST /admin/consent/migrate-pcf`, `bun run consent:migrate-pcf` and the `privacyPolicyUri` consent setting (`CONSENT_PRIVACY_POLICY_URI`) are gone, and nothing reads the earlier Consent shape or share category any more
 - **admin**: only `proxy-smart-admin` grants admin by default, as a realm role or as a role on the admin UI client; the generic names `admin`, `realm-admin`, `manage-users`, `manage-clients`, `manage-realm` and `realm-management` no longer do. Keycloak's own `realm-management` write roles still count. A deployment that relied on the old names grants `proxy-smart-admin` or lists its roles in `KEYCLOAK_ADMIN_REALM_ROLES` / `KEYCLOAK_ADMIN_CLIENT_ROLES`
 - **fhir-servers**: `PATCH /admin/fhir-servers/:server_id/strict-capabilities` is removed; set `strictCapabilities` through `PATCH /admin/fhir-servers/:server_id/settings`
@@ -15,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### ✨ Features
 
+- **fhir-servers**: upstream authentication for upstreams that accept only their own credentials: an extension registers it through `registerUpstreamAuth` (`@proxy-smart/extension-api` 0.2.0), and the new `upstreamAuth` server setting (`PATCH /admin/fhir-servers/:server_id/settings`) assigns it to a FHIR server. Every request to that server, the proxy's own lookups included, then goes through it instead of carrying the caller's token, with the caller's `sub`, client and tenant passed along when the request is made for them. A server whose upstream authentication is not loaded gets no request ([Upstream Authentication](docs/fhir-proxy.md#upstream-authentication))
 - **fhir**: Consent IG 0.8.0 builds on IHE ITI Privacy Consent on FHIR (PCF) 1.1.0: `MaxHealthConsent` derives from PCF Intermediate, a share denies by default and states what its link permits in nested permits, and `ConsentCustodianRoleVS` names the custodian role
 - **consent**: Consents in the PCF shape decide as their earlier shape did; a base deny scoped to its recipients with exceptions beneath it only bounds its own grant, while a nested deny, a base deny without exceptions and an actor-less base deny still overrule any permit
 - **consent**: record custody recognises a custodian named in a nested provision, as PCF requires

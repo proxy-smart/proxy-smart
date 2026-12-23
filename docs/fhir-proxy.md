@@ -395,6 +395,19 @@ The proxy can present a client certificate to its upstreams over `https`, so a F
 
 Upstream bodies, binary ones included, stream through unchanged in both cases.
 
+## Upstream Authentication
+
+By default the proxy forwards the caller's access token to the upstream server. Some upstreams accept only their own credentials instead. An extension (see [`@proxy-smart/extension-api`](packages)) can register an upstream authentication for those, and an admin assigns it to a FHIR server through the server's `upstreamAuth` setting (see [FHIR Servers](admin/fhir-servers#server-settings)).
+
+For a server with `upstreamAuth` set:
+
+- **The caller's token is never forwarded.** The proxy authorizes the request as usual (scopes, consent, role isolation), removes the `Authorization` header and hands the request to the extension, which returns the headers to send. The proxy is then the only place the caller's scopes are enforced.
+- **Every upstream call goes through it**: proxied requests, `/metadata` and the SMART configuration, consent, custody and Person lookups, and the proxy's own service-account lookups. The extension sees the URL, method, headers and the exact body bytes, after every other header is set.
+- **Who the request is for.** When a request carries the caller's own token, the extension is told the caller's `sub`, client and tenant realm, never the token itself. The proxy's own lookups carry no caller.
+- **Fail closed.** If the named upstream authentication is not registered (the extension is not loaded), the proxy sends nothing to the server and answers `503`.
+
+Per-server mTLS applies on top.
+
 ## SMART Configuration
 
 Each FHIR server exposes a `/.well-known/smart-configuration` endpoint through the proxy, dynamically generated from Keycloak's OIDC configuration and cached for performance.

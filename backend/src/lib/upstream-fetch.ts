@@ -11,6 +11,7 @@ import { tenantUrlRejection } from './url-validation'
 import { CircuitBreaker } from './resilience/circuit-breaker'
 import { DependencyUnavailableError, isUnreachable } from './resilience/unavailable'
 import { tracedFetch } from './tracing/client-spans'
+import { authenticatedInit, requireUpstreamAuth } from './upstream-auth'
 
 /** How the proxy reaches an upstream server: plain fetch, mTLS, or a stand-in under test. */
 export type UpstreamFetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -115,16 +116,26 @@ export function upstreamRetryAfterSeconds(): number {
   return Math.ceil(config.upstreamCircuit.cooldownMs / 1000)
 }
 
-/** Fetch from an upstream FHIR or DICOMweb server, presenting a client certificate where one is configured. */
+async function upstreamAuthFor(url: string) {
+  const { upstreamAuthForUrl } = await import('./fhir-server-store')
+  const name = upstreamAuthForUrl(url, servedFrom)
+  return name ? requireUpstreamAuth(name) : undefined
+}
+
+/** Fetch from an upstream FHIR or DICOMweb server, presenting a client certificate where one is configured and authenticating through the server's upstream authentication. */
 export const upstreamFetch: UpstreamFetch = async (url, rawInit) => {
   const guarded = await tenantGuardedInit(url, rawInit)
   const init = { ...guarded, signal: guarded?.signal ?? AbortSignal.timeout(config.fhir.upstreamTimeoutMs) }
   const tls = await upstreamTls(url)
+  const auth = await upstreamAuthFor(url)
   const { origin } = new URL(url)
   const circuit = circuits.get(origin)
   if (circuit && !circuit.allow()) throw new UpstreamUnavailableError(origin, circuit.retryAfterSeconds())
   try {
-    const response = await tracedFetch('upstream', url, init, (traced) => fetch(url, tls ? { ...traced, tls } : traced))
+    const response = await tracedFetch('upstream', url, init, async (traced) => {
+      const sent = auth ? await authenticatedInit(auth, url, traced) : traced
+      return fetch(url, tls ? { ...sent, tls } : sent)
+    })
     circuits.delete(origin)
     return response
   } catch (error) {

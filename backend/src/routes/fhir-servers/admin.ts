@@ -13,6 +13,7 @@ import {
 import { logger } from '@/lib/logger'
 import { brandBundleService } from '@/lib/brand-bundle'
 import { handleAdminError } from '@/lib/admin-error-handler'
+import { upstreamAuthNames } from '@/lib/upstream-auth'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { reconcileResourceIndicators } from '@/lib/kc-system-provisioning'
 import {
@@ -164,8 +165,14 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
   })
   .use(fhirServersMtlsRoutes)
   .patch('/:server_id/settings', async ({ params, body, set }) => {
+    const { upstreamAuth, ...rest } = body
+    if (upstreamAuth && !upstreamAuthNames().includes(upstreamAuth)) {
+      set.status = 400
+      return { error: `No loaded extension registered the upstream authentication ${upstreamAuth}`, details: { available: upstreamAuthNames() } }
+    }
     try {
-      const server = fhirServerView(await setServerSettings(params.server_id, body))
+      const settings = upstreamAuth === undefined ? rest : { ...rest, upstreamAuth: upstreamAuth ?? undefined }
+      const server = fhirServerView(await setServerSettings(params.server_id, settings))
       brandBundleService.clearCache()
       return { success: true, server }
     } catch (error) {
@@ -189,7 +196,7 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
     },
     detail: {
       summary: 'Update FHIR Server Settings',
-      description: 'Change one or more settings of a FHIR server: strict CapabilityStatement enforcement, and whether the public brand bundle lists it for patient-facing apps. Settings left out keep their value.',
+      description: 'Change one or more settings of a FHIR server: strict CapabilityStatement enforcement, whether the public brand bundle lists it for patient-facing apps, and the upstream authentication its requests go through. Settings left out keep their value.',
       tags: ['servers'],
       security: [{ BearerAuth: [] }]
     }
