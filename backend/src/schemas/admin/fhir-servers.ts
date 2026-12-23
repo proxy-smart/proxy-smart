@@ -32,7 +32,7 @@ export const FhirServerResponse = t.Object({
   endpoints: FhirEndpoints
 }, { title: 'FhirServer' })
 
-export const FhirServerListResponse = t.Object({
+const FhirServerListFields = {
   totalServers: t.Number({ description: 'Total number of configured servers' }),
   servers: t.Array(t.Object({
     id: t.String({ description: 'Server ID' }),
@@ -40,7 +40,14 @@ export const FhirServerListResponse = t.Object({
     error: t.Optional(t.String({ description: 'Error message if server is not reachable' })),
     endpoints: FhirEndpoints
   }))
-}, { title: 'FhirServerList' })
+}
+
+export const FhirServerListResponse = t.Object(FhirServerListFields, { title: 'FhirServerList' })
+
+export const AdminFhirServerListResponse = t.Object({
+  ...FhirServerListFields,
+  upstreamAuthOptions: t.Array(t.String(), { description: 'Names of the upstream authentications the loaded extensions registered: the values a server\'s upstreamAuth setting accepts. Empty when no extension registered one.' })
+}, { title: 'AdminFhirServerList' })
 
 export const FhirServerInfoResponse = t.Object({
   ...FhirServerCoreFields,
@@ -86,6 +93,7 @@ export const ServerIdParam = t.Object({
 // TypeScript type inference helpers
 export type FhirServerResponseType = Static<typeof FhirServerResponse>
 export type FhirServerListResponseType = Static<typeof FhirServerListResponse>
+export type AdminFhirServerListResponseType = Static<typeof AdminFhirServerListResponse>
 export type FhirServerInfoResponseType = Static<typeof FhirServerInfoResponse>
 export type FhirServerConfigType = Static<typeof FhirServerConfig>
 export type AddFhirServerRequestType = Static<typeof AddFhirServerRequest>

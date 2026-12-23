@@ -17,7 +17,8 @@ import { logger } from '@/lib/logger'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { proxyOAuthEndpoints } from '@/lib/oidc-discovery'
 import { outboundUrlPolicy, tenantUrlRejection } from '@/lib/url-validation'
-import type { ErrorResponseType, FhirServerInfoResponseType, FhirServerListResponseType, FhirServerResponseType } from '@/schemas'
+import { upstreamAuthNames } from '@/lib/upstream-auth'
+import type { AdminFhirServerListResponseType, ErrorResponseType, FhirServerInfoResponseType, FhirServerListResponseType, FhirServerResponseType } from '@/schemas'
 
 type ServerCoreFields = Omit<FhirServerInfoResponseType, 'endpoints'>
 
@@ -70,7 +71,7 @@ export function fhirServerDetailsView(server: FHIRServerInfo): FhirServerInfoRes
   }
 }
 
-/** GET / for public discovery and for administration. */
+/** GET / for public discovery. */
 export async function listFhirServers({ set }: { set: Context['set'] }): Promise<FhirServerListResponseType | ErrorResponseType> {
   try {
     return await fhirServerListView()
@@ -78,6 +79,11 @@ export async function listFhirServers({ set }: { set: Context['set'] }): Promise
     logger.fhir.error('Failed to list FHIR servers', { error })
     return handleAdminError(error, set)
   }
+}
+
+export async function listFhirServersForAdmin({ set }: { set: Context['set'] }): Promise<AdminFhirServerListResponseType | ErrorResponseType> {
+  const result = await listFhirServers({ set })
+  return 'servers' in result ? { ...result, upstreamAuthOptions: upstreamAuthNames() } : result
 }
 
 /** GET /:server_id for public discovery and for administration. */
