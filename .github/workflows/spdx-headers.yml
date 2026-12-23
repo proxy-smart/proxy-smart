@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [main, develop, test]
   push:
-    branches: [main, develop]
+    branches: [develop]
 
 permissions:
   contents: read
@@ -15,6 +15,8 @@ permissions:
 jobs:
   reuse-lint:
     name: REUSE compliance
+    # A promotion pull request heads a tree the develop push already linted; main only takes those and linted pull requests.
+    if: github.head_ref != 'develop' && github.head_ref != 'test'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

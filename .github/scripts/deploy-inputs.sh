@@ -115,30 +115,31 @@ service_env() {
     }' "$service"
 }
 
-# Prints where beta deploys: the target asked for ($1), else the configured one ($2), else the VPS.
+# Prints who deploys beta: the target asked for ($1), else the configured one ($2), else the VPS.
 beta_deploy_target() {
   local target="${1:-${2:-vps}}"
   case "$target" in
-    vps|aws) printf '%s\n' "$target" ;;
-    *) echo "::error::Beta deploy target '${target}' is neither vps nor aws" >&2; return 1 ;;
+    vps|external) printf '%s\n' "$target" ;;
+    *) echo "::error::Beta deploy target '${target}' is neither vps nor external" >&2; return 1 ;;
   esac
 }
 
-# Starts workflow $2 on ref $3 of repository $1 with request_id $4 and the -f fields after it, and prints the id of the
-# run whose title carries [request_id]. Polls every POLL_SECONDS for up to WAIT_SECONDS; gh needs GH_TOKEN.
-remote_workflow_start() {
-  local repo="$1" workflow="$2" ref="$3" request_id="$4" run
-  local wait="${WAIT_SECONDS:-300}" poll="${POLL_SECONDS:-10}" waited=0
-  shift 4
-  gh workflow run "$workflow" --repo "$repo" --ref "$ref" -f "request_id=${request_id}" "$@" >&2 || return 1
-  until run="$(gh run list --repo "$repo" --workflow "$workflow" --event workflow_dispatch --limit 50 --json databaseId,displayTitle \
-      --jq ".[] | select(.displayTitle | contains(\"[${request_id}]\")) | .databaseId" | head -n 1)" && [ -n "$run" ]; do
+# Prints the version the deployment at $1 reports, without the build commit; nothing when it does not answer.
+deployed_version() {
+  curl -fsS --max-time 20 "$1/status" 2>/dev/null | jq -r '.version // empty' 2>/dev/null | sed 's/+.*//' || true
+}
+
+# Waits until the deployment at $1 reports version $2. Polls every POLL_SECONDS for up to WAIT_SECONDS.
+wait_for_version() {
+  local url="$1" want="$2" running
+  local wait="${WAIT_SECONDS:-5400}" poll="${POLL_SECONDS:-30}" waited=0
+  until running="$(deployed_version "$url")" && [ "$running" = "$want" ]; do
     if [ "$waited" -ge "$wait" ]; then
-      echo "::error::No ${workflow} run in ${repo} carries request ${request_id} after ${wait}s" >&2
+      echo "::error::${url} runs ${running:-no reported version} after ${wait}s, not ${want}" >&2
       return 1
     fi
     sleep "$poll"
     waited=$((waited + poll))
   done
-  printf '%s\n' "$run"
+  echo "${url} runs ${want}"
 }

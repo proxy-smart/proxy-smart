@@ -27,9 +27,10 @@ permissions:
 
 jobs:
   # A promotion carries one tree through its pull request, test and main; it is built and tested once.
+  # A test -> main pull request heads a commit its beta release already built, and the production release builds a tree it lacks.
   verified:
     name: Tree already verified
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && github.head_ref != 'test'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -47,7 +48,7 @@ jobs:
   build-and-test:
     name: Build & Test
     needs: verified
-    if: ${{ !cancelled() && needs.verified.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && github.head_ref != 'test' && needs.verified.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     # Hard cap so a hung step (e.g. a `bun install` waiting on registry/git auth)
     # fails fast instead of running to GitHub's 6h default.

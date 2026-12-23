@@ -23,9 +23,13 @@ concurrency:
   group: security-${{ github.ref }}
   cancel-in-progress: true
 
+# One analysis per tree: a tree analysed on its pull request or on develop has those results
+# uploaded for main as well. The schedule re-analyses with the current queries.
+# The test -> main pull request heads a tree develop already analysed and audited.
 jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
+    if: github.head_ref != 'test'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -38,11 +42,29 @@ jobs:
         language:
           - javascript-typescript
           - actions
+    env:
+      SARIF_DIR: ${{ github.workspace }}/.codeql-sarif
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Results of a tree already analysed
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LANGUAGE: ${{ matrix.language }}
+          REUSE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        run: bash .github/scripts/codeql-sarif.sh
+
+      - name: Upload the earlier results for this ref
+        if: steps.prior.outputs.found == 'true'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ env.SARIF_DIR }}
+          category: /language:${{ matrix.language }}
+
       - name: Initialize CodeQL
+        if: steps.prior.outputs.found != 'true'
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
@@ -55,12 +77,25 @@ jobs:
               - "**/*.test.tsx"
 
       - name: Analyze
+        if: steps.prior.outputs.found != 'true'
         uses: github/codeql-action/analyze@v4
         with:
           category: /language:${{ matrix.language }}
+          output: ${{ env.SARIF_DIR }}
 
+      - name: Store the results for this tree
+        if: steps.prior.outputs.found != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.SARIF_ARTIFACT }}
+          path: ${{ env.SARIF_DIR }}
+          retention-days: 30
+          overwrite: true
+
+  # Advisories change without the code, so the schedule audits again; a push to main carries a tree develop or its pull request audited.
   dependency-audit:
     name: Dependency audit
+    if: github.head_ref != 'test' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
