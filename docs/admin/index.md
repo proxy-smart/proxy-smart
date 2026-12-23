@@ -2,7 +2,7 @@
 
 Everything a deployment knows beyond its environment variables is configured at runtime through the admin API under `/admin`: SMART apps, FHIR and DICOM servers, users, scopes, identity providers, organizations, branding, consent enforcement and the MCP endpoint. A new FHIR server or SMART client needs no redeploy. The same routes are reachable as MCP tools and resources at `/mcp` and through the `proxy-smart` CLI.
 
-The Proxy Smart admin UI is one client of this API. It is a separate product from [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) and ships its own user guide; how a deployment serves it is in [Apps in the image](../deployment.md#apps-in-the-image). These pages describe what each area does, its rules and defaults, and its routes.
+The Proxy Smart admin UI is one client of this API. It is a separate product from [proxy-smart/proxy-smart-admin-ui](https://github.com/proxy-smart/proxy-smart-admin-ui) and ships its own user guide, in the [`docs/` folder of that repository](https://github.com/proxy-smart/proxy-smart-admin-ui/tree/develop/docs), which describes each screen and links back here for rules and routes. How a deployment serves the UI is in [Apps in the image](../deployment.md#apps-in-the-image). These pages describe what each area does, its rules and defaults, and its routes.
 
 ## Who may call it
 

@@ -18,9 +18,9 @@ https://api.proxy-smart.com/proxy-smart-backend/hapi-fhir/R4/Patient/123
 | Segment | Description |
 |---|---|
 | `proxy-smart-backend` | Fixed prefix (derived from the backend package name) |
-| `server_name` | Identifier of a registered FHIR server (see [FHIR Servers](admin/fhir-servers)) |
-| `fhir_version` | FHIR version -- `R4`, `R5`, etc. (configured via `FHIR_SUPPORTED_VERSIONS`) |
-| `resource_path` | Standard FHIR path -- `Patient/123`, `Observation?patient=123`, etc. |
+| `server_name` | Identifier of a registered FHIR server (see [FHIR and DICOM Servers](admin/fhir-servers)) |
+| `fhir_version` | FHIR version: `R4`, `R5` and so on (configured via `FHIR_SUPPORTED_VERSIONS`) |
+| `resource_path` | Standard FHIR path: `Patient/123`, `Observation?patient=123`, etc. |
 
 ## Request Pipeline
 
@@ -34,7 +34,7 @@ Each enforcement stage below runs in one mode: `enforce`, `audit-only` (logs wha
 
 Two layers can override it for one deployment:
 
-- **Saved admin settings** (Admin UI, `/admin/consent/config`, `/admin/smart-access-control/config`), stored as realm attributes. Only the fields that differ from the defaults are saved, so a saved exemption does not pin the mode.
+- **Saved admin settings** (`/admin/consent/config`, `/admin/smart-access-control/config`), stored as realm attributes. Only the fields that differ from the defaults are saved, so a saved exemption does not pin the mode.
 - **Environment variables** (`CONSENT_MODE`, `SCOPE_ENFORCEMENT_MODE`, `ROLE_BASED_FILTERING_MODE`, `FHIR_AUDIENCE_ENFORCEMENT`), for a self-hosted deployment that needs a different default.
 
 The deployments of this repository set no environment variable for these. The enforcement probe (`.github/scripts/consent-enforcement-probe.mjs`) reads the same file and fails when a deployment enforces less than it declares.
@@ -48,15 +48,15 @@ SMART App Launch: "The resource server also validates that the `aud` parameter a
 - that server's FHIR base: the route base, its RFC 8707 resource URL (`{BASE_URL}/proxy-smart-backend/{identifier}/{fhirVersion}`) or the upstream server's own base, matched exactly apart from a trailing slash, or
 - the id of the Keycloak resource client whose `resource_url` is that base (what an RFC 8693 exchange for it carries), provided no other resource server is in `aud`. The realm export's `fhir-resource-server` holds the first server's base; every other registered server gets its own client, `fhir-resource-server-{identifier}`, created when the server is added and at startup, corrected when its base changes and deleted with the server. A token the resource indicator was never applied to holds every resource client of the `resource-indicators` scope, so it is bound to none of them.
 
-A token authorized for another FHIR server, or issued to another client of the realm (`aud: account`, the admin UI, an MCP resource URL), is not bound. `FHIR_AUDIENCE_ENFORCEMENT` decides what happens to it:
+A token authorized for another FHIR server, or issued to another client of the realm (`aud: account`, the admin UI, an MCP resource URL), is not bound. The `fhirAudience` mode of the [access posture](#access-posture), or `FHIR_AUDIENCE_ENFORCEMENT`, decides what happens to it:
 
 | Mode | Behavior |
 |---|---|
 | `enforce` | `401` with `WWW-Authenticate: Bearer error="invalid_token"` and the reason |
-| `audit-only` (default) | admitted; the log line `FHIR access token is not bound to this server` names the server, `aud`, `azp` and why `enforce` would refuse the token |
+| `audit-only` | admitted; the log line `FHIR access token is not bound to this server` names the server, `aud`, `azp` and why `enforce` would refuse the token |
 | `disabled` | `aud` is not looked at |
 
-The default is `audit-only` because tokens issued before the resource indicator was wired, and tokens of clients that bypass the proxy's authorize endpoint, carry `aud: account`. Watch the audit log before switching to `enforce`. `JWT_AUDIENCE_ENFORCEMENT` is unrelated: it governs the admin and MCP call sites.
+Tokens of clients that bypass the proxy's authorize endpoint carry `aud: account` and are refused under `enforce`; `audit-only` shows which clients those are. `JWT_AUDIENCE_ENFORCEMENT` is unrelated: it governs the admin and MCP call sites.
 
 ### 2. Operation Policy
 
@@ -96,10 +96,11 @@ The rule: **a patient's data may be reached by someone else only if the patient 
   - `consent_denied` -- no active consent for this access
   - `ial_verification_failed` -- identity assurance level insufficient
 
-Consent enforcement has three modes:
+Consent enforcement has three modes; the default is the [access posture](#access-posture):
+
 | Mode | Behavior |
 |---|---|
-| `disabled` | No consent checks (default) |
+| `disabled` | No consent checks |
 | `audit-only` | Checks consent and logs decisions, but never blocks requests |
 | `enforce` | Blocks requests without valid consent |
 
@@ -297,7 +298,7 @@ For every caller, practitioners and backend services included, an ImagingStudy t
 
 #### Modes
 
-`enforce` applies everything above. `audit-only` evaluates the same decisions for a `patient/` grant and for a patient user alike, upstream ownership checks included, and changes nothing: a search it would narrow goes upstream as sent (logged as `Patient-compartment narrowing not applied (audit-only)` with the query `enforce` would send), and a read or write it would refuse is admitted (logged as `Read outside the patient compartment` or `Write outside the patient compartment` with `wouldDeny: true`). `disabled` checks nothing. The default is `audit-only`, so a deployment that relies on the compartment, for patient users as much as for `patient/` grants, sets `enforce`.
+`enforce` applies everything above. `audit-only` evaluates the same decisions for a `patient/` grant and for a patient user alike, upstream ownership checks included, and changes nothing: a search it would narrow goes upstream as sent (logged as `Patient-compartment narrowing not applied (audit-only)` with the query `enforce` would send), and a read or write it would refuse is admitted (logged as `Read outside the patient compartment` or `Write outside the patient compartment` with `wouldDeny: true`). `disabled` checks nothing. The default is the [access posture](#access-posture).
 
 #### Linked Patients (`Patient.link`)
 
@@ -389,7 +390,7 @@ Response bodies are rewritten so that all FHIR resource URLs point back through 
 
 The proxy can present a client certificate to its upstreams over `https`, so a FHIR server or PACS that requires mutual TLS accepts only the proxy. Every upstream call carries it: proxied requests, `/metadata`, consent and Person lookups, SMART Health Links, the patient picker and DICOMweb.
 
-- **Per server.** An admin uploads a client certificate for one FHIR server (see [FHIR Servers](admin/fhir-servers)). It applies to every URL under that server's base.
+- **Per server.** An admin uploads a client certificate for one FHIR server (see [FHIR and DICOM Servers](admin/fhir-servers)). It applies to every URL under that server's base.
 - **Per deployment.** `UPSTREAM_MTLS_CERT_*`, `UPSTREAM_MTLS_KEY_*` and `UPSTREAM_MTLS_CA_*` give the proxy one identity and trust anchor for the hosts listed in `UPSTREAM_MTLS_HOSTS`. Use it when the platform issues the certificates, as for servers that only listen behind an mTLS sidecar. A per-server certificate takes precedence. See [Environment Variables](environment-variables#tls).
 
 Upstream bodies, binary ones included, stream through unchanged in both cases.
@@ -404,27 +405,4 @@ All proxied requests are tracked with metrics including server name, HTTP method
 
 ## Environment Variables
 
-| Variable | Description | Default |
-|---|---|---|
-| `FHIR_SERVER_BASE` | Comma-separated upstream FHIR server URLs; unset starts with none, and admins register servers through the admin API | -- |
-| `FHIR_SUPPORTED_VERSIONS` | Comma-separated FHIR versions | `R4` |
-| `CONSENT_MODE` | Consent enforcement mode: `disabled`, `audit-only`, `enforce`; only applies when `CONSENT_ENABLED=true` | [access posture](#access-posture) |
-| `CONSENT_ENABLED` | Enable consent checks | on unless the posture's `consent` is `disabled` |
-| `CONSENT_CACHE_TTL` | Consent decision cache TTL (ms) | `60000` |
-| `CONSENT_EXEMPT_CLIENTS` | Comma-separated client IDs exempt from consent. Not needed for patient self-access, which is detected per request | -- |
-| `CONSENT_REQUIRED_RESOURCE_TYPES` | Resource types that always require consent | -- |
-| `CONSENT_EXEMPT_RESOURCE_TYPES` | Resource types exempt from consent | `CapabilityStatement,metadata` |
-| `IAL_ENABLED` | Enable Identity Assurance Level checks | `false` |
-| `IAL_MINIMUM_LEVEL` | Minimum IAL for general access | `level1` |
-| `IAL_SENSITIVE_RESOURCE_TYPES` | Resource types requiring elevated IAL | -- |
-| `IAL_SENSITIVE_MINIMUM_LEVEL` | Minimum IAL for sensitive resources | `level3` |
-| `IAL_VERIFY_PATIENT_LINK` | Verify token patient matches Person.link[] | `true` |
-| `IAL_ALLOW_ON_PERSON_LOOKUP_FAILURE` | Allow access if Person lookup fails | `false` |
-| `IAL_CACHE_TTL` | Person resource cache TTL (ms) | `300000` |
-| `PATIENT_ONBOARDING_URL` | Default `error_uri` for a launch refused because the account has no linked record; overridable in the admin UI | -- |
-| `SCOPE_ENFORCEMENT_MODE` | Scope enforcement: `disabled`, `audit-only`, `enforce` | [access posture](#access-posture) |
-| `ROLE_BASED_FILTERING_MODE` | Role-based filtering: `disabled`, `audit-only`, `enforce` | [access posture](#access-posture) |
-| `FHIR_AUDIENCE_ENFORCEMENT` | Whether a token's `aud` must name the FHIR server it reaches: `disabled`, `audit-only`, `enforce` (see [Audience binding](#audience-binding)) | [access posture](#access-posture) |
-| `FHIR_BUNDLE_MAX_ENTRIES` | Most entries accepted in a batch or transaction Bundle | `100` |
-| `FHIR_PAGING_CURSOR_TTL_MS` | How long a search page link stays usable for the client and user that ran the search (ms) | `3600000` |
-| `SMART_CONFIG_CACHE_TTL` | SMART configuration cache TTL (ms) | `300000` |
+The variables of this pipeline are listed, with their defaults, under [FHIR](environment-variables#fhir), [Access Control](environment-variables#access-control), [Consent Enforcement](environment-variables#consent-enforcement) and [Identity Assurance Level (IAL)](environment-variables#identity-assurance-level-ial).
