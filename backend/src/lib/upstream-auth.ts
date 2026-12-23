@@ -60,10 +60,19 @@ export function upstreamCallerFor(authorization: string | null): UpstreamCaller 
   return scope && token && token === scope.token ? scope.caller : undefined
 }
 
+const FHIR_HEADERS: ReadonlySet<string> = new Set([
+  'content-type', 'if-match', 'if-none-match', 'if-none-exist', 'if-modified-since', 'prefer', 'cache-control',
+  'x-request-id', 'x-correlation-id', 'x-provenance', 'traceparent', 'tracestate', 'user-agent',
+])
+
+function fhirHeaders(source: Headers): Headers {
+  return new Headers([...source].filter(([name]) => FHIR_HEADERS.has(name) || name.startsWith('accept')))
+}
+
 export async function authenticatedInit(auth: UpstreamAuth, url: string, init: RequestInit): Promise<RequestInit> {
-  const headers = new Headers(init.headers)
-  const caller = upstreamCallerFor(headers.get('authorization'))
-  headers.delete('authorization')
+  const received = new Headers(init.headers)
+  const caller = upstreamCallerFor(received.get('authorization'))
+  const headers = fhirHeaders(received)
   const method = (init.method ?? 'GET').toUpperCase()
   let body: Uint8Array<ArrayBuffer> | undefined
   if (init.body !== undefined && init.body !== null) {
@@ -73,5 +82,5 @@ export async function authenticatedInit(auth: UpstreamAuth, url: string, init: R
     body = new Uint8Array(await encoded.arrayBuffer())
   }
   const signed = await auth.authenticate({ url, method, headers, ...(body ? { body } : {}), ...(caller ? { caller } : {}) })
-  return { ...init, method, headers: signed, body }
+  return { ...init, method, headers: signed, body, redirect: 'manual' }
 }
