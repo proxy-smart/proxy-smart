@@ -17,8 +17,8 @@ import { upstreamAuthNames } from '@/lib/upstream-auth'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { reconcileResourceIndicators } from '@/lib/kc-system-provisioning'
 import {
+  AdminFhirServerListResponse,
   FhirServerResponse,
-  FhirServerListResponse,
   FhirServerInfoResponse,
   AddFhirServerRequest,
   UpdateFhirServerRequest,
@@ -31,7 +31,7 @@ import { UNKNOWN_SERVER_NAME } from '@/lib/fhir-utils'
 import {
   fhirServerView,
   getFhirServer,
-  listFhirServers,
+  listFhirServersForAdmin,
   metadataFailure,
   serverNotFound,
   serverUrlRejection,
@@ -52,11 +52,11 @@ async function reconcileServerResourceClients(): Promise<void> {
 
 /** Server administration at /admin/fhir-servers; mounted inside adminRoutes so adminAuthGuard and the audit log apply. */
 export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags: ['fhir-servers'] })
-  .get('/', listFhirServers, {
-    response: { 200: FhirServerListResponse, ...CommonErrorResponses },
+  .get('/', listFhirServersForAdmin, {
+    response: { 200: AdminFhirServerListResponse, ...CommonErrorResponses },
     detail: {
       summary: 'List FHIR Servers (admin)',
-      description: 'Every registered FHIR server with its upstream URL and software, which public discovery does not carry',
+      description: 'Every registered FHIR server with its upstream URL and software, and the upstream authentications the loaded extensions registered',
       tags: ['servers'],
       security: [{ BearerAuth: [] }]
     }

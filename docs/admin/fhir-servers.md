@@ -80,7 +80,7 @@ The proxy caches each server's `CapabilityStatement` and reads it to normalize s
 
 - **`strictCapabilities`**: the proxy rejects requests for resources or interactions not declared in the server's `CapabilityStatement`. Off by default.
 - **`listedInBrandBundle`**: whether the public brand bundle at `/branding.json` lists the server. Patient-facing apps, the consent app among them, offer only listed servers. On by default; turn it off for internal or system servers. SMART App Launch leaves which servers to publish to the publisher.
-- **`upstreamAuth`**: the name of an upstream authentication a loaded extension registered (see [Upstream Authentication](../fhir-proxy#upstream-authentication)). Every request to the server then goes through it, and the caller's token is never forwarded to the server. `null` forwards the caller's token again. A name no loaded extension registered is refused with `400`, which lists the available ones. Changing it re-reads the server's `CapabilityStatement` through the new authentication. Unset by default.
+- **`upstreamAuth`**: the name of an upstream authentication a loaded extension registered (see [Upstream Authentication](../fhir-proxy#upstream-authentication)). Every request to the server then goes through it, and the caller's token is never forwarded to the server. `null` forwards the caller's token again. A name no loaded extension registered is refused with `400`, which lists the available ones; `GET /admin/fhir-servers` lists them as `upstreamAuthOptions`. Changing it re-reads the server's `CapabilityStatement` through the new authentication. Unset by default.
 
 ## DICOM Servers
 
