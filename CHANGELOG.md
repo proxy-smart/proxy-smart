@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **dicomweb**: STOW-RS needs a grant to create ImagingStudies for every kind of token, and each instance is stored only into the study its path names, a study the caller can find, or a new study no ImagingStudy names yet; parts the proxy cannot read as DICOM instances are refused
 - **dicomweb**: a Consent change clears cached DICOMweb decisions on every node, as it clears cached consent decisions
 - **shl**: an upload link stores and files imaging only for the studies it shares or new studies, and an ImagingStudy it files must be of the shared patient
+- **fhir**: an ImagingStudy created, updated or patched through the FHIR proxy, alone or in a batch or transaction, names only studies the caller can already find or new studies no ImagingStudy names yet; a patch may not change `identifier`, and an ImagingStudy body must be JSON. When whether a study is named cannot be checked, the write answers `502`
 
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21
 

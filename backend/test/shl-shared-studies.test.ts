@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect, beforeEach } from 'bun:test'
-import { clearSharedStudiesCache, patientStudyUids, sharedStudyUids, type SharedStudiesDeps } from '../src/lib/shl/shared-studies'
+import { clearSharedStudiesCache, patientStudyUids, sharedStudyUids } from '../src/lib/shl/shared-studies'
+import type { ServiceLookupDeps } from '../src/lib/imaging/study-filing'
 
 const SERVER = 'http://fhir.test/fhir'
 const PATIENT = 'p1'
@@ -19,7 +20,7 @@ function study(id: string, uid: string, patient: string) {
   }
 }
 
-function deps(entries: unknown[], status = 200): SharedStudiesDeps & { urls: string[] } {
+function deps(entries: unknown[], status = 200): ServiceLookupDeps & { urls: string[] } {
   const urls: string[] = []
   return {
     urls,
