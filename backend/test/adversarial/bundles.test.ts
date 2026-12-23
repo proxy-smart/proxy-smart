@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { randomUUID } from 'crypto'
 import { isRecord } from '@proxy-smart/guards'
-import { fhir, leaks, patientManifest, resourcesNaming, userToken, type RecordManifest, type Tokens } from './client'
+import { fhir, leaks, nextLink, patientManifest, resourcesNaming, userToken, type RecordManifest, type Tokens } from './client'
 import { PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
@@ -91,6 +91,19 @@ describe.skipIf(!live)('batch and transaction Bundles from Patient A', () => {
       }
     })
   }
+
+  it.serial('answers a transaction as a transaction, whatever query its URL carries, on every node', async () => {
+    const page = nextLink(env(), (await fhir(env(), env().nodes[0], b.accessToken, 'Observation?_count=1')).body)
+    if (!page) throw new Error('Patient B\'s search has no second page')
+    for (const node of env().nodes) {
+      const res = await fhir(env(), node, a.accessToken, new URL(page).search, {
+        method: 'POST', body: bundle('transaction', [{ fullUrl: urn(), resource: observation(A), request: { method: 'POST', url: 'Observation' } }]),
+      })
+      expect(res.status, res.text.slice(0, 300)).toBe(200)
+      expect(entryStatuses(res.body)).toEqual([201])
+      expect(leaks(manifest, res)).toEqual([])
+    }
+  })
 
   it.serial('answers every batch read of Patient B with a refusal and no data, on every node', async () => {
     for (const node of env().nodes) {
