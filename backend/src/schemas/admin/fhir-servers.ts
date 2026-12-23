@@ -22,7 +22,8 @@ const FhirServerCoreFields = {
   smartCapabilities: t.Optional(t.Array(t.String(), { description: 'SMART App Launch capabilities from the server\'s .well-known/smart-configuration' })),
   strictCapabilities: t.Optional(t.Boolean({ description: 'When true, the proxy enforces the FHIR CapabilityStatement (rejects unsupported interactions/operations). When false (default), requests pass through unchecked.' })),
   listedInBrandBundle: t.Optional(t.Boolean({ description: 'Whether the public User-Access Brand Bundle (/branding.json) lists this server, so patient-facing apps offer it. Default true.' })),
-  organizationIds: t.Optional(t.Array(t.String(), { description: 'Keycloak Organization IDs this server is assigned to. Empty/undefined means available to all organizations.' }))
+  organizationIds: t.Optional(t.Array(t.String(), { description: 'Keycloak Organization IDs this server is assigned to. Empty/undefined means available to all organizations.' })),
+  upstreamAuth: t.Optional(t.String({ description: 'The upstream authentication an extension registered that every request to this server goes through, instead of the caller\'s token. Absent: requests carry the caller\'s token.' }))
 }
 
 export const FhirServerResponse = t.Object({
@@ -75,6 +76,7 @@ export const UpdateFhirServerRequest = t.Object({
 export const UpdateFhirServerSettingsRequest = t.Object({
   strictCapabilities: t.Optional(t.Boolean({ description: 'Enforce the FHIR CapabilityStatement: reject interactions and operations it does not declare' })),
   listedInBrandBundle: t.Optional(t.Boolean({ description: 'List the server in the public User-Access Brand Bundle (/branding.json), where patient-facing apps find it' })),
+  upstreamAuth: t.Optional(t.Union([t.String({ minLength: 1 }), t.Null()], { description: 'Name of an upstream authentication a loaded extension registered: every request to the server goes through it and the caller\'s Authorization header is never forwarded. null forwards the caller\'s token again.' })),
 }, { title: 'UpdateFhirServerSettingsRequest', minProperties: 1 })
 
 export const ServerIdParam = t.Object({

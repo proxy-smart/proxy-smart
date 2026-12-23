@@ -34,6 +34,7 @@ export function serverCoreFields(server: FHIRServerInfo): ServerCoreFields {
     strictCapabilities: server.strictCapabilities ?? false,
     listedInBrandBundle: server.listedInBrandBundle ?? true,
     organizationIds: server.organizationIds,
+    ...(server.upstreamAuth ? { upstreamAuth: server.upstreamAuth } : {}),
   }
 }
 

@@ -7,11 +7,15 @@ import { mockFhirServerStore } from './helpers/fhir-server-store'
 const updateServer = mock(async () => {
   throw new Error('updateServer must not run for a refused request')
 })
+const setServerSettings = mock(async (identifier: string, settings: Record<string, unknown>) => ({
+  identifier, name: identifier, url: 'https://fhir.example.com/r4', metadata: { fhirVersion: 'R4', serverName: 'HAPI', supported: true }, lastUpdated: 0, ...settings,
+}))
 
 mock.module('@/lib/auth', () => ({ validateAdminToken: async () => ({ sub: 'admin' }) }))
 mockFhirServerStore({
   addServer: mock(async () => null),
   updateServer,
+  setServerSettings,
   deleteServer: mock(async () => {}),
   refreshServer: mock(async () => null),
   fhirResourceUrlFor: () => 'http://localhost/fhir/hapi/R4',
@@ -23,6 +27,7 @@ mockFhirServerStore({
 })
 
 const { fhirServersAdminRoutes } = await import('../src/routes/fhir-servers/admin')
+const { registerUpstreamAuth } = await import('../src/lib/upstream-auth')
 
 function put(serverId: string, url: string) {
   return fhirServersAdminRoutes.handle(new Request(`http://localhost/fhir-servers/${serverId}`, {
@@ -43,5 +48,31 @@ describe('PUT /admin/fhir-servers/:server_id', () => {
     const res = await put('nope', 'https://fhir.example.com/r4')
     expect(res.status).toBe(404)
     expect(updateServer).not.toHaveBeenCalled()
+  })
+})
+
+function patchSettings(serverId: string, settings: Record<string, unknown>) {
+  return fhirServersAdminRoutes.handle(new Request(`http://localhost/fhir-servers/${serverId}/settings`, {
+    method: 'PATCH',
+    headers: { authorization: 'Bearer admin-token', 'content-type': 'application/json' },
+    body: JSON.stringify(settings),
+  }))
+}
+
+describe('PATCH /admin/fhir-servers/:server_id/settings upstreamAuth', () => {
+  it.serial('refuses an upstream authentication no loaded extension registered', async () => {
+    const res = await patchSettings('hapi', { upstreamAuth: 'missing' })
+    expect(res.status).toBe(400)
+    expect(setServerSettings).not.toHaveBeenCalled()
+  })
+
+  it.serial('assigns a registered one, and null forwards the caller token again', async () => {
+    registerUpstreamAuth({ name: 'settings-test', authenticate: async ({ headers }) => headers })
+    const assigned = await patchSettings('hapi', { upstreamAuth: 'settings-test' })
+    expect(assigned.status).toBe(200)
+    expect(setServerSettings).toHaveBeenLastCalledWith('hapi', { upstreamAuth: 'settings-test' })
+    const cleared = await patchSettings('hapi', { upstreamAuth: null })
+    expect(cleared.status).toBe(200)
+    expect(setServerSettings).toHaveBeenLastCalledWith('hapi', { upstreamAuth: undefined })
   })
 })

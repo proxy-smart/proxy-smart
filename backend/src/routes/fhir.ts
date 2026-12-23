@@ -24,6 +24,7 @@ import { handleFhirBundle } from '../lib/fhir-bundle-access'
 import { isPageContinuation } from '../lib/fhir-capabilities'
 import { enforceServerAudience, invalidTokenChallenge, type AudienceTarget } from '../lib/fhir-audience-binding'
 import { TenantMap } from '../lib/cache/tenant-map'
+import { runAsUpstreamCaller } from '../lib/upstream-auth'
 
 // Single-flight /metadata cache: a discovery burst (e.g. Inferno) otherwise exhausts the upstream
 // HAPI Postgres connections. Safe to share because /metadata is unauthenticated and resource-agnostic.
@@ -154,8 +155,8 @@ export async function proxyFHIR({ params, request, set }: FhirProxyContext) {
     const headers = forwardableHeaders(request.headers)
     const body = ['POST', 'PUT', 'PATCH'].includes(request.method) ? await request.text() : undefined
 
-    const result = !resourcePath && request.method === 'POST'
-      ? await handleFhirBundle(body ?? '', {
+    const result = await runAsUpstreamCaller(caller, () => !resourcePath && request.method === 'POST'
+      ? handleFhirBundle(body ?? '', {
         proxyBase: proxyBaseUrl(target),
         maxEntries: config.fhir.maxBundleEntries,
         headers,
@@ -165,9 +166,9 @@ export async function proxyFHIR({ params, request, set }: FhirProxyContext) {
           method: 'POST', resourcePath: '', queryString: requestUrl.search, headers, body: bundle,
         }, { resourceType: 'Bundle' }),
       })
-      : await executeFhirRequest(target, caller, {
+      : executeFhirRequest(target, caller, {
         method: request.method, resourcePath, queryString: requestUrl.search, headers, body,
-      })
+      }))
 
     set.status = result.status
     set.headers = { ...set.headers, ...result.headers }
@@ -267,9 +268,10 @@ export const fhirRoutes = new Elysia({ prefix: `/${config.name}/:server_name/:fh
           return { error: 'Authentication required' }
         }
         const target = createFhirTarget(serverInfo, params.server_name, params.fhir_version)
-        const page = await executeFhirPage(
-          target, { tokenPayload: payload, authHeader: `Bearer ${token}` }, new URL(request.url).search, forwardableHeaders(request.headers),
-        )
+        const pageCaller = { tokenPayload: payload, authHeader: `Bearer ${token}` }
+        const page = await runAsUpstreamCaller(pageCaller, () => executeFhirPage(
+          target, pageCaller, new URL(request.url).search, forwardableHeaders(request.headers),
+        ))
         set.status = page.status
         set.headers = { ...set.headers, ...page.headers }
         return page.body

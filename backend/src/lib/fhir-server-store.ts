@@ -22,6 +22,8 @@ export interface FHIRServerInfo {
   /** False keeps the server out of the public brand bundle; listed unless an admin unlisted it. */
   listedInBrandBundle?: boolean
   organizationIds?: string[]
+  /** The extension's upstream authentication every request to this server goes through, instead of the caller's token. */
+  upstreamAuth?: string
 }
 
 
@@ -92,6 +94,7 @@ async function fromPersisted(identifier: string, saved: PersistedServer, current
     strictCapabilities: saved.strictCapabilities,
     listedInBrandBundle: saved.listedInBrandBundle,
     organizationIds: saved.organizationIds,
+    upstreamAuth: saved.upstreamAuth,
   }
 }
 
@@ -433,6 +436,7 @@ export async function updateServer(serverIdentifier: string, newServerUrl: strin
         organizationIds,
         strictCapabilities: previous?.strictCapabilities,
         listedInBrandBundle: previous?.listedInBrandBundle,
+        upstreamAuth: previous?.upstreamAuth,
       }
 
       registry().saved = await mutatePersistedServers((servers) => {
@@ -442,6 +446,7 @@ export async function updateServer(serverIdentifier: string, newServerUrl: strin
           organizationIds,
           strictCapabilities: serverInfo.strictCapabilities,
           listedInBrandBundle: serverInfo.listedInBrandBundle,
+          upstreamAuth: serverInfo.upstreamAuth,
         })
       })
       registry().store.updateServer(serverIdentifier, serverInfo)
@@ -535,7 +540,7 @@ export async function deleteServer(serverIdentifier: string): Promise<void> {
 }
 
 /** Saves one setting of a server, env-configured or added. */
-export type ServerSettings = Partial<Pick<PersistedServer, 'strictCapabilities' | 'listedInBrandBundle'>>
+export type ServerSettings = Partial<Pick<PersistedServer, 'strictCapabilities' | 'listedInBrandBundle' | 'upstreamAuth'>>
 
 function saveServerSetting(serverIdentifier: string, setting: ServerSettings & Partial<Pick<PersistedServer, 'organizationIds'>>): Promise<FHIRServerInfo> {
   return savedServerChange(async () => {
@@ -549,9 +554,19 @@ function saveServerSetting(serverIdentifier: string, setting: ServerSettings & P
 }
 
 export async function setServerSettings(serverIdentifier: string, settings: ServerSettings): Promise<FHIRServerInfo> {
+  const before = registry().store.getServerByName(serverIdentifier)?.upstreamAuth
   const updated = await saveServerSetting(serverIdentifier, settings)
   logger.fhir.info(`Updated settings of server ${updated.name}`, { identifier: serverIdentifier, ...settings })
+  if ('upstreamAuth' in settings && settings.upstreamAuth !== before) return refreshServer(serverIdentifier)
   return updated
+}
+
+/** The upstream authentication of the registered or saved server `url` belongs to, also while the registry loads. */
+export function upstreamAuthForUrl(url: string, servedFrom: (url: string, base: string) => boolean): string | undefined {
+  const server = registry().store.getAllServers().find((s) => servedFrom(url, s.url))
+  if (server) return server.upstreamAuth
+  for (const saved of registry().saved.values()) if (servedFrom(url, saved.url)) return saved.upstreamAuth
+  return undefined
 }
 
 export async function setServerOrganizations(serverIdentifier: string, organizationIds: string[]): Promise<FHIRServerInfo> {
