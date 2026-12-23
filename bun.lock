@@ -145,18 +145,6 @@
         "typescript": "^6.0.3",
       },
     },
-    "packages/healthlake": {
-      "name": "@proxy-smart/healthlake",
-      "version": "0.2.0",
-      "dependencies": {
-        "@proxy-smart/guards": "^0.3.0",
-        "jose": "^6.3.1",
-      },
-      "devDependencies": {
-        "@types/bun": "~1.4.5",
-        "typescript": "^6.0.3",
-      },
-    },
     "packages/patient-picker": {
       "name": "proxy-smart-patient-picker",
       "version": "0.10.0",
@@ -556,8 +544,6 @@
     "@proxy-smart/extension-api": ["@proxy-smart/extension-api@workspace:packages/extension-api"],
 
     "@proxy-smart/guards": ["@proxy-smart/guards@workspace:packages/guards"],
-
-    "@proxy-smart/healthlake": ["@proxy-smart/healthlake@workspace:packages/healthlake"],
 
     "@proxy-smart/site-kit": ["@proxy-smart/site-kit@workspace:packages/site-kit"],
 
