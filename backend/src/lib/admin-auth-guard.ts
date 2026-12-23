@@ -3,11 +3,11 @@
 
 // Baseline admin auth for every admin route; `.guard({ detail: { security } })` is OpenAPI-only and enforces nothing.
 
-import { Elysia } from 'elysia'
+import { Elysia, status } from 'elysia'
 import { extractBearerToken, AuthenticationError, AuthorizationError } from './admin-utils'
 import { validateToken, validateAdminToken } from './auth'
 import { logger } from './logger'
-import { DependencyUnavailableError, unavailableResponse } from './resilience/unavailable'
+import { DependencyUnavailableError, unavailableResponse, type RetryLaterControl } from './resilience/unavailable'
 import { config } from '../config'
 import type { AdminAccess } from './admin-roles'
 
@@ -27,58 +27,58 @@ function requestedAccess(method: string, pathname: string): AdminAccess {
   return SAFE_METHODS.has(method) && readable ? 'read' : 'write'
 }
 
-// Scoped: propagates to the app mounting adminRoutes only; registered after the audit plugin so 401/403s are audited.
-export const adminAuthGuard = new Elysia({ name: 'admin-auth-guard' })
-  .onBeforeHandle({ as: 'scoped' }, async ({ request, headers, set }) => {
-    const pathname = new URL(request.url).pathname
-    if (isPublicAdminPath(pathname)) return
+function refuse(set: RetryLaterControl, code: 401 | 403, details: string): never {
+  set.status = code
+  throw status(code, { error: code === 401 ? 'Unauthorized' : 'Forbidden', details })
+}
 
-    const token = extractBearerToken(headers)
-    if (!token) {
-      set.status = 401
-      return { error: 'Unauthorized', details: 'Bearer token required' }
-    }
+function unavailable(set: RetryLaterControl, error: DependencyUnavailableError): never {
+  throw status(503, unavailableResponse(set, error))
+}
 
-    try {
-      await validateToken(token)
-    } catch (error) {
-      if (error instanceof DependencyUnavailableError) return unavailableResponse(set, error)
-      logger.auth.warn('Admin guard rejected token (invalid)', {
-        path: pathname,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      })
-      set.status = 401
-      return { error: 'Unauthorized', details: 'Invalid or expired token' }
-    }
+interface GuardContext {
+  request: Request
+  headers: Record<string, string | undefined>
+  set: RetryLaterControl
+}
 
-    try {
-      await validateAdminToken(token, requestedAccess(request.method, pathname))
-    } catch (error) {
-      if (error instanceof DependencyUnavailableError) return unavailableResponse(set, error)
-      if (error instanceof AuthorizationError) {
-        logger.auth.warn('Admin guard rejected token (insufficient roles)', {
-          path: pathname,
-          error: error.message,
-        })
-        set.status = 403
-        return { error: 'Forbidden', details: 'Admin role required for this deployment' }
-      }
-      if (error instanceof AuthenticationError) {
-        logger.auth.warn('Admin guard rejected token (not an admin-client token)', {
-          path: pathname,
-          error: error.message,
-        })
-        set.status = 403
-        return {
-          error: 'Forbidden',
-          details: `Token is not for an admin client (expected ${config.keycloak.adminUiClientId} or ${config.keycloak.adminClientId ?? 'the admin service account'})`,
-        }
-      }
-      logger.auth.error('Admin guard encountered unexpected error', {
-        path: pathname,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      })
-      set.status = 401
-      return { error: 'Unauthorized', details: 'Authentication failed' }
+async function requireAdmin({ request, headers, set }: GuardContext): Promise<void> {
+  const pathname = new URL(request.url).pathname
+  if (isPublicAdminPath(pathname)) return
+
+  const token = extractBearerToken(headers)
+  if (!token) return refuse(set, 401, 'Bearer token required')
+
+  try {
+    await validateToken(token)
+  } catch (error) {
+    if (error instanceof DependencyUnavailableError) return unavailable(set, error)
+    logger.auth.warn('Admin guard rejected token (invalid)', {
+      path: pathname,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    })
+    return refuse(set, 401, 'Invalid or expired token')
+  }
+
+  try {
+    await validateAdminToken(token, requestedAccess(request.method, pathname))
+  } catch (error) {
+    if (error instanceof DependencyUnavailableError) return unavailable(set, error)
+    if (error instanceof AuthorizationError) {
+      logger.auth.warn('Admin guard rejected token (insufficient roles)', { path: pathname, error: error.message })
+      return refuse(set, 403, 'Admin role required for this deployment')
     }
-  })
+    if (error instanceof AuthenticationError) {
+      logger.auth.warn('Admin guard rejected token (not an admin-client token)', { path: pathname, error: error.message })
+      return refuse(set, 403, `Token is not for an admin client (expected ${config.keycloak.adminUiClientId} or ${config.keycloak.adminClientId ?? 'the admin service account'})`)
+    }
+    logger.auth.error('Admin guard encountered unexpected error', {
+      path: pathname,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    })
+    return refuse(set, 401, 'Authentication failed')
+  }
+}
+
+// Scoped: propagates to the app mounting adminRoutes only; registered after the audit plugin so 401/403s are audited, and before validation.
+export const adminAuthGuard = new Elysia({ name: 'admin-auth-guard' }).onTransform({ as: 'scoped' }, requireAdmin)
