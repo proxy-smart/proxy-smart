@@ -71,10 +71,25 @@ function studyUidOfRecord(record: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
-/** A DICOM JSON search answer kept to the given studies; any other answer is returned as it came. */
+/** Whether every record of a DICOM XML search answer states one of the given studies. */
+function xmlWithinStudies(xml: string, studyUids: readonly string[]): boolean {
+  const attributes = [...xml.matchAll(/<DicomAttribute\b[^>]*\btag\s*=\s*["']0020000D["'][^>]*>\s*<Value\b[^>]*>([^<]*)<\/Value>\s*<\/DicomAttribute>/gi)]
+  const mentions = xml.match(/0020000D/gi)?.length ?? 0
+  const records = xml.match(/<(?:[\w.-]+:)?NativeDicomModel\b/gi)?.length ?? 0
+  return attributes.length === mentions && records === mentions && (records > 0 || xml.trim() === '')
+    && attributes.every(([, uid]) => studyUids.includes(uid.trim()))
+}
+
+/** A DICOM search answer kept to the given studies: JSON is filtered, XML is served when it states no other study, anything else is refused. */
 export async function answerWithinStudies(response: Response, studyUids: readonly string[]): Promise<Response> {
-  if (!response.ok || !/json/i.test(response.headers.get('content-type') ?? '')) return response
+  if (!response.ok) return response
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!/json/i.test(contentType)) {
+    const body = await response.text()
+    if (xmlWithinStudies(body, studyUids)) return new Response(body || null, { status: response.status, headers: response.headers })
+    return Response.json({ error: 'not_acceptable', message: 'This search is limited to the studies you can read, which needs a DICOM JSON answer. Ask for application/dicom+json.' }, { status: 406 })
+  }
   const records: unknown = await response.json().catch(() => null)
   const kept = Array.isArray(records) ? records.filter((record) => studyUids.includes(studyUidOfRecord(record) ?? '')) : []
-  return new Response(JSON.stringify(kept), { status: response.status, headers: { 'content-type': response.headers.get('content-type') ?? 'application/dicom+json' } })
+  return new Response(JSON.stringify(kept), { status: response.status, headers: { 'content-type': contentType } })
 }

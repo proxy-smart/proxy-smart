@@ -143,6 +143,15 @@ describe('Admin auth guard — rejections', () => {
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: 'Forbidden', details: 'Admin role required for this deployment' })
   })
+
+  it('decides who is asking before it validates what they sent', async () => {
+    const send = (token?: string) => createApp().handle(new Request('http://localhost/admin/fhir-servers', {
+      method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: '{}',
+    }))
+    expect((await send()).status).toBe(401)
+    expect((await send(nonAdminToken())).status).toBe(403)
+    expect((await send(adminToken())).status).toBe(422)
+  })
 })
 
 describe('Admin auth guard — auditor', () => {

@@ -69,6 +69,11 @@ seeded Consent names.
 | `authorization-code` | The browser flow through the Keycloak sign-in form: a code redeemed twice, on either node; the proxy callback replayed after redemption and with a state it never issued; a code without its PKCE verifier, with another verifier, from another client, or with another registered `redirect_uri`; extra scopes and another FHIR server named at the token endpoint. Launch codes: a patient minting one for another patient or naming a practitioner, a practitioner minting one for a patient whose consent does not name them, a practitioner launched into a patient minting a share link of that record, one changed by a character, one used by another client or for another server, and a patient signing in with the practitioner's launch |
 | `second-server` | A second HAPI FHIR server seeded without Consents: a token bound to one server used at the other, both ways, and the practitioner, whose access the first server's Consent grants, reading the same patient on the second right after reading her on the first |
 | `tenant` | A second realm served by the same nodes under another host: sign-ins sent to each host's realm whichever host a node answered first, tokens of either realm at the other host's FHIR, DICOMweb and admin API, the deployment's FHIR servers listed on the tenant host, the operator's routes on the tenant host, and users of one realm signing in through the other |
+| `granular-scopes` | A client scope narrowed to laboratory observations, issued by Keycloak: other categories by search, by id and by overriding the constraint, included and reverse-included records, history, operations, form searches and batch entries |
+| `client-assertion` | `private_key_jwt` assertions with a wrong issuer, subject, audience, expiry, `jti`, key, algorithm, `kid` or `jku`, beside another `client_id` or under another assertion type |
+| `grants` | Introspection without credentials, with a public client or a token that lacks the introspection scope; a forged token at introspection and revocation; revocation of another client's token; a refresh, a token exchange and a backend service asking for more than was granted; a token without the FHIR audience |
+| `app-state` | SMART App State read, written and deleted without a token, by another patient, by another app and with a token of the other FHIR server; codes the app is not registered for, global state, and concurrent updates on two nodes |
+| `administration` | Every published administration route called by a patient, a practitioner and nobody; FHIR server settings changed without the administrator role; client registration with a key set or redirect inside the network |
 
 The imaging, sign-in and tenant suites add an Orthanc PACS with
 `scripts/seed/seed-dicom.sh` uploading `scripts/seed/dicom`, a second HAPI
@@ -95,6 +100,11 @@ form.
 | `second-server` | One server's Consent applied on the other | WSTG-ATHZ-02 | V8.2 | API1 |
 | `tenant` | Either realm's tokens at the other host, the operator's routes on the tenant host | WSTG-ATHZ-02, WSTG-ATHZ-03 | V8.4, V9.1 | API1, API5 |
 | `tenant` | Sign-in sent to the other realm, users of one realm signing in through the other, cached answers across hosts | WSTG-ATHN-04, WSTG-ATHZ-02 | V8.4, V6 | API2, API8 |
+| `granular-scopes` | Records outside the scope's search constraint | WSTG-ATHZ-02 | V8.2, V8.3 | API1, API5 |
+| `client-assertion` | Client assertions with one wrong claim, key or header | WSTG-ATHZ-05 | V9.1, V10.4 | API2 |
+| `grants` | Introspection and revocation by others, scopes wider than the grant | WSTG-ATHZ-05, WSTG-ATHZ-03 | V10.3, V10.4 | API2, API5 |
+| `app-state` | App state of another patient, app or server | WSTG-ATHZ-04 | V8.2 | API1 |
+| `administration` | Administration without the role, registration of internal URLs | WSTG-ATHZ-03, WSTG-INPV-19 | V8.3, V10.4 | API5, API7 |
 
 Concurrent refresh is pinned as the deployment behaves: the realm does not
 rotate refresh tokens (`revokeRefreshToken` is off), so every concurrent

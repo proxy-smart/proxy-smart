@@ -11,6 +11,8 @@ Public discovery, readable without an admin token:
 | GET | `/fhir-servers/` | List all registered FHIR servers |
 | GET | `/fhir-servers/:server_id` | Get server details + proxy URLs |
 
+Discovery leaves out a server's organizations and its upstream authentication; the admin routes carry them.
+
 Admin routes, for admins and auditors:
 
 <!-- generated:admin-routes /admin/fhir-servers -->

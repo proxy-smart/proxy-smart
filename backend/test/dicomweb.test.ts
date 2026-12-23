@@ -503,6 +503,28 @@ describe('DICOMweb proxy routes', () => {
     expect(await narrowed.json()).toEqual([])
   })
 
+  it('serves an XML study search only when it states no study beyond those the caller can read', async () => {
+    process.env.ROLE_BASED_FILTERING_MODE = 'enforce'
+    const model = (uid: string) => `<NativeDicomModel><DicomAttribute tag="0020000D" vr="UI" keyword="StudyInstanceUID"><Value number="1">${uid}</Value></DicomAttribute></NativeDicomModel>`
+    const answer = async (body: string, type = 'multipart/related; type="application/dicom+xml"; boundary=b') => {
+      stubGlobalFetch(() => new Response(body, { status: 200, headers: { 'content-type': type } }))
+      const res = await dicomwebRoutes.handle(new Request('http://localhost/dicomweb/studies', { headers: { authorization: 'Bearer valid-token', accept: 'application/dicom+xml' } }))
+      return { status: res.status, text: await res.text() }
+    }
+    const own = await answer(model(READABLE_STUDY))
+    const refused = [
+      await answer(model(READABLE_STUDY) + model('9.9.9')),
+      await answer(`${model(READABLE_STUDY)}<NativeDicomModel><DicomAttribute tag="00100020"><Value number="1">9.9.9</Value></DicomAttribute></NativeDicomModel>`),
+      await answer('9.9.9', 'text/plain'),
+    ]
+    delete process.env.ROLE_BASED_FILTERING_MODE
+    expect(own).toEqual({ status: 200, text: model(READABLE_STUDY) })
+    for (const res of refused) {
+      expect(res.status).toBe(406)
+      expect(res.text).not.toContain('9.9.9')
+    }
+  })
+
   describe('STOW-RS under enforcement', () => {
     beforeEach(() => {
       process.env.ROLE_BASED_FILTERING_MODE = 'enforce'

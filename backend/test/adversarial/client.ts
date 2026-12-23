@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { randomUUID } from 'crypto'
+import { randomUUID, type KeyObject } from 'crypto'
 import { connect } from 'net'
-import { SignJWT, importJWK } from 'jose'
+import { SignJWT, importJWK, type JWTHeaderParameters } from 'jose'
 import { isRecord, optionalString, parseJson, stringArray } from '@proxy-smart/guards'
 import { bundleResources, nextPageUrl } from '../../src/lib/fhir-bundle'
 import { BACKEND_CLIENT, FHIR_SERVER, PUBLIC_CLIENT, SECOND_FHIR_SERVER, backendClientKey, type Credentials, type StackEnv } from './fixtures'
@@ -27,7 +27,7 @@ function result(status: number, text: string, request: string): HttpResult {
   return { status, text, body: text ? (parseJson(text) ?? text) : null, request }
 }
 
-async function send(url: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<HttpResult> {
+export async function send(url: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<HttpResult> {
   const res = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30_000) })
   const sentHeaders = Object.entries(init.headers ?? {}).filter(([name]) => name.toLowerCase() !== 'authorization')
   const sent = init.body instanceof Uint8Array ? `[${init.body.byteLength} bytes]` : String(init.body ?? '')
@@ -67,10 +67,10 @@ function dechunk(body: string): string {
   }
 }
 
-function form(url: string, fields: Record<string, string>): Promise<HttpResult> {
+function form(url: string, fields: Record<string, string>, headers: Record<string, string> = {}): Promise<HttpResult> {
   return send(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    headers: { ...headers, 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(fields).toString(),
   })
 }
@@ -111,26 +111,41 @@ export async function userToken(env: StackEnv, node: string, user: { username: s
   }))
 }
 
-export function refresh(node: string, refreshToken: string): Promise<HttpResult> {
-  return tokenRequest(node, { grant_type: 'refresh_token', client_id: PUBLIC_CLIENT, refresh_token: refreshToken })
+export function refresh(node: string, refreshToken: string, fields: Record<string, string> = {}): Promise<HttpResult> {
+  return tokenRequest(node, { grant_type: 'refresh_token', client_id: PUBLIC_CLIENT, refresh_token: refreshToken, ...fields })
 }
 
-export function revoke(node: string, token: string): Promise<HttpResult> {
-  return form(`${node}/auth/revoke`, { token, client_id: PUBLIC_CLIENT })
+export function revoke(node: string, token: string, clientId = PUBLIC_CLIENT): Promise<HttpResult> {
+  return form(`${node}/auth/revoke`, { token, client_id: clientId })
+}
+
+export interface IntrospectionCaller {
+  client?: { id: string; secret: string }
+  bearer?: string
+  fields?: Record<string, string>
+}
+
+export function introspect(node: string, token: string, { client, bearer, fields }: IntrospectionCaller): Promise<HttpResult> {
+  const authorization = client ? `Basic ${Buffer.from(`${client.id}:${client.secret}`).toString('base64')}` : bearer && `Bearer ${bearer}`
+  return form(`${node}/auth/introspect`, { token, ...fields }, authorization ? { authorization } : {})
+}
+
+export interface AssertionOverrides {
+  claims?: Record<string, unknown>
+  header?: Partial<JWTHeaderParameters>
+  key?: KeyObject
 }
 
 /** A private_key_jwt assertion for the backend-services client, audienced to the proxy's token endpoint. */
-export async function clientAssertion(env: StackEnv, jti = randomUUID()): Promise<string> {
+export async function clientAssertion(env: StackEnv, { claims, header, key }: AssertionOverrides = {}): Promise<string> {
   const { kid, jwk } = backendClientKey()
-  return new SignJWT({})
-    .setProtectedHeader({ alg: 'RS384', kid, typ: 'JWT' })
-    .setIssuer(BACKEND_CLIENT)
-    .setSubject(BACKEND_CLIENT)
-    .setAudience(`${env.publicUrl}/auth/token`)
-    .setJti(jti)
-    .setIssuedAt()
-    .setExpirationTime('4m')
-    .sign(await importJWK(jwk, 'RS384'))
+  const now = Math.floor(Date.now() / 1000)
+  const alg = header?.alg ?? 'RS384'
+  return new SignJWT({
+    iss: BACKEND_CLIENT, sub: BACKEND_CLIENT, aud: `${env.publicUrl}/auth/token`, jti: randomUUID(), iat: now, exp: now + 240, ...claims,
+  })
+    .setProtectedHeader({ kid, typ: 'JWT', ...header, alg })
+    .sign(key ?? await importJWK(jwk, alg))
 }
 
 export function backendToken(env: StackEnv, node: string, assertion: string, scope = 'system/*.read'): Promise<HttpResult> {

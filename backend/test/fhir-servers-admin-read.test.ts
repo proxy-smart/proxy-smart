@@ -12,6 +12,8 @@ const HAPI = {
   url: 'http://hapi-fhir:8080/fhir',
   metadata: { fhirVersion: 'R4', serverName: 'HAPI FHIR', serverVersion: '8.6.5', supported: true },
   lastUpdated: 0,
+  organizationIds: ['org-1'],
+  upstreamAuth: 'signer',
 }
 
 mock.module('@/lib/auth', () => ({ validateAdminToken: async () => ({ sub: 'admin' }) }))
@@ -58,6 +60,23 @@ describe('GET /admin/fhir-servers', () => {
       expect(await discovery.json()).not.toHaveProperty('upstreamAuthOptions')
     } finally {
       unregisterUpstreamAuth('read-test')
+    }
+  })
+
+  it('keeps organization assignments and upstream authentication to the admin routes', async () => {
+    const list = z.object({ servers: z.array(z.record(z.string(), z.unknown())) })
+    const publicly = async (path: string) => serverDiscoveryRoutes.handle(new Request(`http://localhost${path}`))
+    const administered = { organizationIds: ['org-1'], upstreamAuth: 'signer' }
+    expect((await jsonBody(await get('/fhir-servers'), list)).servers[0]).toMatchObject(administered)
+    expect(await (await get('/fhir-servers/hapi')).json()).toMatchObject(administered)
+    const discovered = [
+      ...(await jsonBody(await publicly('/fhir-servers'), list)).servers,
+      await jsonBody(await publicly('/fhir-servers/hapi'), z.record(z.string(), z.unknown())),
+    ]
+    expect(discovered).toHaveLength(2)
+    for (const server of discovered) {
+      expect(server).toMatchObject({ name: HAPI.name, publicName: 'FHIR Server', fhirVersion: 'R4' })
+      for (const field of Object.keys(administered)) expect(server).not.toHaveProperty(field)
     }
   })
 

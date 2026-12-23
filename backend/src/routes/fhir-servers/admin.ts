@@ -19,7 +19,7 @@ import { reconcileResourceIndicators } from '@/lib/kc-system-provisioning'
 import {
   AdminFhirServerListResponse,
   FhirServerResponse,
-  FhirServerInfoResponse,
+  AdminFhirServerInfoResponse,
   AddFhirServerRequest,
   UpdateFhirServerRequest,
   UpdateFhirServerSettingsRequest,
@@ -30,7 +30,7 @@ import { fhirServersMtlsRoutes } from './admin-mtls'
 import { UNKNOWN_SERVER_NAME } from '@/lib/fhir-utils'
 import {
   fhirServerView,
-  getFhirServer,
+  getFhirServerForAdmin,
   listFhirServersForAdmin,
   metadataFailure,
   serverNotFound,
@@ -56,17 +56,17 @@ export const fhirServersAdminRoutes = new Elysia({ prefix: '/fhir-servers', tags
     response: { 200: AdminFhirServerListResponse, ...CommonErrorResponses },
     detail: {
       summary: 'List FHIR Servers (admin)',
-      description: 'Every registered FHIR server with its upstream URL and software, and the upstream authentications the loaded extensions registered',
+      description: 'Every registered FHIR server with its upstream URL and software, its organizations and upstream authentication, and the upstream authentications the loaded extensions registered',
       tags: ['servers'],
       security: [{ BearerAuth: [] }]
     }
   })
-  .get('/:server_id', getFhirServer, {
+  .get('/:server_id', getFhirServerForAdmin, {
     params: ServerIdParam,
-    response: { 200: FhirServerInfoResponse, ...CommonErrorResponses },
+    response: { 200: AdminFhirServerInfoResponse, ...CommonErrorResponses },
     detail: {
       summary: 'Get FHIR Server (admin)',
-      description: 'One registered FHIR server with its upstream URL and software',
+      description: 'One registered FHIR server with its upstream URL and software, its organizations and upstream authentication',
       tags: ['servers'],
       security: [{ BearerAuth: [] }]
     }
