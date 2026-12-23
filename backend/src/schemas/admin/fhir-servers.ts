@@ -8,10 +8,7 @@ import { FhirEndpoints } from './common'
  * FHIR Server Management schemas
  */
 
-/**
- * Core server information fields (reused across multiple schemas)
- */
-const FhirServerCoreFields = {
+const FhirServerDiscoveryFields = {
   name: t.String({ description: 'Server identifier/name' }),
   publicName: t.Optional(t.String({ description: 'Name clients see in the CapabilityStatement and the brand bundle: the admin-chosen name, else a generic one' })),
   url: t.String({ description: 'Base URL of the FHIR server' }),
@@ -22,37 +19,48 @@ const FhirServerCoreFields = {
   smartCapabilities: t.Optional(t.Array(t.String(), { description: 'SMART App Launch capabilities from the server\'s .well-known/smart-configuration' })),
   strictCapabilities: t.Optional(t.Boolean({ description: 'When true, the proxy enforces the FHIR CapabilityStatement (rejects unsupported interactions/operations). When false (default), requests pass through unchecked.' })),
   listedInBrandBundle: t.Optional(t.Boolean({ description: 'Whether the public User-Access Brand Bundle (/branding.json) lists this server, so patient-facing apps offer it. Default true.' })),
+}
+
+const FhirServerAdminFields = {
+  ...FhirServerDiscoveryFields,
   organizationIds: t.Optional(t.Array(t.String(), { description: 'Keycloak Organization IDs this server is assigned to. Empty/undefined means available to all organizations.' })),
   upstreamAuth: t.Optional(t.String({ description: 'The upstream authentication an extension registered that every request to this server goes through, instead of the caller\'s token. Absent: requests carry the caller\'s token.' }))
 }
 
 export const FhirServerResponse = t.Object({
   id: t.String({ description: 'Server ID' }),
-  ...FhirServerCoreFields,
+  ...FhirServerAdminFields,
   endpoints: FhirEndpoints
 }, { title: 'FhirServer' })
 
-const FhirServerListFields = {
-  totalServers: t.Number({ description: 'Total number of configured servers' }),
-  servers: t.Array(t.Object({
-    id: t.String({ description: 'Server ID' }),
-    ...FhirServerCoreFields,
-    error: t.Optional(t.String({ description: 'Error message if server is not reachable' })),
-    endpoints: FhirEndpoints
-  }))
+const FhirServerListEntry = {
+  id: t.String({ description: 'Server ID' }),
+  error: t.Optional(t.String({ description: 'Error message if server is not reachable' })),
+  endpoints: FhirEndpoints
 }
 
-export const FhirServerListResponse = t.Object(FhirServerListFields, { title: 'FhirServerList' })
+const totalServers = t.Number({ description: 'Total number of configured servers' })
+
+export const FhirServerListResponse = t.Object({
+  totalServers,
+  servers: t.Array(t.Object({ ...FhirServerListEntry, ...FhirServerDiscoveryFields }))
+}, { title: 'FhirServerList' })
 
 export const AdminFhirServerListResponse = t.Object({
-  ...FhirServerListFields,
+  totalServers,
+  servers: t.Array(t.Object({ ...FhirServerListEntry, ...FhirServerAdminFields })),
   upstreamAuthOptions: t.Array(t.String(), { description: 'Names of the upstream authentications the loaded extensions registered: the values a server\'s upstreamAuth setting accepts. Empty when no extension registered one.' })
 }, { title: 'AdminFhirServerList' })
 
 export const FhirServerInfoResponse = t.Object({
-  ...FhirServerCoreFields,
+  ...FhirServerDiscoveryFields,
   endpoints: FhirEndpoints
 }, { title: 'FhirServerDetails' })
+
+export const AdminFhirServerInfoResponse = t.Object({
+  ...FhirServerAdminFields,
+  endpoints: FhirEndpoints
+}, { title: 'AdminFhirServerDetails' })
 
 export const FhirServerConfig = t.Object({
   name: t.String({ description: 'Server identifier' }),
@@ -95,6 +103,7 @@ export type FhirServerResponseType = Static<typeof FhirServerResponse>
 export type FhirServerListResponseType = Static<typeof FhirServerListResponse>
 export type AdminFhirServerListResponseType = Static<typeof AdminFhirServerListResponse>
 export type FhirServerInfoResponseType = Static<typeof FhirServerInfoResponse>
+export type AdminFhirServerInfoResponseType = Static<typeof AdminFhirServerInfoResponse>
 export type FhirServerConfigType = Static<typeof FhirServerConfig>
 export type AddFhirServerRequestType = Static<typeof AddFhirServerRequest>
 export type UpdateFhirServerRequestType = Static<typeof UpdateFhirServerRequest>
