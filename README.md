@@ -49,7 +49,7 @@ Proxy Smart sits between your SMART apps and FHIR servers, handling authenticati
 
 ## Quick Start
 
-To try Proxy Smart without installing anything, use the free sandbox or a hosted trial at [developers.maxhealth.tech](https://developers.maxhealth.tech).
+To try Proxy Smart without installing anything, use the free sandbox or a hosted test instance at [developers.maxhealth.tech](https://developers.maxhealth.tech).
 
 To run it yourself:
 
