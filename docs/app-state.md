@@ -79,9 +79,9 @@ The proxy can front several FHIR servers, and `Patient/123` on one is a differen
 | `appStateCodes` | Shorthand: query and modify for the in-context patient and user, and query global state |
 | `appStateGlobalCodes` | Shorthand: everything `appStateCodes` grants, plus modifying global state. Reserve for administrative apps |
 
-The three fields add up, so registrations made before `appStatePermissions` existed keep their meaning. `appStatePermissions` has the keys `patient`, `user` and `global`, each with optional `query` and `modify` lists; sending it replaces what is stored, and `{}` clears it.
+The three fields add up. `appStatePermissions` has the keys `patient`, `user` and `global`, each with optional `query` and `modify` lists; sending it replaces what is stored, and `{}` clears it.
 
-Codes are written `system|code`. Register an app only for codes whose `system` is an origin you have verified it controls. Grant a companion app `query` alone unless it must write: the registration, not the token's scopes, keeps a companion holding broad scopes such as `patient/*.cruds` from changing or deleting another app's state. The token's `azp` identifies the app.
+Codes are written `system|code`. Register an app only for codes whose `system` is an origin you have verified it controls. Grant a companion app `query` alone unless it must write: a companion holding broad scopes such as `patient/*.cruds` changes or deletes another app's state only where its registration grants `modify`. The token's `azp` identifies the app.
 
 **3. A scope grants the interaction.** Search needs `s`, create `c`, update `u`, delete `d`:
 
@@ -97,10 +97,7 @@ App State always enforces these checks; `SCOPE_ENFORCEMENT_MODE` does not apply 
 
 ## Storage and limits
 
-| Variable | Description | Default |
-|---|---|---|
-| `APP_STATE_MAX_RESOURCE_BYTES` | Largest accepted request body. Can only be raised above the spec's 256KB | `262144` |
-| `APP_STATE_MAX_PER_SUBJECT` | Resources kept per state code and subject (or per state code for global state); further creates answer `422` | `20` |
+`APP_STATE_MAX_RESOURCE_BYTES` sets the largest accepted request body (at least the spec's 256 KB) and `APP_STATE_MAX_PER_SUBJECT` the resources kept per state code and subject, or per state code for global state; a create beyond it answers `422`. Defaults are listed under [SMART Configuration](./environment-variables.md#smart-configuration).
 
 The limit holds under concurrent creates: in PostgreSQL the count and the insert run in one transaction behind an advisory lock on the state code and subject, and the in-process stores check and insert without yielding.
 

@@ -8,12 +8,12 @@ Proxy Smart includes a comprehensive monitoring system covering OAuth flows, FHI
 |-----------|--------|-------------|----------------|-----------|
 | **OAuth** | `/admin/monitoring/oauth` | 2 (events, analytics) | 5 | `logs/oauth-metrics/` |
 | **FHIR Health** | `/admin/monitoring/fhir` | 2 (checks, summaries) | 2 | `logs/fhir-health/` |
-| **FHIR Proxy** | `/admin/monitoring/fhir-proxy` | 2 (events, analytics) | 2 | -- |
-| **Auth Events** | `/admin/monitoring/auth` | 2 (events, analytics) | 2 | -- |
-| **Email Events** | `/admin/monitoring/email` | 2 (events, analytics) | 2 | -- |
-| **Consent** | `/admin/monitoring/consent` | 2 (events, analytics) | 3 | `logs/consent-metrics/` |
+| **FHIR Proxy** | `/admin/monitoring/fhir-proxy` | 2 (events, analytics) | 2 | `logs/fhir-proxy-metrics/` |
+| **Auth Events** | `/admin/monitoring/auth` | 2 (events, analytics) | 2 | `logs/auth-events/` |
+| **Email Events** | `/admin/monitoring/email` | 2 (events, analytics) | 2 | `logs/email-events/` |
+| **Consent** | `/admin/monitoring/consent` | 2 (events, analytics) | 4 | `logs/consent-metrics/` |
 | **Admin Audit** | `/admin/monitoring/admin-audit` | 2 (events, analytics) | 3 | `logs/admin-audit/` |
-| **System Status** | `/health`, `/status` | -- | 2 | `logs/keycloak/` |
+| **System Status** | `/health`, `/status`, `/admin/status` | -- | 3 | `logs/keycloak/` |
 
 ### Where events are kept
 
@@ -23,7 +23,7 @@ All monitoring endpoints live under `/admin` and need an `Authorization: Bearer`
 
 ### Monitoring a deployment from outside
 
-Everything above watches one deployment from the inside, for whoever operates it. An external uptime checker or public status page should probe the unauthenticated `GET /health` instead. It always answers 200 while the process runs, so read the body: `status` is `healthy` when the FHIR servers and Keycloak are usable, `unhealthy` when sign-in cannot work (Keycloak unreachable, its realm missing, or its Admin API rejecting the backend's service account), and `degraded` for a partial outage such as a FHIR server down. Treat `unhealthy`, a 5xx, a timeout or a body without `status` as down, and `degraded` as a degraded service. `GET /admin/status` names the cause in `keycloak.reason` and `keycloak.adminApi`. Usage analytics are a separate concern and are not part of this monitoring.
+An external uptime checker or public status page should probe the unauthenticated `GET /health` instead. It always answers 200 while the process runs, so read the body: `status` is `healthy` when the FHIR servers and Keycloak are usable, `unhealthy` when sign-in cannot work (Keycloak unreachable, its realm missing, or its Admin API rejecting the backend's service account), and `degraded` for a partial outage such as a FHIR server down. Treat `unhealthy`, a 5xx, a timeout or a body without `status` as down, and `degraded` as a degraded service. `GET /admin/status` names the cause in `keycloak.reason` and `keycloak.adminApi`. Usage analytics are a separate concern and are not part of this monitoring.
 
 ## Admin UI
 
@@ -36,6 +36,7 @@ The **Monitoring** tab in the admin dashboard is a tabbed container with:
 | **OAuth** | Live OAuth event table and analytics charts with predictive insights |
 | **Auth** | Keycloak authentication events (logins, failures, session activity) |
 | **Email** | Email delivery events from Keycloak (verification, password reset) |
+| **Door Access** | Physical access events, shown only when the deployment has a facility service |
 | **Consent** | Consent decision monitoring dashboard |
 | **Audit Log** | Admin audit event log with filtering and JSONL export |
 
@@ -187,6 +188,7 @@ Tracks patient consent decisions during authorization flows.
 | `GET` | `/events` | REST | Query events (filter: `limit`, `decision`, `clientId`, `patientId`, `resourceType`, `since`) |
 | `GET` | `/analytics` | REST | Analytics snapshot (last 24h) |
 | `GET` | `/events/export` | REST | Download events as JSONL |
+| `GET` | `/patients/:patientId/access-log` | REST | One patient's data access log; the patient reads their own at [`/api/consent/monitoring/access-log`](../patient-api.md#data-access-log) |
 
 ### WebSocket Transport
 
@@ -221,7 +223,7 @@ Tracks all admin mutations (create, update, delete actions) with actor identific
 
 ### Automatic Capture
 
-The `adminAuditPlugin` middleware automatically captures all admin route mutations. No manual instrumentation needed -- it hooks into the Elysia request lifecycle.
+The `adminAuditPlugin` hooks into the Elysia request lifecycle and captures every admin route mutation, so routes need no instrumentation of their own.
 
 ### Endpoints -- `/admin/monitoring/admin-audit`
 
@@ -251,27 +253,34 @@ The `adminAuditPlugin` middleware automatically captures all admin route mutatio
 
 ### Log Files
 
-- `logs/admin-audit/admin-audit.jsonl` -- full audit log without a database (replays last 7 days on startup)
+- `logs/admin-audit/admin-audit.jsonl` -- the audit log without a database; a restart loads the last 7 days into memory
 
 ## System Status & Health
 
 ### `GET /health`
 
-Lightweight liveness probe (30-second TTL cache). Returns:
+Liveness probe, public and answered from a status cached for 30 seconds. It answers 200 while the process runs; read `status` as described under [Monitoring a deployment from outside](#monitoring-a-deployment-from-outside):
 
 ```json
 {
-  "status": "ok",
-  "uptime": 86400
+  "status": "healthy",
+  "timestamp": "2026-03-24T12:00:00.000Z",
+  "uptime": 86400000
 }
 ```
 
+`uptime` is in milliseconds.
+
 ### `GET /status`
 
-Full system status check including:
+Public: `overall`, `version` and `timestamp` from the same cached status.
 
-- **FHIR Servers** -- per-server reachability and response time
-- **Keycloak** -- connection status, realm accessibility, last connected time
+### `GET /admin/status`
+
+The full check, probed fresh, for admins and auditors:
+
+- **FHIR Servers** -- per-server reachability, response time and upstream version
+- **Keycloak** -- connection status, realm accessibility, Admin API access, last connected time
 - **Memory** -- heap usage, RSS, external
 - **Overall** -- aggregate health status
 
@@ -294,7 +303,7 @@ All SSE streams follow the same pattern:
    data: {"type":"keepalive","timestamp":"..."}
    ```
 
-Streams automatically clean up when the client disconnects (detected via `controller.desiredSize === null`).
+A stream unsubscribes and stops its keepalive when the client disconnects.
 
 ## Log Directory Structure
 
@@ -304,10 +313,15 @@ Without a database, a node keeps these files:
 logs/
 ├── oauth-metrics/
 │   ├── oauth-events.jsonl
-│   ├── oauth-analytics.json
-│   └── system-health.json
+│   └── oauth-analytics.json
 ├── fhir-health/
 │   └── health-checks.jsonl
+├── fhir-proxy-metrics/
+│   └── fhir-proxy-events.jsonl
+├── auth-events/
+│   └── auth-events.jsonl
+├── email-events/
+│   └── email-events.jsonl
 ├── consent-metrics/
 │   ├── consent-events.jsonl
 │   └── consent-analytics.json

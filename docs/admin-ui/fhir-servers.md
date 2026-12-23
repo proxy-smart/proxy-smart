@@ -70,18 +70,20 @@ All requests through the proxy pass through the authorization pipeline (token va
 
 ## DICOM Servers
 
-PACS/DICOMweb servers are managed separately:
+PACS/DICOMweb servers are managed separately, and the [DICOMweb Proxy](../dicomweb-proxy.md) describes how requests reach them. `GET /dicom-servers/` and `GET /dicom-servers/:server_id/status` are public discovery reads; the viewer app is any enabled registered SMART app, or one bundled with the proxy.
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/admin/dicom-servers/` | List DICOM servers |
-| POST | `/admin/dicom-servers/` | Add DICOM server |
-| GET | `/admin/dicom-servers/:server_id` | Get details |
-| PUT | `/admin/dicom-servers/:server_id` | Update |
-| DELETE | `/admin/dicom-servers/:server_id` | Remove |
-| GET | `/admin/dicom-servers/:server_id/status` | Probe reachability |
-| GET | `/admin/dicom-servers/viewer-app` | Get configured viewer app (any enabled registered SMART app, or one bundled with the proxy) |
-| PUT | `/admin/dicom-servers/viewer-app` | Set viewer app |
+<!-- generated:admin-routes /admin/dicom-servers -->
+| Method | Path | Summary |
+|---|---|---|
+| `GET` | `/admin/dicom-servers/` | List DICOM Servers |
+| `POST` | `/admin/dicom-servers/` | Add DICOM Server |
+| `GET` | `/admin/dicom-servers/:server_id` | Get DICOM Server |
+| `PUT` | `/admin/dicom-servers/:server_id` | Update DICOM Server |
+| `DELETE` | `/admin/dicom-servers/:server_id` | Delete DICOM Server |
+| `GET` | `/admin/dicom-servers/:server_id/status` | DICOM Server Status |
+| `GET` | `/admin/dicom-servers/viewer-app` | Get DICOM Viewer App |
+| `PUT` | `/admin/dicom-servers/viewer-app` | Set DICOM Viewer App |
+<!-- /generated:admin-routes -->
 
 ## Related
 

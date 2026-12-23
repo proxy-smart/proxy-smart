@@ -17,6 +17,7 @@ Click **Add Organization** to create a new organization:
 | Field | Description |
 |---|---|
 | **Name** | Display name of the organization |
+| **Alias** | URL-friendly alias, derived from the name when left out; it cannot change after creation |
 | **Domains** | Email domains associated with this organization |
 | **Description** | Optional description |
 | **Attributes** | Custom key-value attributes |
@@ -27,7 +28,7 @@ Clicking an organization opens a dialog with two tabs. **General** edits the sam
 
 ## Member Management
 
-Membership is assignment, not creation: an existing Keycloak user is added to or removed from the organization. Members inherit the organization's branding and any organization-scoped access policies, so moving a user between organizations changes what patient apps display for them.
+Membership adds an existing Keycloak user to the organization or removes one; it creates no users. Members inherit the organization's branding and any organization-scoped access policies, so moving a user between organizations changes what patient apps display for them.
 
 ## Several Organizations in One Realm
 

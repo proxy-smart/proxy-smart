@@ -87,7 +87,8 @@ bun run dev
 | `PatientList` | Fetches and displays searchable list of FHIR Patient resources |
 | `EncounterList` | Lists the selected patient's encounters with period, location, status and class |
 | `IdentityList` | Lists the identities the sign-in offered, labelled by role |
-| `SelectableRow` | The selectable card row both lists render |
+| `SelectableRow` | The selectable card row the lists render |
+| `PickerHeader` | The header above each mode |
 | `App` | Orchestrates parameter parsing, the mode, selection state, and submission |
 
 ## Tech Stack

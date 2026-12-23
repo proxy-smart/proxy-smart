@@ -30,7 +30,7 @@ Only the patient mints a link: the token's `fhirUser` must be the Patient, or a 
 
 A link stands while its share Consent in the patient's own record does. Setting that Consent to any status but `active`, or deleting it once it was written, revokes the link; a Consent with the same identifier in another patient's record counts for nothing. Until the Consent is first written, the link stands.
 
-No real token leaves the server. The manifest carries an opaque session token whose audience points back at `/api/shl/fhir`, so a recipient calls this proxy and the backend fetches from the FHIR server with a service account. Every manifest fetch re-derives what the link asserts — how long it is good for, and what the share covers — from the share as it stands now, so correcting the rule behind a share also corrects links already in circulation, and a revoked consent makes the session inert.
+No real token leaves the server. The manifest carries an opaque session token whose audience points back at `/api/shl/fhir`, so a recipient calls this proxy and the backend fetches from the FHIR server with a service account. Every manifest fetch re-derives what the link asserts (how long it is good for, and what the share covers) from the share as it stands now, so correcting the rule behind a share also corrects links already in circulation, and a revoked consent makes the session inert.
 
 ## Consent Notification
 

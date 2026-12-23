@@ -31,7 +31,7 @@ Click **Add Provider** to configure a new LDAP connection:
 
 ## Connection Testing
 
-Two checks are available before saving, and they fail differently: **Test Connection** covers network reachability and the TLS handshake, while **Test Authentication** goes further and confirms the bind DN and credential are accepted. A connection that passes the first and fails the second is a credential problem, not a network one.
+Two checks are available before saving. **Test Connection** covers network reachability and the TLS handshake; **Test Authentication** also confirms the bind DN and credential are accepted. A connection that passes the first and fails the second has a credential problem.
 
 ## Synchronization
 
@@ -39,14 +39,12 @@ A full sync imports every user matching the filter; a changed-users sync imports
 
 ## Mapper Configuration
 
-Attribute mappers control which LDAP attributes reach the Keycloak user, listed per provider as `directory attribute → user attribute` with the mapper's type and synchronization direction.
-
-Mappers decide which directory attributes reach the Keycloak user, which makes
+Attribute mappers decide which directory attributes reach the Keycloak user, which makes
 them a prerequisite for SMART launches: a directory user without the `fhirUser`
 attribute cannot be resolved to a FHIR resource.
 
 Open **Mappers** on a provider card to list its mappers as
-`directory attribute → user attribute`, add one (the form is built from the
+`directory attribute → user attribute` with each mapper's type and synchronization direction, add one (the form is built from the
 properties Keycloak reports for the chosen mapper type, so it adapts to the LDAP
 vendor), or delete one. The card itself shows a summary chip: the mapper count,
 or a warning when nothing writes `fhirUser`.
@@ -54,7 +52,7 @@ or a warning when nothing writes `fhirUser`.
 Unlike identity providers, there is no provisioning action here. The directory
 attribute holding the FHIR reference is deployment-specific -- it may be
 `fhirUser`, an employee number, or a vendor-specific OID -- so the dialog reports
-the gap and leaves the source attribute to the admin rather than guessing.
+the gap and leaves the choice of source attribute to the admin.
 
 ## API Endpoints
 

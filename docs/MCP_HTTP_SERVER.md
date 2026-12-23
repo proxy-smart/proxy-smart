@@ -8,7 +8,7 @@ There is one endpoint:
 |---|---|---|
 | `/mcp` | The backend's own admin API, derived from the Elysia route table | [`backend/src/routes/mcp-endpoint.ts`](https://github.com/proxy-smart/proxy-smart/blob/main/backend/src/routes/mcp-endpoint.ts) |
 
-It speaks JSON-RPC 2.0 over `POST`. It does not accept the ad-hoc `{"type":"listTools"}` envelope that earlier revisions of this document described; use an MCP client, or `tools/list` and `tools/call` directly.
+It speaks JSON-RPC 2.0 over `POST`. Use an MCP client, or call `tools/list` and `tools/call` directly.
 
 ## Protocol version
 
@@ -23,20 +23,18 @@ against this repository's own endpoint:
 | `2026-07-28` | `2025-11-25` |
 | anything unrecognised | `2025-11-25` |
 
-A client asking for a revision newer than the SDK supports is **not** rejected — it is quietly
-answered at `2025-11-25`. So pinning `MCP-Protocol-Version: 2026-07-28` appears to work while
-delivering none of that revision's additions. Ask for `2025-11-25`, or send no version header and
-let the SDK default apply.
+A client asking for a revision newer than the SDK supports is answered at `2025-11-25`. Pinning
+`MCP-Protocol-Version: 2026-07-28` therefore appears to work while delivering none of that
+revision's additions. Ask for `2025-11-25`, or send no version header and let the SDK default apply.
 
-Raising the ceiling is an SDK bump, not a change here. `@maxhealth.tech/elysia-mcp` carries no
-protocol version at all — it derives tools and executes them, and the revision is entirely the
-SDK's business.
+The ceiling moves with the SDK version. `@maxhealth.tech/elysia-mcp` carries no protocol version:
+it derives tools and executes them, and the revision is set by the SDK.
 
 ## Statelessness
 
 The endpoint is stateless. `mcp-http` leaves the SDK's `legacy` mode at `'stateless'`, so a client on an older revision is served one fresh server instance per request rather than being turned away.
 
-This is deliberate. The session store that used to live in `mcp-endpoint.ts` held transports in process memory, so every redeploy silently invalidated every live connection and the next request got `404 Session not found`. On an environment that redeploys many times a day, that was most of them. There is no `Mcp-Session-Id` to send and none to honour.
+No transport state is held in process memory, so a redeploy or a request landing on another instance does not break a client. There is no `Mcp-Session-Id` to send and none to honour.
 
 One consequence worth planning around: because a server is built per request from the caller's token, the tool list a caller sees is filtered by that token's roles, and `listChanged` is advertised as `false` on both `tools` and `resources`. Clients should not expect push notifications about tool changes.
 
@@ -68,18 +66,18 @@ WWW-Authenticate: Bearer resource_metadata="{BASE_URL}/.well-known/oauth-protect
 
 Two details differ from what `mcp-http` emits on its own, and `withChallenge` in `mcp-endpoint.ts` rewrites the header to supply them. The pointer is built from `config.baseUrl` rather than `req.url`, so a spoofed `Host` behind a proxy that does not normalise it cannot aim a client at an attacker's metadata document. And `scope` is added, because a client following the challenge needs to know what to ask for.
 
-The order of checks matters and is not the order `mcp-http` uses:
+The endpoint checks in this order, which differs from the order `mcp-http` uses:
 
-1. **Master switch** — a disabled endpoint answers 404 before anything else.
-2. **Origin** — a disallowed `Origin` is refused with 403. A DNS-rebound request must be refused outright, not handed a challenge it can act on.
-3. **Missing `Authorization`** — 401 with the challenge above, on *any* method. Upstream answers `GET` with 405 and no challenge, which leaves a registering client nothing to follow.
-4. **Token validation** — then the SDK handler.
+1. **Master switch**: a disabled endpoint answers 404 before anything else.
+2. **Origin**: a disallowed `Origin` is refused with 403, so a DNS-rebound request gets no challenge it can act on.
+3. **Missing `Authorization`**: 401 with the challenge above, on *any* method. Upstream answers `GET` with 405 and no challenge, which leaves a registering client nothing to follow.
+4. **Token validation**, then the SDK handler.
 
 ### Scopes
 
-`scopes_supported` is exactly `MCP_SCOPES_SUPPORTED` in [`backend/src/lib/oauth-scopes.ts`](https://github.com/proxy-smart/proxy-smart/blob/main/backend/src/lib/oauth-scopes.ts), which is the standard OIDC default set — `openid profile email`. There is no `read:mcp` or `execute:mcp`; earlier drafts of this document described scopes that were never implemented.
+`scopes_supported` is exactly `MCP_SCOPES_SUPPORTED` in [`backend/src/lib/oauth-scopes.ts`](https://github.com/proxy-smart/proxy-smart/blob/main/backend/src/lib/oauth-scopes.ts), which is the standard OIDC default set: `openid profile email`. There are no MCP-specific scopes.
 
-That set is deliberately narrow. Whatever is advertised here is also granted to every client the backend provisions, so anything added must be grantable to any user who can log in. `offline_access` was removed for exactly this reason: it is gated on a realm role, and a user without that role does not get a degraded token — the whole code exchange fails after a successful login. The `authorization_code` grant already returns a session-bound refresh token without it.
+That set is deliberately narrow. Whatever is advertised here is also granted to every client the backend provisions, so it holds only scopes any user who can sign in may be granted. `offline_access` is left out because it is gated on a realm role, and the code exchange of a user without that role fails after a successful sign-in. The `authorization_code` grant returns a session-bound refresh token without it.
 
 `MCP_SCOPE_CHALLENGE` (the `scope` in the 401) is the same list, for the same reason: challenging for an optional scope tells a client to request something it may deliberately not have been granted.
 
@@ -105,15 +103,15 @@ The proxy sets `resource_url` to the client id and adds the client to the `resou
 
 ### Roles
 
-`/mcp` applies the same administrator check as the admin API: the `proxy-smart-admin` role, or one of Keycloak's `realm-management` write roles. A tool or resource whose route is not marked `meta.public` is registered only for an administrator. Because registration happens per request, a non-admin never sees the tool in `tools/list` at all — this is a visibility filter, not just a call-time rejection.
+`/mcp` applies the same administrator check as the admin API: the `proxy-smart-admin` role, or one of Keycloak's `realm-management` write roles. A tool or resource whose route is not marked `meta.public` is registered only for an administrator. Because registration happens per request, a non-admin does not see such a tool in `tools/list` and cannot call it.
 
 ## Client registration
 
 An MCP client resolves a `client_id` in this order:
 
-1. **Pre-registered** — the client already has one. `mcp-client` is provisioned as a public client using authorization code + PKCE.
+1. **Pre-registered**: the client already has one. `mcp-client` is provisioned as a public client using authorization code + PKCE.
 2. **Client ID Metadata Document (CIMD)**: the client sends its `client_id` as the URL of its metadata document. Advertised as `client_id_metadata_document_supported` once an operator trusts at least one domain.
-3. **Dynamic Client Registration (DCR)**: the client calls `registration_endpoint`, which is the proxy's `/auth/register` (RFC 7591), not Keycloak's native one. Keycloak's requires initial access tokens and a trusted-host policy.
+3. **Dynamic Client Registration (DCR)**: the client calls `registration_endpoint`, which is the proxy's own `/auth/register` (RFC 7591). Keycloak's native endpoint requires initial access tokens and a trusted-host policy.
 4. **Prompt the user**: fallback; enter `mcp-client` when asked.
 
 `token_endpoint_auth_methods_supported` is patched to include `none`, which Keycloak's own OIDC document omits despite supporting public clients. DCR and CIMD create public clients with `token_endpoint_auth_method=none`, so without this a client reads the metadata and concludes it cannot authenticate.
@@ -152,15 +150,15 @@ Trusted domains are a host (`claude.ai`), `.example.org` for a domain and its su
 
 Tools on `/mcp` are derived from the Elysia route table by [`@maxhealth.tech/elysia-mcp`](https://github.com/Max-Health-Inc/elysia-mcp#readme), which reads path, method, body/query/params schemas, the handler reference, and the route's `meta.public` flag. Only routes under the configured prefixes are considered, so a route is never exposed merely by existing. Naming, resource URIs, and the annotations derived from each HTTP verb are documented in that package; [Backend API Tools](./BACKEND_API_TOOLS.md) summarises them.
 
-Execution goes back through the real Elysia pipeline via a registered dispatch app, so route guards, response-schema coercion, and lifecycle hooks such as admin audit logging all run. There is no fallback: the app is a required argument to the executor, so a route cannot be run outside the pipeline. The `getAdmin` / `getAccessControl` decorators that served the old synthetic path are gone with it — handlers get their decorators from the app.
+Execution goes back through the real Elysia pipeline via a registered dispatch app, so route guards, response-schema coercion, and lifecycle hooks such as admin audit logging all run. The app is a required argument to the executor, so a route cannot be run outside the pipeline, and handlers get their decorators from the app.
 
 Three tools are hand-written rather than derived:
 
-- **`search_documentation`** — semantic search over the platform documentation knowledge base.
-- **`read_resource`** — a single tool that collapses every read-only `GET` route. It takes a `path` and optional `query` map, and its description enumerates the paths the caller is allowed to read. Registered only when `exposeResourcesAsTools` is on. Collapsing hundreds of `get_*` tools into one keeps the tool list inside what a client will actually load.
-- **`show_form`** — draws a write tool's arguments as a form the user fills in, instead of the model guessing them. Registered only when `MCP_PREFAB_UI` is on, since without a host that renders UI there is nothing for it to return.
+- **`search_documentation`**: semantic search over the platform documentation knowledge base.
+- **`read_resource`**: a single tool that collapses every read-only `GET` route. It takes a `path` and optional `query` map, and its description enumerates the paths the caller is allowed to read. Registered only when `exposeResourcesAsTools` is on. Collapsing hundreds of `get_*` tools into one keeps the tool list inside what a client will actually load.
+- **`show_form`**: draws a write tool's arguments as a form the user fills in, so the model does not have to guess them. Registered only when `MCP_PREFAB_UI` is on, since without a host that renders UI there is nothing for it to return.
 
-`GET` routes are additionally registered as MCP **resources** — fixed URIs for static paths, RFC 6570 templates for parameterized ones.
+`GET` routes are also registered as MCP **resources**: fixed URIs for static paths, RFC 6570 templates for parameterized ones.
 
 ### Response encoding
 
@@ -168,25 +166,27 @@ Tool text is emitted as whichever of JSON and TOON is shorter for that payload (
 
 ### Rendered UIs (MCP Apps)
 
-With `MCP_PREFAB_UI=true`, a tool result carries a rendered UI instead of raw JSON in `structuredContent`, and a host that speaks [MCP Apps](https://modelcontextprotocol.io/seps/1865-mcp-apps-interactive-user-interfaces-for-mcp) — VS Code, Claude Desktop, ChatGPT — draws it in a sandboxed iframe. A list becomes a searchable table, a record becomes a detail card. Views are built by [`@maxhealth.tech/prefab`](https://www.npmjs.com/package/@maxhealth.tech/prefab) from the payload alone, so no route writes UI code.
+With `MCP_PREFAB_UI=true`, a tool result carries a rendered UI instead of raw JSON in `structuredContent`, and a host that speaks [MCP Apps](https://modelcontextprotocol.io/seps/1865-mcp-apps-interactive-user-interfaces-for-mcp) (VS Code, Claude Desktop, ChatGPT) draws it in a sandboxed iframe. A list becomes a searchable table, a record becomes a detail card. Views are built by [`@maxhealth.tech/prefab`](https://www.npmjs.com/package/@maxhealth.tech/prefab) from the payload alone, so no route writes UI code.
 
 Three things follow from turning it on:
 
 - **The endpoint registers a `ui://` viewer resource.** It is the HTML page the host loads before any tool runs; prefab owns its content, CSP and cache hints, and each tool points at it through `_meta.ui.resourceUri` on its own definition.
-- **Tools stop advertising an `outputSchema`.** A result has one `structuredContent` and it cannot mean two things: the spec requires structured results to conform to a declared output schema, and a view does not. This is why the flag defaults to off — the machine-facing contract is unchanged until a deployment asks for UI.
+- **Tools stop advertising an `outputSchema`.** A result has one `structuredContent` and it cannot mean two things: the spec requires structured results to conform to a declared output schema, and a view does not. The flag defaults to off, so the machine-facing contract stays unchanged until a deployment asks for UI.
 - **Nothing changes for the model.** The payload stays in the text block under the encoding described above, and `structuredContent` never enters model context, so the UI costs no tokens. A payload with no sensible view (a scalar, an empty body) keeps its JSON, and a view that fails to build is dropped rather than failing the call.
 
-It also registers **`show_form`**, which is the input side of the same idea. Given a write tool's name it returns a form built from that tool's own input schema, and submitting the form calls the tool — so what the form asks for and what the call validates come from one declaration and cannot drift. `values` pre-fills fields, which is also how a form is bound to one record (`{ userId: "abc123" }` for `update_admin_healthcare-users_userId`); path params stay fields, because they are arguments of the call. The model is told what was drawn and that nothing has changed yet, so it does not report the edit as done before the user submits.
+It also registers **`show_form`**, which is the input side of the same idea. Given a write tool's name it returns a form built from that tool's own input schema, and submitting the form calls the tool, so what the form asks for and what the call validates come from one declaration and cannot drift. `values` pre-fills fields, which is also how a form is bound to one record (`{ userId: "abc123" }` for `update_admin_healthcare-users_userId`); path params stay fields, because they are arguments of the call. The model is told what was drawn and that nothing has changed yet, so it does not report the edit as done before the user submits.
 
 ### Controlling exposure
 
-Exposure is configured through the admin UI (**AI Tools → MCP Endpoint**) and persisted by [`backend/src/lib/mcp-endpoint-config.ts`](https://github.com/proxy-smart/proxy-smart/blob/main/backend/src/lib/mcp-endpoint-config.ts) — PostgreSQL when `DATABASE_URL` is set, otherwise `DATA_DIR/mcp-endpoint.json`.
+Exposure is configured through the admin UI (**AI Tools → MCP Endpoint**) and persisted by [`backend/src/lib/mcp-endpoint-config.ts`](https://github.com/proxy-smart/proxy-smart/blob/main/backend/src/lib/mcp-endpoint-config.ts): PostgreSQL when `DATABASE_URL` is set, otherwise `DATA_DIR/mcp-endpoint.json`. Whether the endpoint is enabled is part of this configuration and has no environment variable, so it can be toggled from the admin UI without a redeploy.
 
 | Field | Meaning |
 |---|---|
 | `enabled` | Master switch. When false, `/mcp` answers 404. |
 | `enabledTools` | Allowlist. When non-null it wins outright: only these are exposed. |
 | `disabledTools` | Blocklist, used when `enabledTools` is null. |
+
+A deployment with no saved configuration starts with an empty allowlist, so it exposes only the protected tools below until an admin enables more.
 | `exposeResourcesAsTools` | Whether `read_resource` is registered. |
 
 These stay exposed regardless of configuration, so you cannot lock yourself out of the endpoint that would let you undo it:
@@ -201,9 +201,9 @@ These stay exposed regardless of configuration, so you cannot lock yourself out 
 
 Reads are synchronous and come from a short-TTL cache, so a write from one task is observed by every task within seconds.
 
-## Per-server FHIR MCP (removed)
+## FHIR tools
 
-The per-server endpoint at `/fhir/{server_id}/mcp` and its `mcpEnabled` toggle were removed in 0.9.0; give agents FHIR tools through a dedicated FHIR MCP server that names this proxy as its authorization server (see [Other MCP servers that sign in through this proxy](#other-mcp-servers-that-sign-in-through-this-proxy)).
+`/mcp` exposes the admin API only. Give agents FHIR tools through a dedicated FHIR MCP server that names this proxy as its authorization server (see [Other MCP servers that sign in through this proxy](#other-mcp-servers-that-sign-in-through-this-proxy)).
 
 ## Configuration
 
@@ -221,10 +221,6 @@ The per-server endpoint at `/fhir/{server_id}/mcp` and its `mcpEnabled` toggle w
 | `RAG_EMBEDDING_BATCH_SIZE` | How many documentation chunks are sent to the embedding provider per request when building the search index. Lower it if requests hit rate or size limits. | `64` |
 | `RAG_MIN_CHUNK_SIZE` | Smallest documentation chunk in characters kept on its own for documentation search; shorter fragments are merged with neighbours. | `200` |
 <!-- /guido:fields -->
-
-Endpoint configuration lives in `DATA_DIR/mcp-endpoint.json`, or in PostgreSQL when `DATABASE_URL` is set.
-
-Whether the endpoint is enabled is **not** an environment variable — the file- or database-backed config is the single source of truth, so it can be toggled from the admin UI without a redeploy.
 
 Everything else the endpoint needs comes from the existing Keycloak and base-URL configuration: `BASE_URL`, `KEYCLOAK_BASE_URL`, `KEYCLOAK_REALM`, and the admin client settings. See [Environment Variables](./environment-variables.md).
 
@@ -261,7 +257,7 @@ bun run test:backend
 
 ## Troubleshooting
 
-**401 on every call, token looks valid.** The `aud` claim does not match. `/mcp` requires the MCP resource audience, `adminUiClientId`, or `adminClientId`. A SMART app token aimed at the FHIR base will not work here. Validation is fail-closed, so a missing Keycloak audience mapper looks identical to a forged token.
+**401 on every call, token looks valid.** The `aud` claim does not match. `/mcp` requires the MCP resource audience; an admin UI token or a SMART app token aimed at the FHIR base is refused. Validation is fail-closed, so a missing Keycloak audience mapper looks identical to a forged token.
 
 **`invalid_target` from Keycloak.** The realm is missing the resource-indicator scope, or the client was created outside the proxy. Every client the backend provisions gets it automatically.
 
@@ -269,12 +265,12 @@ bun run test:backend
 
 **`404 Session not found`.** From a client pinning `Mcp-Session-Id`. The endpoint is stateless; drop the header.
 
-**Client cannot register.** Check that `/auth/register` is reachable and that the AS metadata advertises it. If DCR fails, VS Code falls back to prompting — enter `mcp-client`.
+**Client cannot register.** Check that `/auth/register` is reachable and that the AS metadata advertises it. If DCR fails, VS Code falls back to prompting; enter `mcp-client`.
 
 ## References
 
 - [Model Context Protocol](https://modelcontextprotocol.io/)
-- [`@maxhealth.tech/mcp-http`](https://github.com/Max-Health-Inc/mcp-http) — the HTTP edge, shared across the organization
-- [`@maxhealth.tech/elysia-mcp`](https://github.com/Max-Health-Inc/elysia-mcp#readme) — route table to tools
+- [`@maxhealth.tech/mcp-http`](https://github.com/Max-Health-Inc/mcp-http): the HTTP edge
+- [`@maxhealth.tech/elysia-mcp`](https://github.com/Max-Health-Inc/elysia-mcp#readme): route table to tools
 - [RFC 9728](https://datatracker.ietf.org/doc/html/rfc9728) protected resource metadata · [RFC 8414](https://datatracker.ietf.org/doc/html/rfc8414) AS metadata · [RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707) resource indicators · [RFC 7591](https://datatracker.ietf.org/doc/html/rfc7591) DCR · [RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207) issuer identification
 - [Keycloak as an MCP authorization server](https://www.keycloak.org/securing-apps/mcp-authz-server)

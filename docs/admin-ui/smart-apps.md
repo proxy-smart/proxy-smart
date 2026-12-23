@@ -52,7 +52,7 @@ An agent never holds a token without a user behind it, so it sees only what that
 
 The backend stores the full Keycloak client configuration and adds SMART-specific metadata:
 
-- **PKCE enforcement** -- required for public clients per SMART STU2
+- **PKCE enforcement** -- `S256` for every client that runs the authorization code flow, as SMART App Launch 2 requires; `requirePkce: false` turns it off for one client
 - **Token lifetimes** -- access token and refresh token expiry
 - **Allowed scopes** -- restrict which scopes the app can request
 - **Web origins** -- CORS origins for browser-based apps. Each entry is an exact origin, `http(s)://host[:port]` with no path, or `+` for the origins of the app's redirect URIs. `*` and wildcard hosts or ports are refused with a 400. At startup the backend logs a warning naming each registered client whose stored web origins do not follow this rule; it does not change them. A dynamically registered client gets the origins of its redirect URIs, allowed as soon as its registration answers
@@ -80,13 +80,27 @@ Publication and visibility are separate actions, which is what lets an app be pu
 | **Hide** | Hide an app from the catalog without removing it |
 | **Show** | Restore visibility of a hidden app |
 
-API endpoints: `GET /admin/app-store/`, `POST /admin/app-store/publish`, `POST /admin/app-store/:appId/hide`, `POST /admin/app-store/:appId/show`, `POST /admin/app-store/:appId/unpublish`.
+<!-- generated:admin-routes /admin/app-store -->
+| Method | Path | Summary |
+|---|---|---|
+| `GET` | `/admin/app-store/` | List App Store Apps |
+| `POST` | `/admin/app-store/:appId/hide` | Hide App from Store |
+| `POST` | `/admin/app-store/:appId/show` | Show App in Store |
+| `POST` | `/admin/app-store/:appId/unpublish` | Unpublish App from Store |
+| `POST` | `/admin/app-store/publish` | Publish App to Store |
+<!-- /generated:admin-routes -->
 
 ### Dynamic Client Registration
 
 Manages the RFC 7591 Dynamic Client Registration policy: which requirements and defaults apply to clients that register themselves rather than being entered here by an administrator. The policy can be viewed, updated, or reset to its factory defaults.
 
-API endpoints: `GET /admin/client-registration/settings`, `PUT /admin/client-registration/settings`, `POST /admin/client-registration/reset-defaults`.
+<!-- generated:admin-routes /admin/client-registration -->
+| Method | Path | Summary |
+|---|---|---|
+| `POST` | `/admin/client-registration/reset-defaults` | Reset Client Registration Settings to Defaults |
+| `GET` | `/admin/client-registration/settings` | Get Dynamic Client Registration Settings |
+| `PUT` | `/admin/client-registration/settings` | Update Dynamic Client Registration Settings |
+<!-- /generated:admin-routes -->
 
 ## Related
 

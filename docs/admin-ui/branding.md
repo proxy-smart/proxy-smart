@@ -10,7 +10,7 @@ Proxy Smart publishes a **FHIR Brand Bundle** at `/branding.json` and references
 2. **Admin overrides** are persisted in Keycloak realm attributes (prefix `brand_settings.`)
 3. At runtime, admin overrides take precedence over env defaults
 4. The FHIR Brand Bundle is rebuilt automatically when settings change
-5. `Bundle.timestamp` and each entry's `meta.lastUpdated` record when that content last changed, not when the bundle was built. Saving identical settings, restarting, or asking another node moves neither the timestamp nor the `ETag`
+5. `Bundle.timestamp` and each entry's `meta.lastUpdated` record when that content last changed. Saving identical settings, restarting, or asking another node moves neither the timestamp nor the `ETag`
 
 ## Brand Identity
 
@@ -78,6 +78,19 @@ Address fields are included in the FHIR Organization resource for geographic ide
 | **Postal Code** | `BRAND_ADDRESS_POSTAL_CODE` | ZIP or postal code |
 | **Country** | `BRAND_ADDRESS_COUNTRY` | ISO country code (e.g. `US`) |
 
+## Login Theme and Colours
+
+These settings style the sign-in and other auth pages. They are not published in `/branding.json`.
+
+| Field | Env Variable | Description |
+|-------|-------------|-------------|
+| **Login Theme** | `BRAND_LOGIN_THEME` | Keycloak login theme name. Saving Branding writes it to the realm; startup sets the realm to the shipped `proxy-smart` theme |
+| **Primary Colour** | `BRAND_PRIMARY_COLOR` | CSS colour for the themed sign-in and landing pages |
+| **Accent Colour** | `BRAND_ACCENT_COLOR` | CSS colour for accents; falls back to the primary colour |
+| **App Store URL** | `BRAND_APP_STORE_URL` | External app store; when set, `/apps` redirects there and the SMART configuration advertises it as `app_store_url` |
+
+A colour that is not a safe CSS colour is ignored.
+
 ## Admin API
 
 Brand settings can also be managed programmatically via the REST API.
@@ -116,7 +129,11 @@ Authorization: Bearer <token>
     "developerUrl": "https://developer.acmehealth.example.com",
     "additionalPortals": [
       { "name": "Acme Lab Results", "url": "https://labs.acmehealth.example.com", "serverIds": ["lab"] }
-    ]
+    ],
+    "loginTheme": "proxy-smart",
+    "appStoreUrl": null,
+    "primaryColor": "#00d294",
+    "accentColor": null
   },
   "timestamp": "2026-03-24T12:00:00.000Z"
 }
@@ -147,11 +164,13 @@ Content-Type: application/json
   "addressCountry": "US",
   "identifier": "https://acmehealth.example.com",
   "identifierSystem": "urn:ietf:rfc:3986",
-  "developerUrl": "https://developer.acmehealth.example.com"
+  "developerUrl": "https://developer.acmehealth.example.com",
+  "loginTheme": "proxy-smart",
+  "appStoreUrl": null
 }
 ```
 
-`addressLine`, `identifierSystem`, `developerUrl` and `additionalPortals` are optional; a field left out keeps its stored value. `developerUrl` must be an `https` URL.
+`addressLine`, `identifierSystem`, `developerUrl`, `additionalPortals`, `primaryColor` and `accentColor` are optional; a field left out keeps its stored value. Every other field is required, and `null` clears it. `developerUrl` must be an `https` URL.
 
 A successful update clears the Brand Bundle cache so the next request to `/branding.json` returns fresh data.
 
@@ -198,7 +217,7 @@ The published bundle at `/branding.json` is a FHIR `Bundle` (type `collection`) 
         "meta": { "lastUpdated": "2026-03-20T09:30:00.000Z" },
         "connectionType": { "system": "http://terminology.hl7.org/CodeSystem/endpoint-connection-type", "code": "hl7-fhir-rest" },
         "contact": [{ "system": "url", "value": "https://developer.acmehealth.example.com" }],
-        "address": "https://proxy.example.com/smart/main/R4"
+        "address": "https://proxy.example.com/proxy-smart-backend/main/R4"
       }
     }
   ]

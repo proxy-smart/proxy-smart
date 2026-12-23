@@ -26,6 +26,7 @@ Click **Add Identity Provider** to configure a new external authentication sourc
 | **Hide on Login** | Hide from the login page (for programmatic linking only) |
 | **First Broker Login Flow** | Authentication flow for first-time federated users |
 | **Post Broker Login Flow** | Authentication flow after broker login |
+| **Organizations** | `organizationIds`: the Keycloak organizations the provider is linked to. Users brokered through it join each as managed members. Saving replaces the links; an empty list removes them all. See [Organizations](./organizations.md) |
 
 ## Provider Configuration
 
@@ -48,8 +49,6 @@ session survives it and the next sign-in comes straight back as the same account
 | `browserSignOut` | Set to `true` and the browser also passes through `logoutUrl` after a sign-out, with `client_id`, a `state` and `post_logout_redirect_uri` set to this proxy's `/auth/signed-out`. Register that URL with the provider first. It ends a provider session the server-to-server call cannot name: one whose Keycloak session already expired, or one started by a later sign-in at the provider. Applies to apps whose **preferred identity provider** is this one |
 | `prompt` | Leave unset: Keycloak then forwards the app's own `prompt`. A fixed `select_account` or `login` makes every sign-in show the provider's form, even with a live session |
 | `acceptsPromptNoneForwardFromClient` | Forwards an app's silent sign-in (`prompt=none`) to the provider when the request names it, instead of answering `login_required` at once |
-
-A fixed `prompt` was the old workaround for a provider whose session could not be ended this way.
 
 ### Silent sign-in across apps
 
@@ -85,7 +84,7 @@ The **Claim Mapping** column shows, per provider, whether the expected imports
 are in place. Open **Claim Mappers** from the row menu to:
 
 - See every mapper on the provider as `external claim → user attribute`, with its sync mode
-- Provision the expected imports with one action (idempotent -- existing mappers are left alone)
+- Provision the expected imports with one action, which leaves existing mappers alone
 - Add a mapper of any type the provider supports, with the form built from the type's own properties
 - Delete a mapper
 
@@ -104,18 +103,16 @@ elsewhere and for repairing drift.
 The mapper type used depends on the provider: Keycloak ships
 `oidc-user-attribute-idp-mapper` for OIDC and `saml-user-attribute-idp-mapper`
 for SAML, while social providers register their own variants. The proxy asks
-Keycloak which types a provider supports and picks the matching one rather than
-assuming, so provider types with no attribute mapper at all are reported as
-**Not applicable** instead of failing.
+Keycloak which types a provider supports and picks the matching one, so provider
+types with no attribute mapper at all are reported as **Not applicable**.
 
-Two kinds of provider are exempt from these expectations, both shown as
-**Not applicable** rather than unhealthy, because no admin action could ever
-make them green:
+Two kinds of provider are exempt from these expectations and shown as
+**Not applicable**, because no admin action could make them healthy:
 
 - Provider types Keycloak offers no claim-to-attribute mapper for.
-- Machine trust anchors -- providers configured with `supportsClientAssertions`,
+- Machine trust anchors: providers configured with `supportsClientAssertions`,
   such as `proxy-smart-signing`. They federate signed client assertions for
-  SMART Backend Services, not people, so no user ever logs in through them and
+  SMART Backend Services clients, so no user ever logs in through them and
   no user attribute is ever imported. See [Federated JWT](../federated-jwt.md).
 
 ## Connection Testing
@@ -150,6 +147,6 @@ Clicking a provider opens its configuration for editing. Deleting one also break
 
 ## Common Use Cases
 
-The usual case is enterprise SSO: a hospital's Active Directory connected over SAML or OIDC so clinicians keep their existing credentials. Patient-facing deployments often add social login through Google or Apple alongside it, and a multi-organization realm can point each organization at its own provider. Keycloak's brokering flows allow chaining several providers where the trust path is indirect.
+The usual case is enterprise SSO: a hospital's Active Directory connected over SAML or OIDC so clinicians keep their existing credentials. Patient-facing deployments often add social login through Google or Apple alongside it, and a multi-organization realm can link each organization to its own provider. Keycloak's brokering flows allow chaining several providers where the trust path is indirect.
 
 In every one of these, the `fhirUser` import mapper is what turns a brokered identity into something that can launch a SMART app.

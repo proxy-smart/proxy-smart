@@ -16,9 +16,9 @@ Scopes follow the SMART v2 pattern:
 | `user/` | Data accessible to the authenticated user |
 | `system/` | Backend service access (no user session) |
 
-Interactions: `read`, `write`, `cruds` (create + read + update + delete + search).
+Interactions are any of `c` (create), `r` (read), `u` (update), `d` (delete) and `s` (search), in that order, such as `rs` or `cruds`. The SMART v1 forms `read`, `write` and `*` are accepted too.
 
-Examples: `patient/Observation.read`, `user/Patient.cruds`, `system/Bundle.read`.
+Examples: `patient/Observation.rs`, `user/Patient.cruds`, `system/Bundle.read`.
 
 ## API Endpoints -- Client Scopes
 
@@ -80,13 +80,31 @@ These scopes are typically needed for SMART STU2 compliance:
 | `patient/Observation.read` | Read clinical observations |
 | `user/Patient.read` | Practitioner access to patients |
 
+## API Endpoints -- Scope Sets
+
+A scope set is a named, reusable list of scopes to assign to apps.
+
+<!-- generated:admin-routes /admin/scope-sets -->
+| Method | Path | Summary |
+|---|---|---|
+| `GET` | `/admin/scope-sets/` | List scope sets |
+| `POST` | `/admin/scope-sets/` | Create scope set |
+| `GET` | `/admin/scope-sets/:id` | Get scope set by ID |
+| `PUT` | `/admin/scope-sets/:id` | Update scope set |
+| `DELETE` | `/admin/scope-sets/:id` | Delete scope set |
+<!-- /generated:admin-routes -->
+
 ## Admin UI Sub-Tabs
 
-The **SMART Config** page in the admin UI contains three sub-tabs:
+The **SMART Config** page in the admin UI contains five sub-tabs:
 
 - **Scopes** -- scope CRUD (documented above)
-- **Launch Context** -- how launch context is resolved during authorization; see [Launch Context](./launch-context.md)
+- **Scope Sets** -- reusable scope lists
 - **Protocol Mappers** -- diagnostic view showing mapper health + one-click fix via `POST /admin/scope-mappers/fix`
+- **Consent Enforcement** -- the consent mode and webhooks, see [FHIR Proxy](../fhir-proxy.md)
+- **Access Control** -- the scope enforcement, role filtering, audience and tenant isolation modes
+
+Launch context needs no configuration; see [Launch Context](./launch-context.md).
 
 ## Related
 
