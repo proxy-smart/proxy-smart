@@ -102,6 +102,13 @@ export const ORTHANC_USER = { username: 'orthanc', password: 'adversarial-orthan
 export const STUDY_B = 'max-ct-chest'
 export const STUDY_A = 'test-ct-chest-lidc'
 
+export const LINKED_A = { resourceType: 'Task', id: 'adversarial-task-a', status: 'requested', intent: 'order', for: { reference: `Patient/${PATIENT_A.patientId}` } }
+export const LINKED_B = [
+  { resourceType: 'Task', id: 'adversarial-task-b', status: 'requested', intent: 'order', for: { reference: `Patient/${PATIENT_B.patientId}` } },
+  { resourceType: 'Device', id: 'adversarial-device-b', serialNumber: 'ADV-DEVICE-B-7731', patient: { reference: `Patient/${PATIENT_B.patientId}` } },
+]
+export const UNLINKED_DEVICE = { resourceType: 'Device', id: 'adversarial-device-shared', serialNumber: 'ADV-DEVICE-SHARED' }
+
 /** A second realm imported from the dev realm export, served on the nodes under another host name. */
 export const TENANT = { realm: 'adversarial-tenant', host: '127.0.0.1' }
 /** A user only the tenant realm has. */

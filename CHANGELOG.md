@@ -31,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **fhir**: a read under a `patient/` grant returns records of the in-context patient and of nobody else in every part of its answer, included resources and later pages too; `Task`, `Device`, `GuidanceResponse` and `Contract` searches are narrowed by `patient`. Such a search ignores `_elements` and `_summary` when it includes other types, and inside a transaction it is refused; send it in a batch ([Answers](docs/fhir-proxy.md#answers))
+- **consent**: a record its patient closed is recognised when a resource refers to the patient by an absolute URL
+- **fhir**: a transaction is sent upstream without its URL query, `_format` and `_pretty` aside
 - **shl**: an upload through a share link at `/api/shl/dicomweb/studies` reaches the PACS instead of the manifest route, and an ImagingStudy filed through the link is sent to the FHIR server with its body
 
 ### 🔧 Maintenance

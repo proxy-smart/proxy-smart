@@ -5,6 +5,7 @@ import { sha256 } from '../hash'
 import { tokenClientId } from '../jwt-claims'
 import { config } from '../../config'
 import { hasDatabaseUrl } from '../pg-pool'
+import type { AnswerConfinement } from '../patient-compartment/answer-confinement'
 import { TtlCache } from './ttl-cache'
 import { OutageNotice, PgExpiringTable, type PgTableOptions } from './pg-expiring-table'
 
@@ -13,6 +14,7 @@ export interface PageCursorGrant {
   server: string
   screenReads: boolean
   screenConsent: boolean
+  confined?: AnswerConfinement
 }
 
 export interface SharedPageCursorBackend {
@@ -31,29 +33,35 @@ export class PostgresPageCursorBackend implements SharedPageCursorBackend {
       ...options,
       name: TABLE,
       columns: 'cursor_key TEXT PRIMARY KEY, owner_key TEXT NOT NULL, server_name TEXT NOT NULL, screen_reads BOOLEAN NOT NULL',
-      addedColumns: ['screen_consent BOOLEAN NOT NULL DEFAULT FALSE'],
+      addedColumns: [
+        'screen_consent BOOLEAN NOT NULL DEFAULT FALSE',
+        "confined_patient TEXT NOT NULL DEFAULT ''",
+        'confined_reaches BOOLEAN NOT NULL DEFAULT TRUE',
+      ],
     })
   }
 
   async save(cursor: string, grant: PageCursorGrant, expiresAt: number): Promise<void> {
     await this.table.query(
-      `INSERT INTO ${TABLE} (cursor_key, owner_key, server_name, screen_reads, screen_consent, expires_at) VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO ${TABLE} (cursor_key, owner_key, server_name, screen_reads, screen_consent, confined_patient, confined_reaches, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (cursor_key) DO UPDATE SET owner_key = EXCLUDED.owner_key, server_name = EXCLUDED.server_name,
-         screen_reads = EXCLUDED.screen_reads, screen_consent = EXCLUDED.screen_consent, expires_at = EXCLUDED.expires_at`,
-      [cursor, grant.owner, grant.server, grant.screenReads, grant.screenConsent, expiresAt],
+         screen_reads = EXCLUDED.screen_reads, screen_consent = EXCLUDED.screen_consent,
+         confined_patient = EXCLUDED.confined_patient, confined_reaches = EXCLUDED.confined_reaches, expires_at = EXCLUDED.expires_at`,
+      [cursor, grant.owner, grant.server, grant.screenReads, grant.screenConsent, grant.confined?.patientId ?? '', grant.confined?.reaches ?? true, expiresAt],
     )
   }
 
   async find(cursor: string, now: number): Promise<PageCursorGrant | null> {
     const result = await this.table.query(
-      `SELECT owner_key, server_name, screen_reads, screen_consent FROM ${TABLE} WHERE cursor_key = $1 AND expires_at > $2`,
+      `SELECT owner_key, server_name, screen_reads, screen_consent, confined_patient, confined_reaches FROM ${TABLE} WHERE cursor_key = $1 AND expires_at > $2`,
       [cursor, now],
     )
     const row = result.rows[0]
     if (!row) return null
-    const { owner_key: owner, server_name: server, screen_reads: screenReads, screen_consent: screenConsent } = row
+    const { owner_key: owner, server_name: server, screen_reads: screenReads, screen_consent: screenConsent, confined_patient: patientId, confined_reaches: reaches } = row
     if (typeof owner !== 'string' || typeof server !== 'string' || typeof screenReads !== 'boolean' || typeof screenConsent !== 'boolean') return null
-    return { owner, server, screenReads, screenConsent }
+    if (typeof patientId !== 'string' || typeof reaches !== 'boolean') return null
+    return { owner, server, screenReads, screenConsent, ...(patientId && { confined: { patientId, reaches } }) }
   }
 
   dispose(): void {

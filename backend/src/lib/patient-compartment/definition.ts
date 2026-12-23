@@ -89,9 +89,16 @@ export const PATIENT_COMPARTMENT: ReadonlyMap<string, CompartmentMembership> = n
   VisionPrescription: { param: 'patient', member: ['patient'], elements: ['patient'] },
 }))
 
+export const PATIENT_LINKED: ReadonlyMap<string, CompartmentMembership> = new Map(Object.entries({
+  Contract: { param: 'patient', member: ['subject'], elements: ['subject'] },
+  Device: { param: 'patient', member: ['patient'], elements: ['patient'] },
+  GuidanceResponse: { param: 'patient', member: ['subject'], elements: ['subject'] },
+  Task: { param: 'patient', member: ['for'], elements: ['for'] },
+}))
+
 export type CompartmentVerdict = { member: true } | { member: false; reason: string }
 
-function valuesAt(resource: Record<string, unknown>, path: string): unknown[] {
+export function valuesAt(resource: Record<string, unknown>, path: string): unknown[] {
   let current: unknown[] = [resource]
   for (const step of path.split('.')) {
     current = current.flatMap((value): unknown[] => {
@@ -104,9 +111,9 @@ function valuesAt(resource: Record<string, unknown>, path: string): unknown[] {
   return current
 }
 
-/** The search parameter and value that narrow a search of this type to the patient; null outside the compartment. */
+/** The search parameter and value that narrow a search of this type to the patient; null for a type no parameter ties to one. */
 export function compartmentSearchParam(resourceType: string, patientId: string): [string, string] | null {
-  const membership = PATIENT_COMPARTMENT.get(resourceType)
+  const membership = PATIENT_COMPARTMENT.get(resourceType) ?? PATIENT_LINKED.get(resourceType)
   if (!membership) return null
   return [membership.param, membership.param === '_id' ? patientId : `${PATIENT}/${patientId}`]
 }
@@ -132,7 +139,7 @@ function securityContextVerdict(resource: Record<string, unknown>, patientId: st
 }
 
 /** The resource a local `#id` reference names among `contained`, if any. */
-function containedTarget(resource: Record<string, unknown>, reference: string): Record<string, unknown> | undefined {
+export function containedTarget(resource: Record<string, unknown>, reference: string): Record<string, unknown> | undefined {
   const contained = resource.contained
   if (!reference.startsWith('#') || !Array.isArray(contained)) return undefined
   return contained.find((entry): entry is Record<string, unknown> => isRecord(entry) && entry.id === reference.slice(1))

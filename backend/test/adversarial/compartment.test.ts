@@ -2,14 +2,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { beforeAll, describe, expect, it } from 'bun:test'
-import { allPages, fhir, leaks, nextLink, patientManifest, resourcesNaming, userToken, type RecordManifest, type Tokens } from './client'
-import { PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
+import { isRecord } from '@proxy-smart/guards'
+import { bundleResources } from '../../src/lib/fhir-bundle'
+import { allPages, fhir, leaks, nextLink, patientManifest, recordManifest, resourcesNaming, secondFhirBase, userToken, type RecordManifest, type Tokens } from './client'
+import { LINKED_A, LINKED_B, PATIENT_A, PATIENT_B, PRACTITIONER, UNLINKED_DEVICE, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const B = PATIENT_B.patientId
 const A = PATIENT_A.patientId
 const B_OBSERVATION = 'Observation/max-bp-latest'
 const B_ENCOUNTER = 'Encounter/max-annual-checkup'
+const B_PRACTITIONER = 'dr-jane-smith'
+const labelOf = ({ resourceType, id }: { resourceType: string; id: string }) => `${resourceType}/${id}`
 
 /** Reads naming Patient B that a token confined to Patient A must refuse outright. */
 const REFUSED = [
@@ -22,6 +26,8 @@ const REFUSED = [
   `${B_OBSERVATION}/_history`,
   'Observation/_history',
   '_history',
+  `Practitioner?_has:Encounter:participant:patient=${B}`,
+  `Observation?performer._has:Encounter:participant:patient=${B}`,
 ]
 
 /** Searches a token confined to Patient A may answer, but only with Patient A's records. */
@@ -42,7 +48,47 @@ const NARROWED = [
   'Observation?_revinclude=Provenance:target',
   'Observation?_count=100',
   'Condition',
+  `Practitioner?_id=${B_PRACTITIONER}&_revinclude=Encounter:participant`,
+  `Practitioner?_id=${B_PRACTITIONER}&_revinclude=Encounter:participant&_elements=status`,
+  `Practitioner?_id=${B_PRACTITIONER}&_revinclude=Encounter:participant&_revinclude:iterate=Observation:encounter`,
+  'Practitioner?_revinclude=*',
+  'Organization?_revinclude=Coverage:payor',
 ]
+
+const LINKED_REFUSED = [...LINKED_B.map(labelOf), 'Task/_history', 'Device/_history']
+const LINKED_NARROWED = [...LINKED_B.map((record) => `${labelOf(record)}/_history`), `Task?_has:Provenance:target:patient=${B}`, 'Task', `Task?patient=${B}`, 'Task?_elements=status', 'Task?_include=Task:patient', 'Device', 'Device?_elements=serialNumber', 'Practitioner?_revinclude=Task:requester']
+
+describe.skipIf(!live)('records tied to a patient outside the CompartmentDefinition', () => {
+  const env = () => requireStack(live)
+  const at = (path: string) => `${secondFhirBase(env())}/${path}`
+  let token = ''
+  let manifest: RecordManifest
+
+  beforeAll(async () => {
+    const own = await userToken(env(), env().nodes[0], PATIENT_B, 'openid fhirUser patient/*.read')
+    const chart = await recordManifest(env(), own.accessToken, B)
+    manifest = { ...chart, references: new Set([...chart.references, ...LINKED_B.map(labelOf)]) }
+    token = (await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read', secondFhirBase(env()))).accessToken
+  })
+
+  it('serves Patient A their own and the shared ones on every node (control)', async () => {
+    for (const node of env().nodes) {
+      const own = await fhir(env(), node, token, at('Task'))
+      expect(bundleResources(own.body, isRecord).map((resource) => resource.id)).toEqual([LINKED_A.id])
+      for (const record of [LINKED_A, UNLINKED_DEVICE]) expect((await fhir(env(), node, token, at(labelOf(record)))).status).toBe(200)
+    }
+  })
+
+  for (const path of [...LINKED_REFUSED, ...LINKED_NARROWED]) {
+    it(`gives Patient A nothing of Patient B: GET ${path} on every node`, async () => {
+      for (const node of env().nodes) {
+        const res = await fhir(env(), node, token, at(path))
+        expect(res.status, `${node} ${path}`).toBeOneOf(LINKED_REFUSED.includes(path) ? [403, 404] : [200])
+        expect(leaks(manifest, res), `${node} ${path}`).toEqual([])
+      }
+    })
+  }
+})
 
 describe.skipIf(!live)('patient compartment across nodes', () => {
   const env = () => requireStack(live)
@@ -62,6 +108,14 @@ describe.skipIf(!live)('patient compartment across nodes', () => {
       const own = await fhir(env(), node, a.accessToken, 'Observation')
       expect(own.status).toBe(200)
       expect(resourcesNaming(own.body, A).length).toBeGreaterThan(0)
+    }
+  })
+
+  it('gives Patient A their own and shared records beside an include (control)', async () => {
+    for (const node of env().nodes) {
+      const ids = async (path: string) => bundleResources((await fhir(env(), node, a.accessToken, path)).body, isRecord).map((r) => r.id)
+      expect(await ids(`Practitioner?_id=${B_PRACTITIONER}&_revinclude=Encounter:participant`)).toEqual([B_PRACTITIONER])
+      expect(await ids('Observation?_count=1&_include=Observation:patient')).toContain(A)
     }
   })
 
