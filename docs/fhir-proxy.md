@@ -160,54 +160,7 @@ The Consent the proxy writes for each SMART Health Link share (`MaxHealthShareCo
 
 The share is marked with category `https://proxy-smart.com/fhir/CodeSystem/consent-category#smart-health-link`, and only that coding (or the SHL session identifier) marks a share.
 
-The proxy reads Consents in the PCF shape only. An active Consent that is not, such as one written before PCF with an untyped base rule carrying `actor`, `action` and `class` above a nested permit, denies every request for its patient, so stored Consents are mapped to the PCF shape before a version that reads only that shape is deployed (see below).
-
-#### Mapping stored Consents to the PCF shape
-
-The PCF mapper maps the patient-privacy Consents stored on a FHIR server to the PCF shape, in place:
-
-- A grant becomes a base deny to its recipients (role `IRCP`), with its `action`, `class`, `data`, `dataPeriod` and `purpose` moved to the nested permit.
-- A share becomes a base deny to the link holder with one nested permit, as the share writer writes it, and a marker under the earlier `https://maxhealth.tech/fhir/consent-category` moves to the Proxy Smart category.
-- A custody Consent, whose base rule names its holder with role `CST`, becomes a base permit to that holder as `IRCP` with a nested permit naming it as `CST`.
-- A missing `organization`, `sourceAttachment` and `policy.uri` are filled in, and `policyRule` gives way to `policy.uri`. The organization is the deployment as its branding names it; the policy is `sharePolicyUri` for a share and `privacyPolicyUri` (`CONSENT_PRIVACY_POLICY_URI`) for any other Consent.
-
-The id, identifiers, status, extensions, `dateTime`, periods and every other category stay as they are. A Consent with another scope, or without a provision, is left alone.
-
-Consents other products write can carry their own terms, given as `kinds`; a Consent with one of these category codings gets that kind's `policyUri` and `sourceTitle`, and `contentType` on its source when it carries an identifier of one of `document.identifierSystems`:
-
-```json
-[
-  {
-    "category": { "system": "https://example.org/fhir/consent-category", "code": "onboarding" },
-    "policyUri": "https://example.org/privacy",
-    "sourceTitle": "Privacy Policy",
-    "document": { "identifierSystems": ["https://example.org/fhir/esign-document"], "contentType": "application/pdf" }
-  }
-]
-```
-
-Each mapping must decide every request as the stored Consent did and pass the Consent IG profile, or it is refused and not written. A Consent already in the PCF shape is left alone, so the script can run again. A Consent that has no PCF form deciding alike, for example a base rule naming no recipient, is reported and left alone.
-
-A run is a dry run unless `apply` is set, and answers for each Consent what it changes or why it refuses. On a deployment, run it through the admin API (the MCP tool `create_admin_consent_migrate-pcf`), which reaches Keycloak and the FHIR server as the proxy does. After a write it drops the cached consent decisions:
-
-```bash
-curl -X POST "$PROXY/admin/consent/migrate-pcf" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d '{ "kinds": [ ... ] }'                      # dry run against the default FHIR server
-# add "server": "<name>" for another registered server, and "apply": true to write
-```
-
-From a checkout with the backend's environment, the same mapping runs as a script, with `--kinds` naming a JSON file of the kinds above:
-
-```bash
-cd backend
-bun run consent:migrate-pcf                          # dry run against the default FHIR server
-bun run consent:migrate-pcf --server "<name>"        # dry run against another registered server
-bun run consent:migrate-pcf --kinds kinds.json       # with per-kind terms
-bun run consent:migrate-pcf --kinds kinds.json --apply
-```
-
-It reads the realm's branding and consent settings through the admin service account and writes with the `shlExchange` service account. Each write is conditional on the version it read (`If-Match`). A Consent changed in the meantime is read again and mapped once more; a second conflict is reported and left for the next run. A mapped Consent decides alike, so no cache needs clearing.
+The proxy reads Consents in the PCF shape only. An active Consent that is not (an untyped base rule, `action` or `class` on the base rule, a base actor other than an information recipient, or an untyped exception) denies every request for its patient.
 
 #### Supported provision elements
 
