@@ -30,7 +30,7 @@ bun scripts/release-version.ts RELEASE main # another ref
 - **sha9**: the first nine characters of the commit the version is built from.
 - A commit that already carries a tag of the stage keeps that version.
 
-The Release Orchestrator's first job stamps the version and hands it to every later job: the tag, the GitHub Release, the images (as the `BUILD_VERSION` build argument, which the backend reports instead of `package.json`'s base) and the packages (`npm pkg set` in the workspace before `npm publish`). Nothing writes it back to the repository.
+The Release Orchestrator's first job stamps the version and hands it to every later job: the tag, the GitHub Release, the images (as the `BUILD_VERSION` build argument, which the backend reports instead of `package.json`'s base and the docs show next to the logo, linked to the release notes) and the packages (`npm pkg set` in the workspace before `npm publish`). Nothing writes it back to the repository.
 
 ### One Version, One Commit
 

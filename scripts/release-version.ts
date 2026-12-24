@@ -4,9 +4,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { baseVersion, nextReleaseVersion } from '@max-health-inc/config/vite/release'
-
-export const STAGES = ['alpha', 'beta', 'RELEASE'] as const
-export type Stage = (typeof STAGES)[number]
+import { isStage, parseStampedVersion, STAGES, type Stage, type StampedVersion } from './version-format'
 
 export interface Tag {
   name: string
@@ -21,12 +19,10 @@ export interface ReleaseInputs {
   committedAt: Date
 }
 
-const RELEASE_TAG = /^v(\d+\.\d+\.\d+)-RELEASE\.\d{12}\.[0-9a-f]+$/
-const STAGE_TAG = /^v\d+\.\d+\.\d+-(alpha|beta|RELEASE)\.\d{12}\.([0-9a-f]+)$/
 const SHA = /^[0-9a-f]{9,40}$/
 
-export function isStage(value: string): value is Stage {
-  return STAGES.some(stage => stage === value)
+function parseTag(name: string): StampedVersion | null {
+  return name.startsWith('v') ? parseStampedVersion(name.slice(1)) : null
 }
 
 export function buildNumber(date: Date): string {
@@ -48,8 +44,8 @@ export function parseRemoteTags(output: string): Tag[] {
 
 function latestRelease(tags: readonly Tag[], sha: string): string | null {
   const bases = tags.flatMap(tag => {
-    const base = tag.commit === sha ? undefined : RELEASE_TAG.exec(tag.name)?.[1]
-    return base ? [base] : []
+    const parsed = tag.commit === sha ? null : parseTag(tag.name)
+    return parsed?.stage === 'RELEASE' ? [parsed.base] : []
   })
   return bases.sort(Bun.semver.order).at(-1) ?? null
 }
@@ -59,8 +55,8 @@ export function releaseVersion({ stage, packageVersion, tags, sha, committedAt }
   if (!SHA.test(commit)) throw new Error(`${sha} is not a commit sha`)
   const short = commit.slice(0, 9)
   const released = tags.find(tag => {
-    const parsed = STAGE_TAG.exec(tag.name)
-    return tag.commit === commit && parsed?.[1] === stage && parsed[2] === short
+    const parsed = parseTag(tag.name)
+    return tag.commit === commit && parsed?.stage === stage && parsed.sha === short
   })
   if (released) return released.name.slice(1)
   const base = nextReleaseVersion(baseVersion(packageVersion), latestRelease(tags, commit))
