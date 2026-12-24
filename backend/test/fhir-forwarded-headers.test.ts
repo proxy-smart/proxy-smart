@@ -30,6 +30,16 @@ describe('headers the FHIR proxy forwards upstream', () => {
     })
   })
 
+  it('drops headers that ask an upstream server for another method, URL or reach than the one the proxy decided on', () => {
+    const forwarded = forwardableHeaders(new Headers({
+      authorization: 'Bearer t', 'x-request-id': 'r1',
+      'x-http-method-override': 'DELETE', 'x-http-method': 'DELETE', 'x-method-override': 'DELETE',
+      'x-original-url': '/fhir/Patient/2', 'x-rewrite-url': '/fhir/Patient/2', 'x-override-url': '/fhir/Patient/2',
+      'x-cascade': 'delete', 'x-rewrite-history': 'true',
+    }))
+    expect(Object.fromEntries(forwarded)).toEqual({ accept: 'application/fhir+json', authorization: 'Bearer t', 'x-request-id': 'r1' })
+  })
+
   it('keeps the CDN origin secret from upstream servers', () => {
     const forwarded = forwardableHeaders(new Headers({ authorization: 'Bearer t', 'x-origin-verify': 'origin-secret-value' }))
     expect(forwarded.has('x-origin-verify')).toBe(false)

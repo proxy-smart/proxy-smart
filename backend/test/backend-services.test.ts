@@ -136,7 +136,7 @@ function createClientAssertion(overrides?: {
 }
 
 /** A fetch mock whose client lookup returns a client registered with a jwks.url. */
-function fetchMockWithJwksUrl(jwksUrl: string): Mock<KeycloakFetch> {
+function fetchMockWithJwksUrl(jwksUrl: string, keySet: object = clientJwks): Mock<KeycloakFetch> {
   return mock<KeycloakFetch>((urlStr, init) => {
     if (urlStr.includes('/protocol/openid-connect/token') && init?.body?.toString().includes('client_credentials')) {
       return Promise.resolve(new Response(JSON.stringify({
@@ -153,7 +153,7 @@ function fetchMockWithJwksUrl(jwksUrl: string): Mock<KeycloakFetch> {
     }
 
     // Any URL that is fetched gets a valid JWKS, so only the guard under test can refuse.
-    return Promise.resolve(new Response(JSON.stringify(clientJwks), {
+    return Promise.resolve(new Response(JSON.stringify(keySet), {
       status: 200, headers: { 'Content-Type': 'application/json' },
     }))
   })
@@ -426,6 +426,12 @@ describe('Backend Services', () => {
 
       expect(err).toBeInstanceOf(ClientAssertionError)
       expect(wasFetched(internalJwks)).toBe(false)
+    })
+
+    it('refuses a key set larger than any client needs, though it holds the right key', async () => {
+      fetchMock = fetchMockWithJwksUrl('https://large.example.com/jwks.json', { ...clientJwks, padding: 'x'.repeat(300 * 1024) })
+      const err = await assertionRejection(validateClientAssertion(createClientAssertion(), TEST_CLIENT_ID))
+      expect(err).toBeInstanceOf(ClientAssertionError)
     })
 
     it('STILL fetches a legitimate public https jwks.url (no regression)', async () => {

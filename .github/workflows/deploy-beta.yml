@@ -15,26 +15,26 @@ on:
         required: true
         type: string
       deploy_target:
-        description: 'vps or aws; empty uses the repository variable BETA_DEPLOY_TARGET, and the VPS when that is unset'
+        description: 'vps, or external to wait for a deployment made elsewhere; empty uses the repository variable BETA_DEPLOY_TARGET, and the VPS when that is unset'
         required: false
         type: string
         default: ''
     outputs:
       fhir_server_url:
         description: "FHIR server URL after deployment"
-        value: ${{ jobs.deploy.outputs.fhir_server_url || jobs.deploy-aws.outputs.fhir_server_url }}
+        value: ${{ jobs.deploy.outputs.fhir_server_url || jobs.await-external.outputs.fhir_server_url }}
       keycloak_url:
         description: "Keycloak URL after deployment"
-        value: ${{ jobs.deploy.outputs.keycloak_url || jobs.deploy-aws.outputs.keycloak_url }}
+        value: ${{ jobs.deploy.outputs.keycloak_url || jobs.await-external.outputs.keycloak_url }}
       app_url:
         description: "Main application URL after deployment"
-        value: ${{ jobs.deploy.outputs.app_url || jobs.deploy-aws.outputs.app_url }}
+        value: ${{ jobs.deploy.outputs.app_url || jobs.await-external.outputs.app_url }}
       deployment_status:
         description: "Status of the deployment"
-        value: ${{ jobs.deploy.outputs.deployment_status || jobs.deploy-aws.outputs.deployment_status }}
+        value: ${{ jobs.deploy.outputs.deployment_status || jobs.await-external.outputs.deployment_status }}
       deployment_target:
         description: "Target platform where app was deployed"
-        value: ${{ jobs.deploy.outputs.deployment_target || jobs.deploy-aws.outputs.deployment_target || jobs.target.outputs.target }}
+        value: ${{ jobs.deploy.outputs.deployment_target || jobs.await-external.outputs.deployment_target || jobs.target.outputs.target }}
     secrets:
       VPS_SSH_KEY:
         required: true
@@ -80,7 +80,7 @@ on:
         required: false
         default: 'test'
       deploy_target:
-        description: 'vps or aws; empty uses the repository variable BETA_DEPLOY_TARGET, and the VPS when that is unset'
+        description: 'vps, or external to wait for a deployment made elsewhere; empty uses the repository variable BETA_DEPLOY_TARGET, and the VPS when that is unset'
         required: false
         default: ''
 
@@ -91,10 +91,10 @@ permissions:
 env:
   REGISTRY: ghcr.io
   DEPLOY_DIR: /opt/proxy-smart-beta
-  VPS_URL: https://beta.proxy-smart.com
+  BETA_URL: https://beta.proxy-smart.com
 
 jobs:
-  # Where this deploy goes. The VPS unless BETA_DEPLOY_TARGET or the deploy_target input says aws.
+  # Who deploys. The VPS job below, unless BETA_DEPLOY_TARGET or the deploy_target input says external.
   target:
     name: Choose the Deploy Target
     runs-on: ubuntu-latest
@@ -116,8 +116,8 @@ jobs:
         run: |
           . .github/scripts/deploy-inputs.sh
           target="$(beta_deploy_target "$REQUESTED" "$CONFIGURED")"
-          if [ "$target" = aws ] && [ -z "$VERSION" ]; then
-            echo "::error::The AWS target deploys a built version; give app_version"
+          if [ "$target" = external ] && [ -z "$VERSION" ]; then
+            echo "::error::An external deployment is waited for by version; give app_version"
             exit 1
           fi
           echo "Beta deploys to: ${target}" >> "$GITHUB_STEP_SUMMARY"
@@ -564,9 +564,9 @@ jobs:
       - name: Verify deployment
         id: outputs
         run: |
-          echo "⏳ Verifying external access at ${VPS_URL}..."
+          echo "⏳ Verifying external access at ${BETA_URL}..."
           for i in $(seq 1 30); do
-            if curl -sf --connect-timeout 10 --max-time 15 "${VPS_URL}/health" > /dev/null 2>&1; then
+            if curl -sf --connect-timeout 10 --max-time 15 "${BETA_URL}/health" > /dev/null 2>&1; then
               echo "✅ External health check passed"
               break
             fi
@@ -581,7 +581,7 @@ jobs:
           # The FHIR path needs HAPI and its database, which /health does not touch — and this step
           # publishes it as fhir_server_url, so check the thing being advertised. 401/403 still prove
           # the proxy reached FHIR; a 5xx (e.g. a missing database) is this deploy's problem.
-          FHIR_STATUS=$(curl -s -o /tmp/fhir-body -w "%{http_code}" --max-time 30             "${VPS_URL}/proxy-smart-backend/hapi-fhir-server/R4/metadata" || echo "000")
+          FHIR_STATUS=$(curl -s -o /tmp/fhir-body -w "%{http_code}" --max-time 30             "${BETA_URL}/proxy-smart-backend/hapi-fhir-server/R4/metadata" || echo "000")
           case "$FHIR_STATUS" in
             2*|401|403) echo "✅ FHIR reachable (HTTP $FHIR_STATUS)" ;;
             *)
@@ -592,32 +592,49 @@ jobs:
               ;;
           esac
 
-          echo "fhir_server_url=${VPS_URL}/proxy-smart-backend/hapi-fhir-server/R4" >> $GITHUB_OUTPUT
-          echo "keycloak_url=${VPS_URL}/auth" >> $GITHUB_OUTPUT
-          echo "app_url=${VPS_URL}" >> $GITHUB_OUTPUT
+          echo "fhir_server_url=${BETA_URL}/proxy-smart-backend/hapi-fhir-server/R4" >> $GITHUB_OUTPUT
+          echo "keycloak_url=${BETA_URL}/auth" >> $GITHUB_OUTPUT
+          echo "app_url=${BETA_URL}" >> $GITHUB_OUTPUT
           echo "deployment_status=success" >> $GITHUB_OUTPUT
           echo "deployment_target=vps" >> $GITHUB_OUTPUT
 
           echo "✅ Beta deployment completed"
-          echo "📍 App:       ${VPS_URL}"
-          echo "📍 FHIR:      ${VPS_URL}/proxy-smart-backend/hapi-fhir-server/R4"
-          echo "📍 Keycloak:  ${VPS_URL}/auth"
+          echo "📍 App:       ${BETA_URL}"
+          echo "📍 FHIR:      ${BETA_URL}/proxy-smart-backend/hapi-fhir-server/R4"
+          echo "📍 Keycloak:  ${BETA_URL}/auth"
 
-  # ── Deploy to the beta AWS account through the operator's infrastructure workflow ──
-  deploy-aws:
-    name: Deploy Beta (AWS)
-    needs: [target, build-images, backend-image]
-    if: always() && needs.target.outputs.target == 'aws' && needs.build-images.result == 'success' && needs.backend-image.result == 'success'
+  # ── Deployed elsewhere: whoever runs beta follows the image announcement; the tests need the version to be live ──
+  await-external:
+    name: Wait for the Beta Deployment
+    needs: [target, build-images]
+    if: always() && needs.target.outputs.target == 'external' && needs.build-images.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
     permissions:
       contents: read
-      id-token: write
-      packages: read
-    uses: ./.github/workflows/deploy-beta-aws.yml
-    with:
-      app_version: ${{ inputs.app_version }}
-      source_ref: ${{ inputs.source_ref }}
-      backend_image: ${{ needs.backend-image.outputs.image }}
-    secrets:
-      APP_ID: ${{ secrets.APP_ID }}
-      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-      GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+    outputs:
+      fhir_server_url: ${{ steps.outputs.outputs.fhir_server_url }}
+      keycloak_url: ${{ steps.outputs.outputs.keycloak_url }}
+      app_url: ${{ steps.outputs.outputs.app_url }}
+      deployment_status: ${{ steps.outputs.outputs.deployment_status }}
+      deployment_target: external
+    steps:
+      - name: Checkout deploy scripts
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref }}
+          sparse-checkout: .github/scripts
+
+      - name: Wait until beta reports the version
+        id: outputs
+        env:
+          VERSION: ${{ inputs.app_version }}
+        run: |
+          . .github/scripts/deploy-inputs.sh
+          wait_for_version "$BETA_URL" "$VERSION"
+          {
+            echo "fhir_server_url=${BETA_URL}/proxy-smart-backend/hapi-fhir-server/R4"
+            echo "keycloak_url=${BETA_URL}/auth"
+            echo "app_url=${BETA_URL}"
+            echo "deployment_status=success"
+          } >> "$GITHUB_OUTPUT"

@@ -17,11 +17,16 @@ import { logger } from '@/lib/logger'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { proxyOAuthEndpoints } from '@/lib/oidc-discovery'
 import { outboundUrlPolicy, tenantUrlRejection } from '@/lib/url-validation'
-import type { ErrorResponseType, FhirServerInfoResponseType, FhirServerListResponseType, FhirServerResponseType } from '@/schemas'
+import { upstreamAuthNames } from '@/lib/upstream-auth'
+import type {
+  AdminFhirServerInfoResponseType, AdminFhirServerListResponseType, ErrorResponseType,
+  FhirServerInfoResponseType, FhirServerListResponseType, FhirServerResponseType,
+} from '@/schemas'
 
-type ServerCoreFields = Omit<FhirServerInfoResponseType, 'endpoints'>
+type DiscoveryFields = Omit<FhirServerInfoResponseType, 'endpoints'>
+type AdminFields = Omit<AdminFhirServerInfoResponseType, 'endpoints'>
 
-export function serverCoreFields(server: FHIRServerInfo): ServerCoreFields {
+function discoveryFields(server: FHIRServerInfo): DiscoveryFields {
   return {
     name: server.name,
     publicName: publicServerName(server),
@@ -33,6 +38,12 @@ export function serverCoreFields(server: FHIRServerInfo): ServerCoreFields {
     smartCapabilities: server.metadata.smartCapabilities,
     strictCapabilities: server.strictCapabilities ?? false,
     listedInBrandBundle: server.listedInBrandBundle ?? true,
+  }
+}
+
+function adminFields(server: FHIRServerInfo): AdminFields {
+  return {
+    ...discoveryFields(server),
     organizationIds: server.organizationIds,
     ...(server.upstreamAuth ? { upstreamAuth: server.upstreamAuth } : {}),
   }
@@ -43,59 +54,74 @@ export function proxyServerEndpoints(server: FHIRServerInfo) {
   return { base, smartConfig: `${base}/.well-known/smart-configuration`, metadata: `${base}/metadata` }
 }
 
-export function fhirServerView(server: FHIRServerInfo): FhirServerResponseType {
-  return { id: server.identifier, ...serverCoreFields(server), endpoints: proxyServerEndpoints(server) }
-}
-
-/** Every registered server, retrying the ones whose metadata could not be read before. */
-export async function fhirServerListView(): Promise<FhirServerListResponseType> {
-  await ensureServersInitialized()
-  await retryUnknownServers()
-  const servers = (await getAllServers()).map(fhirServerView)
-  return { totalServers: servers.length, servers }
-}
-
-export function fhirServerDetailsView(server: FHIRServerInfo): FhirServerInfoResponseType {
+function discoveryEndpoints(server: FHIRServerInfo) {
   const oauth = proxyOAuthEndpoints(config.baseUrl)
   return {
-    ...serverCoreFields(server),
-    endpoints: {
-      ...proxyServerEndpoints(server),
-      authorize: oauth.authorization_endpoint,
-      token: oauth.token_endpoint,
-      registration: oauth.registration_endpoint,
-      introspection: oauth.introspection_endpoint,
-      revocation: oauth.revocation_endpoint,
-    },
+    ...proxyServerEndpoints(server),
+    authorize: oauth.authorization_endpoint,
+    token: oauth.token_endpoint,
+    registration: oauth.registration_endpoint,
+    introspection: oauth.introspection_endpoint,
+    revocation: oauth.revocation_endpoint,
   }
 }
 
-/** GET / for public discovery and for administration. */
-export async function listFhirServers({ set }: { set: Context['set'] }): Promise<FhirServerListResponseType | ErrorResponseType> {
+/** A server as administration answers for it. */
+export function fhirServerView(server: FHIRServerInfo): FhirServerResponseType {
+  return { id: server.identifier, ...adminFields(server), endpoints: proxyServerEndpoints(server) }
+}
+
+type Answering = { set: Context['set'] }
+
+/** Every registered server, retrying the ones whose metadata could not be read before. */
+async function answerServerList<T>({ set }: Answering, view: (servers: FHIRServerInfo[]) => T): Promise<T | ErrorResponseType> {
   try {
-    return await fhirServerListView()
+    await ensureServersInitialized()
+    await retryUnknownServers()
+    return view(await getAllServers())
   } catch (error) {
     logger.fhir.error('Failed to list FHIR servers', { error })
     return handleAdminError(error, set)
   }
 }
 
-/** GET /:server_id for public discovery and for administration. */
-export async function getFhirServer(
-  { params, set }: { params: { server_id: string }; set: Context['set'] },
-): Promise<FhirServerInfoResponseType | ErrorResponseType> {
+async function answerServer<T>(
+  { params, set }: Answering & { params: { server_id: string } },
+  view: (server: FHIRServerInfo) => T,
+): Promise<T | ErrorResponseType> {
   try {
     await ensureServersInitialized()
-    const serverInfo = await getServerInfoByName(params.server_id)
-    if (!serverInfo) {
+    const server = await getServerInfoByName(params.server_id)
+    if (!server) {
       set.status = 404
       return serverNotFound(params.server_id)
     }
-    return fhirServerDetailsView(serverInfo)
+    return view(server)
   } catch (error) {
     logger.fhir.error('Failed to get server information', { serverId: params.server_id, error })
     return handleAdminError(error, set)
   }
+}
+
+export function listFhirServers(ctx: Answering): Promise<FhirServerListResponseType | ErrorResponseType> {
+  return answerServerList(ctx, (servers) => ({
+    totalServers: servers.length,
+    servers: servers.map((server) => ({ id: server.identifier, ...discoveryFields(server), endpoints: proxyServerEndpoints(server) })),
+  }))
+}
+
+export function listFhirServersForAdmin(ctx: Answering): Promise<AdminFhirServerListResponseType | ErrorResponseType> {
+  return answerServerList(ctx, (servers) => ({
+    totalServers: servers.length, servers: servers.map(fhirServerView), upstreamAuthOptions: upstreamAuthNames(),
+  }))
+}
+
+export function getFhirServer(ctx: Answering & { params: { server_id: string } }): Promise<FhirServerInfoResponseType | ErrorResponseType> {
+  return answerServer(ctx, (server) => ({ ...discoveryFields(server), endpoints: discoveryEndpoints(server) }))
+}
+
+export function getFhirServerForAdmin(ctx: Answering & { params: { server_id: string } }): Promise<AdminFhirServerInfoResponseType | ErrorResponseType> {
+  return answerServer(ctx, (server) => ({ ...adminFields(server), endpoints: discoveryEndpoints(server) }))
 }
 
 export function serverNotFound(serverId: string): ErrorResponseType {

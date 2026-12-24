@@ -137,36 +137,37 @@ describe('beta deploy target', () => {
 
   it('stays on the VPS until a target is configured or asked for', () => {
     expect(target('', '').stdout).toBe('vps')
-    expect(target('', 'aws').stdout).toBe('aws')
-    expect(target('vps', 'aws').stdout).toBe('vps')
-    expect(target('aws', '').stdout).toBe('aws')
+    expect(target('', 'external').stdout).toBe('external')
+    expect(target('vps', 'external').stdout).toBe('vps')
+    expect(target('external', '').stdout).toBe('external')
   })
 
   it('refuses a target it does not know', () => {
     const result = target('', 'kubernetes')
     expect(result.code).not.toBe(0)
-    expect(result.stderr).toContain("'kubernetes' is neither vps nor aws")
+    expect(result.stderr).toContain("'kubernetes' is neither vps nor external")
   })
 })
 
-describe('remote workflow run', () => {
-  const gh = (runsAfterPolls: number) => [
-    'polls=0; sleep() { polls=$((polls + 1)); }',
-    'gh() { case "$1 $2" in',
-    '  "workflow run") echo "dispatched $*" >&2 ;;',
-    `  "run list") [ "$polls" -ge ${runsAfterPolls} ] && printf '%s\\n' 42 ;;`,
-    'esac; }',
+describe('waiting for a deployed version', () => {
+  const reporting = (body: string, answersAfterPolls: number) => [
+    'jq() { sed -n \'s/.*"version":"\\([^"]*\\)".*/\\1/p\'; }',
+    `count="$(mktemp)"; sleep() { echo x >> "$count"; }`,
+    `curl() { [ "$(wc -l < "$count")" -ge ${answersAfterPolls} ] || return 22; printf '%s' '${body}'; }`,
   ].join('\n')
+  const wait = (body: string, answersAfterPolls = 0) =>
+    run(`${reporting(body, answersAfterPolls)}\nwait_for_version https://beta.example 1.2.3-beta.1.abc; echo "polls=$(wc -l < "$count" | tr -d ' ')"`, { WAIT_SECONDS: '60', POLL_SECONDS: '10' })
 
-  it('finds the run its request started, once the run shows up', () => {
-    const result = run(`${gh(2)}\nremote_workflow_start owner/infra deploy.yml main req-1 -f app_version=1.2.3; echo "polls=$polls"`, { WAIT_SECONDS: '60', POLL_SECONDS: '10' })
-    expect(result.stdout).toBe('42\npolls=2')
-    expect(result.stderr).toContain('--ref main -f request_id=req-1 -f app_version=1.2.3')
+  it('returns once the deployment reports the version, with or without its build commit', () => {
+    expect(wait('{"version":"1.2.3-beta.1.abc+abcdef"}', 2).stdout).toContain('polls=2')
+    expect(wait('{"version":"1.2.3-beta.1.abc"}').code).toBe(0)
   })
 
-  it('gives up when no run carries the request', () => {
-    const result = run(`${gh(99)}\nremote_workflow_start owner/infra deploy.yml main req-2`, { WAIT_SECONDS: '30', POLL_SECONDS: '10' })
-    expect(result.code).not.toBe(0)
-    expect(result.stderr).toContain('No deploy.yml run in owner/infra carries request req-2 after 30s')
+  it('gives up on another version, one that only starts the same, or no answer', () => {
+    for (const body of ['{"version":"1.2.3-beta.0.aaa"}', '{"version":"1.2.3-beta.1.abcdef"}', '<html>']) {
+      const result = wait(body)
+      expect(result.code).not.toBe(0)
+      expect(result.stderr).toContain('not 1.2.3-beta.1.abc')
+    }
   })
 })

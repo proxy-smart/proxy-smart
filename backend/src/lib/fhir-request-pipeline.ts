@@ -96,12 +96,17 @@ const PROXY_ONLY_HEADERS: ReadonlySet<string> = new Set([
   'proxy-authorization', 'cookie', 'origin', 'content-length', ORIGIN_VERIFY_HEADER,
 ])
 
+const UPSTREAM_CONTROL_HEADERS: ReadonlySet<string> = new Set([
+  'x-http-method-override', 'x-http-method', 'x-method-override', 'x-original-url', 'x-rewrite-url', 'x-override-url',
+  'x-cascade', 'x-rewrite-history',
+])
+
 /** Request headers worth forwarding upstream. */
 export function forwardableHeaders(source: Headers): Headers {
   const connectionScoped = new Set((source.get('connection') ?? '').split(',').map((name) => name.trim().toLowerCase()).filter(Boolean))
   const headers = new Headers()
   source.forEach((v, k) => {
-    if (PROXY_ONLY_HEADERS.has(k) || connectionScoped.has(k) || k.startsWith('access-control-')) return
+    if (PROXY_ONLY_HEADERS.has(k) || UPSTREAM_CONTROL_HEADERS.has(k) || connectionScoped.has(k) || k.startsWith('access-control-')) return
     headers.set(k, v)
   })
   headers.set('accept', 'application/fhir+json')

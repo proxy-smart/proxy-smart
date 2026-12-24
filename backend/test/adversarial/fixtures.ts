@@ -17,6 +17,10 @@ export const SHORT_LIVED_CLIENT = 'adversarial-short-lived'
 export const SHORT_LIVED_SECONDS = 5
 /** Scopes for one resource type, which the stack adds to the public client. */
 export const NARROW_SCOPES = ['patient/Observation.rs', 'patient/Observation.read']
+export const LABORATORY_SCOPE = 'patient/Observation.rs?category=http://terminology.hl7.org/CodeSystem/observation-category|laboratory'
+export const ADMIN_SERVICE = { id: 'admin-service', secret: 'admin-service-secret' }
+export const APP_STATE_CODE = { system: 'https://adversarial.example.org', code: 'prefs' }
+export const APP_STATE_ATTRIBUTES = { app_state_codes: JSON.stringify([`${APP_STATE_CODE.system}|${APP_STATE_CODE.code}`]) }
 
 /** Patient A and the practitioner its seeded Consent names come from the dev realm; Patient B is added by the stack. */
 export const PATIENT_A = { username: 'testuser', patientId: 'test-patient' }

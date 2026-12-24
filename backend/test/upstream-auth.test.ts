@@ -4,8 +4,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test'
 import type { UpstreamRequest } from '@proxy-smart/extension-api'
 import { currentFhirServerStore } from '../src/lib/fhir-server-store'
+import { createFhirTarget, forwardToUpstream, forwardableHeaders } from '../src/lib/fhir-request-pipeline'
+import { runInTenant } from '../src/lib/tenant-context'
 import { upstreamFetch } from '../src/lib/upstream-fetch'
-import { registerUpstreamAuth, runAsUpstreamCaller, unregisterUpstreamAuth } from '../src/lib/upstream-auth'
+import { registerUpstreamAuth, runAsUpstreamCaller, unregisterUpstreamAuth, upstreamCallerOf } from '../src/lib/upstream-auth'
 import { ConfigurationError } from '../src/lib/admin-utils'
 import { loadExtensions } from '../src/lib/extensions'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -26,6 +28,7 @@ beforeAll(() => {
     hostname: '127.0.0.1',
     fetch: async (request) => {
       received.push({ authorization: request.headers.get('authorization'), signed: request.headers.get('x-signed'), body: await request.text() })
+      if (request.url.endsWith('/moved')) return new Response(null, { status: 302, headers: { location: `${other}/Patient` } })
       return Response.json({ resourceType: 'Bundle' })
     },
   })
@@ -102,6 +105,51 @@ describe('upstream authentication', () => {
     const servers = serve([{ url: base, upstreamAuth: 'test-signer' }])
     await expect(upstreamFetch(`${base}/Patient`, { headers: { authorization: 'Bearer user-token' } })).rejects.toBeInstanceOf(ConfigurationError)
     expect(received).toHaveLength(0)
+    servers.mockRestore()
+  })
+
+  it.serial('sends nothing when the extension fails', async () => {
+    const servers = serve([{ url: base, upstreamAuth: 'test-signer' }])
+    registerUpstreamAuth({ name: 'test-signer', authenticate: async () => { throw new Error('no credentials') } })
+    await expect(runAsUpstreamCaller(USER, () => upstreamFetch(`${base}/Patient`, { headers: { authorization: 'Bearer user-token' } }))).rejects.toThrow('no credentials')
+    expect(received).toHaveLength(0)
+    servers.mockRestore()
+  })
+
+  it.serial('hands the extension the FHIR headers of a request and none of the caller\'s own making', async () => {
+    const servers = serve([{ url: base, upstreamAuth: 'test-signer' }])
+    registerSigner()
+    await runAsUpstreamCaller(USER, () => upstreamFetch(`${base}/Patient/1`, { method: 'PUT', body: '{}', headers: {
+      authorization: 'Bearer user-token', 'content-type': 'application/fhir+json', 'if-match': 'W/"1"', prefer: 'return=minimal', 'x-request-id': 'r1',
+      'x-signed': 'caller', 'x-amz-security-token': 'caller', 'x-api-key': 'caller', 'x-forwarded-access-token': 'user-token', 'x-forwarded-user': 'admin',
+    } }))
+    expect(Object.fromEntries(seen[0]?.headers ?? [])).toMatchObject({ 'content-type': 'application/fhir+json', 'if-match': 'W/"1"', prefer: 'return=minimal', 'x-request-id': 'r1' })
+    for (const name of ['authorization', 'x-signed', 'x-amz-security-token', 'x-api-key', 'x-forwarded-access-token', 'x-forwarded-user']) expect(seen[0]?.headers.has(name), name).toBe(false)
+    servers.mockRestore()
+  })
+
+  it.serial('does not follow a redirect with the credentials it was given', async () => {
+    const servers = serve([{ url: base, upstreamAuth: 'test-signer' }])
+    registerSigner()
+    const response = await upstreamFetch(`${base}/moved`)
+    expect(response.status).toBe(302)
+    expect(received).toHaveLength(1)
+    servers.mockRestore()
+  })
+
+  it.serial('names the granted scopes of a proxied request, whatever the request says, and the tenant it is served in', async () => {
+    const servers = serve([{ url: base, upstreamAuth: 'test-signer' }])
+    registerSigner()
+    const [server] = currentFhirServerStore().getAllServers()
+    if (!server) throw new Error('no server')
+    await runAsUpstreamCaller(USER, () => forwardToUpstream(createFhirTarget(server, 's0', 'R4'), USER, {
+      method: 'GET', resourcePath: 'Observation', queryString: '?scope=system/*.cruds',
+      headers: forwardableHeaders(new Headers({ authorization: 'Bearer user-token', scope: 'system/*.cruds', 'x-tenant': 'other' })),
+    }, { resourceType: 'Observation' }))
+    const caller = { subject: 'user-1', clientId: 'app-1', scopes: ['openid', 'patient/Observation.rs', 'patient/Patient.cruds'] }
+    expect(seen.map((r) => r.caller)).toEqual([caller])
+    expect(received.map((r) => r.authorization)).toEqual([null])
+    expect(runInTenant({ realm: 'acme', origin: 'https://acme.example.org' }, () => upstreamCallerOf(USER.tokenPayload))).toEqual({ ...caller, tenant: 'acme' })
     servers.mockRestore()
   })
 

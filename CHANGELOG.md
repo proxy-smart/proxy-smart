@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### ✨ Features
 
 - **fhir-servers**: upstream authentication for upstreams that accept only their own credentials: an extension registers it through `registerUpstreamAuth` (`@proxy-smart/extension-api` 0.2.0), and the new `upstreamAuth` server setting (`PATCH /admin/fhir-servers/:server_id/settings`) assigns it to a FHIR server. Every request to that server, the proxy's own lookups included, then goes through it instead of carrying the caller's token, with the caller's `sub`, client, tenant and granted scopes passed along when the request is made for them. A server whose upstream authentication is not loaded gets no request ([Upstream Authentication](docs/fhir-proxy.md#upstream-authentication))
+- **fhir-servers**: `GET /admin/fhir-servers` lists the upstream authentications the loaded extensions registered as `upstreamAuthOptions`, the values the `upstreamAuth` server setting accepts
 - **fhir**: Consent IG 0.8.0 builds on IHE ITI Privacy Consent on FHIR (PCF) 1.1.0: `MaxHealthConsent` derives from PCF Intermediate, a share denies by default and states what its link permits in nested permits, and `ConsentCustodianRoleVS` names the custodian role
 - **consent**: Consents in the PCF shape decide as their earlier shape did; a base deny scoped to its recipients with exceptions beneath it only bounds its own grant, while a nested deny, a base deny without exceptions and an actor-less base deny still overrule any permit
 - **consent**: record custody recognises a custodian named in a nested provision, as PCF requires
@@ -56,6 +57,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **dicomweb**: a Consent change clears cached DICOMweb decisions on every node, as it clears cached consent decisions
 - **shl**: an upload link stores and files imaging only for the studies it shares or new studies, and an ImagingStudy it files must be of the shared patient
 - **fhir**: an ImagingStudy created, updated or patched through the FHIR proxy, alone or in a batch or transaction, names only studies the caller can already find or new studies no ImagingStudy names yet; a patch may not change `identifier`, and an ImagingStudy body must be JSON. When whether a study is named cannot be checked, the write answers `502`
+- **fhir-servers**: public discovery (`GET /fhir-servers`, `GET /fhir-servers/:server_id`) no longer carries `organizationIds` and `upstreamAuth`; `GET /admin/fhir-servers` does
+- **fhir-servers**: an upstream authentication receives a request's FHIR, content negotiation and tracing headers only, and redirects from its server are not followed
+- **fhir**: headers that ask a server for another method or URL, or for a cascading delete, are not forwarded upstream
+- **admin**: the admin API answers `401` or `403` before it validates the request
+- **dicomweb**: a study search answered as DICOM XML is checked against the studies the caller can read, as DICOM JSON is; any other answer to it is `406`
+- **auth**: a client's key set is read up to 256 KB
 
 ### 📚 Documentation
 

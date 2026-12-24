@@ -5,7 +5,7 @@ import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { TtlCache } from '@/lib/cache/ttl-cache'
 import { cacheLifetimeMs } from '@/lib/http-caching'
-import { checkExternalUrl } from '@proxy-smart/auth'
+import { checkExternalUrl, readTextCapped } from '@proxy-smart/auth'
 import { outboundUrlPolicy } from '@/lib/url-validation'
 import { isRecord } from '@/lib/type-guards'
 
@@ -88,6 +88,7 @@ export function candidateKeys(jwks: Jwks, kid: string, alg: AssertionAlgorithm):
 
 interface FetchedJwks extends LoadedJwks { ttlMs: number }
 
+const MAX_KEY_SET_BYTES = 256 * 1024
 const fetchedJwks = new TtlCache<FetchedJwks>({ ttlMs: 0, maxEntries: 1_000 })
 
 /**
@@ -108,7 +109,7 @@ async function fetchJwks(jwksUrl: string): Promise<FetchedJwks> {
   })
   if (!response.ok) throw new Error(`Failed to fetch JWKS from ${jwksUrl}: HTTP ${response.status}`)
 
-  const jwks = parseJwks(await response.text())
+  const jwks = parseJwks(await readTextCapped(response, MAX_KEY_SET_BYTES))
   const ttlMs = cacheLifetimeMs(
     response.headers.get('cache-control'),
     config.smart.jwks.defaultCacheTtlMs,

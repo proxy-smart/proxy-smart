@@ -7,7 +7,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import KcAdminClient from '@keycloak/keycloak-admin-client'
 import { isRecord, optionalString } from '@proxy-smart/guards'
-import { IMAGING_SCOPES, NARROW_SCOPES, ORTHANC_USER, PATIENT_B, PUBLIC_CLIENT, REALM, REPO_ROOT, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, stackEnvVars, type StackEnv } from './fixtures'
+import { ADMIN_SERVICE, APP_STATE_ATTRIBUTES, IMAGING_SCOPES, LABORATORY_SCOPE, NARROW_SCOPES, ORTHANC_USER, PATIENT_B, PUBLIC_CLIENT, REALM, REPO_ROOT, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, stackEnvVars, type StackEnv } from './fixtures'
 import { orthancAuthorization, seedDicom, seedSecondFhir, seedTenantRealm } from './seeds'
 import { summarize, writeSummary } from './summary'
 import { elapsedUntil } from './client'
@@ -115,7 +115,8 @@ async function seedKeycloak(): Promise<void> {
   const [template] = await admin.clients.find({ clientId: PUBLIC_CLIENT })
   if (!template?.id) throw new Error(`${PUBLIC_CLIENT} is missing from the imported realm`)
   const templateId = template.id
-  for (const name of [...NARROW_SCOPES, ...IMAGING_SCOPES]) {
+  await admin.clients.update({ id: templateId }, { ...template, attributes: { ...template.attributes, ...APP_STATE_ATTRIBUTES } })
+  for (const name of [...NARROW_SCOPES, ...IMAGING_SCOPES, LABORATORY_SCOPE]) {
     const existing = (await admin.clientScopes.find()).find((scope) => scope.name === name)
     const clientScopeId = existing?.id ?? (await admin.clientScopes.create({
       name, protocol: 'openid-connect', attributes: { 'include.in.token.scope': 'true', 'display.on.consent.screen': 'false' },
@@ -156,8 +157,8 @@ function startNode(port: number, signingKeyFile: string): number {
     BASE_URL: PUBLIC_URL,
     KEYCLOAK_BASE_URL: keycloakUrl,
     KEYCLOAK_REALM: REALM,
-    KEYCLOAK_ADMIN_CLIENT_ID: 'admin-service',
-    KEYCLOAK_ADMIN_CLIENT_SECRET: 'admin-service-secret',
+    KEYCLOAK_ADMIN_CLIENT_ID: ADMIN_SERVICE.id,
+    KEYCLOAK_ADMIN_CLIENT_SECRET: ADMIN_SERVICE.secret,
     ALLOW_DEV_FIXTURE_SECRET: 'true',
     SHL_EXCHANGE_CLIENT_ID: 'shl-exchange',
     SHL_EXCHANGE_CLIENT_SECRET: 'shl-exchange-dev-secret',
