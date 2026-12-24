@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 📚 Documentation
 
+- **docs**: every page shows the version it was built for next to the logo, linked to the release notes
 - **docs**: the pages are checked against the code: the admin areas are described as the platform provides them under `docs/admin/` (the admin UI's user guide ships with the admin UI), enforcement defaults follow the access posture, pages link the environment variable reference instead of repeating it, and removed routes, settings and history are gone
 
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21
