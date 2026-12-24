@@ -39,7 +39,7 @@
         "@elysia/openapi": "^1.4.17",
         "@elysia/static": "^1.4.12",
         "@keycloak/keycloak-admin-client": "26.8.3",
-        "@max-health-inc/fhir-smart": "^2.2.30",
+        "@max-health-inc/fhir-smart": "^2.2.31",
         "@maxhealth.tech/elysia-mcp": "^2.1.1",
         "@maxhealth.tech/mcp-http": "^0.7.8",
         "@maxhealth.tech/prefab": "^0.3.26",
@@ -477,7 +477,7 @@
 
     "@max-health-inc/config": ["@max-health-inc/config@5.6.1", "https://npm.pkg.github.com/download/@max-health-inc/config/5.6.1/8aff53e6790912f0f2cd2e50a817f62e45a95e25", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "^7.0.2", "@typescript/typescript-darwin-arm64": "^7.0.2", "@typescript/typescript-darwin-x64": "^7.0.2", "@typescript/typescript-freebsd-arm64": "^7.0.2", "@typescript/typescript-freebsd-x64": "^7.0.2", "@typescript/typescript-linux-arm": "^7.0.2", "@typescript/typescript-linux-arm64": "^7.0.2", "@typescript/typescript-linux-loong64": "^7.0.2", "@typescript/typescript-linux-mips64el": "^7.0.2", "@typescript/typescript-linux-ppc64": "^7.0.2", "@typescript/typescript-linux-riscv64": "^7.0.2", "@typescript/typescript-linux-s390x": "^7.0.2", "@typescript/typescript-linux-x64": "^7.0.2", "@typescript/typescript-netbsd-arm64": "^7.0.2", "@typescript/typescript-netbsd-x64": "^7.0.2", "@typescript/typescript-openbsd-arm64": "^7.0.2", "@typescript/typescript-openbsd-x64": "^7.0.2", "@typescript/typescript-sunos-x64": "^7.0.2", "@typescript/typescript-win32-arm64": "^7.0.2", "@typescript/typescript-win32-x64": "^7.0.2" }, "peerDependencies": { "@eslint/js": ">=9", "eslint": ">=9", "globals": ">=15", "typescript": ">=5", "typescript-eslint": ">=8" }, "bin": { "build-version": "vite/build-version-cli.js", "doccheck": "doccheck/cli.js", "release-tag": "vite/release-tag-cli.js", "release-version": "vite/release-cli.js", "run-parallel": "parallel/cli.js", "tsgo": "tsgo/cli.js", "workspace-check": "workspace-check/cli.js", "wrangler-check": "wrangler/check-cli.js" } }, "sha512-XRr7AOgOm2LThGywcjKVEg4YuW06L/A9/2ACrSOHt6r+nXvzgNS4Vr0wQ7EnPrfY8qLsrdHL+IORxVP+55p7jQ=="],
 
-    "@max-health-inc/fhir-smart": ["@max-health-inc/fhir-smart@2.2.30", "https://npm.pkg.github.com/download/@max-health-inc/fhir-smart/2.2.30/ee87858a9eb5817316fd0e97c13ac409e3fa93e3", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "@babelfhir-ts/client-r4": "^0.9.0", "@babelfhir-ts/smart-auth": "^0.18.0", "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-hXqyr7wFOhVb7bIj4MU1VCPLNTw3WNAfqzhW7YSFsnTP0ErtLo6BKx+Y6fiioXNFRc2+LjIkCTYUrYiL/jvjlA=="],
+    "@max-health-inc/fhir-smart": ["@max-health-inc/fhir-smart@2.2.31", "https://npm.pkg.github.com/download/@max-health-inc/fhir-smart/2.2.31/cf72ea339772f3239ad71ea794a05df560b17438", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "@babelfhir-ts/client-r4": ">=0.9.0 <1.0.0", "@babelfhir-ts/smart-auth": ">=0.18.0 <1.0.0", "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-BGXQGmPsO1yrcZquuDnh1OF7JHhCwp7JgVvkQSycrBeWUsWBkTTuTHVBJUm8ujCt6RSeAkC3k9/zCjGEK1JfjQ=="],
 
     "@max-health-inc/ig-tools": ["@max-health-inc/ig-tools@0.7.0", "https://npm.pkg.github.com/download/@max-health-inc/ig-tools/0.7.0/8cc6ef827021716e69d898ed2334676ec385ab45", { "bin": { "release-plan": "bin/release-plan.js", "resolve-babelfhir": "bin/resolve-babelfhir.js" } }, "sha512-9MSHfHNIF+ZqW6rENoqN4Vrsfe5wbmW71jQoIOR9HB5MktbODmzcnmqUUZNBUFQqDqfaeMMz6ri1bcI9dGJsHg=="],
 

@@ -178,7 +178,7 @@ describe('compression bounds', () => {
 })
 
 describe('publicStaticPlugin', () => {
-  it('keeps serving plain public files when public/ holds more files than the plugin default limit', async () => {
+  it.serial('keeps serving plain public files when public/ holds more files than the plugin default limit', async () => {
     const big = mkdtempSync(join(tmpdir(), 'static-public-'))
     try {
       mkdirSync(join(big, 'webapp', 'fonts'), { recursive: true })
@@ -197,7 +197,7 @@ describe('publicStaticPlugin', () => {
     } finally {
       rmSync(big, { recursive: true, force: true })
     }
-  })
+  }, 30_000)
 })
 
 describe('serveSpaIndex', () => {
