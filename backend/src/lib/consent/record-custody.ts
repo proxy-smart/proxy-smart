@@ -4,7 +4,7 @@
 import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
 import { parseFhirPath } from '../fhir-capabilities'
 import { nextPageUrl } from '../fhir-bundle'
-import { upstreamFhirQuery } from '../fhir-upstream-query'
+import { upstreamFhirQuery, type UpstreamQueryContext } from '../fhir-upstream-query'
 import { logger } from '../logger'
 import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
 import { compartmentPatients } from '../patient-compartment/definition'
@@ -62,7 +62,10 @@ function patientOfConsent(consent: Record<string, unknown>, serverUrl: string): 
   return compartmentPatients(consent, serverUrl)[0]
 }
 
-async function consentsOf(ctx: CustodyContext, patientIds: string[]): Promise<Record<string, unknown>[] | null> {
+export type ConsentLookupContext = UpstreamQueryContext & { serverUrl: string }
+
+/** These patients' Consents in every status, read past any cache; null when the lookup failed, so callers fail closed. */
+export async function storedConsents(ctx: ConsentLookupContext, patientIds: readonly string[]): Promise<Record<string, unknown>[] | null> {
   const consents: Record<string, unknown>[] = []
   let url: string | null = `${ctx.serverUrl}/Consent?patient=${patientIds.map((id) => encodeURIComponent(`Patient/${id}`)).join(',')}&_count=200`
   for (let page = 0; url && page < LOOKUP_PAGES; page++) {
@@ -92,7 +95,7 @@ export async function closedRecords(ctx: CustodyContext, patientIds: Iterable<st
   const ttl = getRuntimeConsentConfig().cacheTtl
   for (let i = 0; i < unknown.length; i += LOOKUP_BATCH) {
     const batch = unknown.slice(i, i + LOOKUP_BATCH)
-    const consents = await consentsOf(ctx, batch)
+    const consents = await storedConsents(ctx, batch)
     if (!consents) return null
     for (const id of batch) {
       const isClosed = isRecordClosed(consents.filter((consent) => patientOfConsent(consent, ctx.serverUrl) === id))

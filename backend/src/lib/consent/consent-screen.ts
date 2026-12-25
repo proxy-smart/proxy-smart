@@ -8,10 +8,12 @@ import { formParams, queryParams, requestResourceType } from '../fhir-request-ty
 import { operationOutcome } from '../fhir-operation-outcome'
 import { compartmentPatients, PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { isRecord } from '../type-guards'
-import { buildConsentContext, consentDecisionFor, getConsentConfig, isOwnRecord, type PatientConsentDecision } from './consent-service'
+import { buildConsentContext, consentDecisionFor, getConsentConfig, isOwnRecord, logAuditEntry, type PatientConsentDecision } from './consent-service'
+import { patientRegistration } from './patient-registration'
 import { consentOperation } from './provision-rules'
 import { screenAnswer, type RefusalTest, type ScreenedAnswer } from './screen-answer'
 import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
+import { upstreamFetch } from '../upstream-fetch'
 import type { ConsentConfig, SmartTokenPayload } from './types'
 
 export interface ConsentScreenContext {
@@ -40,6 +42,8 @@ export type ScreenableQuery = { allowed: true; queryString: string } | { allowed
 
 const BROAD_CONTEXTS = ['user/', 'system/', 'agent/']
 const CONSENT_DENIED = 'The patient has not granted this client access to their record.'
+const REGISTRATION_HINT = 'If this app registers new patients, an administrator can allow that in its settings (registersPatients).'
+const CONSENT_UNVERIFIABLE = 'The record this write changes could not be checked right now. Please try again.'
 const UNSCREENABLE_SUMMARIES: ReadonlySet<string> = new Set(['count', 'text'])
 
 export function screensConsent(tokenPayload: SmartTokenPayload): boolean {
@@ -100,14 +104,27 @@ export async function enforceWriteConsent(ctx: ConsentScreenContext, chartsOf: (
   const type = parseFhirPath(ctx.resourcePath, ctx.method).resourceType
   if (!type || !governedType(config, type)) return { allowed: true }
   const patients = await chartsOf()
-  if (!patients) return upstreamUnverifiable('The record this write changes could not be checked right now. Please try again.')
+  if (!patients) return upstreamUnverifiable(CONSENT_UNVERIFIABLE)
   const refused = await refusedPatients(ctx, config, patients)
   if (refused.size === 0) return { allowed: true }
+  const requester = await buildConsentContext(ctx.tokenPayload, ctx.serverName, ctx.resourcePath, ctx.method)
+  const registration = await patientRegistration({ ...ctx, upstreamFetch }, requester, [...refused])
+  if (registration === 'allowed') {
+    for (const patientId of refused) {
+      logAuditEntry({
+        ...requester, patientId, timestamp: new Date().toISOString(), decision: 'permit', consentId: null,
+        reason: 'The app registers new patients, and this one has no consent yet', mode: config.mode, enforced: config.mode === 'enforce',
+      })
+    }
+    return { allowed: true }
+  }
   const enforce = config.mode === 'enforce'
   logger.consent.warn('Write into the record of a patient who has not consented', {
     resourcePath: ctx.resourcePath, method: ctx.method, server: ctx.serverName, patients: [...refused], wouldDeny: !enforce,
   })
-  return enforce ? refusal(CONSENT_DENIED, 'consent_denied') : { allowed: true }
+  if (!enforce) return { allowed: true }
+  if (registration === 'unverifiable') return upstreamUnverifiable(CONSENT_UNVERIFIABLE)
+  return refusal(registration === 'enable' ? `${CONSENT_DENIED} ${REGISTRATION_HINT}` : CONSENT_DENIED, 'consent_denied')
 }
 
 function governedType(config: ConsentConfig, resourceType: string): boolean {

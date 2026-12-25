@@ -5,7 +5,7 @@ import { config } from '@/config'
 import { federatedJwtAttributes, toKeycloakAuthType } from '@/lib/auth-method-mapping'
 import { DEFAULT_CALLBACK_PATH } from '@proxy-smart/auth'
 import type { UpdateSmartAppRequestType } from '@/schemas'
-import { PREFERRED_IDP_ATTRIBUTE, REQUIRED_ACR_ATTRIBUTE } from '@/lib/smart-client-enrichment'
+import { PREFERRED_IDP_ATTRIBUTE, REGISTERS_PATIENTS_ATTRIBUTE, REQUIRED_ACR_ATTRIBUTE } from '@/lib/smart-client-enrichment'
 
 
 // The proxy rewrites redirect_uri to its own callback during SMART launch, so Keycloak must know it.
@@ -82,12 +82,13 @@ export interface ClientSecurityPolicy {
   requirePkce?: boolean
 }
 
-type PassthroughFields = Pick<UpdateSmartAppRequestType, 'patientFacing' | 'clientSessionIdleTimeout' | 'clientSessionMaxLifespan'>
+type PassthroughFields = Pick<UpdateSmartAppRequestType, 'patientFacing' | 'registersPatients' | 'clientSessionIdleTimeout' | 'clientSessionMaxLifespan'>
 
 /** Attributes create and update both write when present; a null patientFacing clears it. */
 export function passthroughAttributes(body: PassthroughFields): Record<string, string> {
   return {
     ...(body.patientFacing !== undefined && { patient_facing: body.patientFacing === null ? '' : String(body.patientFacing) }),
+    ...(body.registersPatients !== undefined && { [REGISTERS_PATIENTS_ATTRIBUTE]: String(body.registersPatients) }),
     ...(body.clientSessionIdleTimeout !== undefined && { 'client.session.idle.timeout': String(body.clientSessionIdleTimeout) }),
     ...(body.clientSessionMaxLifespan !== undefined && { 'client.session.max.lifespan': String(body.clientSessionMaxLifespan) }),
   }
