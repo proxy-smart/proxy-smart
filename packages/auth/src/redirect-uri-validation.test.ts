@@ -257,6 +257,26 @@ describe('resolvePostLogoutUri', () => {
     ).toBe('https://app.example.com')
   })
 
+  const SESSION = 'https://apps.example.com/apps/consent/callback?code=1'
+
+  test('a session returns to the outermost registered page above its redirect', async () => {
+    const at = (registered: string[]) => resolvePostLogoutUri({ baseUrl: BASE, sessionRedirectUri: SESSION, registered })
+    expect(at([SESSION, 'https://apps.example.com/apps/consent/'])).toBe('https://apps.example.com/apps/consent/')
+    expect(at(['https://apps.example.com/apps/consent/*'])).toBe('https://apps.example.com/apps/consent/')
+    expect(at(['https://apps.example.com/', 'https://apps.example.com/apps/consent/'])).toBe('https://apps.example.com/')
+    expect(at(['https://apps.example.com/*'])).toBe('https://apps.example.com/')
+  })
+
+  test('a session whose app registered no page above its redirect returns to the origin', async () => {
+    expect(
+      resolvePostLogoutUri({
+        baseUrl: BASE,
+        sessionRedirectUri: SESSION,
+        registered: ['https://apps.example.com/apps/consent/callback', 'https://apps.example.com/apps/other/', 'https://evil.example/apps/'],
+      }),
+    ).toBe('https://apps.example.com')
+  })
+
   test('nothing usable lands on the proxy, never undefined', async () => {
     expect(resolvePostLogoutUri({ baseUrl: BASE })).toBe('https://proxy.example.com/')
     expect(resolvePostLogoutUri({ baseUrl: 'https://proxy.example.com/' })).toBe('https://proxy.example.com/')
@@ -386,6 +406,16 @@ describe('resolveClientHomeUrl for apps the proxy serves and loopback dev URLs',
         proxyBaseUrl: PROXY,
       }),
     ).toBe(`${PROXY}/apps/consent/`)
+  })
+
+  test('an app served under a proxy path may register its start page exactly', async () => {
+    expect(
+      resolveClientHomeUrl({
+        redirectUris: [`${PROXY}/auth/smart-callback`, `${PROXY}/apps/consent/callback`, `${PROXY}/apps/consent/`],
+        proxyBaseUrl: PROXY,
+      }),
+    ).toBe(`${PROXY}/apps/consent/`)
+    expect(resolveClientHomeUrl({ redirectUris: [`${PROXY}/`], proxyBaseUrl: PROXY })).toBeUndefined()
   })
 
   test('an exact redirect on the proxy host is still a callback, not a home', async () => {

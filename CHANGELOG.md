@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **admin**: only `proxy-smart-admin` grants admin by default, as a realm role or as a role on the admin UI client; the generic names `admin`, `realm-admin`, `manage-users`, `manage-clients`, `manage-realm` and `realm-management` no longer do. Keycloak's own `realm-management` write roles still count. A deployment that relied on the old names grants `proxy-smart-admin` or lists its roles in `KEYCLOAK_ADMIN_REALM_ROLES` / `KEYCLOAK_ADMIN_CLIENT_ROLES`
 - **fhir-servers**: `PATCH /admin/fhir-servers/:server_id/strict-capabilities` is removed; set `strictCapabilities` through `PATCH /admin/fhir-servers/:server_id/settings`
 - **idps**: the single `organizationId` is removed from identity provider requests and responses; `organizationIds` lists every linked organization
+- **seed**: the clients in `keycloak/realm-export.json` register each start page and callback in full instead of `/*`, and the admin UI no longer accepts every local port. Realms already imported keep their addresses; an app that returns anywhere else needs that address registered
 
 ### ✨ Features
 
@@ -33,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **auth**: signing out after a failed launch returns to the app's registered start page, also for an app served under a path; an app under a proxy path gets its Home URL from a start page registered in full
 - **admin**: consent, identity assurance, access control, branding and DICOM viewer settings saved in the admin UI reach every running backend within seconds; before, the other backends kept the earlier values until they restarted
 - **fhir**: a read under a `patient/` grant returns records of the in-context patient and of nobody else in every part of its answer, included resources and later pages too; `Task`, `Device`, `GuidanceResponse` and `Contract` searches are narrowed by `patient`. Such a search ignores `_elements` and `_summary` when it includes other types, and inside a transaction it is refused; send it in a batch ([Answers](docs/fhir-proxy.md#answers))
 - **consent**: a record its patient closed is recognised when a resource refers to the patient by an absolute URL
