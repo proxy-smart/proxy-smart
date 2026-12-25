@@ -4,7 +4,8 @@
 import { describe, it, expect } from 'bun:test'
 import { consentChangeOf, forgetConsentWrite } from '../src/lib/consent/consent-invalidation'
 import { consentCache } from '../src/lib/consent/consent-cache'
-import { SharedFeed, type FeedRow, type SharedFeedBackend } from '../src/lib/cache/shared-feed'
+import { SharedFeed } from '../src/lib/cache/shared-feed'
+import { MemoryFeed } from './helpers/memory-feed'
 import { authorizeDicomRead, type DicomAccessDeps } from '../src/lib/dicomweb-access'
 
 const consentResource = (patient: string) => ({ resourceType: 'Consent', status: 'active', patient: { reference: patient } })
@@ -80,17 +81,6 @@ describe('DICOMweb decisions after a consent write', () => {
 })
 
 describe('a shared feed', () => {
-  class MemoryFeed implements SharedFeedBackend {
-    readonly rows: FeedRow[] = []
-    async add(value: string, expiresAt: number): Promise<void> {
-      this.rows.push({ id: this.rows.length + 1, value, expiresAt })
-    }
-    async after(id: number, now: number): Promise<FeedRow[]> {
-      return this.rows.filter((row) => row.id > id && row.expiresAt > now)
-    }
-    dispose(): void {}
-  }
-
   it('applies each row another node published once, however often a sync re-reads it', async () => {
     const shared = new MemoryFeed()
     const applied: string[] = []

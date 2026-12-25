@@ -1,19 +1,24 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { describe, it, expect } from 'bun:test'
+import { describe, it, expect, spyOn } from 'bun:test'
 import KcAdminClient from '@keycloak/keycloak-admin-client'
 import posture from '../src/lib/access-posture.json'
 import { ENFORCEMENT_DEFAULTS } from '../src/lib/enforcement-mode'
 import {
   changedFrom,
   getRuntimeAccessControlConfig,
+  getRuntimeBrandConfig,
   getRuntimeConsentConfig,
   getRuntimeIalConfig,
+  loadRuntimeConfig,
   saveAccessControlConfig,
+  saveBrandConfig,
   saveConsentConfig,
   saveIalConfig,
 } from '../src/lib/runtime-config'
+import { saveOrgBranding } from '../src/lib/org-branding'
+import { settingsChanges } from '../src/lib/settings-changes'
 import { BASE_TEST_ENV, useTestEnv } from './helpers/test-env'
 import { DEFAULT_SHARE_POLICY_URI } from '../src/lib/consent/types'
 
@@ -48,6 +53,38 @@ describe('saved settings store only what differs from the defaults', () => {
     expect(realm.attributes).toEqual({ other: 'kept', 'consent_settings.exempt_clients': 'patient-portal' })
     expect(getRuntimeConsentConfig().mode).toBe(ENFORCEMENT_DEFAULTS.consent)
     expect(getRuntimeConsentConfig().exemptClients).toEqual(['patient-portal'])
+  })
+
+  it.serial('takes over what another node saved, and keeps it while the realm cannot be read', async () => {
+    const { admin } = fakeRealmAdmin({ 'consent_settings.exempt_clients': 'saved-elsewhere' })
+    admin.organizations.find = async () => []
+    expect(await loadRuntimeConfig(admin)).toBe(true)
+    expect(getRuntimeConsentConfig().exemptClients).toEqual(['saved-elsewhere'])
+
+    admin.realms.findOne = async () => undefined
+    expect(await loadRuntimeConfig(admin)).toBe(false)
+    expect(getRuntimeConsentConfig().exemptClients).toEqual(['saved-elsewhere'])
+
+    await saveConsentConfig(fakeRealmAdmin({}).admin, { ...getRuntimeConsentConfig(), exemptClients: [] })
+  })
+
+  it.serial('tells the other nodes once a change is stored', async () => {
+    const { admin, realm } = fakeRealmAdmin({})
+    const org = { id: 'org-1', attributes: {} }
+    admin.organizations.findOne = async () => org
+    admin.organizations.updateById = async () => undefined
+    const stored: number[] = []
+    const announce = spyOn(settingsChanges, 'announce').mockImplementation(async () => { stored.push(Object.keys(realm.attributes).length) })
+    try {
+      await saveConsentConfig(admin, { ...getRuntimeConsentConfig(), exemptClients: ['app'] })
+      expect(stored).toEqual([1])
+      await saveBrandConfig(admin, getRuntimeBrandConfig())
+      await saveOrgBranding(admin, org.id, {})
+      expect(announce).toHaveBeenCalledTimes(3)
+    } finally {
+      announce.mockRestore()
+      await saveConsentConfig(admin, { ...getRuntimeConsentConfig(), exemptClients: [] })
+    }
   })
 
   it.serial('drops a saved mode once it is set back to the default', async () => {
