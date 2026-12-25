@@ -6,7 +6,7 @@ import { audiencesOf } from './audience-mapper'
 import { derivedHomeUrl, usableHomeUrl } from './client-home-url'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { selfOnboardedKind } from '@/lib/realm-clients'
-import { PREFERRED_IDP_ATTRIBUTE, parsePatientFacing, parseServerAccess, parseUserRestrictions, type ServerAccess, type UserRestrictions } from '@/lib/smart-client-enrichment'
+import { PREFERRED_IDP_ATTRIBUTE, parsePatientFacing, parseRegistersPatients, parseServerAccess, parseUserRestrictions, type ServerAccess, type UserRestrictions } from '@/lib/smart-client-enrichment'
 import { logger } from '@/lib/logger'
 import { smartLogger } from '@/lib/smart-logger'
 import { TenantTtlCache } from '@/lib/cache/tenant-ttl-cache'
@@ -18,6 +18,7 @@ import { NO_APP_STATE, parseAppStateRegistration, type AppStateRegistration } fr
 export interface SmartClientConfig {
   /** true: fhirUser resolves to Patient; false: Practitioner; undefined: no resolution. */
   patientFacing?: boolean
+  registersPatients?: boolean
   /** RFC 6749 §3.1.2.3 allowlist; empty rejects every redirect_uri. */
   redirectUris: string[]
   /** Keycloak baseUrl, only when it is an absolute http(s) URL. */
@@ -265,6 +266,7 @@ async function fetchClientConfig(clientId: string): Promise<ClientLookup> {
       status: 'found',
       config: {
         patientFacing: parsePatientFacing(clients[0].attributes),
+        registersPatients: parseRegistersPatients(clients[0].attributes),
         redirectUris,
         homeUrl,
         ...(typeof launchUrl === 'string' && { launchUrl }),
