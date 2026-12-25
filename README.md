@@ -305,7 +305,7 @@ See [Releases](https://github.com/proxy-smart/proxy-smart/releases) for the vers
 
 The SMART App Launch 2.2.0 surface is in, including POST authorization, token revocation, per-entry checks for batch and transaction Bundles, standalone encounter selection, App State and Task launch. The Inferno SMART App Launch STU2.2 suite passes on the CI stack and on beta; production runs a read-only consent-enforcement probe instead, because the suite writes clients and FHIR fixtures.
 
-Still open on the protocol side: the seeded development realm registers wildcard redirect URIs, the `fhirUser` claim inside the `id_token` can be relative, and constrained scopes have not yet been shown reaching a token end to end. Before `v1.0.0` there is also hardening: an external penetration test and performance testing. Rate limiting on the OAuth credential endpoints is available and off by default (`AUTH_RATE_LIMIT_PER_MINUTE`).
+Known limit: the `fhirUser` claim inside the `id_token` can be relative, because Keycloak signs that token; the token response and introspection carry the absolute URL. Still open before `v1.0.0`: an external penetration test. Rate limiting on the OAuth credential endpoints is available and off by default (`AUTH_RATE_LIMIT_PER_MINUTE`).
 
 See the [implementation checklist](docs/SMART_2.2.0_CHECKLIST.md) for the per-requirement status.
 

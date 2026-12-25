@@ -626,10 +626,11 @@
       "enabled": true,
       "clientAuthenticatorType": "client-dummy",
       "redirectUris": [
-        "http://localhost:*",
-        "https://beta.proxy-smart.com/webapp/*",
-        "https://api.proxy-smart.com/webapp/*",
-        "https://proxy-smart.com/webapp/*"
+        "http://localhost:5173/",
+        "http://localhost:8445/webapp/",
+        "https://beta.proxy-smart.com/webapp/",
+        "https://api.proxy-smart.com/webapp/",
+        "https://proxy-smart.com/webapp/"
       ],
       "webOrigins": [
         "http://localhost:5173",
@@ -815,12 +816,16 @@
       "enabled": true,
       "clientAuthenticatorType": "client-dummy",
       "redirectUris": [
-        "http://localhost:5176/*",
-        "http://localhost:8445/apps/patient-portal/*",
+        "http://localhost:5176/",
+        "http://localhost:5176/callback",
+        "http://localhost:8445/apps/patient-portal/",
+        "http://localhost:8445/apps/patient-portal/callback",
         "http://localhost:8445/auth/smart-callback",
-        "https://beta.proxy-smart.com/apps/patient-portal/*",
+        "https://beta.proxy-smart.com/apps/patient-portal/",
+        "https://beta.proxy-smart.com/apps/patient-portal/callback",
         "https://beta.proxy-smart.com/auth/smart-callback",
-        "https://patient.maxhealth.tech/*",
+        "https://patient.maxhealth.tech/",
+        "https://patient.maxhealth.tech/callback",
         "https://proxy-smart.com/auth/smart-callback"
       ],
       "webOrigins": [
@@ -878,9 +883,11 @@
       "enabled": true,
       "clientAuthenticatorType": "client-dummy",
       "redirectUris": [
-        "http://localhost:5181/*",
+        "http://localhost:5181/",
+        "http://localhost:5181/auth/callback",
         "http://localhost:8445/auth/smart-callback",
-        "https://dicom.maxhealth.tech/*",
+        "https://dicom.maxhealth.tech/",
+        "https://dicom.maxhealth.tech/auth/callback",
         "https://beta.proxy-smart.com/auth/smart-callback",
         "https://proxy-smart.com/auth/smart-callback"
       ],
@@ -929,13 +936,20 @@
       "enabled": true,
       "clientAuthenticatorType": "client-dummy",
       "redirectUris": [
-        "http://localhost:5174/*",
-        "http://localhost:8445/apps/consent/*",
+        "http://localhost:5174/",
+        "http://localhost:5174/callback",
+        "http://localhost:8445/apps/consent/",
+        "http://localhost:8445/apps/consent/callback",
+        "http://localhost:8445/apps/consent-app/",
+        "http://localhost:8445/apps/consent-app/callback",
         "http://localhost:8445/auth/smart-callback",
-        "https://beta.proxy-smart.com/apps/consent/*",
-        "https://beta.proxy-smart.com/apps/consent-app/*",
+        "https://beta.proxy-smart.com/apps/consent/",
+        "https://beta.proxy-smart.com/apps/consent/callback",
+        "https://beta.proxy-smart.com/apps/consent-app/",
+        "https://beta.proxy-smart.com/apps/consent-app/callback",
         "https://beta.proxy-smart.com/auth/smart-callback",
-        "https://consent.maxhealth.tech/*",
+        "https://consent.maxhealth.tech/",
+        "https://consent.maxhealth.tech/callback",
         "https://proxy-smart.com/auth/smart-callback"
       ],
       "webOrigins": [
@@ -993,12 +1007,16 @@
       "enabled": true,
       "clientAuthenticatorType": "client-dummy",
       "redirectUris": [
-        "http://localhost:5175/*",
-        "http://localhost:8445/apps/dtr/*",
+        "http://localhost:5175/",
+        "http://localhost:5175/callback",
+        "http://localhost:8445/apps/dtr/",
+        "http://localhost:8445/apps/dtr/callback",
         "http://localhost:8445/auth/smart-callback",
-        "https://beta.proxy-smart.com/apps/dtr/*",
+        "https://beta.proxy-smart.com/apps/dtr/",
+        "https://beta.proxy-smart.com/apps/dtr/callback",
         "https://beta.proxy-smart.com/auth/smart-callback",
-        "https://dtr.maxhealth.tech/*",
+        "https://dtr.maxhealth.tech/",
+        "https://dtr.maxhealth.tech/callback",
         "https://proxy-smart.com/auth/smart-callback"
       ],
       "webOrigins": [
@@ -1059,7 +1077,6 @@
       "enabled": true,
       "clientAuthenticatorType": "client-dummy",
       "redirectUris": [
-        "http://localhost:4567/*",
         "http://localhost:4567/custom/smart_stu2_2/redirect",
         "http://localhost:4567/custom/smart_stu2/redirect",
         "http://localhost:8445/auth/smart-callback"

@@ -14,6 +14,14 @@ export const REDIRECT_URIS_UNAVAILABLE: Extract<SmartProxyResult, { type: 'error
   error_description: "The sign-in service cannot check this app's registered addresses right now. Try again in a moment.",
 }
 
+/** The outermost folder above a session's redirect that the client registered: its start page. */
+function registeredFolderAbove(redirect: URL, registered: readonly string[]): string | undefined {
+  const segments = redirect.pathname.split('/').slice(1, -1)
+  return segments
+    .reduce<string[]>((folders, segment) => [...folders, `${folders[folders.length - 1]}${segment}/`], [`${redirect.origin}/`])
+    .find((folder) => isRedirectUriRegistered(folder, registered))
+}
+
 /** Unregistered requested URIs fall back to baseUrl, so /logout is not an open redirect. */
 export function resolvePostLogoutUri(opts: {
   baseUrl: string
@@ -25,7 +33,8 @@ export function resolvePostLogoutUri(opts: {
 
   if (opts.sessionRedirectUri) {
     try {
-      return new URL(opts.sessionRedirectUri).origin
+      const redirect = new URL(opts.sessionRedirectUri)
+      return registeredFolderAbove(redirect, opts.registered ?? []) ?? redirect.origin
     } catch {
       return fallback
     }
@@ -134,7 +143,7 @@ export function resolveClientHomeUrl(opts: {
     const url = redirectOrigin(uri)
     if (!reachable(url) || url.pathname.endsWith(DEFAULT_CALLBACK_PATH)) continue
     if (!isProxyRoot(url.origin, proxyUrls)) return url.origin
-    if (uri.endsWith('/*') && url.pathname !== '/') return url.href
+    if (url.pathname !== '/' && url.pathname.endsWith('/') && !url.search) return url.href
   }
   return undefined
 }

@@ -2,15 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, it, expect } from 'bun:test'
-import { DEFAULT_CALLBACK_PATH } from '@proxy-smart/auth'
 import { readRealmExport, realmExportPaths, realmExportLabel } from './helpers/realm-exports'
 
 const BACKEND_SERVICE_MAX_LIFESPAN = 300
 
-const originOf = (uri: string): string | null => {
-  if (!URL.canParse(uri.replace(/\*$/, ''))) return null
-  return new URL(uri.replace(/\*$/, '')).origin
-}
+const DESKTOP_CLIENTS = new Set(['mcp-client'])
+const LOOPBACK_ANY_PORT = /^http:\/\/(localhost|127\.0\.0\.1):\*$/
 
 for (const path of realmExportPaths()) {
   describe(`SMART client defaults in ${realmExportLabel(path)}`, () => {
@@ -32,15 +29,11 @@ for (const path of realmExportPaths()) {
       expect(tooLong).toEqual([])
     })
 
-    it('limits redirect URIs on the proxy origins to named paths', () => {
-      const proxyOrigins = new Set(clients
-        .flatMap((client) => client.redirectUris ?? [])
-        .filter((uri) => uri.startsWith('https://') && uri.endsWith(DEFAULT_CALLBACK_PATH))
-        .map(originOf))
-      const wholeOrigin = clients.flatMap((client) => (client.redirectUris ?? [])
-        .filter((uri) => uri.endsWith('*') && proxyOrigins.has(originOf(uri)) && new URL(uri.replace(/\*$/, '')).pathname === '/')
+    it('registers fixed redirect URIs, with an open loopback port only for desktop clients', () => {
+      const wildcards = clients.flatMap((client) => (client.redirectUris ?? [])
+        .filter((uri) => uri.includes('*') && !(DESKTOP_CLIENTS.has(client.clientId ?? '') && LOOPBACK_ANY_PORT.test(uri)))
         .map((uri) => `${client.clientId} ${uri}`))
-      expect(wholeOrigin).toEqual([])
+      expect(wildcards).toEqual([])
     })
   })
 }
