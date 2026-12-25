@@ -95,16 +95,15 @@ export async function ensureSystemClients(): Promise<void> {
   })
 }
 
-export async function loadRuntimeConfigEagerly(): Promise<void> {
+/** False when the settings could not be read; without admin credentials there is nothing to read. */
+export async function loadRuntimeConfigEagerly(): Promise<boolean> {
   try {
     const admin = await getAdminClient()
-    if (!admin) return
-
-    await loadRuntimeConfig(admin)
-    logger.keycloak.info('✅ Runtime config loaded from Keycloak realm attributes')
+    return admin ? await loadRuntimeConfig(admin) : true
   } catch (error) {
-    logger.keycloak.warn('Could not eagerly load runtime config — will load on first admin request', {
+    logger.keycloak.warn('Could not load runtime config', {
       error: error instanceof Error ? error.message : String(error),
     })
+    return false
   }
 }
