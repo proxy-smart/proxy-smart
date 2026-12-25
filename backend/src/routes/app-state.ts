@@ -4,7 +4,7 @@
 import { Elysia } from 'elysia'
 import { config } from '../config'
 import { validateToken } from '../lib/auth'
-import { extractBearerToken } from '../lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { logger } from '../lib/logger'
 import { deploymentIdentity } from '../lib/capability-identity'
 import { getRuntimeBrandConfig } from '../lib/runtime-config'
@@ -38,7 +38,7 @@ function unauthorized(diagnostics: string, error?: string): Response {
 }
 
 async function authenticate(service: AppStateService, headers: Record<string, string | undefined>): Promise<AppStateCaller | Response> {
-  const token = extractBearerToken(headers)
+  const token = extractBearer(headers.authorization)
   if (!token) return unauthorized('An access token is required')
   let payload: Record<string, unknown>
   try {

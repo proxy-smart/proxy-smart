@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { validateAdminToken } from '@/lib/auth'
-import { AuthorizationError, extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
+import { AuthorizationError } from '@/lib/admin-utils'
 
 const KEEPALIVE_INTERVAL_MS = 30_000
 
@@ -30,7 +31,7 @@ export async function requireMonitoringReader(
   headers: Record<string, string | undefined>,
   set: MonitoringResponseSet,
 ): Promise<{ error: string } | null> {
-  const token = extractBearerToken(headers)
+  const token = extractBearer(headers.authorization)
   if (!token) {
     set.status = 401
     return { error: 'Unauthorized' }

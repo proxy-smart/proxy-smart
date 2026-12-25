@@ -4,7 +4,7 @@
 import type { Context } from 'elysia'
 import { config } from '@/config'
 import { validateToken } from '@/lib/auth'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { authorizeLaunchMint, type LaunchMintContext, type LaunchMintOutcome } from '@/lib/launch-authorization'
 import { checkEncounterOfPatient, type ResourceRead } from '@/lib/launch-encounter'
 import { fhirResourceUrlFor, type FHIRServerInfo } from '@/lib/fhir-server-store'
@@ -22,7 +22,7 @@ type MintFailure = Extract<LaunchMintOutcome, { ok: false }>
 const invalid = (error_description: string): MintFailure => ({ ok: false, status: 400, error: 'invalid_request', error_description })
 
 export async function authenticateLaunchCaller(authHeader: string | undefined): Promise<LaunchCaller> {
-  const token = extractBearerToken({ authorization: authHeader })
+  const token = extractBearer(authHeader)
   if (!authHeader || !token) {
     return { ok: false, error: 'unauthorized', error_description: 'Bearer token required to issue launch codes' }
   }

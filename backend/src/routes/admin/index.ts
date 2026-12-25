@@ -3,7 +3,7 @@
 
 import { Elysia } from 'elysia'
 import { logger } from '@/lib/logger'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { validateAdminToken } from '@/lib/auth'
 import { adminAuthGuard } from '@/lib/admin-auth-guard'
 import { ErrorResponse, ServerOperationResponse } from '@/schemas'
@@ -51,7 +51,7 @@ export const adminRoutes = new Elysia({ prefix: '/admin' })
   })
   .post('/shutdown', async ({ set, headers }) => {
     try {
-      const token = extractBearerToken(headers)
+      const token = extractBearer(headers.authorization)
       if (!token) { set.status = 401; return { error: 'Unauthorized', details: 'Bearer token required' } }
       await validateAdminToken(token)
       logger.server.info('🛑 Shutdown requested via admin API')
@@ -77,7 +77,7 @@ export const adminRoutes = new Elysia({ prefix: '/admin' })
   })
   .post('/restart', async ({ set, headers }) => {
     try {
-      const token = extractBearerToken(headers)
+      const token = extractBearer(headers.authorization)
       if (!token) { set.status = 401; return { error: 'Unauthorized', details: 'Bearer token required' } }
       await validateAdminToken(token)
       logger.server.info('🔄 Restart requested via admin API')

@@ -4,7 +4,7 @@
 import { Elysia } from 'elysia'
 import { logger } from '@/lib/logger'
 import { config } from '@/config'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { validateAdminToken } from '@/lib/auth'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { createAdminClient } from '@/lib/keycloak-plugin'
@@ -93,7 +93,7 @@ export const keycloakConfigRoutes = new Elysia({ prefix: '/keycloak-config', tag
   // Get current Keycloak configuration status
   .get('/status', async ({ headers, set }) => {
     try {
-      const token = extractBearerToken(headers)
+      const token = extractBearer(headers.authorization)
       if (!token) { set.status = 401; return { error: 'Unauthorized', details: 'Bearer token required' } }
       await validateAdminToken(token)
       return {
@@ -127,7 +127,7 @@ export const keycloakConfigRoutes = new Elysia({ prefix: '/keycloak-config', tag
 
   .get('/session-settings', async ({ headers, set }) => {
     try {
-      const token = extractBearerToken(headers)
+      const token = extractBearer(headers.authorization)
       if (!token) { set.status = 401; return { error: 'Unauthorized', details: 'Bearer token required' } }
       const admin = await createAdminClient(token)
       const realm = await admin.realms.findOne({ realm: admin.realmName })
@@ -147,7 +147,7 @@ export const keycloakConfigRoutes = new Elysia({ prefix: '/keycloak-config', tag
 
   .put('/session-settings', async ({ body, headers, set }) => {
     try {
-      const token = extractBearerToken(headers)
+      const token = extractBearer(headers.authorization)
       if (!token) { set.status = 401; return { error: 'Unauthorized', details: 'Bearer token required' } }
 
       // Only the lifetime fields, never a whole-realm passthrough: a RealmRepresentation has ~200

@@ -3,18 +3,12 @@
 
 import type KeycloakAdminClient from '@keycloak/keycloak-admin-client'
 import type UserRepresentation from '@keycloak/keycloak-admin-client/lib/defs/userRepresentation.js'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { parseFhirPersons } from './fhir-person-associations'
 import { getAttr } from './keycloak-component-config'
 import type { AdminAccess } from './admin-roles'
 
 type KeycloakUser = UserRepresentation
-
-/** The credential of a Bearer Authorization header; the scheme name is case-insensitive (RFC 7235 §2.1). */
-export function extractBearerToken(headers: Record<string, string | undefined>): string | null {
-  const header = headers.authorization ?? headers.Authorization
-  const match = header ? /^Bearer +(.+)$/i.exec(header.trim()) : null
-  return match ? match[1].trim() : null
-}
 
 export const UNAUTHORIZED_RESPONSE = {
   error: 'Authorization header required'
@@ -61,7 +55,7 @@ export interface AdminRequestContext {
 
 /** Bearer token or AuthenticationError, which handleAdminError answers with 401. */
 export function requireBearerToken(headers: Record<string, string | undefined>): string {
-  const token = extractBearerToken(headers)
+  const token = extractBearer(headers.authorization)
   if (!token) throw new AuthenticationError(UNAUTHORIZED_RESPONSE.error)
   return token
 }

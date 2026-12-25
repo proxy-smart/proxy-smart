@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { parseTokenScopes } from '@proxy-smart/auth'
 import type { UpstreamAuth, UpstreamCaller } from '@proxy-smart/extension-api'
 import { ConfigurationError } from './admin-utils'
@@ -36,8 +37,6 @@ interface CallerScope {
   caller: UpstreamCaller
 }
 
-const bearerToken = (authorization: string | null): string => (authorization ?? '').replace(/^Bearer\s+/i, '').trim()
-
 const callers = new AsyncLocalStorage<CallerScope>()
 
 export function upstreamCallerOf(tokenPayload: ClaimSet): UpstreamCaller | undefined {
@@ -49,14 +48,14 @@ export function upstreamCallerOf(tokenPayload: ClaimSet): UpstreamCaller | undef
 }
 
 export function runAsUpstreamCaller<T>(caller: { tokenPayload: ClaimSet; authHeader: string }, fn: () => T): T {
-  const token = bearerToken(caller.authHeader)
+  const token = extractBearer(caller.authHeader)
   const identity = token ? upstreamCallerOf(caller.tokenPayload) : undefined
-  return identity ? callers.run({ token, caller: identity }, fn) : fn()
+  return token && identity ? callers.run({ token, caller: identity }, fn) : fn()
 }
 
 export function upstreamCallerFor(authorization: string | null): UpstreamCaller | undefined {
   const scope = callers.getStore()
-  const token = bearerToken(authorization)
+  const token = extractBearer(authorization)
   return scope && token && token === scope.token ? scope.caller : undefined
 }
 

@@ -10,7 +10,7 @@ import { Elysia } from 'elysia'
 import type { JwtPayload } from 'jsonwebtoken'
 import { config } from '@/config'
 import { validateToken } from '@/lib/auth'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { tokenContextStore, type TokenContext } from '@/lib/token-context-store'
 import { basicAuthHeader, clientBasicAuth } from '@/lib/http-auth'
 import { readKeycloakClaims, readUnverifiedClaims } from '@/lib/jwt-claims'
@@ -90,7 +90,7 @@ async function introspectionCaller(
   form: Record<string, string>,
   set: ResponseControl,
 ): Promise<KeycloakIntrospection | OAuthErrorBody> {
-  const bearer = extractBearerToken({ authorization })
+  const bearer = extractBearer(authorization)
   if (bearer) return asBearerCaller(bearer, form, set)
 
   const basicAuth = clientBasicAuth(authorization)
@@ -215,7 +215,7 @@ export const introspectionRoutes = new Elysia({ tags: ['authentication'] })
   // ── User info ─────────────────────────────────────────────────────────
   .get('/userinfo', async ({ headers, set }) => {
     noStore(set)
-    const token = extractBearerToken(headers)
+    const token = extractBearer(headers.authorization)
     if (!token) {
       set.status = 401
       set.headers['WWW-Authenticate'] = `Bearer resource_metadata="${config.baseUrl}/.well-known/oauth-protected-resource"`

@@ -6,6 +6,7 @@ import * as z from 'zod'
 import { PrefabApp } from '@maxhealth.tech/prefab'
 import { toolForm, labelFromToolName, uiToolMeta } from '@maxhealth.tech/elysia-mcp/prefab'
 import type { ToolMetadata } from '@maxhealth.tech/elysia-mcp'
+import { toolText } from '@maxhealth.tech/mcp-http'
 import { getToolRegistry, isToolRegistryInitialized } from './tool-registry'
 import { isToolExposed } from '../mcp-endpoint-config'
 
@@ -64,28 +65,16 @@ export function registerToolFormTool(server: McpServer, isAdmin: boolean): void 
       const meta = tools.get(tool)
       if (!meta) {
         const available = [...tools.keys()].sort().join(', ')
-        return {
-          content: [{ type: 'text' as const, text: `No form available for "${tool}". Tools with forms: ${available}` }],
-          isError: true,
-        }
+        return toolText(`No form available for "${tool}". Tools with forms: ${available}`, { isError: true })
       }
 
       const form = toolForm(tool, meta, { ...(values && { values }) })
       if (!form) {
-        return {
-          content: [{
-            type: 'text' as const,
-            text: `${tool} takes no arguments a form can ask for — call it directly.`,
-          }],
-          isError: true,
-        }
+        return toolText(`${tool} takes no arguments a form can ask for — call it directly.`, { isError: true })
       }
 
       const app = new PrefabApp({ title: labelFromToolName(tool), view: form })
-      return {
-        content: [{ type: 'text' as const, text: describeForm(tool, meta) }],
-        structuredContent: app.toJSON(),
-      }
+      return { ...toolText(describeForm(tool, meta)), structuredContent: app.toJSON() }
     },
   )
 }
