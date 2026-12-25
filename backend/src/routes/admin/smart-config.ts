@@ -5,7 +5,7 @@ import { Elysia, t } from 'elysia'
 import { smartConfigService } from '@/lib/smart-config'
 import { brandBundleService } from '@/lib/brand-bundle'
 import { validateAdminToken } from '@/lib/auth'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { CommonErrorResponses, SmartConfigRefreshResponse } from '@/schemas'
 import { getAdminClient } from '@/lib/kc-admin-factory'
@@ -17,7 +17,7 @@ import { reconcileClientHomeUrls, reconcileResourceIndicators } from '@/lib/kc-s
 export const smartConfigAdminRoutes = new Elysia({ prefix: '/smart-config', tags: ['admin'] })
   .post('/refresh', async ({ set, headers }) => {
     // Require authentication for cache management
-    const auth = extractBearerToken(headers)
+    const auth = extractBearer(headers.authorization)
     if (!auth) {
       set.status = 401
       return { error: 'Authentication required' }
@@ -52,7 +52,7 @@ export const smartConfigAdminRoutes = new Elysia({ prefix: '/smart-config', tags
     }
   })
   .post('/reconcile-resource-indicators', async ({ set, headers }) => {
-    const auth = extractBearerToken(headers)
+    const auth = extractBearer(headers.authorization)
     if (!auth) {
       set.status = 401
       return { error: 'Authentication required' }
@@ -97,7 +97,7 @@ export const smartConfigAdminRoutes = new Elysia({ prefix: '/smart-config', tags
   })
 
   .post('/reconcile-client-home-urls', async ({ set, headers }) => {
-    const auth = extractBearerToken(headers)
+    const auth = extractBearer(headers.authorization)
     if (!auth) {
       set.status = 401
       return { error: 'Authentication required' }

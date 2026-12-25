@@ -12,7 +12,8 @@
 
 import { Elysia } from 'elysia'
 import { keycloakPlugin } from '@/lib/keycloak-plugin'
-import { emailChanged, emailVerifiedAfter, extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
+import { emailChanged, emailVerifiedAfter } from '@/lib/admin-utils'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { validateAdminToken } from '@/lib/auth'
 import { logger } from '@/lib/logger'
@@ -28,7 +29,7 @@ export const profileAdminRoutes = new Elysia({ prefix: '/profile', tags: ['admin
   .use(keycloakPlugin)
 
   .get('/', async ({ set, headers, getAdmin }) => {
-    const token = extractBearerToken(headers)
+    const token = extractBearer(headers.authorization)
     if (!token) {
       set.status = 401
       return { error: 'Authorization header required' }
@@ -75,7 +76,7 @@ export const profileAdminRoutes = new Elysia({ prefix: '/profile', tags: ['admin
   })
 
   .put('/', async ({ set, headers, body, getAdmin }) => {
-    const token = extractBearerToken(headers)
+    const token = extractBearer(headers.authorization)
     if (!token) {
       set.status = 401
       return { error: 'Authorization header required' }
@@ -134,7 +135,7 @@ export const profileAdminRoutes = new Elysia({ prefix: '/profile', tags: ['admin
   })
 
   .put('/password', async ({ set, headers, body, getAdmin }) => {
-    const token = extractBearerToken(headers)
+    const token = extractBearer(headers.authorization)
     if (!token) {
       set.status = 401
       return { error: 'Authorization header required' }

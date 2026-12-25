@@ -3,7 +3,8 @@
 
 import { Elysia, t, type Context } from 'elysia'
 import { validateAdminToken, validateToken } from '../lib/auth'
-import { AuthenticationError, AuthorizationError, ConfigurationError, extractBearerToken } from '../lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
+import { AuthenticationError, AuthorizationError, ConfigurationError } from '../lib/admin-utils'
 import { config } from '../config'
 import { currentFhirServerStore, getServerInfoByName, publicServerName, type FHIRServerInfo } from '../lib/fhir-server-store'
 import { deploymentIdentity, withPublicIdentity } from '../lib/capability-identity'
@@ -116,7 +117,7 @@ export async function proxyFHIR({ params, request, set }: FhirProxyContext) {
     }
 
     const authHeader = request.headers.get('authorization') || ''
-    const auth = extractBearerToken({ authorization: authHeader })
+    const auth = extractBearer(authHeader)
     let tokenPayload = null
 
     if (request.method !== 'GET' || !request.url.endsWith('/metadata')) {
@@ -262,7 +263,7 @@ export const fhirRoutes = new Elysia({ prefix: `/${config.name}/:server_name/:fh
       const serverUrl = serverInfo.url
 
       if (query.size > 0) {
-        const token = extractBearerToken(requestHeaders)
+        const token = extractBearer(requestHeaders.authorization)
         const payload = token ? await validateToken(token, { enforceAudience: false }).catch(() => null) : null
         if (!payload) {
           set.status = 401
@@ -313,7 +314,7 @@ export const fhirRoutes = new Elysia({ prefix: `/${config.name}/:server_name/:fh
   })
 
   .post('/cache/refresh', async ({ set, headers, params }) => {
-    const auth = extractBearerToken(headers)
+    const auth = extractBearer(headers.authorization)
     if (!auth) {
       set.status = 401
       return { error: 'Authentication required' }

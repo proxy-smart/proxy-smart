@@ -12,7 +12,6 @@ import {
   hashRegistrationAccessToken,
   registrationTokenMatches,
 } from '../src/lib/registration-access-token'
-import { extractBearerToken } from '../src/lib/admin-utils'
 
 describe('generateRegistrationAccessToken', () => {
   it('produces a distinct high-entropy token each time', () => {
@@ -54,20 +53,5 @@ describe('registrationTokenMatches', () => {
     const hash = hashRegistrationAccessToken(token)
     expect(hash).not.toContain(token)
     expect(hash).toMatch(/^[0-9a-f]{64}$/)
-  })
-})
-
-describe('extractBearerToken', () => {
-  it('reads a Bearer credential regardless of header casing', () => {
-    expect(extractBearerToken({ authorization: 'Bearer abc123' })).toBe('abc123')
-    expect(extractBearerToken({ Authorization: 'bearer abc123' })).toBe('abc123')
-    expect(extractBearerToken({ authorization: 'Bearer   abc123  ' })).toBe('abc123')
-  })
-
-  it('ignores a non-Bearer or absent header', () => {
-    expect(extractBearerToken({})).toBeNull()
-    expect(extractBearerToken({ authorization: 'Basic abc123' })).toBeNull()
-    expect(extractBearerToken({ authorization: 'Bearer' })).toBeNull()
-    expect(extractBearerToken({ authorization: '' })).toBeNull()
   })
 })

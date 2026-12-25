@@ -4,7 +4,7 @@
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { McpServer } from '@modelcontextprotocol/server'
-import { createMcpHttpHandler } from '@maxhealth.tech/mcp-http'
+import { createMcpHttpHandler, toolText } from '@maxhealth.tech/mcp-http'
 import { allowedOrigin, isOriginAllowed } from '@/lib/cors-origins'
 
 import { registerRouteTools, registerRouteResources } from '@maxhealth.tech/elysia-mcp'
@@ -69,17 +69,14 @@ function registerTools(server: McpServer, isAdmin: boolean, tokenRef: { current?
         try {
           const result = await searchDocumentation(query, limit ?? 5)
           if (result.total_results === 0) {
-            return { content: [{ type: 'text' as const, text: 'No relevant documentation found.' }] }
+            return toolText('No relevant documentation found.')
           }
           const text = result.documents
             .map((doc) => `## ${doc.title}\n\n${doc.content}\n\n_Source: ${doc.source}_`)
             .join('\n\n---\n\n')
-          return { content: [{ type: 'text' as const, text }] }
+          return toolText(text)
         } catch (err) {
-          return {
-            content: [{ type: 'text' as const, text: `Documentation search failed: ${err instanceof Error ? err.message : String(err)}` }],
-            isError: true,
-          }
+          return toolText(`Documentation search failed: ${err instanceof Error ? err.message : String(err)}`, { isError: true })
         }
       },
     )

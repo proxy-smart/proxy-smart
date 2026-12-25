@@ -4,7 +4,8 @@
 // Baseline admin auth for every admin route; `.guard({ detail: { security } })` is OpenAPI-only and enforces nothing.
 
 import { Elysia, status } from 'elysia'
-import { extractBearerToken, AuthenticationError, AuthorizationError } from './admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
+import { AuthenticationError, AuthorizationError } from './admin-utils'
 import { validateToken, validateAdminToken } from './auth'
 import { logger } from './logger'
 import { DependencyUnavailableError, unavailableResponse, type RetryLaterControl } from './resilience/unavailable'
@@ -46,7 +47,7 @@ async function requireAdmin({ request, headers, set }: GuardContext): Promise<vo
   const pathname = new URL(request.url).pathname
   if (isPublicAdminPath(pathname)) return
 
-  const token = extractBearerToken(headers)
+  const token = extractBearer(headers.authorization)
   if (!token) return refuse(set, 401, 'Bearer token required')
 
   try {

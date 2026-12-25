@@ -17,7 +17,7 @@ import { logger } from '@/lib/logger'
 import { config } from '@/config'
 import { validateToken } from '@/lib/auth'
 import { normalizeFhirUser } from '@/lib/patient-context'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { sendEmail, isEmailConfigured } from '@/lib/email'
 import { resolveConsentAppUrl } from '@/lib/runtime-config'
 import { AccessRequestNotificationResponse } from '@/schemas/consent'
@@ -108,7 +108,7 @@ export const consentNotifyRoutes = new Elysia({ prefix: '/consent', tags: ['cons
     '/notify-access-request',
     async ({ body, set, headers }) => {
       // Validate SMART access token (practitioner must be authenticated)
-      const token = extractBearerToken(headers)
+      const token = extractBearer(headers.authorization)
       if (!token) {
         set.status = 401
         return { error: 'Unauthorized', details: 'Bearer token required' }

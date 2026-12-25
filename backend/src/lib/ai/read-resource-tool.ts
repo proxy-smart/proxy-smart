@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import { executeResourceResult } from '@maxhealth.tech/elysia-mcp'
 import { prefabView, uiToolMeta } from '@maxhealth.tech/elysia-mcp/prefab'
+import { toolText } from '@maxhealth.tech/mcp-http'
 import {
   getResourceRegistry,
   isResourceRegistryInitialized,
@@ -108,10 +109,7 @@ export function registerReadResourceTool(
       const match = matchResource(path, resources)
       if (!match) {
         const available = [...resources.keys()].sort().join(', ')
-        return {
-          content: [{ type: 'text' as const, text: `Unknown path: ${path}. Available: ${available}` }],
-          isError: true,
-        }
+        return toolText(`Unknown path: ${path}. Available: ${available}`, { isError: true })
       }
 
       try {
@@ -128,17 +126,9 @@ export function registerReadResourceTool(
           requireDispatchApp(),
           { textFormat: 'auto', ...(view ? { view } : {}) },
         )
-        return structuredContent !== undefined
-          ? { content: [{ type: 'text' as const, text }], structuredContent }
-          : { content: [{ type: 'text' as const, text }] }
+        return structuredContent !== undefined ? { ...toolText(text), structuredContent } : toolText(text)
       } catch (err) {
-        return {
-          content: [{
-            type: 'text' as const,
-            text: `Error reading ${path}: ${err instanceof Error ? err.message : String(err)}`,
-          }],
-          isError: true,
-        }
+        return toolText(`Error reading ${path}: ${err instanceof Error ? err.message : String(err)}`, { isError: true })
       }
     },
   )
