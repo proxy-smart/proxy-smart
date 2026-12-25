@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it } from 'bun:test'
-import { buildNumber, isStage, parseRemoteTags, releaseVersion, type ReleaseInputs } from './release-version'
+import { buildNumber, parseRemoteTags, releaseVersion, type ReleaseInputs } from './release-version'
+import { isStage } from './version-format'
 
 const SHA = '37b938656a1c2d3e4f5061728394a5b6c7d8e9f0'
 const OTHER = '4c32987ef0000000000000000000000000000000'

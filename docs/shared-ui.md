@@ -7,7 +7,7 @@
 Apps depend on it under its own name, as `packages/patient-picker` and the admin UI do:
 
 ```json
-"@max-health-inc/shared-ui": "^0.91.1"
+"@max-health-inc/shared-ui": "^0.98.0"
 ```
 
 GitHub Packages needs a token even to read, so `bunfig.toml` maps the `@max-health-inc` scope to it and reads `$GH_PACKAGES_TOKEN` (locally `export GH_PACKAGES_TOKEN=$(gh auth token)`).

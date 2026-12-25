@@ -3,7 +3,7 @@
 
 import { Elysia } from 'elysia'
 import { logger } from '@/lib/logger'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { admitRedirectUriOrigins } from '@/lib/cors-origins'
 import { getServiceAccountAdmin } from '@/lib/service-account-admin'
 import { authEndpointRateLimit } from '@/lib/rate-limit'
@@ -64,7 +64,7 @@ async function authenticateRegistration(
     error: { error: 'invalid_token', error_description: 'Invalid registration access token' },
     status: 401,
   }
-  const presented = extractBearerToken(headers)
+  const presented = extractBearer(headers.authorization)
   if (!presented) return unauthorized
 
   let client: ClientRepresentation | undefined

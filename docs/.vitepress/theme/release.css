@@ -1,0 +1,32 @@
+.docs-release {
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--vp-c-text-2);
+  transition: color 0.25s;
+}
+
+.docs-release:hover {
+  color: var(--vp-c-text-1);
+}
+
+@media (min-width: 768px) {
+  .VPNavBar .search {
+    padding-left: 16px;
+  }
+}
+
+@media (min-width: 960px) and (max-width: 1023px) {
+  .VPNavBar .search {
+    padding-left: 0;
+  }
+
+  .VPNavBar .search .DocSearch-Button-Keys {
+    display: none;
+  }
+
+  .VPNavBar .menu .VPNavBarMenuLink {
+    padding: 0 7px;
+  }
+}

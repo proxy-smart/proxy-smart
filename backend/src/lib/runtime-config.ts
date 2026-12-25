@@ -29,6 +29,7 @@ import { brandToAttributes, hasBrandAttributes, parseBrandAttributes, parseBrand
 import { resolveAppOrUrl } from './client-launch-url'
 import { readSmartManifest, servedAppOfCategory } from './app-discovery'
 import { TenantMap } from './cache/tenant-map'
+import { settingsChanges } from './settings-changes'
 
 /** One realm's attribute-backed settings; every tenant reads and writes only its own. */
 interface RealmOverrides {
@@ -81,6 +82,7 @@ export async function writeAttributeGroup(admin: Pick<KcAdminClient, 'realms'>, 
   const realm = await admin.realms.findOne({ realm: realmName })
   const kept = Object.fromEntries(Object.entries(realm?.attributes ?? {}).filter(([key]) => !key.startsWith(prefix)))
   await admin.realms.update({ realm: realmName }, { attributes: { ...kept, ...next } })
+  await settingsChanges.announce()
 }
 
 const overridesOrNull = <T extends object>(changed: Partial<T>): Partial<T> | null => (Object.keys(changed).length > 0 ? changed : null)
@@ -224,20 +226,21 @@ function accessControlToAttributes(settings: Partial<SmartAccessControlConfigTyp
 
 /**
  * Load consent + IAL + access control settings from Keycloak realm attributes into memory.
- * Called at startup and after saves.
+ * Called at startup and when a node saved a change; false when they could not be read, which keeps the current ones.
  */
-export async function loadRuntimeConfig(admin: KcAdminClient): Promise<void> {
+export async function loadRuntimeConfig(admin: KcAdminClient): Promise<boolean> {
   try {
     const realm = await admin.realms.findOne({ realm: configuredRealm() })
-    const attrs = stringEntries(realm?.attributes)
+    if (!realm) throw new Error(`Realm ${configuredRealm()} not found`)
+    const attrs = stringEntries(realm.attributes)
 
     const overrides = realmOverrides()
     overrides.consent = parseConsentFromAttributes(attrs)
     overrides.ial = parseIalFromAttributes(attrs)
     const brand = parseBrandFromAttributes(attrs)
     // loginTheme is a top-level realm property, not an attribute
-    if (brand) brand.loginTheme = realm?.loginTheme || null
-    overrides.brand = brand ?? (realm?.loginTheme ? { loginTheme: realm.loginTheme } : null)
+    if (brand) brand.loginTheme = realm.loginTheme || null
+    overrides.brand = brand ?? (realm.loginTheme ? { loginTheme: realm.loginTheme } : null)
     overrides.accessControl = parseAccessControlFromAttributes(attrs)
     overrides.dicomViewerAppClientId = attrs[DICOM_VIEWER_APP_ATTRIBUTE] || null
     overrides.loaded = true
@@ -255,8 +258,10 @@ export async function loadRuntimeConfig(admin: KcAdminClient): Promise<void> {
       accessControlOverrides: !!overrides.accessControl,
       dicomViewerApp: overrides.dicomViewerAppClientId,
     })
+    return true
   } catch (error) {
-    logger.admin.warn('Failed to load runtime config from Keycloak, using env var defaults', { error })
+    logger.admin.warn('Failed to load runtime config from Keycloak, keeping the current values', { error })
+    return false
   }
 }
 
@@ -487,6 +492,7 @@ export async function saveBrandConfig(admin: KcAdminClient, settings: BrandConfi
   }
 
   await admin.realms.update({ realm: realmName }, realmUpdate)
+  await settingsChanges.announce()
 
   // Re-read from the merged attributes so fields this request left out keep their stored values.
   realmOverrides().brand = { ...parseBrandFromAttributes(attributes), loginTheme: settings.loginTheme }

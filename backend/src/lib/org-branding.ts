@@ -12,6 +12,7 @@ import { getAttr, getListAttr } from './keycloak-component-config'
 import { safeCssColor } from './brand-color'
 import { BRAND_PREFIX, brandToAttributes, parseBrandAttributes } from './brand-attributes'
 import { TenantMap } from './cache/tenant-map'
+import { settingsChanges } from './settings-changes'
 
 const orgBrandCache = new TenantMap<Partial<BrandConfigType>>()
 
@@ -64,6 +65,7 @@ export async function saveOrgBranding(
     { id: orgId },
     { ...org, attributes: merged },
   )
+  await settingsChanges.announce()
 
   if (Object.keys(settings).length > 0) {
     orgBrandCache.set(orgId, settings)

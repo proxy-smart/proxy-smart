@@ -86,7 +86,9 @@ RUN bun run build
 # Docs build stage (VitePress)
 FROM build-deps AS docs-build
 COPY docs/ ./docs/
-RUN bun run docs:build
+COPY scripts/version-format.ts ./scripts/version-format.ts
+ARG BUILD_VERSION=""
+RUN BUILD_VERSION="$BUILD_VERSION" bun run docs:build
 
 # Production stage — single backend serves everything
 FROM base AS backend

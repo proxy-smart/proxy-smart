@@ -1,4 +1,4 @@
-import { safeFetch } from "@max-health-inc/shared-ui"
+import { bundleResources, safeFetch } from "@max-health-inc/shared-ui"
 import { getPickerParams } from "./picker-params"
 import type { Bundle, Encounter, FhirResource, Patient } from "fhir/r4"
 
@@ -37,10 +37,7 @@ export function resourcesOfType<T extends FhirResource["resourceType"]>(
   bundle: ResourceBundle,
   resourceType: T,
 ): Extract<FhirResource, { resourceType: T }>[] {
-  return (bundle.entry ?? []).flatMap((entry) => {
-    const resource = entry.resource
-    return resource && isResourceOfType(resource, resourceType) ? [resource] : []
-  })
+  return bundleResources(bundle).filter((resource) => isResourceOfType(resource, resourceType))
 }
 
 function isResourceOfType<T extends FhirResource["resourceType"]>(

@@ -5,7 +5,7 @@ import { Elysia, t } from 'elysia'
 import { getServerInfoByName, ensureServersInitialized, getAllServers } from '../lib/fhir-server-store'
 import { getServerCapabilities, serializeCapabilities, clearCapabilitiesCache, getCapabilitiesCacheStats } from '../lib/fhir-capabilities'
 import { validateAdminToken } from '../lib/auth'
-import { extractBearerToken } from '../lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { CommonErrorResponses } from '../schemas'
 import { logger } from '../lib/logger'
 
@@ -19,7 +19,7 @@ export const fhirCapabilitiesRoutes = new Elysia({ prefix: '/capabilities', tags
   // List capabilities for all servers
   .get('/', async ({ set, headers }) => {
     try {
-      const auth = extractBearerToken(headers)
+      const auth = extractBearer(headers.authorization)
       if (!auth) {
         set.status = 401
         return { error: 'Authentication required' }
@@ -58,7 +58,7 @@ export const fhirCapabilitiesRoutes = new Elysia({ prefix: '/capabilities', tags
   // Get capabilities for a specific server
   .get('/:server_id', async ({ params, set, headers }) => {
     try {
-      const auth = extractBearerToken(headers)
+      const auth = extractBearer(headers.authorization)
       if (!auth) {
         set.status = 401
         return { error: 'Authentication required' }
@@ -98,7 +98,7 @@ export const fhirCapabilitiesRoutes = new Elysia({ prefix: '/capabilities', tags
   // Get capabilities for a specific resource type on a specific server
   .get('/:server_id/:resource_type', async ({ params, set, headers }) => {
     try {
-      const auth = extractBearerToken(headers)
+      const auth = extractBearer(headers.authorization)
       if (!auth) {
         set.status = 401
         return { error: 'Authentication required' }
@@ -157,7 +157,7 @@ export const fhirCapabilitiesRoutes = new Elysia({ prefix: '/capabilities', tags
   // Refresh capabilities cache
   .post('/refresh', async ({ set, headers, query }) => {
     try {
-      const auth = extractBearerToken(headers)
+      const auth = extractBearer(headers.authorization)
       if (!auth) {
         set.status = 401
         return { error: 'Authentication required' }

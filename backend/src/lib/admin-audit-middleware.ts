@@ -5,7 +5,7 @@
 
 import { Elysia } from 'elysia'
 import { adminAuditLogger, type AdminAuditEvent } from './admin-audit-logger'
-import { extractBearerToken } from './admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { validateToken } from './auth'
 import { readKeycloakClaims } from './jwt-claims'
 import { logger } from './logger'
@@ -67,7 +67,7 @@ export const adminAuditPlugin = new Elysia({ name: 'admin-audit-plugin' })
     try {
       const headers: Record<string, string | undefined> = {}
       request.headers.forEach((value, key) => { headers[key] = value })
-      const token = extractBearerToken(headers)
+      const token = extractBearer(headers.authorization)
       if (token) {
         const claims = readKeycloakClaims(await validateToken(token))
         actor = { sub: claims.sub ?? 'unknown' }

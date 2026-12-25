@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
-import { defineConfig } from 'vitepress'
+import { defineConfigWithTheme } from 'vitepress'
+import { docsRelease, REPOSITORY, type DocsTheme } from './release'
 
-export default defineConfig({
+export default defineConfigWithTheme<DocsTheme>({
   title: 'Proxy Smart',
   description: 'Healthcare interoperability proxy — SMART App Launch 2.2.0, OAuth 2.0 & MCP',
   base: process.env.VITEPRESS_BASE || '/docs/',
@@ -16,9 +17,9 @@ export default defineConfig({
 
   themeConfig: {
     logo: '/logo.svg',
+    release: docsRelease(process.env.BUILD_VERSION ?? ''),
 
     nav: [
-      { text: 'Home', link: '/' },
       { text: 'Core', link: '/fhir-proxy' },
       { text: 'Administration', link: '/admin/' },
       { text: 'AI & MCP', link: '/MCP_HTTP_SERVER' },
@@ -109,7 +110,7 @@ export default defineConfig({
     ],
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/proxy-smart/proxy-smart' },
+      { icon: 'github', link: REPOSITORY },
     ],
 
     search: {

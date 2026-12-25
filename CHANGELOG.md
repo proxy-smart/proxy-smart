@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **admin**: consent, identity assurance, access control, branding and DICOM viewer settings saved in the admin UI reach every running backend within seconds; before, the other backends kept the earlier values until they restarted
 - **fhir**: a read under a `patient/` grant returns records of the in-context patient and of nobody else in every part of its answer, included resources and later pages too; `Task`, `Device`, `GuidanceResponse` and `Contract` searches are narrowed by `patient`. Such a search ignores `_elements` and `_summary` when it includes other types, and inside a transaction it is refused; send it in a batch ([Answers](docs/fhir-proxy.md#answers))
 - **consent**: a record its patient closed is recognised when a resource refers to the patient by an absolute URL
 - **fhir**: a transaction is sent upstream without its URL query, `_format` and `_pretty` aside
@@ -66,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 📚 Documentation
 
+- **docs**: every page shows the version it was built for next to the logo, linked to the release notes
 - **docs**: the pages are checked against the code: the admin areas are described as the platform provides them under `docs/admin/` (the admin UI's user guide ships with the admin UI), enforcement defaults follow the access posture, pages link the environment variable reference instead of repeating it, and removed routes, settings and history are gone
 
 ## [0.9.22-beta.202612212117.4c32987ef] - 2026-12-21

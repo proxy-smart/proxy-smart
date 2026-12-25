@@ -3,7 +3,7 @@
 
 import type { Context } from 'elysia'
 import { config } from '@/config'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { logger } from '@/lib/logger'
 import { upstreamAuthHeader } from '@/lib/http-auth'
 import { getServiceAccountToken } from '@/lib/service-account'
@@ -120,7 +120,7 @@ export async function authorizeShlBearer(
   set: Context['set'],
   { writes }: { writes: boolean },
 ): Promise<{ shlId: string; session: ShlSession } | { error: string }> {
-  const bearerToken = extractBearerToken(headers)
+  const bearerToken = extractBearer(headers.authorization)
   if (!bearerToken) {
     set.status = 401
     return { error: 'Bearer token required' }

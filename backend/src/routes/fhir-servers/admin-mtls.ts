@@ -13,7 +13,7 @@ import { Elysia, t } from 'elysia'
 import { logger } from '@/lib/logger'
 import { handleAdminError } from '@/lib/admin-error-handler'
 import { validateAdminToken } from '@/lib/auth'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { mtlsStore } from '@/lib/mtls-store'
 import { parseCertificate } from '@/lib/mtls'
 import { presentedIdentity } from '@/lib/upstream-fetch'
@@ -32,7 +32,7 @@ export const fhirServersMtlsRoutes = new Elysia({ tags: ['fhir-servers'] })
   .get('/:server_id/mtls', async ({ params, set, headers }) => {
     try {
       // Require authentication
-      const auth = extractBearerToken(headers)
+      const auth = extractBearer(headers.authorization)
       if (!auth) {
         set.status = 401
         return { error: 'Authentication required' }
@@ -87,7 +87,7 @@ export const fhirServersMtlsRoutes = new Elysia({ tags: ['fhir-servers'] })
   .put('/:server_id/mtls', async ({ params, body, set, headers }) => {
     try {
       // Require authentication
-      const auth = extractBearerToken(headers)
+      const auth = extractBearer(headers.authorization)
       if (!auth) {
         set.status = 401
         return { error: 'Authentication required' }
@@ -142,7 +142,7 @@ export const fhirServersMtlsRoutes = new Elysia({ tags: ['fhir-servers'] })
   .post('/:server_id/mtls/certificates', async ({ params, body, set, headers }) => {
     try {
       // Require authentication
-      const auth = extractBearerToken(headers)
+      const auth = extractBearer(headers.authorization)
       if (!auth) {
         set.status = 401
         return { error: 'Authentication required' }

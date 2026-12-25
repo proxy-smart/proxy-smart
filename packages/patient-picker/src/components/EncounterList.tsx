@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { useCallback, useEffect, useState } from "react"
-import { Badge, Button, EmptyState, PageLoader, formatDateTime } from "@max-health-inc/shared-ui"
+import { Badge, Button, EmptyState, PageLoader, conceptName, formatDateTime } from "@max-health-inc/shared-ui"
 import { CalendarClock, CalendarX, Building2, Hash, RotateCw, Stethoscope } from "lucide-react"
 import { listEncounters, type Encounter } from "@/lib/api-client"
 import { SelectableRow, SelectableRowList, Fact } from "@/components/SelectableRow"
@@ -85,10 +85,8 @@ export function EncounterList({ selected, onSelect, onLoad }: {
 }
 
 function encounterTitle(encounter: Encounter): string {
-  const type = encounter.type?.[0]
-  return type?.text
-    ?? type?.coding?.find((coding) => coding.display)?.display
-    ?? encounter.serviceType?.text
+  return conceptName(encounter.type?.[0])
+    ?? conceptName(encounter.serviceType)
     ?? encounter.class?.display
     ?? encounter.class?.code
     ?? "Encounter"

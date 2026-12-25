@@ -15,7 +15,7 @@ mock.module('../src/lib/auth', () => ({
 
 import { adminAuditPlugin } from '../src/lib/admin-audit-middleware'
 import { adminAuditLogger } from '../src/lib/admin-audit-logger'
-import { extractBearerToken } from '../src/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { extractRouteTools, createToolExecutor } from '../src/lib/ai/tool-registry'
 import { requireRecord } from '../src/lib/type-guards'
 import { executeTool } from '@maxhealth.tech/elysia-mcp'
@@ -29,7 +29,7 @@ function createAuditedAdminApp() {
     .post(
       '/widgets',
       ({ headers, body, set }) => {
-        const token = extractBearerToken(headers)
+        const token = extractBearer(headers.authorization)
         if (!token) {
           set.status = 401
           return { error: 'Authorization header required' }

@@ -3,7 +3,7 @@
 
 import type { Context } from 'elysia'
 import { validateToken } from '@/lib/auth'
-import { extractBearerToken } from '@/lib/admin-utils'
+import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { normalizeFhirUser } from '@/lib/patient-context'
 import { bareId, resolveCallerIdentity } from '@/lib/caller-identity'
 import { logger } from '@/lib/logger'
@@ -25,7 +25,7 @@ export async function authenticateCaller(
   headers: Record<string, string | undefined>,
   set: Context['set'],
 ): Promise<{ token: string; payload: TokenPayload } | ErrorResponseType> {
-  const token = extractBearerToken(headers)
+  const token = extractBearer(headers.authorization)
   if (!token) {
     set.status = 401
     return { error: 'Authorization header required' }

@@ -105,21 +105,17 @@ jobs:
 
       - name: Install VitePress
         run: |
-          # docs/.vitepress/config.ts imports vitepress and nothing else, so the
-          # whole manifest is dropped rather than installed.
-          #
-          # workspaces went first, because main may not have every workspace dir.
-          # dependencies and devDependencies follow because resolving them pulls
-          # @max-health-inc/config from GitHub Packages, and this job has no
-          # registry token — bun then hangs on the unauthenticated request rather
-          # than failing, which stalled the deploy for minutes before timing out.
+          # The docs need only vitepress. Resolving the full manifest hangs here:
+          # this job has no token for GitHub Packages.
           node -e "const p=JSON.parse(require('fs').readFileSync('package.json','utf8')); delete p.workspaces; delete p.dependencies; delete p.devDependencies; require('fs').writeFileSync('package.json', JSON.stringify(p,null,2))"
           bun add -d vitepress
 
       - name: Build docs
         env:
           VITEPRESS_BASE: /proxy-smart/
-        run: bunx vitepress build docs
+        run: |
+          TAG=$(git describe --tags --exact-match --match 'v*-RELEASE.*' 2>/dev/null || true)
+          BUILD_VERSION="${TAG#v}" bunx vitepress build docs
 
       # Fold the compliance reports into the site from the compliance workflow's
       # artifacts. Each stage lands at /compliance/<stage>/, so summary.json is
