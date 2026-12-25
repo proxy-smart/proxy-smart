@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **admin**: consent, identity assurance, access control, branding and DICOM viewer settings saved in the admin UI reach every running backend within seconds; before, the other backends kept the earlier values until they restarted
 - **fhir**: a read under a `patient/` grant returns records of the in-context patient and of nobody else in every part of its answer, included resources and later pages too; `Task`, `Device`, `GuidanceResponse` and `Contract` searches are narrowed by `patient`. Such a search ignores `_elements` and `_summary` when it includes other types, and inside a transaction it is refused; send it in a batch ([Answers](docs/fhir-proxy.md#answers))
 - **consent**: a record its patient closed is recognised when a resource refers to the patient by an absolute URL
 - **fhir**: a transaction is sent upstream without its URL query, `_format` and `_pretty` aside

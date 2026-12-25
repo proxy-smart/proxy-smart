@@ -39,7 +39,7 @@ import { retryAsync } from '../lib/resilience/retry'
 
 export { isKeycloakAccessible, checkKeycloakConnection } from './keycloak-connection'
 export { initializeFhirServers, displayServerEndpoints } from './fhir-servers'
-export { ensurePostLogoutRedirectUris, ensureSystemClients } from './clients'
+export { ensurePostLogoutRedirectUris, ensureSystemClients, loadRuntimeConfigEagerly } from './clients'
 export { ensureProxySigningIdp } from './federated-jwt'
 
 async function initializeKeycloak(): Promise<void> {

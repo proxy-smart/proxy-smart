@@ -5,12 +5,13 @@
 import './lib/paths'
 import { config, DEV_FIXTURE_ADMIN_CLIENT_SECRET } from './config'
 import { logger } from './lib/logger'
-import { initializeServer, displayServerEndpoints } from './init'
+import { initializeServer, displayServerEndpoints, loadRuntimeConfigEagerly } from './init'
 import { prepareStartup } from './init/startup'
 import { startMonitoringJournals } from './lib/monitoring-journals'
 import { createApp } from './app-factory'
 import { startShareConsentReconciler } from './lib/consent/shl-consent'
 import { startDcrClientReaper } from './lib/dcr-client-reaper'
+import { settingsChanges } from './lib/settings-changes'
 import { getServiceAccountAdmin } from './lib/service-account-admin'
 import { ensureApplicationDatabase } from './lib/pg-pool'
 import { existsSync, readFileSync } from 'fs'
@@ -68,6 +69,7 @@ prepareStartup({ ensureDatabase: ensureApplicationDatabase, loadExtensions: () =
     // Retire dynamically-registered clients past the lifetime they were registered with.
     // Daily, in-process rather than a CI cron so it also runs on customer deployments.
     startDcrClientReaper(getServiceAccountAdmin);
+    settingsChanges.follow(loadRuntimeConfigEagerly);
 
     try {
       // In containerized environments (Docker), listen on all interfaces
