@@ -112,19 +112,20 @@ The scope helpers are pure functions over a `Set<string>` and carry most of the 
 
 `isRedirectUriRegistered(candidate, registered)` decides whether a client's `redirect_uri` is allowed. RFC 6749 §10.6 requires this check, and here it is load-bearing rather than defensive: because the proxy rewrites the URI the IdP sees, the IdP cannot make this decision, so failing to make it would let anyone holding a `client_id` have the authorization code delivered anywhere.
 
-Matching replicates Keycloak's, because the proxy has to reach the same verdict Keycloak would or legitimate clients break. That means exact string match, or a **single trailing** `*` matching any suffix after the literal prefix. Only a trailing wildcard counts, never a mid-string glob, so `https://app.example.com/*` cannot match `https://app.example.com.evil/cb`, and a registration without a wildcard stays strictly exact. A wildcard match must also keep the registered origin after URL parsing, carry no userinfo, and stay under the registered path once dot segments are resolved; a port wildcard (`http://localhost:*`) counts for loopback hosts only. SMART expects fixed, fully specified redirect URIs, so wildcards are for the deployment's own seeded clients.
+Matching replicates Keycloak's, because the proxy has to reach the same verdict Keycloak would or legitimate clients break. That means exact string match, or a **single trailing** `*` matching any suffix after the literal prefix. Only a trailing wildcard counts, never a mid-string glob, so `https://app.example.com/*` cannot match `https://app.example.com.evil/cb`, and a registration without a wildcard stays strictly exact. A wildcard match must also keep the registered origin after URL parsing, carry no userinfo, and stay under the registered path once dot segments are resolved; a port wildcard (`http://localhost:*`) counts for loopback hosts only. SMART expects fixed, fully specified redirect URIs, so a wildcard is for a native app that listens on a port the system picks.
 
 `GetRegisteredRedirectUris` is the async source of a client's registered URIs. An empty list rejects every candidate, so an unknown client fails closed.
 
 `resolvePostLogoutUri({ baseUrl, sessionRedirectUri, requested, registered })` decides where the
-browser goes after logout. A session's `clientRedirectUri` was validated at authorize so its origin
-is trusted; anything the caller supplies is not, and an unregistered value falls back to `baseUrl`
+browser goes after logout. A session's `clientRedirectUri` was validated at authorize, so the browser
+returns to the outermost registered folder above it, else to its origin; anything the caller supplies is not trusted, and an unregistered value falls back to `baseUrl`
 rather than being honoured. That fallback is what stops `/logout` being an open redirect.
 
 `resolveClientHomeUrl({ clientUri, redirectUris, proxyBaseUrl })` finds the app's own home page for
 a link back. RFC 7591 `client_uri` wins; failing that a redirect URI's origin IS the app, since the
 browser is already going there. A wildcard pattern is not a destination and the proxy's own
-callback is not the client, so neither qualifies — and when nothing does the answer is `undefined`,
+callback is not the client, so neither qualifies. An app served under a path of the proxy is found by
+the start page it registers, an address ending in `/`. And when nothing does the answer is `undefined`,
 which renders no link rather than a wrong one.
 
 ## Client ID Metadata Documents
