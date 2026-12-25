@@ -118,7 +118,7 @@ The URL never outranks the token. Judging the URL's patient would check a token 
 
 A token that is not confined to one patient (it carries `user/`, `system/` or `agent/` scopes) is also checked against the records it receives. Every record in a read's answer belongs to a patient, and the proxy evaluates that patient's consent for the requester: a Bundle keeps only the entries of patients who consented, and a single record of a patient who did not is refused with `403 consent_denied`. The patient's own records, exempt clients and exempt resource types are left alone, and `audit-only` only logs what would be taken out. A transaction cannot be screened this way, so its reads are refused for such a token; send them in a batch.
 
-Writes by such a token are held to the same rule. A create, update, patch or delete lands in the chart of every patient its body names and of the patient the record it replaces held, read from the server before the write; each of them must have consented to the requester, or the write is refused with `403 consent_denied` before it reaches the server. That covers writing or editing a `Consent`, so a requester cannot grant themselves access. When the stored record cannot be read, the write is refused with `502`.
+Writes by such a token are held to the same rule. A create, update, patch or delete lands in the chart of every patient its body names and of the patient the record it replaces held, read from the server before the write; each of them must have consented to the requester, or the write is refused with `403 consent_denied` before it reaches the server. That covers writing or editing a `Consent`, so a requester cannot grant themselves access. When the stored record cannot be read, the write is refused with `502`. The one exception is a service that [registers new patients](#registering-new-patients).
 
 Because the answer is what gets checked, a read for such a token must return records that still name their patient, as FHIR JSON. While consent is enforced on a patient-compartment type:
 
@@ -129,11 +129,24 @@ Because the answer is what gets checked, a read for such a token must return rec
 
 `audit-only` logs each of these and changes nothing.
 
+#### Registering new patients
+
+A backend service that signs patients up writes the first Consent itself, so no consent can allow that write yet. An administrator turns on `registersPatients` for that [app](admin/smart-apps.md#client-configuration). Creating the `Person` and the `Patient` needs no consent, since neither names an existing patient. The setting then allows two more writes, and only while the patient has no Consent on the server in any status:
+
+- link the patient to their `Person` (`POST Person`, `PUT Person/{id}`)
+- record a Consent (`POST Consent`)
+
+It holds only when the service acts as itself, with its own service account; a user signed in through the same app gets nothing from it. Any Consent ends it, a withdrawn one included, so a service cannot reopen a record its patient closed. Each such write is in the patient's access log. When the patient's Consents cannot be read, the write is refused with `502`.
+
+From the first Consent on, that Consent decides what the service may do. To let it keep working, for example to add a `Coverage`, name the organization it belongs to as a recipient, and make the service account a member of the matching Keycloak Organization (see [Which consents apply](#which-consents-apply)).
+
+A service with this setting can link and record a consent for every patient who has none, so on a server that already holds such patients, give it only to a service you trust with their records. Prefer it to `CONSENT_EXEMPT_CLIENTS`, which lifts consent for every read and write of the client.
+
 #### Which consents apply
 
 Consents are read as FHIR R4. `provision.actor` is the **grantee** -- the recipient the consent names. An actor matches when its reference is exactly the requesting `fhirUser` on this server (for example `Practitioner/dr-123`, which is what the consent app writes when a patient approves an access request), or the Practitioner a `Person` fhirUser links to, when it is a `Device` or `Organization` reference whose id is the OAuth client id, or when its identifier value is the client id (for grants written against an app rather than a person).
 
-An `Organization` actor on this server also names its practitioners. Membership comes from Keycloak: a user belongs to the Organization when they are a member of a Keycloak Organization whose `fhir_organization_id` attribute holds that Organization's id. It counts only when the requester's `fhirUser` is, or links through its `Person` to, a `Practitioner` or `PractitionerRole`; a patient who is also a member gains nothing, so one Keycloak Organization can hold both. This is how the custodian named in a patient's onboarding consent covers the clinicians of that organization, for as long as the consent stands. Memberships are cached for a minute, and admin changes to members or organizations take effect at once.
+An `Organization` actor on this server also names its practitioners. Membership comes from Keycloak: a user belongs to the Organization when they are a member of a Keycloak Organization whose `fhir_organization_id` attribute holds that Organization's id. It counts only when the requester's `fhirUser` is, or links through its `Person` to, a `Practitioner` or `PractitionerRole`; a patient who is also a member gains nothing, so one Keycloak Organization can hold both. A backend service counts as well: when its own service account is a member, the Organization names the service while it acts as itself. This is how the custodian named in a patient's onboarding consent covers the clinicians of that organization, for as long as the consent stands. Memberships are cached for a minute, and admin changes to members or organizations take effect at once.
 
 A rule applies when its `period`, `class` (resource type), `action` and `actor` all match the request:
 

@@ -21,20 +21,26 @@ concurrency:
 jobs:
   develop-to-test:
     if: github.ref == 'refs/heads/develop'
-    uses: max-network/.github/.github/workflows/auto-pr.yml@bb09021d7594d234950a37b15ab02ab33e226c17
+    uses: max-network/.github/.github/workflows/auto-pr.yml@29c2ad631b880dd1b524dceb8ec36218efa931e9
     with:
       head-branch: develop
       base-branch: test
       title: "🧪 Promote develop → test"
       note: "Alpha Release merges this once the head commit has its alpha release. Merging releases beta and deploys it."
       refresh-body: true
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
 
   test-to-main:
     if: github.ref == 'refs/heads/test'
-    uses: max-network/.github/.github/workflows/auto-pr.yml@bb09021d7594d234950a37b15ab02ab33e226c17
+    uses: max-network/.github/.github/workflows/auto-pr.yml@29c2ad631b880dd1b524dceb8ec36218efa931e9
     with:
       head-branch: test
       base-branch: main
       title: "🚀 Promote test → main"
       note: "Merging releases production: tag, packages, images and the infrastructure version pull request."
       refresh-body: true
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

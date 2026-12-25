@@ -64,7 +64,7 @@ async function loadServiceAccount(clientId: string): Promise<{ userId: string | 
 }
 
 /** Whether this login is the client's own service account, a backend service signing in as itself. */
-async function isOwnServiceAccount(clientId: string, userId: string): Promise<boolean> {
+export async function isOwnServiceAccount(clientId: string, userId: string): Promise<boolean> {
   const account = await serviceAccounts.getOrLoad(clientId, () => loadServiceAccount(clientId))
   return account.userId === userId
 }

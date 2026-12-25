@@ -22,6 +22,7 @@ describe('create and update write the same attributes', () => {
     policyUri: 'https://app.example.com/privacy',
     allowedFhirUserTypes: ['Practitioner'],
     requiredRoles: ['clinician'],
+    registersPatients: true,
   }
 
   it.each(Object.entries(fields))('%s', (field, value) => {

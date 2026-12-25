@@ -41,6 +41,7 @@ export interface UserRestrictions {
 }
 
 export const REQUIRED_ACR_ATTRIBUTE = 'required_acr'
+export const REGISTERS_PATIENTS_ATTRIBUTE = 'registers_patients'
 
 /** SMART scopes that are valid but don't match the resource-level regex */
 export const SMART_LAUNCH_SCOPES = [
@@ -65,6 +66,11 @@ export function parsePatientFacing(
 ): boolean | undefined {
   const raw = getAttr(attrs, 'patient_facing')
   return raw === 'true' ? true : raw === 'false' ? false : undefined
+}
+
+/** Whether the app may record a new patient's first consent; only an explicit 'true' says so. */
+export function parseRegistersPatients(attrs: Record<string, string | string[]> | undefined): boolean {
+  return getAttr(attrs, REGISTERS_PATIENTS_ATTRIBUTE) === 'true'
 }
 
 export function parseServerAccess(attrs: Record<string, string | string[]> | undefined): ServerAccess {
@@ -148,6 +154,7 @@ export async function enrichClient(
     ...parseUserRestrictions(fullClient.attributes),
 
     patientFacing: parsePatientFacing(fullClient.attributes),
+    registersPatients: parseRegistersPatients(fullClient.attributes),
 
     consentRequired: fullClient.consentRequired ?? false,
     fullScopeAllowed: fullClient.fullScopeAllowed ?? true,
