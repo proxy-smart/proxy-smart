@@ -4,11 +4,10 @@
 import { isDeepStrictEqual } from 'util'
 import type { Reference } from 'fhir/r4'
 import { parseTokenScopes } from '@proxy-smart/auth'
-import { parseFhirReference } from '@proxy-smart/guards'
 import { addedByRequester } from './consent/added-by-requester'
 import { getConsentConfig, logAuditEntry, tokenIdentity } from './consent/consent-service'
 import { parseFhirPath } from './fhir-capabilities'
-import { actorOf, ADDED_BY_POLICY, authorshipAgent, chartPatientOf, signedAdder, type FhirResource, type LinkedIdentity } from './fhir-authorship'
+import { actorOf, ADDED_BY_POLICY, authorshipAgent, chartPatientOf, signedCreation, type FhirResource, type LinkedIdentity } from './fhir-authorship'
 import { linkedIdentityFor } from './authorship-identity'
 import { operationOutcome } from './fhir-operation-outcome'
 import { nextPageUrl } from './fhir-bundle'
@@ -148,12 +147,6 @@ async function provenanceAddedBy(ctx: AuthoredLookupContext, agent: string): Pro
   return { provenance, truncated: url !== null }
 }
 
-function creationOfProvenance(provenance: FhirResource): string | undefined {
-  const targets: unknown[] = Array.isArray(provenance.target) ? provenance.target : []
-  const creation = targets.find((t) => isRecord(t) && typeof t.reference === 'string' && parseFhirReference(t.reference)?.version !== undefined)
-  return isRecord(creation) && typeof creation.reference === 'string' ? creation.reference : undefined
-}
-
 async function readCreations(ctx: AuthoredLookupContext, creations: string[]): Promise<(FhirResource | null)[]> {
   if (creations.length === 0) return []
   const batch = { resourceType: 'Bundle', type: 'batch', entry: creations.map((url) => ({ request: { method: 'GET', url } })) }
@@ -180,8 +173,8 @@ export async function signedCreations(ctx: AuthoredLookupContext, actor: string,
   const { provenance, truncated } = await provenanceAddedBy(ctx, agent)
   const signed: SignedCreation[] = []
   for (const p of provenance) {
-    const creation = creationOfProvenance(p)
-    if (creation && await signedAdder(p, creation) === actor) signed.push({ provenance: p, creation })
+    const claim = await signedCreation(p)
+    if (claim?.adder === actor) signed.push({ provenance: p, creation: claim.creation })
   }
   return { signed, truncated }
 }

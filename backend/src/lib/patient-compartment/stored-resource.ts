@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { upstreamFhirQuery } from '../fhir-upstream-query'
+import { compartmentPatients } from './definition'
 import { isRecord } from '../type-guards'
 import type { AccessControlContext } from '../smart-access-control'
 
@@ -26,4 +27,11 @@ export async function lookupStored(ctx: AccessControlContext, resourceType: stri
   const url = `${ctx.serverUrl}/${resourceType}?_id=${encodeURIComponent(id)}${params}&_format=json`
   const bundle = await upstreamFhirQuery(ctx, url, description)
   return bundle === null ? { status: 'unverifiable' } : storedIn(bundle, resourceType, id)
+}
+
+/** The patients whose compartment the stored record is in; null when it could not be read. */
+export async function storedPatients(ctx: AccessControlContext, resourceType: string, id: string, description: string): Promise<string[] | null> {
+  const stored = await lookupStored(ctx, resourceType, id, description)
+  if (stored.status === 'unverifiable') return null
+  return stored.status === 'found' ? compartmentPatients(stored.resource, ctx.serverUrl) : []
 }

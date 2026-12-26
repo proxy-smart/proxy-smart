@@ -8,7 +8,7 @@ import { upstreamFhirQuery, type UpstreamQueryContext } from '../fhir-upstream-q
 import { logger } from '../logger'
 import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
 import { compartmentPatients } from '../patient-compartment/definition'
-import { lookupStored } from '../patient-compartment/stored-resource'
+import { storedPatients } from '../patient-compartment/stored-resource'
 import { refusesPatients, screenAnswer, type ScreenedAnswer } from './screen-answer'
 import { getRuntimeConsentConfig } from '../runtime-config'
 import type { AccessControlContext } from '../smart-access-control'
@@ -120,9 +120,9 @@ export async function writtenPatients(ctx: AccessControlContext, body: string | 
   if (resource) for (const id of compartmentPatients(resource, ctx.serverUrl)) patients.add(id)
   const { resourceType, resourceId } = parseFhirPath(ctx.resourcePath, ctx.method)
   if (resourceType && resourceId && ctx.method !== 'POST') {
-    const stored = await lookupStored(ctx, resourceType, resourceId, 'record custody lookup')
-    if (stored.status === 'unverifiable') return null
-    if (stored.status === 'found') for (const id of compartmentPatients(stored.resource, ctx.serverUrl)) patients.add(id)
+    const stored = await storedPatients(ctx, resourceType, resourceId, 'record custody lookup')
+    if (!stored) return null
+    for (const id of stored) patients.add(id)
   }
   return [...patients]
 }

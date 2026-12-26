@@ -9,9 +9,10 @@ import { checkConsentWithIal, getConsentConfig } from './consent'
 import { consentRefuses } from './consent/consent-service'
 import { consentOperation } from './consent/provision-rules'
 import { searchParamNames } from './fhir-request-type'
-import { enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
+import { enforceOperationConsent, enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
 import { forgetConsentWrite } from './consent/consent-invalidation'
 import { enforceRecordCustody, screenClosedRecords, writtenPatients, type CustodyContext } from './consent/record-custody'
+import { storedPatients } from './patient-compartment/stored-resource'
 import { enforceScopeAccess, enforceRoleBasedFiltering, type AccessControlContext } from './smart-access-control'
 import { enforceScopeConstraints } from './smart-scope-constraints'
 import { confineAnswer, type AnswerConfinement } from './patient-compartment/answer-confinement'
@@ -200,8 +201,11 @@ async function authorizeRecordAccess(target: FhirTarget, caller: FhirCaller, req
     const consent = await checkConsent(target, caller, req)
     if ('allowed' in consent) return consent
     perRecord = consent.perRecord
-    const writeConsent = await enforceWriteConsent(consentScreenContext(target, caller, req.resourcePath, req.method), () => writtenPatients(acCtx, req.body))
+    const screenContext = consentScreenContext(target, caller, req.resourcePath, req.method)
+    const writeConsent = await enforceWriteConsent(screenContext, () => writtenPatients(acCtx, req.body))
     if (!writeConsent.allowed) return denied(writeConsent.status, { error: writeConsent.error, message: writeConsent.message })
+    const operationConsent = await enforceOperationConsent(screenContext, (type, id) => storedPatients(acCtx, type, id, 'operation consent lookup'))
+    if (!operationConsent.allowed) return denied(operationConsent.status, { error: operationConsent.error, message: operationConsent.message })
     const custody = await enforceRecordCustody(acCtx, req.body)
     if (!custody.allowed) return denied(custody.status, { error: custody.error, message: custody.message })
     screenReads = custody.screenReads

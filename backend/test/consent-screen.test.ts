@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { fakeFetch } from './helpers/fake-fetch'
-import { enforceWriteConsent, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from '../src/lib/consent/consent-screen'
+import { enforceOperationConsent, enforceWriteConsent, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from '../src/lib/consent/consent-screen'
 import { consentCache } from '../src/lib/consent/consent-cache'
 import { executeFhirRequest, type FhirTarget } from '../src/lib/fhir-request-pipeline'
 import { actor, resourceClass } from './helpers/consent-pcf-fixtures'
@@ -99,6 +99,28 @@ describe('screenUnconsentedRecords', () => {
     expect(await enforceWriteConsent(write('PUT', 'Observation/o1'), async () => null)).toMatchObject({ allowed: false, status: 502 })
     expect(await enforceWriteConsent(write('GET', 'Observation'), async () => ['other'])).toEqual({ allowed: true })
     expect(await enforceWriteConsent(ctx({ method: 'POST', resourcePath: 'Observation', tokenPayload: { sub: 'p', azp: 'viewer', scope: 'openid patient/*.cruds' } }), async () => ['other'])).toEqual({ allowed: true })
+  })
+
+  it('decides an operation on one record by the consents of its patients, and refuses unscreenable ones across records', async () => {
+    const operation = (method: string, resourcePath: string, scope = 'openid user/*.cruds') => ctx({ method, resourcePath, tokenPayload: { sub: 'dr-1', azp: 'viewer', scope, fhirUser: 'Practitioner/dr-1' } })
+    const looked: string[] = []
+    const patientsOf = (patients: string[] | null) => async (type: string, id: string) => {
+      looked.push(`${type}/${id}`)
+      return patients
+    }
+    for (const [method, path] of [['GET', 'Observation/o1/$diff'], ['GET', 'Observation/o1/$meta'], ['POST', 'Observation/o1/$meta-add'], ['GET', 'Patient/other/$everything']]) {
+      expect(await enforceOperationConsent(operation(method, path), patientsOf(['other']))).toMatchObject({ allowed: false, status: 403, error: 'consent_denied' })
+      expect(await enforceOperationConsent(operation(method, path), patientsOf(['consented']))).toEqual({ allowed: true })
+    }
+    expect(looked).toContain('Observation/o1')
+    expect(await enforceOperationConsent(operation('GET', 'Observation/o1/$diff'), patientsOf(null))).toMatchObject({ allowed: false, status: 502 })
+    for (const path of ['$diff', '$meta', 'Observation/$meta']) {
+      expect(await enforceOperationConsent(operation('GET', path), patientsOf([]))).toMatchObject({ allowed: false, status: 403, error: 'consent_denied' })
+    }
+    for (const path of ['Observation/$lastn', 'Observation/o1', 'Observation', 'ValueSet/$expand', 'Practitioner/p1/$meta']) {
+      expect(await enforceOperationConsent(operation('GET', path), patientsOf(['other']))).toEqual({ allowed: true })
+    }
+    expect(await enforceOperationConsent(operation('GET', 'Observation/o1/$diff', 'openid patient/*.rs'), patientsOf(['other']))).toEqual({ allowed: true })
   })
 
   it('asks once per patient however many records they have', async () => {

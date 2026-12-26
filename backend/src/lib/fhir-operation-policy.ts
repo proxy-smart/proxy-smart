@@ -32,6 +32,9 @@ export function isAdministrativeOperation(operation: string): boolean {
 /** SMART Bulk Data reserves export for backend services, which hold system scopes. */
 export const SYSTEM_SCOPE_OPERATIONS: ReadonlySet<string> = new Set(['export', 'export-poll-status'])
 
+/** Operations answering with record content or changes outside a Bundle of resources, which no consent screen can check. */
+export const UNSCREENABLE_OPERATIONS: ReadonlySet<string> = new Set(['diff', 'meta', 'meta-add', 'meta-delete'])
+
 const DESTRUCTIVE_DELETE_PARAMS = ['_expunge', '_cascade'] as const
 
 export interface OperationPolicyRequest {
