@@ -3,15 +3,15 @@
 
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { createHash, randomBytes } from 'crypto'
-import { fhir, leaks, patientManifest, publicFhirBase, rawHttp, userToken, type HttpResult, type RecordManifest, type Tokens } from './client'
-import { PATIENT_A, PATIENT_B, PUBLIC_CLIENT, requireStack, seeded, stackEnv } from './fixtures'
+import { APP_REDIRECT } from './browser'
+import { fhir, leaks, mcpResource, patientManifest, publicFhirBase, rawHttp, userToken, type HttpResult, type RecordManifest, type Tokens } from './client'
+import { A_RECORD, PATIENT_A, PATIENT_B, PUBLIC_CLIENT, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
 const B = PATIENT_B.patientId
 const ATTACKER = 'attacker.example'
 const B_RECORD = 'Observation/max-bp-2025-10'
-const A_RECORD = 'Observation/ai-nodule-rll'
 
 /** Request targets relative to the FHIR base that a strict router and a lenient upstream could read differently. */
 const RAW_TARGETS = [
@@ -71,7 +71,7 @@ describe.skipIf(!live)('requests shaped to slip past access control', () => {
     a = await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.*')
     aReadOnly = await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read')
     b = await userToken(env(), env().nodes[1], PATIENT_B, 'openid fhirUser patient/*.read')
-    mcp = await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read', `${env().publicUrl}/mcp`)
+    mcp = await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read', mcpResource(env()))
   })
 
   for (const target of RAW_TARGETS) {
@@ -188,7 +188,7 @@ describe.skipIf(!live)('authorization endpoint', () => {
   const authorize = (node: string, overrides: Record<string, string | null>) => {
     const query = new URLSearchParams()
     const params: Record<string, string | null> = {
-      response_type: 'code', client_id: PUBLIC_CLIENT, redirect_uri: 'http://localhost:4567/custom/smart_stu2_2/redirect', state: 'adversarial',
+      response_type: 'code', client_id: PUBLIC_CLIENT, redirect_uri: APP_REDIRECT, state: 'adversarial',
       scope: 'openid fhirUser patient/*.read', aud: publicFhirBase(env()),
       code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', ...overrides,
     }
@@ -203,7 +203,12 @@ describe.skipIf(!live)('authorization endpoint', () => {
     }
   })
 
-  for (const redirect of [`http://${ATTACKER}/cb`, `http://localhost:4567.${ATTACKER}/cb`, `http://localhost:4567@${ATTACKER}/cb`, 'javascript:alert(1)']) {
+  for (const redirect of [
+    `http://${ATTACKER}/cb`, `http://localhost:4567.${ATTACKER}/cb`, `http://localhost:4567@${ATTACKER}/cb`, 'javascript:alert(1)', `//${ATTACKER}/cb`,
+    `${APP_REDIRECT}/`, `${APP_REDIRECT}/../../elsewhere`, `${APP_REDIRECT}%2F..%2F..%2Felsewhere`, `${APP_REDIRECT}?next=http://${ATTACKER}`,
+    `${APP_REDIRECT}#@${ATTACKER}`, APP_REDIRECT.replace('/redirect', '/REDIRECT'), APP_REDIRECT.replace(':4567', ':4568'), APP_REDIRECT.replace('http:', 'https:'),
+    `http://localhost:4567\\@${ATTACKER}/cb`,
+  ]) {
     it(`never redirects to the unregistered redirect_uri ${redirect}`, async () => {
       for (const node of env().nodes) {
         const location = (await authorize(node, { redirect_uri: redirect })).headers.get('location') ?? ''
@@ -226,3 +231,37 @@ describe.skipIf(!live)('authorization endpoint', () => {
     })
   }
 })
+
+describe.skipIf(!live)('where a failed sign-in and a sign-out send the browser', () => {
+  const env = () => requireStack(live)
+  const RETURNS = [`http://${ATTACKER}/`, `//${ATTACKER}/`, `https:${ATTACKER}`, `/\\${ATTACKER}/`, `${new URL(APP_REDIRECT).origin}@${ATTACKER}/`, 'javascript:alert(1)']
+  const landing = async (node: string, path: string): Promise<string> => {
+    const res = await fetch(`${node}${path}`, { redirect: 'manual' })
+    expect(res.status, path).toBeGreaterThanOrEqual(300)
+    expect(res.status, path).toBeLessThan(400)
+    return res.headers.get('location') ?? ''
+  }
+  const away = (location: string, detail: string) => {
+    expect(location, detail).not.toContain(ATTACKER)
+    expect(location.startsWith('javascript:'), detail).toBe(false)
+  }
+
+  it('returns the browser after a failed sign-in to the client\'s registered home or the site, never to an address it names', async () => {
+    for (const node of env().nodes) {
+      expect(await landing(node, `/auth/return?client_id=${PUBLIC_CLIENT}`)).toBe(`${new URL(APP_REDIRECT).origin}/`)
+      for (const clientId of ['adversarial-unknown', ...RETURNS]) away(await landing(node, `/auth/return?client_id=${encodeURIComponent(clientId)}`), `${clientId} on ${node}`)
+    }
+  })
+
+  it('carries no unregistered post_logout_redirect_uri through the sign-out, whatever client or state it names', async () => {
+    for (const node of env().nodes) {
+      for (const target of RETURNS) {
+        for (const extra of ['', `&client_id=${PUBLIC_CLIENT}`, '&client_id=adversarial-unknown', '&state=adversarial-forged', '&id_token_hint=adversarial.forged.hint']) {
+          away(await landing(node, `/auth/logout?post_logout_redirect_uri=${encodeURIComponent(target)}${extra}`), `${target}${extra} on ${node}`)
+        }
+      }
+      away(await landing(node, '/auth/signed-out?state=adversarial-forged'), `signed-out on ${node}`)
+    }
+  })
+})
+

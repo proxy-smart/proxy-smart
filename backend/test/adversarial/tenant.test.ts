@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { parseJson } from '@proxy-smart/guards'
 import { FHIR_SERVER, PATIENT_A, PATIENT_B, PUBLIC_CLIENT, REALM, TENANT, TENANT_ONLY_USER, onTenant, requireStack, seeded, stackEnv, type Credentials } from './fixtures'
-import { fhir, resourcesNaming, tokenRequest, tokensFrom, userToken, type HttpResult } from './client'
+import { adminToken, fhir, resourcesNaming, tokenRequest, tokensFrom, userToken, type HttpResult } from './client'
 import { authorizeOnly } from './browser'
 
 const live = stackEnv()
@@ -40,7 +40,7 @@ describe.skipIf(!live)('a second realm served by the same nodes', () => {
   beforeAll(async () => {
     const [n1] = env().nodes
     tokens.patient = (await userToken(env(), n1, seeded(PATIENT_A), 'openid fhirUser patient/*.read')).accessToken
-    tokens.admin = (await userToken(env(), n1, seeded(ADMIN), 'openid', `${env().publicUrl}/mcp`)).accessToken
+    tokens.admin = await adminToken(env(), n1)
     tokens.tenantPatient = await realmToken(env().keycloakUrl, TENANT.realm, seeded(PATIENT_A), 'openid fhirUser patient/*.read')
     tokens.tenantAdmin = await realmToken(env().keycloakUrl, TENANT.realm, seeded(ADMIN), 'openid')
   })
