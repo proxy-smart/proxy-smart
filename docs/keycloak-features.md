@@ -3,20 +3,20 @@
 Single source of truth for **which Keycloak version proxy-smart runs and which feature
 flags it enables**, to avoid ambiguity (e.g. assuming a preview feature has graduated when
 it hasn't). Feature statuses below are verified against the authoritative
-[`Profile.java` at the Keycloak `26.8.3` tag](https://github.com/keycloak/keycloak/blob/26.8.3/common/src/main/java/org/keycloak/common/Profile.java).
+[`Profile.java` at the Keycloak `26.8.4` tag](https://github.com/keycloak/keycloak/blob/26.8.4/common/src/main/java/org/keycloak/common/Profile.java).
 
 ## Versions
 
-Server and admin-client are **both pinned to 26.8.3** and move together. The admin-client is
+Server and admin-client are **both pinned to 26.8.4** and move together. The admin-client is
 pinned exactly because 26.7.0 to 26.7.2 broke `client_credentials` auth (below).
 
 | Component | Version | Where it's pinned |
 | --- | --- | --- |
-| Keycloak server (prod/beta, custom image) | **26.8.3** | [`Dockerfile.keycloak`](../Dockerfile.keycloak) (`FROM quay.io/keycloak/keycloak:26.8.3`) |
-| Keycloak server (local dev) | **26.8.3** | `docker-compose.yml` (`docker-compose.development.yml` extends it) |
+| Keycloak server (prod/beta, custom image) | **26.8.4** | [`Dockerfile.keycloak`](../Dockerfile.keycloak) (`FROM quay.io/keycloak/keycloak:26.8.4`) |
+| Keycloak server (local dev) | **26.8.4** | `docker-compose.yml` (`docker-compose.development.yml` extends it) |
 | Keycloak server (SMART compliance CI) | read from `Dockerfile.keycloak` | `.github/workflows/smart-compliance-tests.yml` |
-| Keycloak server (CDK stock fallback) | **26.8.1** | `keycloak-stack.ts` in the `proxy-smart-infra` repo (`keycloakVersion` default; only used when no `imageUri`) |
-| `@keycloak/keycloak-admin-client` (backend lib) | **26.8.3** (exact pin, no caret) | `backend/package.json` |
+| Keycloak server (CDK stock fallback) | **26.8.4** | `keycloak-stack.ts` in the `proxy-smart-infra` repo (`keycloakVersion` default; only used when no `imageUri`) |
+| `@keycloak/keycloak-admin-client` (backend lib) | **26.8.4** (exact pin, no caret) | `backend/package.json` |
 
 > The prod/beta image tag is `ghcr.io/proxy-smart/proxy-smart/keycloak:<env>-latest`, built
 > from `Dockerfile.keycloak` in CI. The KC version lives in the Dockerfile; the compose files take it from there.
@@ -90,6 +90,25 @@ A security release. `Profile.java` and the v2 login templates our overrides star
 | Email addresses with a non-ASCII domain are refused unless the realm enables *Allow UTF-8* and the SMTP server offers SMTPUTF8 | Such addresses cannot be stored or written to; the ASCII (`xn--`) form works. |
 | SAML assertions with `OneTimeUse` are accepted once | Applies to brokered SAML providers; the new *OneTimeUse maximum age* defaults to one hour. |
 
+### 26.8.4
+
+A security release with no database migration. `Profile.java` and the base `login.ftl`, `login-username.ftl`, `template.ftl`, `social-providers.ftl`, `error.ftl` and `login-page-expired.ftl` our overrides start from are identical to 26.8.3's. The admin-client moves with the server.
+
+| 26.8.4 change | Effect here |
+| --- | --- |
+| A login session started at the credential reset page carries the client's PKCE requirement and minimum ACR, like one started at the authorization endpoint | Every public client in the realm export requires S256, and the realms allow password reset, so this closes the one path where a code came without a challenge. Minimum ACR is not set on any client: the per-app `requiredAcr` is enforced by the proxy on `upstream_acr`, which a local login never carries. |
+| The consent page posts its code as `session_code`, and a consent or required-action step completes only for an enabled user and only after every pending required action | `login-oauth-grant.ftl` is inherited from keycloak.v2, so the patient portal, DICOM viewer, consent app and DTR app consent screens pick the rename up. A theme that overrides `login-oauth-grant.ftl` must rename the hidden field. |
+| The logout endpoint ignores the post-logout redirect URIs of a disabled client | The DCR reaper disables expired registrations before it deletes them; their logout redirects now stop at the disable. |
+| Password reset emails get the same per-user cooldown as verify-email | The backend turns password reset on wherever mail is configured (prod and beta); repeated requests for one user send one email per cooldown. |
+| *Secure Redirect URIs Enforcer* loopback exceptions apply to literal IPs only and the executor checks the effective redirect URI at authorization | No realm here uses that executor; DCR and CIMD redirect rules are the proxy's own. |
+| Policy-selected flows (`auth-flow-enforcer`) enforce their level of assurance for SSO, and a replaced flow no longer inherits an earlier level | No client policy here selects a flow. |
+| Per-client delegated admins manage client scope assignments again (FGAP) | No realm enables admin permissions. |
+| Device flow codes issued before a client turned PKCE on are refused without a verifier | `admin-ui` has device flow and S256 from the export on, so no code predates the requirement. |
+| UMA and Authorization Services, the parameterized-scope user mapper, Admin API v2 and SCIM fixes | Not used: no client enables Authorization Services, and `parameterized-scopes`, `client-admin-api:v2` and `ssf` are not built in. |
+| Hibernate's second-level cache is off, and multi-cluster PostgreSQL deployments stop leaving large objects behind | No custom extension relies on that cache; one cluster per environment, so no `vacuumlo` run is needed. |
+| keycloak.v2 login CSS lets long identity provider labels wrap, and its `theme.properties` applies the content wrapper and top margins at every width | Our `social-providers.ftl` keeps the upstream ids and classes, so the wrap rules reach our buttons; narrow screens get the medium margins. |
+| `organizations.findOne` in the admin-client answers `undefined` for an unknown id instead of throwing | The organization routes answer 404 for it. |
+
 ### Operator actions on existing realms
 
 - **Admin API audience (26.8.2).** On upgrade Keycloak creates `kc-admin-api` in every realm but assigns it only to `admin-cli` and `security-admin-console`. The `Dockerfile.keycloak` image assigns it on every start, as the bootstrap admin (`KC_BOOTSTRAP_ADMIN_USERNAME`/`KC_BOOTSTRAP_ADMIN_PASSWORD`, or `KEYCLOAK_ADMIN`/`KEYCLOAK_ADMIN_PASSWORD`), as a default client scope of each client in `PROXY_SMART_ADMIN_API_CLIENTS` (default `admin-service admin-ui`) in every realm; a client that has it as an optional scope is left alone. Without those credentials in the container, assign it by hand (*Clients → admin-service → Client scopes → Add client scope → kc-admin-api → Default*), then restart the backend or wait for its next Admin API call: it drops a rejected token and fetches a new one once. Until then `/health` reports `unhealthy` and the backend logs which client lacks the scope.
@@ -112,7 +131,7 @@ exactly two:
 --features=cimd,resource-indicators
 ```
 
-| Feature | KC 26.8.3 status | In `--features`? | Why proxy-smart needs it |
+| Feature | KC 26.8.4 status | In `--features`? | Why proxy-smart needs it |
 | --- | --- | --- | --- |
 | `cimd` | **Experimental** | yes | OAuth Client ID Metadata Document. Kept on so realms that still hold a CIMD policy load; the proxy implements CIMD itself and disables that policy. |
 | `resource-indicators` | **Experimental** | yes | RFC 8707 Resource Indicators: binds access-token `aud` to the requested FHIR/MCP resource so SMART + MCP audience validation is **fail-closed**. Needs an audience mapper to keep `aud` non-null. |
@@ -123,7 +142,7 @@ exactly two:
 
 ### Do NOT assume these have graduated
 
-- **`resource-indicators` is still EXPERIMENTAL** (26.6.4, 26.7.5 and 26.8.1 to 26.8.3) and has *not*
+- **`resource-indicators` is still EXPERIMENTAL** (26.6.4, 26.7.5 and 26.8.1 to 26.8.4) and has *not*
   graduated. Its implementation is byte-identical in 26.6.4 and 26.7.5; 26.8 changed it
   (CIMD allow list, client_credentials null guard, custom-audience match), see above.
   Treat both `cimd` and `resource-indicators` as

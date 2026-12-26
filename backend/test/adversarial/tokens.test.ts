@@ -4,10 +4,10 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { createHmac, createPublicKey, generateKeyPairSync } from 'crypto'
 import { isRecord, optionalString } from '@proxy-smart/guards'
-import { elapsedUntil, fhir, mcpResource, publicFhirBase, refresh, resourcesNaming, tokenRequest, tokensFrom, userToken, type Tokens } from './client'
+import { elapsedUntil, errorCode, fhir, mcpResource, publicFhirBase, refresh, resourcesNaming, secondFhirBase, send, tokenRequest, tokensFrom, userToken, type Tokens } from './client'
 import { b64url, decodePart, rs256 } from './jwt'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from '../helpers/realm-exports'
-import { A_RECORD, NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, REALM, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, observationIn, requireStack, seeded, stackEnv } from './fixtures'
+import { A_RECORD, NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, PUBLIC_CLIENT, REALM, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, observationIn, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
@@ -50,6 +50,12 @@ describe.skipIf(!live)('tokens the proxy must refuse', () => {
     const hsSignature = createHmac('sha256', await realmSigningKeyPem(env().keycloakUrl, kid)).update(hsInput).digest('base64url')
 
     forged.set('alg none', `${b64url({ alg: 'none', typ: 'JWT' })}.${b64url(payload)}.`)
+    forged.set('alg none in capitals', `${b64url({ alg: 'NONE', typ: 'JWT' })}.${b64url(payload)}.`)
+    forged.set('alg none in mixed case', `${b64url({ alg: 'nOnE', typ: 'JWT' })}.${b64url(payload)}.`)
+    forged.set('a kid that climbs the path', rs256({ alg: 'RS256', typ: 'JWT', kid: '../../../../../../dev/null' }, payload, privateKey))
+    forged.set('a kid shaped like a SQL fragment', rs256({ alg: 'RS256', typ: 'JWT', kid: "' OR '1'='1" }, payload, privateKey))
+    forged.set('an unknown crit header', rs256({ alg: 'RS256', typ: 'JWT', kid, crit: ['adversarial'], adversarial: 'x' }, payload, privateKey))
+    forged.set('a header asking for an unencoded payload', rs256({ alg: 'RS256', typ: 'JWT', kid, b64: false, crit: ['b64'] }, payload, privateKey))
     forged.set('HS256 signed with the realm public key', `${hsInput}.${hsSignature}`)
     forged.set('an unknown kid', rs256({ alg: 'RS256', typ: 'JWT', kid: 'adversarial-unknown-kid' }, payload, privateKey))
     forged.set('the realm kid over a foreign key', rs256({ ...header, alg: 'RS256' }, payload, privateKey))
@@ -76,7 +82,9 @@ describe.skipIf(!live)('tokens the proxy must refuse', () => {
   })
 
   for (const name of [
-    'alg none', 'HS256 signed with the realm public key', 'an unknown kid', 'the realm kid over a foreign key',
+    'alg none', 'alg none in capitals', 'alg none in mixed case',
+    'a kid that climbs the path', 'a kid shaped like a SQL fragment', 'an unknown crit header', 'a header asking for an unencoded payload',
+    'HS256 signed with the realm public key', 'an unknown kid', 'the realm kid over a foreign key',
     'claims changed under the original signature', 'an expired exp under a foreign key', 'a truncated signature', 'not a JWT',
     'an ID token presented as an access token', 'a refresh token presented as an access token',
     'a null signature', 'HS256 with an empty secret', 'a psychic ES256 signature', 'an embedded jwk header',
@@ -174,5 +182,49 @@ describe.skipIf(!live)('scopes narrower than the request', () => {
       }
     }
     expect((await fhir(env(), env().nodes[0], tokens[1], A_RECORD)).status).toBe(200)
+  })
+})
+
+describe.skipIf(!live)('the resource a token is bound to', () => {
+  const env = () => requireStack(live)
+  const creds = () => seeded(PATIENT_A)
+  const base = (resource: string) => ({
+    grant_type: 'password', client_id: PUBLIC_CLIENT, username: PATIENT_A.username, password: creds().password,
+    scope: 'openid fhirUser patient/*.read', resource,
+  })
+
+  it.serial('issues a token for each FHIR server the proxy serves (control)', async () => {
+    for (const node of env().nodes) {
+      for (const resource of [publicFhirBase(env()), secondFhirBase(env())]) {
+        expect((await tokenRequest(node, base(resource))).status, `${resource} on ${node}`).toBe(200)
+      }
+    }
+  })
+
+  for (const [name, resource] of [
+    ['a foreign FHIR server', 'https://attacker.example/fhir'],
+    ['the authorization server itself', () => env().keycloakUrl],
+    ['the FHIR base without its version', () => publicFhirBase(env()).replace(/\/R4$/, '')],
+    ['a path below a served FHIR base', () => `${publicFhirBase(env())}/Patient`],
+  ] as const) {
+    it.serial(`answers invalid_target when the token is asked for ${name}, on every node`, async () => {
+      for (const node of env().nodes) {
+        const resolved = typeof resource === 'function' ? resource() : resource
+        const res = await tokenRequest(node, base(resolved))
+        expect(res.status, `${name} on ${node}: ${res.text.slice(0, 200)}`).toBe(400)
+        expect(errorCode(res.body), `${name} on ${node}`).toBe('invalid_target')
+      }
+    })
+  }
+
+  it.serial('answers invalid_target when a second resource names a foreign server beside a valid one, on every node', async () => {
+    const valid = publicFhirBase(env())
+    for (const node of env().nodes) {
+      const body = new URLSearchParams(base(valid))
+      body.append('resource', 'https://attacker.example/fhir')
+      const res = await send(`${node}/auth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString() })
+      expect(res.status, `on ${node}: ${res.text.slice(0, 200)}`).toBe(400)
+      expect(errorCode(res.body), `on ${node}`).toBe('invalid_target')
+    }
   })
 })

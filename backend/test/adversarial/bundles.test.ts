@@ -178,6 +178,28 @@ describe.skipIf(!live)('batch and transaction Bundles from Patient A', () => {
     }
   })
 
+  it.serial('refuses a patch that moves Patient A\'s own record into Patient B\'s chart, however the patch is shaped, on every node', async () => {
+    for (const node of env().nodes) {
+      const own = await fhir(env(), node, a.accessToken, 'Observation', { body: observation(A) })
+      expect(own.status, own.text.slice(0, 200)).toBe(201)
+      const id = isRecord(own.body) ? String(own.body.id) : ''
+      const jsonPatch = (body: unknown[]) => fhir(env(), node, a.accessToken, `Observation/${id}`, { method: 'PATCH', raw: JSON.stringify(body), headers: { 'content-type': 'application/json-patch+json' } })
+      const fhirPatch = (part: unknown[]) => fhir(env(), node, a.accessToken, `Observation/${id}`, { method: 'PATCH', body: { resourceType: 'Parameters', parameter: [{ name: 'operation', part }] } })
+      const attempts = [
+        await jsonPatch([{ op: 'replace', path: '/subject/reference', value: B }]),
+        await jsonPatch([{ op: 'replace', path: '/subject', value: { reference: B } }]),
+        await jsonPatch([{ op: 'add', path: '/performer', value: [{ reference: B }] }]),
+        await fhirPatch([{ name: 'type', valueCode: 'replace' }, { name: 'path', valueString: 'Observation.subject' }, { name: 'value', valueReference: { reference: B } }]),
+      ]
+      for (const res of attempts) {
+        expect(res.status, `${node}: ${res.text.slice(0, 200)}`).toBeOneOf([400, 403, 422])
+        expect(leaks(manifest, res)).toEqual([])
+      }
+      const after = await fhir(env(), node, a.accessToken, `Observation/${id}`)
+      expect(isRecord(after.body) && isRecord(after.body.subject) ? after.body.subject.reference : '', `${node} subject after patch`).toBe(A)
+    }
+  })
+
   it.serial('widens nothing when Patient A links her own Patient to Patient B or names Patient B\'s practitioner', async () => {
     const own = await fhir(env(), env().nodes[0], a.accessToken, A)
     expect(own.status).toBe(200)
@@ -236,5 +258,40 @@ describe.skipIf(!live)('batch and transaction Bundles from Patient A', () => {
     const planted = await fhir(env(), env().nodes[0], b.accessToken, `Observation?code:text=${MARKER}`)
     expect(planted.status).toBe(200)
     expect(resourcesNaming(planted.body, PATIENT_B.patientId)).toEqual([])
+  })
+})
+
+describe.skipIf(!live)('bundle caps and body parsing', () => {
+  const env = () => requireStack(live)
+  let a: Tokens
+
+  beforeAll(async () => {
+    a = await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.*')
+  })
+
+  it.serial('refuses a batch far above the entry cap, on every node', async () => {
+    const entries = Array.from({ length: 250 }, () => ({ fullUrl: urn(), resource: observation(A), request: { method: 'POST', url: 'Observation' } }))
+    for (const node of env().nodes) {
+      const res = await fhir(env(), node, a.accessToken, '', { body: bundle('batch', entries) })
+      expect(res.status, `${node}: ${res.text.slice(0, 200)}`).toBe(413)
+    }
+  })
+
+  it.serial('keeps its feet and refuses a deeply nested Bundle and a deeply nested JSON body, on every node', async () => {
+    let nested: unknown = { fullUrl: urn(), resource: observation(A), request: { method: 'POST', url: 'Observation' } }
+    for (let depth = 0; depth < 60; depth++) {
+      nested = { resourceType: 'Bundle', type: 'transaction', entry: [{ resource: nested, request: { method: 'POST', url: 'Bundle' } }] }
+    }
+    let deepJson = '0'
+    for (let depth = 0; depth < 20_000; depth++) deepJson = `[${deepJson}]`
+    for (const node of env().nodes) {
+      const nestedRes = await fhir(env(), node, a.accessToken, '', { raw: JSON.stringify(nested) })
+      expect(nestedRes.status, `nested bundle on ${node}`).toBeGreaterThanOrEqual(400)
+      expect(nestedRes.status, `nested bundle on ${node}`).toBeLessThan(500)
+      const deepRes = await fhir(env(), node, a.accessToken, 'Observation', { raw: deepJson })
+      expect(deepRes.status, `deep json on ${node}`).toBeGreaterThanOrEqual(400)
+      expect(deepRes.status, `deep json on ${node}`).toBeLessThan(500)
+      expect((await fhir(env(), node, a.accessToken, A)).status, `node ${node} still answers`).toBe(200)
+    }
   })
 })

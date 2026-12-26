@@ -240,6 +240,19 @@ export function parseCapabilityStatement(
 
 // ── Path parsing ────────────────────────────────────────────────────────────
 
+function asOperation(result: FhirRequestContext, segment: string): FhirRequestContext {
+  result.isOperation = true
+  result.operationName = segment.slice(1)
+  return result
+}
+
+/** `_history`, and an operation on a version after it (`Type/id/_history/vid/$meta`). */
+function asHistory(result: FhirRequestContext, after: string[]): FhirRequestContext {
+  result.isHistory = true
+  const operation = after.find((segment) => segment.startsWith('$'))
+  return operation ? asOperation(result, operation) : result
+}
+
 export function parseFhirPath(resourcePath: string, httpMethod: string): FhirRequestContext {
   const segments = resourcePath.split('/').filter(Boolean)
 
@@ -262,11 +275,7 @@ export function parseFhirPath(resourcePath: string, httpMethod: string): FhirReq
 
   const first = segments[0]
 
-  if (first.startsWith('$')) {
-    result.isOperation = true
-    result.operationName = first.slice(1)
-    return result
-  }
+  if (first.startsWith('$')) return asOperation(result, first)
 
   if (!first.match(/^[A-Z]/)) return result
 
@@ -285,16 +294,9 @@ export function parseFhirPath(resourcePath: string, httpMethod: string): FhirReq
     return result
   }
 
-  if (second.startsWith('$')) {
-    result.isOperation = true
-    result.operationName = second.slice(1)
-    return result
-  }
+  if (second.startsWith('$')) return asOperation(result, second)
 
-  if (second === '_history') {
-    result.isHistory = true
-    return result
-  }
+  if (second === '_history') return asHistory(result, segments.slice(2))
 
   result.isInstance = true
   result.resourceId = second
@@ -303,16 +305,9 @@ export function parseFhirPath(resourcePath: string, httpMethod: string): FhirReq
 
   const third = segments[2]
 
-  if (third === '_history') {
-    result.isHistory = true
-    return result
-  }
+  if (third === '_history') return asHistory(result, segments.slice(3))
 
-  if (third.startsWith('$')) {
-    result.isOperation = true
-    result.operationName = third.slice(1)
-    return result
-  }
+  if (third.startsWith('$')) return asOperation(result, third)
 
   // Compartment: Type/id/SubType
   if (third.match(/^[A-Z]/)) {

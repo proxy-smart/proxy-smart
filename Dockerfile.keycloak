@@ -1,4 +1,4 @@
-FROM quay.io/keycloak/keycloak:26.8.3 AS keycloak
+FROM quay.io/keycloak/keycloak:26.8.4 AS keycloak
 
 # Keycloak's UBI micro base has no package manager, so Red Hat security updates released after its last rebuild
 # are applied from full UBI. Only the upgraded packages' files and the rpm database are copied back.
@@ -66,7 +66,7 @@ ENV JAVA_OPTS_KC_HEAP="-Xms128m -Xmx512m"
 # JAVA_TOOL_OPTIONS is read by the JVM itself, ensuring kc.sh build respects the heap limit
 #
 # --features ADDS to Keycloak's default set, so only non-default features are listed.
-# cimd and resource-indicators are still EXPERIMENTAL in 26.8.3 (Profile.java);
+# cimd and resource-indicators are still EXPERIMENTAL in 26.8.4 (Profile.java);
 # docs/keycloak-features.md has the full table.
 #
 # --http-relative-path must match the runtime KC_HTTP_RELATIVE_PATH, otherwise KC

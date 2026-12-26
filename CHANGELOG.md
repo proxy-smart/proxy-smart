@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **beta**: the Orthanc container's health check no longer calls `curl`, which the image does not ship, so the container reports healthy
+- **admin**: creating or updating an organization that is gone by the time it is read back answers 404
 - **auth**: signing out after a failed launch returns to the app's registered start page, also for an app served under a path; an app under a proxy path gets its Home URL from a start page registered in full
 - **admin**: consent, identity assurance, access control, branding and DICOM viewer settings saved in the admin UI reach every running backend within seconds; before, the other backends kept the earlier values until they restarted
 - **fhir**: a read under a `patient/` grant returns records of the in-context patient and of nobody else in every part of its answer, included resources and later pages too; `Task`, `Device`, `GuidanceResponse` and `Contract` searches are narrowed by `patient`. Such a search ignores `_elements` and `_summary` when it includes other types, and inside a transaction it is refused; send it in a batch ([Answers](docs/fhir-proxy.md#answers))
@@ -43,6 +45,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🔧 Maintenance
 
+- **keycloak**: move the server and `@keycloak/keycloak-admin-client` to 26.8.4; [keycloak-features.md](docs/keycloak-features.md) lists what the release changes for a deployment
+- **beta**: move Orthanc to 26.12.0 (Orthanc 1.13.1, DICOMweb 1.24, PostgreSQL plugin 11.0); its first start moves the PostgreSQL index to schema revision 11
+- **dev**: the development compose runs the same Orthanc image as beta
 - **web**: every deployment asks crawlers to stay away: `robots.txt` disallows everything and every response carries `x-robots-tag: noindex, nofollow`, whatever the stage; Proxy Smart's public pages are on proxy-smart.com
 - **release**: release versions are computed at build time from the commit (`scripts/release-version.ts`) and passed to images as `BUILD_VERSION`; the repository keeps only the base version, and no workflow commits versions, changelog entries or merges between branches
 - **release**: promotion pull requests come from the shared `auto-pr.yml`; Alpha Release merges develop → test only at the commit it released

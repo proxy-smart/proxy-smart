@@ -194,7 +194,7 @@ services:
       - proxy-smart
 
   orthanc:
-    image: orthancteam/orthanc:26.1.0
+    image: orthancteam/orthanc:26.12.0
     container_name: proxy-smart-orthanc-beta
     restart: unless-stopped
     mem_limit: 512m
@@ -206,6 +206,7 @@ services:
         {"${ORTHANC_USERNAME:-orthanc}": "${ORTHANC_PASSWORD:?Set ORTHANC_PASSWORD}"}
       ORTHANC__DICOM_WEB__ENABLE: "true"
       ORTHANC__DICOM_WEB__ROOT: "/dicom-web/"
+      ORTHANC__DICOM_WEB__OTHER_BINARY_MODE: "ArrayOfValues"
       ORTHANC__POSTGRESQL__ENABLE_INDEX: "true"
       ORTHANC__POSTGRESQL__HOST: "postgres"
       ORTHANC__POSTGRESQL__PORT: 5432
@@ -216,7 +217,7 @@ services:
     volumes:
       - orthanc_data:/var/lib/orthanc/db
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8042/system > /dev/null || exit 1"]
+      test: ["CMD", "python3", "-c", "import socket,sys; s=socket.create_connection(('127.0.0.1',8042),3); s.sendall(b'GET /system HTTP/1.0'+bytes([13,10,13,10])); sys.exit(0 if s.recv(15).startswith(b'HTTP/') else 1)"]
       interval: 15s
       timeout: 5s
       retries: 3
