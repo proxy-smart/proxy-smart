@@ -6,6 +6,8 @@ Please do not report security vulnerabilities in public issues, discussions or p
 
 Report them privately through GitHub: [Report a vulnerability](https://github.com/proxy-smart/proxy-smart/security/advisories/new) (the **Security** tab, then **Report a vulnerability**). Only the maintainers see the report, and we can work on a fix with you in a private fork before anything is public.
 
+If you cannot use GitHub, email [security@maxhealth.tech](mailto:security@maxhealth.tech).
+
 A useful report says:
 
 - what is affected: the component (backend, a package, an image) and the version or commit
