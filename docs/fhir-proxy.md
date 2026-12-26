@@ -125,6 +125,7 @@ Because the answer is what gets checked, a read for such a token must return rec
 - `_summary=count` and `_summary=text` are refused with `403` and an OperationOutcome, since neither answer names the patient.
 - `_elements` gets the elements that name the patient added to it (for example `subject` on Observation). Combined with `_include` or `_revinclude`, on an operation, or in a `POST _search` form body, it is refused instead.
 - An answer that is not JSON (for example `_format=xml`) is refused with `406 not-supported`.
+- An operation on one record (such as `$diff`, `$meta`, `$meta-add` or `$everything` on an Encounter) is decided before it runs: the proxy reads the record and needs the consent of every patient it belongs to, or answers `403 consent_denied`. `$diff`, `$meta`, `$meta-add` and `$meta-delete` at the server base or on a type answer outside a Bundle of records, so they are refused with `403 consent_denied`.
 - A searchset's `total` is removed when records were taken out of the page or further pages are still to come, since it would count records the caller does not get.
 
 `audit-only` logs each of these and changes nothing.

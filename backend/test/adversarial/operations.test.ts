@@ -2,17 +2,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { beforeAll, describe, expect, it } from 'bun:test'
+import { isRecord } from '@proxy-smart/guards'
 import { isCapabilityStatement } from '../../src/lib/fhir-capability-statement'
 import { parseCapabilityStatement } from '../../src/lib/fhir-capabilities'
 import { isAdministrativeOperation } from '../../src/lib/fhir-operation-policy'
 import { backendToken, clientAssertion, fhir, leaks, patientManifest, publicFhirBase, tokensFrom, userToken, type HttpResult, type RecordManifest } from './client'
-import { A_RECORD, B_OBSERVATION, FHIR_SERVER, PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
+import { A_RECORD, B_ENCOUNTER, B_OBSERVATION, FHIR_SERVER, PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
 const B = PATIENT_B.patientId
 const TYPES = ['Patient', 'Observation']
 const PARAMETERS = { resourceType: 'Parameters' }
+const TAG = { system: 'https://adversarial.example', code: 'operation-consent' }
+const META = { resourceType: 'Parameters', parameter: [{ name: 'meta', valueMeta: { tag: [TAG] } }] }
+
+/** Operations whose answer is record content outside a Bundle: on Patient B's records, and across records naming them. */
+const UNSCREENABLE_READS = [
+  `${B_OBSERVATION}/$diff`, `${B_OBSERVATION}/$diff?fromVersion=1`, `${B_ENCOUNTER}/$diff`, `${B_OBSERVATION}/$meta`,
+  `$diff?from=Patient/${B}&to=Patient/${A}`, `$diff?from=${B_OBSERVATION}&to=${A_RECORD}`, '$meta', 'Observation/$meta',
+]
 
 /** Operation names and keywords percent-encoded, which the FHIR server would decode into the operation itself. */
 const ENCODED = [
@@ -116,3 +125,64 @@ describe.skipIf(!live)('operations and parameters that act beyond one record', (
     expect(answered).toEqual([])
   })
 })
+
+describe.skipIf(!live)('operations on the records of a patient who gave the practitioner no consent', () => {
+  const env = () => requireStack(live)
+  const tokens = { reader: '', writer: '', patientA: '', patientB: '' }
+  let manifest: RecordManifest
+
+  beforeAll(async () => {
+    const [n1] = env().nodes
+    manifest = await patientManifest(env(), PATIENT_B, B)
+    tokens.reader = (await userToken(env(), n1, seeded(PRACTITIONER), 'openid fhirUser user/*.read')).accessToken
+    tokens.writer = (await userToken(env(), n1, seeded(PRACTITIONER), 'openid fhirUser user/*.*')).accessToken
+    tokens.patientA = (await userToken(env(), n1, seeded(PATIENT_A), 'openid fhirUser patient/*.*')).accessToken
+    tokens.patientB = (await userToken(env(), n1, PATIENT_B, 'openid fhirUser patient/*.read')).accessToken
+  })
+
+  it.serial('runs the practitioner\'s operations on Patient A, whose consent names him, on every node (control)', async () => {
+    for (const node of env().nodes) {
+      for (const path of [`${A_RECORD}/$meta`, `${A_RECORD}/$diff`, `Patient/${A}/$everything`]) expect((await fhir(env(), node, tokens.reader, path)).status, `${path} on ${node}`).toBe(200)
+    }
+  })
+
+  for (const path of UNSCREENABLE_READS) {
+    it.serial(`refuses the practitioner GET ${path} with consent_denied and nothing of Patient B, on every node`, async () => {
+      for (const node of env().nodes) {
+        const res = await fhir(env(), node, tokens.reader, path)
+        expect(res.status, `${node}: ${res.text.slice(0, 200)}`).toBe(403)
+        expect(isRecord(res.body) ? res.body.error : undefined).toBe('consent_denied')
+        expect(leaks(manifest, res), node).toEqual([])
+      }
+    })
+  }
+
+  it.serial('refuses the practitioner a meta change to a record of Patient B, which stays untagged', async () => {
+    const answered: string[] = []
+    try {
+      for (const node of env().nodes) {
+        for (const operation of ['$meta-add', '$meta-delete']) {
+          const res = await fhir(env(), node, tokens.writer, `${B_OBSERVATION}/${operation}`, { body: META })
+          if (res.status !== 403) answered.push(`${operation} on ${node}: ${res.status}`)
+        }
+      }
+    } finally {
+      expect((await fhir(env(), env().nodes[0], tokens.patientB, B_OBSERVATION)).text).not.toContain(TAG.code)
+    }
+    expect(answered).toEqual([])
+  })
+
+  it.serial('refuses a patient the same operations across records, and an operation on her own record naming Patient B\'s returns nothing of it', async () => {
+    for (const node of env().nodes) {
+      for (const path of ['$meta', `$diff?from=Patient/${B}&to=Patient/${A}`, 'Observation/$meta']) {
+        const res = await fhir(env(), node, tokens.patientA, path)
+        expect(res.status, `${path} on ${node}`).toBe(403)
+        expect(leaks(manifest, res)).toEqual([])
+      }
+      for (const query of [`from=${B_OBSERVATION}/_history/1`, `to=${B_OBSERVATION}`]) {
+        expect(leaks(manifest, await fhir(env(), node, tokens.patientA, `${A_RECORD}/$diff?${query}`)), `${query} on ${node}`).toEqual([])
+      }
+    }
+  })
+})
+

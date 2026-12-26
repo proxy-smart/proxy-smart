@@ -6,6 +6,7 @@ import { logger } from '../logger'
 import { parseFhirPath } from '../fhir-capabilities'
 import { formParams, queryParams, requestResourceType } from '../fhir-request-type'
 import { operationOutcome } from '../fhir-operation-outcome'
+import { UNSCREENABLE_OPERATIONS } from '../fhir-operation-policy'
 import { compartmentPatients, PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { isRecord } from '../type-guards'
 import { buildConsentContext, consentDecisionFor, getConsentConfig, isOwnRecord, logAuditEntry, type PatientConsentDecision } from './consent-service'
@@ -125,6 +126,31 @@ export async function enforceWriteConsent(ctx: ConsentScreenContext, chartsOf: (
   if (!enforce) return { allowed: true }
   if (registration === 'unverifiable') return upstreamUnverifiable(CONSENT_UNVERIFIABLE)
   return refusal(registration === 'enable' ? `${CONSENT_DENIED} ${REGISTRATION_HINT}` : CONSENT_DENIED, 'consent_denied')
+}
+
+/** An operation answers outside the answer screen: one record is decided by its patients' consents, unscreenable ones across records are refused. */
+export async function enforceOperationConsent(
+  ctx: ConsentScreenContext,
+  patientsOf: (resourceType: string, id: string) => Promise<string[] | null>,
+): Promise<AccessDecision> {
+  const config = getConsentConfig()
+  if (!config.enabled || config.mode === 'disabled' || !screensConsent(ctx.tokenPayload)) return { allowed: true }
+  if (config.exemptClients.includes(ctx.tokenPayload.azp || ctx.tokenPayload.sub || 'unknown')) return { allowed: true }
+  const path = parseFhirPath(ctx.resourcePath, ctx.method)
+  if (!path.isOperation || (path.resourceType && !governedType(config, path.resourceType))) return { allowed: true }
+  if (!path.resourceType || !path.resourceId) {
+    return UNSCREENABLE_OPERATIONS.has(path.operationName ?? '') ? refuseOperation(ctx, config, []) : { allowed: true }
+  }
+  const patients = await patientsOf(path.resourceType, path.resourceId)
+  if (!patients) return upstreamUnverifiable(CONSENT_UNVERIFIABLE)
+  const refused = await refusedPatients(ctx, config, patients)
+  return refused.size === 0 ? { allowed: true } : refuseOperation(ctx, config, [...refused])
+}
+
+function refuseOperation(ctx: ConsentScreenContext, config: ConsentConfig, patients: string[]): AccessDecision {
+  const enforce = config.mode === 'enforce'
+  logger.consent.warn('Operation the patients\' consents do not cover', { resourcePath: ctx.resourcePath, method: ctx.method, server: ctx.serverName, patients, wouldDeny: !enforce })
+  return enforce ? refusal(CONSENT_DENIED, 'consent_denied') : { allowed: true }
 }
 
 function governedType(config: ConsentConfig, resourceType: string): boolean {
