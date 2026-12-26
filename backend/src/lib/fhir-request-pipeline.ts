@@ -347,7 +347,7 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
   const serverInfo = target.serverInfo
   const capabilities = await getServerCapabilities(serverInfo.url, serverInfo.identifier)
 
-  if (req.method === 'POST' && fhirCtx.operationName === ERASE_OPERATION && fhirCtx.resourceType && fhirCtx.resourceId) {
+  if (req.method === 'POST' && fhirCtx.operationName === ERASE_OPERATION && fhirCtx.resourceType && fhirCtx.resourceId && !fhirCtx.isHistory) {
     const erased = await eraseRecord({
       resourceType: fhirCtx.resourceType,
       resourceId: fhirCtx.resourceId,

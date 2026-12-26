@@ -144,6 +144,43 @@ describe('parseFhirPath', () => {
     expect(ctx.isHistory).toBe(true)
   })
 
+  it('reads a version without an operation as a version read', () => {
+    const ctx = parseFhirPath('Observation/123/_history/2', 'GET')
+    expect(ctx.isHistory).toBe(true)
+    expect(ctx.isInstance).toBe(true)
+    expect(ctx.resourceId).toBe('123')
+    expect(ctx.isOperation).toBe(false)
+    expect(ctx.operationName).toBeNull()
+  })
+
+  it('reads an operation on a past version as an operation on that record', () => {
+    for (const operation of ['meta', 'diff', 'meta-add', 'expunge']) {
+      const ctx = parseFhirPath(`Observation/123/_history/2/$${operation}`, 'POST')
+      expect(ctx.resourceType).toBe('Observation')
+      expect(ctx.resourceId).toBe('123')
+      expect(ctx.isInstance).toBe(true)
+      expect(ctx.isHistory).toBe(true)
+      expect(ctx.isOperation).toBe(true)
+      expect(ctx.operationName).toBe(operation)
+    }
+  })
+
+  it('reads an operation after type-level history as an operation on the type', () => {
+    const ctx = parseFhirPath('Observation/_history/2/$meta', 'GET')
+    expect(ctx.resourceType).toBe('Observation')
+    expect(ctx.resourceId).toBeNull()
+    expect(ctx.isHistory).toBe(true)
+    expect(ctx.isOperation).toBe(true)
+    expect(ctx.operationName).toBe('meta')
+  })
+
+  it('keeps a type history list a history without an operation', () => {
+    const ctx = parseFhirPath('Observation/_history', 'GET')
+    expect(ctx.isHistory).toBe(true)
+    expect(ctx.isInstance).toBe(false)
+    expect(ctx.isOperation).toBe(false)
+  })
+
   it('parses empty path as system-level', () => {
     const ctx = parseFhirPath('', 'GET')
     expect(ctx.resourceType).toBeNull()
