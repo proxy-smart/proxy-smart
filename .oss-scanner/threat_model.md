@@ -9,7 +9,7 @@ The code that matters is `backend/` (Bun, Elysia) and the workspace packages it 
 Untrusted input:
 
 - Every HTTP request from SMART apps, browsers and backend services: the FHIR proxy (`backend/src/routes/fhir.ts`, `backend/src/lib/fhir-*`), the OAuth and SMART endpoints (`backend/src/routes/auth/`), dynamic client registration and Client ID Metadata Documents, the patient API (`backend/src/routes/api/`, SMART Health Links included), app state, the MCP endpoint, the WebSocket endpoints and DICOMweb (`backend/src/routes/dicomweb.ts`, uploads parsed in `backend/src/lib/dicom-part10.ts`).
-- Bearer tokens: signatures, `aud`, `azp`, scopes, `fhirUser` and launch context are all attacker-supplied until verified.
+- Bearer tokens: signature, `alg`, `kid`, issuer, expiry, `aud`, `azp`, scopes, `fhirUser` and launch context are all attacker-supplied until verified.
 - Documents the proxy fetches on a client's behalf: client metadata documents and JWKS URLs. Treat these fetches as an SSRF surface.
 - Responses from upstream FHIR servers are semi-trusted: the proxy filters and rewrites them, and a bug there can leak data the caller may not see.
 
@@ -34,7 +34,7 @@ Out of scope: `docs/`, `testing/`, `scripts/` (seed data and CI helpers), `deplo
 ## How to exercise it
 
 - `cd backend && bun test --isolate` runs the unit tests; they need no network. Tests are in `backend/test/`.
-- `backend/test/adversarial/` is an attack suite against a full stack (Keycloak, HAPI FHIR, Orthanc). That stack cannot start offline, but the suite shows which attacks are already covered.
+- `backend/test/adversarial/` is an attack suite against a full stack (Keycloak, HAPI FHIR, Orthanc). That stack cannot start offline, but its files (tokens, requests, compartment, consent, bundles, upstream failure, MCP and others) show which attacks are already covered; a variant that gets past one of them is a finding.
 - The enforcement modes of each pipeline stage are declared in `backend/src/lib/access-posture.json`. Production enforces scopes, role-based filtering, audience binding and consent; `tenantIsolation` is disabled because a deployment serves one tenant.
 
 ## How you rate severity
@@ -49,4 +49,4 @@ Out of scope: `docs/`, `testing/`, `scripts/` (seed data and CI helpers), `deplo
 - Behavior in `audit-only` or `disabled` modes. An administrator sets these on purpose, and they log what `enforce` would refuse.
 - What an administrator with `proxy-smart-admin` can do through the admin API.
 - Bugs in Keycloak, HAPI FHIR, Orthanc or other dependencies, unless Proxy Smart's own code makes them reachable.
-- Missing rate limits, except a bypass of the limits `backend/src/lib/rate-limit.ts` applies to the OAuth and registration endpoints (medium).
+- Missing rate limits and other infrastructure controls (TLS, WAF, network policy): the deployment owns those. A bypass of the limits `backend/src/lib/rate-limit.ts` applies to the OAuth and registration endpoints is in scope (medium).
