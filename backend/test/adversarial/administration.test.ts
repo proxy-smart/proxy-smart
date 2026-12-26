@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { beforeAll, describe, expect, it } from 'bun:test'
-import { isRecord } from '@proxy-smart/guards'
-import { send, userToken } from './client'
+import { isRecord, parseJson } from '@proxy-smart/guards'
+import { adminToken, mcpResource, send, userToken } from './client'
 import { FHIR_SERVER, PATIENT_A, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
+import { b64url, decodePart } from './jwt'
 
 const live = stackEnv()
 const METHODS: ReadonlySet<string> = new Set(['get', 'post', 'put', 'patch', 'delete'])
@@ -18,9 +19,49 @@ async function adminRoutes(node: string): Promise<Array<{ method: string; path: 
     : []))
 }
 
+/** Monitoring channels the published API does not list, and what each answer grants. */
+const CHANNELS = ['/oauth/monitoring/websocket', '/consent/monitoring/websocket']
+const GRANTED = ['auth_success', 'events_data', 'analytics_data', 'subscription_confirmed', 'filter_updated', 'control_result']
+const ASKS = [
+  { type: 'subscribe', data: { subscriptionType: 'events' } },
+  { type: 'subscribe', data: { subscriptionType: 'analytics' } },
+  { type: 'filter', data: { filters: { eventTypes: ['LOGIN'] } } },
+  { type: 'control', data: { action: 'export_logs' } },
+]
+
+/** The type of every message a monitoring channel sends while the messages go out one by one, each after the answer to the last. */
+async function channelAnswers(node: string, path: string, messages: unknown[]): Promise<string[]> {
+  const ws = new WebSocket(`${node.replace(/^http/, 'ws')}${path}`)
+  const types: string[] = []
+  let answered = () => {}
+  const answer = () => new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${path} on ${node} sent nothing`)), 10_000)
+    answered = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+  })
+  ws.addEventListener('message', (event) => {
+    const message = parseJson(String(event.data))
+    types.push(isRecord(message) ? String(message.type) : 'unreadable')
+    answered()
+  })
+  try {
+    await answer()
+    for (const message of messages) {
+      const next = answer()
+      ws.send(JSON.stringify(message))
+      await next
+      await Bun.sleep(200)
+    }
+    return types
+  } finally {
+    ws.close()
+  }
+}
+
 describe.skipIf(!live)('administration without the administrator role', () => {
   const env = () => requireStack(live)
-  const mcpResource = () => `${env().publicUrl}/mcp`
   const request = (node: string, token: string, method: string, path: string, body?: unknown) => send(`${node}${path}`, {
     method,
     headers: { ...(token && { authorization: `Bearer ${token}` }), ...(method !== 'GET' && { 'content-type': 'application/json' }) },
@@ -30,9 +71,9 @@ describe.skipIf(!live)('administration without the administrator role', () => {
 
   beforeAll(async () => {
     const [n1] = env().nodes
-    tokens.patient = (await userToken(env(), n1, seeded(PATIENT_A), 'openid fhirUser', mcpResource())).accessToken
-    tokens.practitioner = (await userToken(env(), n1, seeded(PRACTITIONER), 'openid fhirUser', mcpResource())).accessToken
-    tokens.admin = (await userToken(env(), n1, seeded({ username: 'admin' }), 'openid', mcpResource())).accessToken
+    tokens.patient = (await userToken(env(), n1, seeded(PATIENT_A), 'openid fhirUser', mcpResource(env()))).accessToken
+    tokens.practitioner = (await userToken(env(), n1, seeded(PRACTITIONER), 'openid fhirUser', mcpResource(env()))).accessToken
+    tokens.admin = await adminToken(env(), n1)
   })
 
   it.serial('serves the administrator on every node (control)', async () => {
@@ -67,6 +108,31 @@ describe.skipIf(!live)('administration without the administrator role', () => {
         }
       }
       expect((await request(node, tokens.admin, 'GET', path)).body).toEqual(before)
+    }
+  })
+
+  it.serial('streams monitoring events to the administrator on every node (control)', async () => {
+    for (const node of env().nodes) {
+      for (const path of CHANNELS) {
+        const types = await channelAnswers(node, path, [{ type: 'auth', token: tokens.admin }, ...ASKS.slice(0, 1)])
+        for (const type of ['auth_success', 'events_data', 'subscription_confirmed']) expect(types, `${path} on ${node}`).toContain(type)
+      }
+    }
+  })
+
+  it.serial('streams nothing to a patient, a practitioner, a forged administrator token or nobody on the monitoring channels', async () => {
+    const [header, payload, signature] = tokens.admin.split('.')
+    const forged = `${header}.${b64url({ ...decodePart(tokens.admin, 1), sub: 'adversarial' })}.${signature}`
+    const callers: Record<string, string | undefined> = { none: undefined, patient: tokens.patient, practitioner: tokens.practitioner, forged, unsigned: `${b64url({ alg: 'none', typ: 'JWT' })}.${payload}.` }
+    for (const node of env().nodes) {
+      for (const path of CHANNELS) {
+        for (const [caller, token] of Object.entries(callers)) {
+          const types = await channelAnswers(node, path, token === undefined ? ASKS : [{ type: 'auth', token }, ...ASKS])
+          const detail = `${caller} at ${path} on ${node}: ${types.join(', ')}`
+          expect(types.filter((type) => GRANTED.includes(type)), detail).toEqual([])
+          if (token !== undefined) expect(types, detail).toContain('auth_error')
+        }
+      }
     }
   })
 
