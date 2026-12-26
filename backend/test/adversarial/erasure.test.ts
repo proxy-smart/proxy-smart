@@ -128,6 +128,15 @@ describe.skipIf(!live)('erasing records, and the records a user added', () => {
     }
   })
 
+  it.serial('lists in Patient A\'s $authored, on either node, a record she added at the version she added it', async () => {
+    const reference = await add()
+    for (const node of env().nodes) {
+      const res = await authored(node, tokens.patientA)
+      expect(referencesIn(res), node).toContain(reference)
+      expect(res.text).toContain(`${reference}/_history/1`)
+    }
+  })
+
   it.serial('lists in $authored, on either node, nothing the caller did not add: for Patient A, Patient B and the practitioner', async () => {
     for (const node of env().nodes) {
       const own = await authored(node, tokens.patientA)

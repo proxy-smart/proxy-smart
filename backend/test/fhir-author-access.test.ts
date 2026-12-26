@@ -80,8 +80,10 @@ describe('authorRequest', () => {
 })
 
 describe('authoredRecords', () => {
-  async function server(): Promise<{ fetch: AccessControlContext['upstreamFetch']; searched: string[] }> {
-    const mine = { ...await addedByProvenance({ type: 'Observation', id: 'o1', version: '1', chart: 'Patient/p1' }, 'Person/dr'), id: 'prov-1' }
+  const signedO1 = () => addedByProvenance({ type: 'Observation', id: 'o1', version: '1', chart: 'Patient/p1' }, 'Person/dr')
+
+  async function server(stored?: Res[]): Promise<{ fetch: AccessControlContext['upstreamFetch']; searched: string[] }> {
+    const mine = { ...await signedO1(), id: 'prov-1' }
     const erased = { ...await addedByProvenance({ type: 'Observation', id: 'gone', version: '1', chart: 'Patient/p2' }, 'Person/dr'), id: 'prov-2' }
     const forged = { ...await addedByProvenance({ type: 'Observation', id: 'o9', version: '1', chart: 'Patient/p3' }, 'Person/someone-else'), id: 'prov-3', agent: [{ who: { reference: 'Practitioner/dr' } }] }
     const searched: string[] = []
@@ -98,7 +100,7 @@ describe('authoredRecords', () => {
         })
       }
       searched.push(url)
-      return json({ resourceType: 'Bundle', entry: [mine, erased, forged].map((resource) => ({ resource })) })
+      return json({ resourceType: 'Bundle', entry: (stored ?? [mine, erased, forged]).map((resource) => ({ resource })) })
     }
     return { fetch, searched }
   }
@@ -110,6 +112,19 @@ describe('authoredRecords', () => {
     expect(searched[0]).toContain('Provenance?agent=Practitioner%2Fdr')
     const entries = Array.isArray(result.body.entry) ? result.body.entry : []
     expect(entries.map((e: { fullUrl: string }) => e.fullUrl)).toEqual([`${BASE}/Observation/o1/_history/1`, `${BASE}/Provenance/prov-1`])
+  })
+
+  it('finds the signed creation when the server stored the target without its version, and nothing through a target the signature does not name', async () => {
+    const signed = await signedO1()
+    const stripped = { ...signed, id: 'prov-1', target: [{ reference: 'Observation/o1' }, { reference: 'Patient/p1' }] }
+    const elsewhere = { ...signed, id: 'prov-4', target: [{ reference: 'Observation/o9' }, { reference: 'Patient/p1' }] }
+    const foreign = { ...signed, id: 'prov-5', target: [{ reference: 'https://other.example/fhir/Observation/o1' }] }
+    for (const [stored, expected] of [[stripped, [`${BASE}/Observation/o1/_history/1`, `${BASE}/Provenance/prov-1`]], [elsewhere, []], [foreign, []]] as const) {
+      const { fetch } = await server([stored])
+      const result = await authoredRecords(ctx('GET', '$authored', fetch), null, asPractitioner)
+      const entries = Array.isArray(result.body.entry) ? result.body.entry : []
+      expect(entries.map((e: { fullUrl: string }) => e.fullUrl)).toEqual([...expected])
+    }
   })
 
   it('finds what a Person with no linked record added by their fhirUser identifier', async () => {
