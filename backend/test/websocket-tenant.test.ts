@@ -6,7 +6,7 @@ import { Elysia } from 'elysia'
 import { registerTenantResolver, tenantContextPlugin } from '../src/lib/tenant-resolver'
 import { currentTenant, runInTenant } from '../src/lib/tenant-context'
 import { tenantScoped } from '../src/lib/tenant-scoped'
-import { createMonitoringWebSocket } from '../src/routes/websocket-factory'
+import { createMonitoringWebSocket, TOKEN_ENDED_CLOSE_CODE } from '../src/routes/websocket-factory'
 import type { MonitoringLogger } from '../src/lib/events/journal'
 import { z } from 'zod'
 
@@ -46,7 +46,7 @@ beforeAll(() => {
 })
 afterAll(() => unregister())
 
-async function connect() {
+async function connect(accepts: (token: string) => boolean = () => true) {
   const authenticatedIn: (string | null)[] = []
   const journal = tenantScoped(() => new RealmJournal())
   const { plugin } = createMonitoringWebSocket<Event, { realm: string }>({
@@ -57,7 +57,10 @@ async function connect() {
     subscriptionTypes: ['events'],
     applyEventFilters: (events) => events,
     executeControlAction: async () => ({}),
-    authenticate: async () => { authenticatedIn.push(currentTenant()?.realm ?? null) },
+    authenticate: async (token) => {
+      if (!accepts(token)) throw new Error('token not accepted')
+      authenticatedIn.push(currentTenant()?.realm ?? null)
+    },
   })
   const app = new Elysia().use(tenantContextPlugin).use(plugin).listen(0)
   const port = app.server?.port
@@ -74,6 +77,7 @@ async function connect() {
     if (seen) resolve(seen.data)
     else waiters.push({ type, resolve })
   })
+  const closedWith = new Promise<number>((resolve) => ws.addEventListener('close', (event) => resolve(event.code)))
   const { clientId } = await next('welcome')
   const send = (message: Record<string, unknown>) => ws.send(JSON.stringify({ ...message, clientId }))
   const close = async () => {
@@ -85,7 +89,7 @@ async function connect() {
     await close()
     await app.stop(true)
   }
-  return { send, next, authenticatedIn, journal, close, stop }
+  return { send, next, messages, closedWith, authenticatedIn, journal, close, stop }
 }
 
 describe('monitoring WebSocket on a tenant host', () => {
@@ -96,7 +100,7 @@ describe('monitoring WebSocket on a tenant host', () => {
     send({ type: 'subscribe', data: { subscriptionType: 'events' } })
     const { events } = await next('events_data')
     await stop()
-    expect(authenticatedIn).toEqual(['acme'])
+    expect([...new Set(authenticatedIn)]).toEqual(['acme'])
     expect(events).toEqual([expect.objectContaining({ realm: 'acme' })])
   })
 
@@ -117,3 +121,28 @@ describe('monitoring WebSocket on a tenant host', () => {
     expect(afterClose).toBe(0)
   })
 })
+
+describe('monitoring WebSocket after its token ends', () => {
+  const unsignedToken = (claims: Record<string, unknown>) => `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.`
+
+  it('closes the channel when the token it authenticated with reaches its expiry', async () => {
+    const { send, next, closedWith, stop } = await connect()
+    send({ type: 'auth', token: unsignedToken({ exp: Math.floor(Date.now() / 1000) - 1 }) })
+    await next('auth_success')
+    expect(await closedWith).toBe(TOKEN_ENDED_CLOSE_CODE)
+    await stop()
+  })
+
+  it('closes the channel on the next message once the token is no longer accepted, and answers it nothing', async () => {
+    let revoked = false
+    const { send, next, messages, closedWith, stop } = await connect(() => !revoked)
+    send({ type: 'auth', token: unsignedToken({}) })
+    await next('auth_success')
+    revoked = true
+    send({ type: 'subscribe', data: { subscriptionType: 'events' } })
+    expect(await closedWith).toBe(TOKEN_ENDED_CLOSE_CODE)
+    expect(messages.map((m) => m.type)).not.toContain('subscription_confirmed')
+    await stop()
+  })
+})
+

@@ -15,6 +15,7 @@
  */
 
 import { Elysia } from 'elysia'
+import { decodeJwt } from 'jose'
 import { Value } from '@sinclair/typebox/value'
 import type { Tenant } from '@proxy-smart/extension-api'
 import { validateAdminToken } from '../lib/auth'
@@ -74,6 +75,22 @@ export interface WebSocketFactoryConfig<TEvent, TAnalytics> {
 interface ConnectedClient extends WebSocketClient {
   tenant: Tenant | undefined
   unsubscribe: Map<string, () => void>
+  token?: string
+  expiry?: ReturnType<typeof setTimeout>
+  end: (code: number, reason: string) => void
+}
+
+/** Application close code for a channel whose token expired, was revoked or lost its role. */
+export const TOKEN_ENDED_CLOSE_CODE = 4001
+const TOKEN_ENDED = 'Token expired or revoked'
+
+function tokenExpiry(token: string): number | undefined {
+  try {
+    const { exp } = decodeJwt(token)
+    return typeof exp === 'number' ? exp * 1000 : undefined
+  } catch {
+    return undefined
+  }
 }
 
 // ─── Shared event filtering ──────────────────────────────────────
@@ -150,7 +167,31 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
 
   // ── Message handlers ───────────────────────────────────────────
 
-  async function handleAuth(client: WebSocketClient, message: WebSocketMessageType) {
+  function closeEndedChannel(client: ConnectedClient) {
+    clearTimeout(client.expiry)
+    client.authenticated = false
+    client.token = undefined
+    client.ws.send(JSON.stringify({ type: 'auth_error', data: { message: TOKEN_ENDED } }))
+    logger.ws.info(`${config.channel} monitoring WebSocket closed as its token ended`, { clientId: client.id })
+    client.end(TOKEN_ENDED_CLOSE_CODE, TOKEN_ENDED)
+  }
+
+  async function tokenStillValid(token: string): Promise<boolean> {
+    try {
+      await authenticate(token)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function watchExpiry(client: ConnectedClient, token: string) {
+    clearTimeout(client.expiry)
+    const expiresAt = tokenExpiry(token)
+    if (expiresAt !== undefined) client.expiry = setTimeout(() => closeEndedChannel(client), Math.max(0, expiresAt - Date.now()))
+  }
+
+  async function handleAuth(client: ConnectedClient, message: WebSocketMessageType) {
     if (!message.token) {
       client.ws.send(JSON.stringify({ type: 'auth_error', data: { message: 'Token required' } }))
       return
@@ -159,6 +200,8 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
     try {
       await authenticate(message.token)
       client.authenticated = true
+      client.token = message.token
+      watchExpiry(client, message.token)
       logger.ws.info(`${config.channel} monitoring WebSocket client authenticated`, { clientId: client.id })
       client.ws.send(JSON.stringify({
         type: 'auth_success',
@@ -266,6 +309,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
 
   async function handleMessage(client: ConnectedClient, message: WebSocketMessageType) {
     try {
+      if (client.token && message.type !== 'auth' && !(await tokenStillValid(client.token))) return closeEndedChannel(client)
       switch (message.type) {
         case 'auth': await handleAuth(client, message); break
         case 'subscribe': handleSubscribe(client, message); break
@@ -336,6 +380,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
           filters: {},
           tenant: currentTenant(),
           unsubscribe: new Map(),
+          end: (code, reason) => ws.close(code, reason),
         }
         clients.set(ws.id, client)
         logger.ws.info(`${config.channel} monitoring WebSocket connection opened`, { clientId })
@@ -375,6 +420,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
         const client = clients.get(ws.id)
         if (client) {
           logger.ws.info(`${config.channel} monitoring WebSocket connection closed`, { clientId: client.id })
+          clearTimeout(client.expiry)
           for (const unsubscribe of client.unsubscribe.values()) unsubscribe()
           clients.delete(ws.id)
         }
