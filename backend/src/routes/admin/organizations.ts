@@ -138,6 +138,7 @@ export const organizationsRoutes = new Elysia({ prefix: '/organizations' })
       logger.admin.info('Creating organization', { name: body.name, alias: body.alias })
       const result = await admin.organizations.create(body)
       const created = await admin.organizations.findOne({ id: result.id })
+      if (!created) { set.status = 404; return { error: 'Organization not found' } }
       set.status = 201
       return toOrganization(created)
     } catch (error) {
@@ -166,6 +167,7 @@ export const organizationsRoutes = new Elysia({ prefix: '/organizations' })
       await admin.organizations.updateById({ id: params.orgId }, { ...existing, ...body })
       invalidateOrganizationMemberships()
       const updated = await admin.organizations.findOne({ id: params.orgId })
+      if (!updated) { set.status = 404; return { error: 'Organization not found' } }
       return toOrganization(updated)
     } catch (error) {
       return handleAdminError(error, set)

@@ -19,7 +19,7 @@ services:
       - postgres_data_dev:/var/lib/postgresql/data
 
   orthanc:
-    image: jodogne/orthanc-plugins:1.12.8
+    image: orthancteam/orthanc:26.12.0
     container_name: proxy-smart-orthanc-dev
     ports:
       - "127.0.0.1:8042:8042"   # HTTP + DICOMweb
@@ -30,6 +30,7 @@ services:
       ORTHANC__AUTHENTICATION_ENABLED: "false"
       ORTHANC__DICOM_WEB__ENABLE: "true"
       ORTHANC__DICOM_WEB__ROOT: "/dicom-web/"
+      ORTHANC__DICOM_WEB__OTHER_BINARY_MODE: "ArrayOfValues"
       ORTHANC__DICOM_WEB__ENABLE_WADO: "true"
       ORTHANC__DICOM_WEB__WADO_ROOT: "/wado"
     volumes:
@@ -37,7 +38,7 @@ services:
     networks:
       - proxy-smart
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8042/system || exit 1"]
+      test: ["CMD", "python3", "-c", "import socket,sys; s=socket.create_connection(('127.0.0.1',8042),3); s.sendall(b'GET /system HTTP/1.0'+bytes([13,10,13,10])); sys.exit(0 if s.recv(15).startswith(b'HTTP/') else 1)"]
       interval: 10s
       timeout: 5s
       retries: 5

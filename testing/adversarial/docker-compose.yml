@@ -71,6 +71,7 @@ services:
         {"${ADVERSARIAL_ORTHANC_USERNAME:-orthanc}": "${ADVERSARIAL_ORTHANC_PASSWORD:-adversarial-orthanc}"}
       ORTHANC__DICOM_WEB__ENABLE: "true"
       ORTHANC__DICOM_WEB__ROOT: "/dicom-web/"
+      ORTHANC__DICOM_WEB__OTHER_BINARY_MODE: "ArrayOfValues"
     ports:
       - "127.0.0.1:${ADVERSARIAL_ORTHANC_PORT:-58042}:8042"
     networks:
