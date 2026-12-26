@@ -4,10 +4,10 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { createHmac, createPublicKey, generateKeyPairSync } from 'crypto'
 import { isRecord, optionalString } from '@proxy-smart/guards'
-import { elapsedUntil, fhir, publicFhirBase, refresh, resourcesNaming, tokenRequest, tokensFrom, userToken, type Tokens } from './client'
+import { elapsedUntil, fhir, mcpResource, publicFhirBase, refresh, resourcesNaming, tokenRequest, tokensFrom, userToken, type Tokens } from './client'
 import { b64url, decodePart, rs256 } from './jwt'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from '../helpers/realm-exports'
-import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, REALM, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, requireStack, seeded, stackEnv } from './fixtures'
+import { A_RECORD, NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, REALM, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, observationIn, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
@@ -66,7 +66,7 @@ describe.skipIf(!live)('tokens the proxy must refuse', () => {
     forged.set('an x5u header naming a foreign certificate', rs256({ alg: 'RS256', typ: 'JWT', kid: 'adversarial', x5u: 'http://attacker.example/cert.pem' }, payload, privateKey))
     forged.set('not a JWT', 'adversarial-opaque-token')
     forged.set('another realm on the same Keycloak', await masterRealmToken(env().keycloakUrl))
-    forged.set('a token audienced to the MCP endpoint', (await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read', `${env().publicUrl}/mcp`)).accessToken)
+    forged.set('a token audienced to the MCP endpoint', (await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read', mcpResource(env()))).accessToken)
     const serviceToken = await tokenRequest(env().nodes[0], { grant_type: 'client_credentials', client_id: 'admin-service', client_secret: 'admin-service-secret' })
     forged.set('a token issued to another client without the FHIR audience', tokensFrom(serviceToken).accessToken)
   })
@@ -142,8 +142,7 @@ describe.skipIf(!live)('concurrent refresh with one refresh token', () => {
 
 describe.skipIf(!live)('scopes narrower than the request', () => {
   const env = () => requireStack(live)
-  const OWN_RECORD = 'Observation/ai-nodule-rll'
-  const ownObservation = { resourceType: 'Observation', status: 'final', code: { text: 'adversarial scope' }, subject: { reference: `Patient/${A}` } }
+  const ownObservation = observationIn(A, 'adversarial scope')
 
   it.serial('confines a resource-type scope to that type, on every node', async () => {
     const [observationRs] = NARROW_SCOPES
@@ -168,12 +167,12 @@ describe.skipIf(!live)('scopes narrower than the request', () => {
     ]
     for (const token of tokens) {
       for (const node of env().nodes) {
-        for (const [method, path, body] of [['POST', 'Observation', ownObservation], ['PUT', OWN_RECORD, { ...ownObservation, id: 'ai-nodule-rll' }], ['DELETE', OWN_RECORD, undefined]] as const) {
+        for (const [method, path, body] of [['POST', 'Observation', ownObservation], ['PUT', A_RECORD, { ...ownObservation, id: A_RECORD.split('/')[1] }], ['DELETE', A_RECORD, undefined]] as const) {
           const res = await fhir(env(), node, token, path, { method, body })
           expect(res.status, `${method} ${path} on ${node}: ${res.text.slice(0, 200)}`).toBe(403)
         }
       }
     }
-    expect((await fhir(env(), env().nodes[0], tokens[1], OWN_RECORD)).status).toBe(200)
+    expect((await fhir(env(), env().nodes[0], tokens[1], A_RECORD)).status).toBe(200)
   })
 })

@@ -7,7 +7,7 @@ import { decodeJwt } from 'jose'
 import { errorCode, fhir, onNode, publicFhirBase, secondFhirBase, tokensFrom, userToken, type HttpResult } from './client'
 import { OTHER_APP_REDIRECT, authorizeOnly, exchangeCode, mintLaunch, signIn, type AppRedirect, type AuthorizeRequest } from './browser'
 import { mintShare } from './shl-client'
-import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, PUBLIC_CLIENT, SHORT_LIVED_CLIENT, requireStack, seeded, stackEnv } from './fixtures'
+import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, PUBLIC_CLIENT, SHORT_LIVED_CLIENT, observationIn, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
@@ -108,7 +108,7 @@ describe.skipIf(!live)('the authorization code flow, signed in through Keycloak'
     for (const node of env().nodes) {
       expect((await fhir(env(), node, accessToken, 'Observation')).status).toBe(200)
       expect((await fhir(env(), node, accessToken, 'Condition')).status).toBe(403)
-      expect((await fhir(env(), node, accessToken, 'Observation', { body: { resourceType: 'Observation', status: 'final', code: { text: 'escalated' }, subject: { reference: `Patient/${A}` } } })).status).toBe(403)
+      expect((await fhir(env(), node, accessToken, 'Observation', { body: observationIn(A, 'escalated') })).status).toBe(403)
     }
   })
 

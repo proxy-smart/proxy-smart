@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'bun:test'
 import { randomUUID } from 'crypto'
 import { isRecord } from '@proxy-smart/guards'
 import { fhir, leaks, nextLink, patientManifest, resourcesNaming, userToken, type RecordManifest, type Tokens } from './client'
-import { PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
+import { B_ENCOUNTER, PATIENT_A, PATIENT_B, PRACTITIONER, observationIn, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = `Patient/${PATIENT_A.patientId}`
@@ -14,9 +14,7 @@ const B_OBSERVATION = 'max-bp-latest'
 const B_OTHER_OBSERVATION = 'max-bp-2025-10'
 const MARKER = `adversarial-${randomUUID()}`
 
-const observation = (subject: string, id?: string) => ({
-  resourceType: 'Observation', ...(id && { id }), status: 'final', code: { text: MARKER }, subject: { reference: subject },
-})
+const observation = (subject: string, id?: string) => observationIn(subject.slice('Patient/'.length), MARKER, id ? { id } : {})
 const urn = () => `urn:uuid:${randomUUID()}`
 const bundle = (type: 'batch' | 'transaction', entry: unknown[]) => ({ resourceType: 'Bundle', type, entry })
 const get = (url: string) => ({ request: { method: 'GET', url } })
@@ -56,7 +54,7 @@ const BATCH_READS = [
   `Observation?patient=${B}`,
   `Observation/${B_OBSERVATION}`,
   `${B}/$everything`,
-  'Encounter/max-annual-checkup',
+  B_ENCOUNTER,
   `Observation/${B_OBSERVATION}/_history`,
 ]
 

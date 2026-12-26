@@ -27,6 +27,15 @@ export const PATIENT_A = { username: 'testuser', patientId: 'test-patient' }
 export const PATIENT_B = { username: 'adversarial-patient-b', patientId: 'jonas-berger', password: 'Adv3rsarial!Patient-B' }
 export const PRACTITIONER = { username: 'doctor', practitionerId: 'example-practitioner' }
 export const CONSENT_A = 'seed-consent-test-patient'
+/** A seeded record in Patient A's chart that she did not add, and two of Patient B's. */
+export const A_RECORD = 'Observation/ai-nodule-rll'
+export const B_OBSERVATION = 'Observation/max-bp-latest'
+export const B_ENCOUNTER = 'Encounter/max-annual-checkup'
+
+/** A minimal Observation in a patient's chart, its code text marking what a test wrote. */
+export function observationIn(patientId: string, marker: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { resourceType: 'Observation', status: 'final', code: { text: marker }, subject: { reference: `Patient/${patientId}` }, ...extra }
+}
 
 /** Every env var the stack hands the suite; absent ones mean the suite skips. */
 export interface StackEnv {

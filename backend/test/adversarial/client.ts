@@ -6,7 +6,7 @@ import { connect } from 'net'
 import { SignJWT, importJWK, type JWTHeaderParameters } from 'jose'
 import { isRecord, optionalString, parseJson, stringArray } from '@proxy-smart/guards'
 import { bundleResources, nextPageUrl } from '../../src/lib/fhir-bundle'
-import { BACKEND_CLIENT, FHIR_SERVER, PUBLIC_CLIENT, SECOND_FHIR_SERVER, backendClientKey, type Credentials, type StackEnv } from './fixtures'
+import { BACKEND_CLIENT, FHIR_SERVER, PUBLIC_CLIENT, SECOND_FHIR_SERVER, backendClientKey, seeded, type Credentials, type StackEnv } from './fixtures'
 
 export interface HttpResult {
   status: number
@@ -93,6 +93,11 @@ export function secondFhirBase(env: StackEnv): string {
   return publicFhirBase(env).replace(`/${FHIR_SERVER}/`, `/${SECOND_FHIR_SERVER}/`)
 }
 
+/** The MCP endpoint, whose audience the administration API also accepts. */
+export function mcpResource(env: StackEnv): string {
+  return `${env.publicUrl}/mcp`
+}
+
 export function tokensFrom(result: HttpResult): Tokens {
   const body = isRecord(result.body) ? result.body : {}
   const accessToken = optionalString(body.access_token)
@@ -109,6 +114,11 @@ export async function userToken(env: StackEnv, node: string, user: { username: s
   return tokensFrom(await tokenRequest(node, {
     grant_type: 'password', client_id: PUBLIC_CLIENT, username: user.username, password: user.password, scope, resource,
   }))
+}
+
+/** The seeded administrator's token for the administration API. */
+export async function adminToken(env: StackEnv, node: string): Promise<string> {
+  return (await userToken(env, node, seeded({ username: 'admin' }), 'openid', mcpResource(env))).accessToken
 }
 
 export function refresh(node: string, refreshToken: string, fields: Record<string, string> = {}): Promise<HttpResult> {

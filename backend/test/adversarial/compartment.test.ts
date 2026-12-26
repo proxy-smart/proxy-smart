@@ -5,13 +5,11 @@ import { beforeAll, describe, expect, it } from 'bun:test'
 import { isRecord } from '@proxy-smart/guards'
 import { bundleResources } from '../../src/lib/fhir-bundle'
 import { allPages, fhir, leaks, nextLink, patientManifest, recordManifest, resourcesNaming, secondFhirBase, userToken, type RecordManifest, type Tokens } from './client'
-import { LINKED_A, LINKED_B, PATIENT_A, PATIENT_B, PRACTITIONER, UNLINKED_DEVICE, requireStack, seeded, stackEnv } from './fixtures'
+import { B_ENCOUNTER, B_OBSERVATION, LINKED_A, LINKED_B, PATIENT_A, PATIENT_B, PRACTITIONER, UNLINKED_DEVICE, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const B = PATIENT_B.patientId
 const A = PATIENT_A.patientId
-const B_OBSERVATION = 'Observation/max-bp-latest'
-const B_ENCOUNTER = 'Encounter/max-annual-checkup'
 const B_PRACTITIONER = 'dr-jane-smith'
 const labelOf = ({ resourceType, id }: { resourceType: string; id: string }) => `${resourceType}/${id}`
 

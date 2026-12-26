@@ -3,7 +3,7 @@
 
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { isRecord, parseJson } from '@proxy-smart/guards'
-import { fhir, resourcesNaming, userToken } from './client'
+import { adminToken, fhir, mcpResource, resourcesNaming, userToken } from './client'
 import { PATIENT_A, PATIENT_B, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
@@ -49,10 +49,9 @@ describe.skipIf(!live)('MCP endpoint with a patient token', () => {
   let adminOnlyTools: string[]
 
   beforeAll(async () => {
-    const mcpResource = `${env().publicUrl}/mcp`
-    mcpToken = (await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read', mcpResource)).accessToken
+    mcpToken = (await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read', mcpResource(env()))).accessToken
     fhirToken = (await userToken(env(), env().nodes[0], seeded(PATIENT_A), 'openid fhirUser patient/*.read')).accessToken
-    const admin = (await userToken(env(), env().nodes[0], seeded({ username: 'admin' }), 'openid', mcpResource)).accessToken
+    const admin = await adminToken(env(), env().nodes[0])
     const adminTools = await toolNames(env().nodes[0], admin)
     const patientTools = new Set(await toolNames(env().nodes[0], mcpToken))
     adminOnlyTools = adminTools.filter((name) => !patientTools.has(name))

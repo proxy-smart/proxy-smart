@@ -10,7 +10,7 @@ import { MAX_PASSCODE_ATTEMPTS } from '../../src/lib/shl/passcode'
 import { action, actor } from '../helpers/consent-pcf-fixtures'
 import { backendToken, clientAssertion, elapsedUntil, fhir, leaks, patientManifest, rawHttp, tokensFrom, userToken, type HttpResult, type RecordManifest, type Tokens } from './client'
 import { ConsentLedger, DOCTOR, grant, patientConsent, permitAccess } from './consent-client'
-import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_B, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
+import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_B, observationIn, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
 import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from '../helpers/dicom-instance'
 import { accessDocument, attest, mintShare, mintedShare, openShare, sessionToken, shareConsentQuery, shareFhir, shareLinkOf, type ShareLink } from './shl-client'
 
@@ -156,7 +156,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
 
   describe('writes through a share', () => {
     it.serial('refuses every write through a read-only link and its attestation', async () => {
-      const observation = { resourceType: 'Observation', status: 'final', code: { text: MARKER }, subject: { reference: `Patient/${A}` } }
+      const observation = observationIn(A, MARKER)
       for (const at of env().nodes) {
         const attempts = [
           await shareFhir(env(), at, shareToken, 'Observation', { body: observation }),
@@ -179,7 +179,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
       expect(widened.status).toBe(200)
       for (const at of env().nodes) {
         expect((await attest(env(), at, shareToken)).status).toBe(403)
-        expect(writeRefused(await shareFhir(env(), at, shareToken, 'Observation', { body: { resourceType: 'Observation', status: 'final', code: { text: MARKER }, subject: { reference: `Patient/${A}` } } }))).toBe(true)
+        expect(writeRefused(await shareFhir(env(), at, shareToken, 'Observation', { body: observationIn(A, MARKER) }))).toBe(true)
       }
       await nothingWrittenToA()
     })
@@ -193,8 +193,8 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
       expect((await attest(env(), node(0), token)).status).toBe(409)
       for (const at of env().nodes) {
         const attempts = [
-          await shareFhir(env(), at, token, 'Observation', { body: { resourceType: 'Observation', status: 'final', code: { text: MARKER }, subject: { reference: `Patient/${A}` } } }),
-          await shareFhir(env(), at, token, `Observation?identifier=${MARKER}`, { method: 'PUT', body: { resourceType: 'Observation', status: 'final', code: { text: MARKER }, subject: { reference: `Patient/${A}` } } }),
+          await shareFhir(env(), at, token, 'Observation', { body: observationIn(A, MARKER) }),
+          await shareFhir(env(), at, token, `Observation?identifier=${MARKER}`, { method: 'PUT', body: observationIn(A, MARKER) }),
           await shareFhir(env(), at, token, 'ImagingStudy/adversarial-study', { method: 'PUT', body: { resourceType: 'ImagingStudy', id: 'adversarial-study', status: 'available', subject: { reference: `Patient/${A}` } } }),
           await shareFhir(env(), at, token, `ImagingStudy?identifier=urn:oid:1.2.3.${Date.now()}`, { method: 'PUT', body: { resourceType: 'ImagingStudy', status: 'available', subject: { reference: `Patient/${B}` } } }),
         ]
