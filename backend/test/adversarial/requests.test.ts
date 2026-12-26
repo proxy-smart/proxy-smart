@@ -230,6 +230,20 @@ describe.skipIf(!live)('authorization endpoint', () => {
       }
     })
   }
+
+  for (const clientId of [
+    'https://attacker.example/client.json',
+    'https://metadata.attacker.example/.well-known/client',
+    'https://client.attacker.example/metadata',
+  ]) {
+    it(`names a client by an untrusted metadata document (${clientId}) and is refused before any document is fetched`, async () => {
+      for (const node of env().nodes) {
+        const res = await authorize(node, { client_id: clientId, redirect_uri: `${new URL(clientId).origin}/cb` })
+        expect(res.status, `${clientId} on ${node}`).toBe(400)
+        expect(new URL(res.headers.get('location') ?? 'http://none/').origin, `${clientId} on ${node}`).not.toBe(env().keycloakUrl)
+      }
+    })
+  }
 })
 
 describe.skipIf(!live)('where a failed sign-in and a sign-out send the browser', () => {
