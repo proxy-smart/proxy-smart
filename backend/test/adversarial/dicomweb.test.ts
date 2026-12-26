@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { isRecord } from '@proxy-smart/guards'
 import { SHARED_SYNC_INTERVAL_MS } from '../../src/lib/cache/pg-expiring-table'
-import { elapsedUntil, fhir, rawHttp, revoke, tokenRequest, tokensFrom, userToken, type FhirInit, type HttpResult } from './client'
+import { elapsedUntil, fhir, mcpResource, rawHttp, revoke, tokenRequest, tokensFrom, userToken, type FhirInit, type HttpResult } from './client'
 import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from '../helpers/dicom-instance'
 import { DICOM_SERVER, IMAGING_SCOPES, NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_A, STUDY_B, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
 
@@ -86,7 +86,7 @@ describe.skipIf(!live)('DICOMweb proxy', () => {
     tokens.bSearch = (await userToken(env(), n1, PATIENT_B, `openid fhirUser ${imagingSearch}`)).accessToken
     tokens.bRetrieve = (await userToken(env(), n1, PATIENT_B, `openid fhirUser ${imagingRead}`)).accessToken
     tokens.bObservation = (await userToken(env(), n1, PATIENT_B, `openid fhirUser ${observationRs}`)).accessToken
-    tokens.bMcp = (await userToken(env(), n1, PATIENT_B, 'openid fhirUser patient/*.read', `${env().publicUrl}/mcp`)).accessToken
+    tokens.bMcp = (await userToken(env(), n1, PATIENT_B, 'openid fhirUser patient/*.read', mcpResource(env()))).accessToken
     tokens.service = tokensFrom(await tokenRequest(n1, { grant_type: 'client_credentials', client_id: 'admin-service', client_secret: 'admin-service-secret' })).accessToken
 
     const studies = await dicom(n1, tokens.b, `/studies?StudyInstanceUID=${studyB}`)

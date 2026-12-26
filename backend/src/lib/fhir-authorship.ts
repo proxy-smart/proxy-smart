@@ -165,21 +165,41 @@ export async function addedByProvenance(record: CreatedRecord, actor: string, wh
   return provenance
 }
 
-/** Who the proxy signed as having added `creation`, or undefined when this Provenance proves nothing. */
-export async function signedAdder(provenance: FhirResource, creation: string): Promise<string | undefined> {
-  if (!Array.isArray(provenance.policy) || !provenance.policy.includes(ADDED_BY_POLICY)) return undefined
+/** Every creation this Provenance carries a valid proxy signature for, with who added it. */
+async function signedClaims(provenance: FhirResource): Promise<Array<{ creation: string; adder: string }>> {
+  if (!Array.isArray(provenance.policy) || !provenance.policy.includes(ADDED_BY_POLICY)) return []
   const { verifying } = await signingKeys()
+  const claims: Array<{ creation: string; adder: string }> = []
   for (const signature of Array.isArray(provenance.signature) ? provenance.signature : []) {
     if (!isRecord(signature) || signature.sigFormat !== 'application/jose' || typeof signature.data !== 'string') continue
     try {
       const jws = Buffer.from(signature.data, 'base64').toString('utf8')
       const { payload } = await jwtVerify(jws, verifying, { issuer: config.baseUrl, algorithms: [PROXY_SIGNING_ALG] })
-      if (payload.tgt === creation && typeof payload.sub === 'string') return payload.sub
+      if (typeof payload.tgt === 'string' && typeof payload.sub === 'string') claims.push({ creation: payload.tgt, adder: payload.sub })
     } catch {
       continue
     }
   }
-  return undefined
+  return claims
+}
+
+/** Who the proxy signed as having added `creation`, or undefined when this Provenance proves nothing. */
+export async function signedAdder(provenance: FhirResource, creation: string): Promise<string | undefined> {
+  return (await signedClaims(provenance)).find((claim) => claim.creation === creation)?.adder
+}
+
+function namesCreation(target: string, creation: string): boolean {
+  if (target === creation) return true
+  const named = parseFhirReference(target)
+  const created = parseFhirReference(creation)
+  return !!named && !!created && named.version === undefined && named.base === undefined && named.type === created.type && named.id === created.id
+}
+
+/** The signed creation a Provenance targets, also when the FHIR server stored its target without the version. */
+export async function signedCreation(provenance: FhirResource): Promise<{ creation: string; adder: string } | undefined> {
+  const targets = (Array.isArray(provenance.target) ? provenance.target : [])
+    .flatMap((target) => (isRecord(target) && typeof target.reference === 'string' ? [target.reference] : []))
+  return (await signedClaims(provenance)).find(({ creation }) => targets.some((target) => namesCreation(target, creation)))
 }
 
 function versionNumber(resource: FhirResource): number {
