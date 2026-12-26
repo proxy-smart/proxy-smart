@@ -3,7 +3,7 @@
 
 services:
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.3
+    image: quay.io/keycloak/keycloak:26.8.4
     container_name: proxy-smart-keycloak
     env_file: keycloak/local-admin.env
     environment:
