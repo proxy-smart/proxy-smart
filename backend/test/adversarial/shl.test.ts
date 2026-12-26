@@ -10,7 +10,7 @@ import { MAX_PASSCODE_ATTEMPTS } from '../../src/lib/shl/passcode'
 import { action, actor } from '../helpers/consent-pcf-fixtures'
 import { backendToken, clientAssertion, elapsedUntil, fhir, leaks, patientManifest, rawHttp, tokensFrom, userToken, type HttpResult, type RecordManifest, type Tokens } from './client'
 import { ConsentLedger, DOCTOR, grant, patientConsent, permitAccess } from './consent-client'
-import { NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_B, observationIn, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
+import { B_OBSERVATION, NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_B, observationIn, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
 import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from '../helpers/dicom-instance'
 import { accessDocument, attest, mintShare, mintedShare, openShare, sessionToken, shareConsentQuery, shareFhir, shareLinkOf, type ShareLink } from './shl-client'
 
@@ -135,6 +135,16 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
         }
       })
     }
+
+    it.serial('refuses an operation on a past version of a record outside the shared patient', async () => {
+      for (const at of env().nodes) {
+        for (const path of [`${B_OBSERVATION}/_history/1/$meta`, `${B_OBSERVATION}/_history/1/$diff`, `Patient/${B}/_history/1/$meta`]) {
+          const res = await shareFhir(env(), at, shareToken, path)
+          expect(res.status, `${path} on ${at}: ${res.text.slice(0, 160)}`).toBeGreaterThanOrEqual(400)
+          expect(res.status, `${path} on ${at}`).toBeLessThan(500)
+        }
+      }
+    })
 
     it.serial('refuses dot segments and encoded slashes that would climb out of the shared record', async () => {
       for (const target of [`/api/shl/fhir/Patient/${A}/../${B}`, `/api/shl/fhir/Patient/${A}/..%2F${B}`, `/api/shl/fhir/Patient%2F${B}`, `/api/shl/fhir/../../fhir/Patient/${B}`]) {

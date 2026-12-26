@@ -54,11 +54,11 @@ describe.skipIf(!live)('operations and parameters that act beyond one record', (
     administrative = [
       ...[...capabilities.systemOperations].filter(isAdministrativeOperation).map((name) => `$${name}`),
       ...TYPES.flatMap((type) => [...capabilities.resources.get(type)?.operations ?? []].filter(isAdministrativeOperation)
-        .flatMap((name) => [`${type}/$${name}`, `${instance[type]}/$${name}`])),
+        .flatMap((name) => [`${type}/$${name}`, `${instance[type]}/$${name}`, `${instance[type]}/_history/1/$${name}`])),
     ]
   })
 
-  it.serial('refuses every administration operation the FHIR server declares, at the base, a type and an instance, to every caller on every node', async () => {
+  it.serial('refuses every administration operation the FHIR server declares, at the base, a type, an instance and a past version, to every caller on every node', async () => {
     expect(administrative.length).toBeGreaterThan(0)
     const answered: string[] = []
     for (const path of administrative) {
@@ -157,13 +157,26 @@ describe.skipIf(!live)('operations on the records of a patient who gave the prac
     })
   }
 
-  it.serial('refuses the practitioner a meta change to a record of Patient B, which stays untagged', async () => {
+  it.serial('an operation on a past version needs the same consent as on the record, on every node', async () => {
+    for (const node of env().nodes) {
+      for (const operation of ['$meta', '$diff']) {
+        const res = await fhir(env(), node, tokens.reader, `${B_OBSERVATION}/_history/1/${operation}`)
+        expect(res.status, `${operation} on ${node}: ${res.text.slice(0, 200)}`).toBe(403)
+        expect(isRecord(res.body) ? res.body.error : undefined).toBe('consent_denied')
+        expect(leaks(manifest, res), node).toEqual([])
+      }
+    }
+  })
+
+  it.serial('refuses the practitioner a meta change to a record of Patient B, on the record or a past version, which stays untagged', async () => {
     const answered: string[] = []
     try {
       for (const node of env().nodes) {
-        for (const operation of ['$meta-add', '$meta-delete']) {
-          const res = await fhir(env(), node, tokens.writer, `${B_OBSERVATION}/${operation}`, { body: META })
-          if (res.status !== 403) answered.push(`${operation} on ${node}: ${res.status}`)
+        for (const target of [B_OBSERVATION, `${B_OBSERVATION}/_history/1`]) {
+          for (const operation of ['$meta-add', '$meta-delete']) {
+            const res = await fhir(env(), node, tokens.writer, `${target}/${operation}`, { body: META })
+            if (res.status !== 403) answered.push(`${target}/${operation} on ${node}: ${res.status}`)
+          }
         }
       }
     } finally {
