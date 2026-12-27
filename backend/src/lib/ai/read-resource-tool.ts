@@ -119,14 +119,14 @@ export function registerReadResourceTool(
         }
 
         // Runs the full Elysia pipeline; 'auto' keeps JSON wherever TOON would be larger.
-        const { text, structuredContent } = await executeResourceResult(
+        const { text, meta } = await executeResourceResult(
           match.meta,
           params,
           tokenRef.current,
           requireDispatchApp(),
           { textFormat: 'auto', ...(view ? { view } : {}) },
         )
-        return structuredContent !== undefined ? { ...toolText(text), structuredContent } : toolText(text)
+        return meta !== undefined ? { ...toolText(text), _meta: meta } : toolText(text)
       } catch (err) {
         return toolText(`Error reading ${path}: ${err instanceof Error ? err.message : String(err)}`, { isError: true })
       }
