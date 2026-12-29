@@ -4,6 +4,7 @@
 // Without a patient's consent the consent app reaches only what finding the patient needs: a targeted lookup of their demographics.
 
 import { getAllSecurityLabelsConcept } from '@max-health-inc/fhir-smart/valuesets/ValueSet-AllSecurityLabels'
+import { literalReferenceTarget } from '@proxy-smart/guards'
 import type { ConsentConfig, ConsentDecision } from './types'
 import { operationOutcome } from '../fhir-operation-outcome'
 import { isRecord } from '../type-guards'
@@ -98,6 +99,16 @@ export interface DemographicsAnswer {
 
 /** How a practitioner's access request to a patient is coded, as the consent app files it. */
 export const ACCESS_REQUEST_TASK = { system: 'http://proxy-smart.dev/task-type', code: 'access-request' }
+
+/** Whether a record is an access request the caller (a local `Type/id`) filed: a Task coded so, with them as requester. */
+export function isOwnAccessRequest(resource: unknown, caller: string, serverUrl: string): boolean {
+  if (!isRecord(resource) || resource.resourceType !== 'Task' || !isRecord(resource.code) || !Array.isArray(resource.code.coding)) return false
+  const coded = resource.code.coding.some((coding) => isRecord(coding) && coding.system === ACCESS_REQUEST_TASK.system && coding.code === ACCESS_REQUEST_TASK.code)
+  const requester = isRecord(resource.requester) && typeof resource.requester.reference === 'string'
+    ? literalReferenceTarget(resource.requester.reference, serverUrl)
+    : null
+  return coded && requester !== null && requester.local && `${requester.type}/${requester.id}` === caller
+}
 
 const patientIdOf = (resource: unknown): string | undefined =>
   (isRecord(resource) && resource.resourceType === 'Patient' && typeof resource.id === 'string' ? resource.id : undefined)

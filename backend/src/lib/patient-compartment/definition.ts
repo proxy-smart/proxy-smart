@@ -17,6 +17,8 @@ export interface CompartmentMembership {
   member: readonly string[]
   /** Every element the CompartmentDefinition names for this type. */
   elements: readonly string[]
+  /** Elements naming whoever handles a linked record, who reaches it without the patient's consent. */
+  handlers?: readonly string[]
 }
 
 /** Per type, the `patient` search parameter where R4 defines one, else the definition's first. */
@@ -93,7 +95,7 @@ export const PATIENT_LINKED: ReadonlyMap<string, CompartmentMembership> = new Ma
   Contract: { param: 'patient', member: ['subject'], elements: ['subject'] },
   Device: { param: 'patient', member: ['patient'], elements: ['patient'] },
   GuidanceResponse: { param: 'patient', member: ['subject'], elements: ['subject'] },
-  Task: { param: 'patient', member: ['for'], elements: ['for'] },
+  Task: { param: 'patient', member: ['for'], elements: ['for'], handlers: ['requester', 'owner'] },
 }))
 
 export type CompartmentVerdict = { member: true } | { member: false; reason: string }
@@ -180,6 +182,16 @@ export function patientCompartmentVerdict(resource: Record<string, unknown>, pat
   return { member: false, reason: `The ${type} does not belong to Patient/${patientId}${through ? ` through ${through}` : ''}.` }
 }
 
+function localPatients(references: readonly unknown[], serverUrl: string): Set<string> {
+  const patients = new Set<string>()
+  for (const value of references) {
+    if (!isRecord(value) || typeof value.reference !== 'string') continue
+    const target = literalReferenceTarget(value.reference, serverUrl)
+    if (target?.type === PATIENT && target.local) patients.add(target.id)
+  }
+  return patients
+}
+
 /** Every local Patient id a resource belongs to through the compartment: its own id for a Patient, the securityContext for a Binary. */
 export function compartmentPatients(resource: Record<string, unknown>, serverUrl: string): string[] {
   const type = resource.resourceType
@@ -187,12 +199,23 @@ export function compartmentPatients(resource: Record<string, unknown>, serverUrl
   const references = confinedBySecurityContext(type)
     ? [resource[BINARY_CONTEXT]]
     : (PATIENT_COMPARTMENT.get(type)?.elements ?? []).flatMap((path) => valuesAt(resource, path))
-  const patients = new Set<string>()
+  const patients = localPatients(references, serverUrl)
   if (type === PATIENT && typeof resource.id === 'string') patients.add(resource.id)
-  for (const value of references) {
-    if (!isRecord(value) || typeof value.reference !== 'string') continue
-    const target = literalReferenceTarget(value.reference, serverUrl)
-    if (target?.type === PATIENT && target.local) patients.add(target.id)
-  }
   return [...patients]
+}
+
+/** The patients a record is about: its compartment, or for a type outside it the patients it is linked to, such as Task.for. */
+export function recordPatients(resource: Record<string, unknown>, serverUrl: string): string[] {
+  const linked = typeof resource.resourceType === 'string' ? PATIENT_LINKED.get(resource.resourceType) : undefined
+  if (!linked) return compartmentPatients(resource, serverUrl)
+  return [...localPatients(linked.elements.flatMap((path) => valuesAt(resource, path)), serverUrl)]
+}
+
+/** Whether a linked record names `handler` (a local `Type/id`) as the one who handles it, as a Task's requester or owner. */
+export function handledBy(resource: Record<string, unknown>, handler: string, serverUrl: string): boolean {
+  const linked = typeof resource.resourceType === 'string' ? PATIENT_LINKED.get(resource.resourceType) : undefined
+  return (linked?.handlers ?? []).flatMap((path) => valuesAt(resource, path)).some((value) => {
+    const target = isRecord(value) && typeof value.reference === 'string' ? literalReferenceTarget(value.reference, serverUrl) : null
+    return target !== null && target.local && `${target.type}/${target.id}` === handler
+  })
 }
