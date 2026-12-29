@@ -28,7 +28,7 @@ import { consentMetricsLogger, type ConsentDecisionEvent } from '../consent-metr
 import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
 import { isRecord, optionalString } from '../type-guards'
 import { PATIENT_COMPARTMENT } from '../patient-compartment/definition'
-import { DEMOGRAPHICS_REASON, consentAppReads, isExemptClient, withDemographics } from './consent-app-access'
+import { consentAppReads, isExemptClient, withDemographics } from './consent-app-access'
 import { upstreamFetch } from '../upstream-fetch'
 import { requestResourceType } from '../fhir-request-type'
 import { accessLookupHeaders } from '../fhir-upstream-query'
@@ -335,6 +335,8 @@ export interface PatientConsentDecision {
   cached: boolean
   /** When the consents decide record by record: the decision stays deny, and a read's answer is settled with this. */
   recordDecision?: (resource: unknown, base: string) => Promise<ConsentDecision>
+  /** For the consent app: whether the patient's own consents leave it only their demographics of this record. */
+  demographicsOnly?: (resource: unknown, base: string) => Promise<boolean>
 }
 
 /** The patient's consents' decision; for the consent app, the patient's demographics are let through record by record. */
@@ -346,11 +348,13 @@ export async function consentDecisionFor(
 ): Promise<PatientConsentDecision> {
   const decided = await patientConsentDecision(context, serverUrl, authHeader, consentConfig)
   if (decided.decision === 'permit' || !consentAppReads(consentConfig, context.clientId, context.resourceType)) return decided
-  const audited = () => logAuditEntry({
-    ...context, timestamp: new Date().toISOString(), decision: 'permit', consentId: null, resourceType: 'Patient',
-    reason: DEMOGRAPHICS_REASON, mode: consentConfig.mode, enforced: consentConfig.mode === 'enforce',
-  })
-  return { ...decided, reason: `${decided.reason}; the consent app sees only demographics`, recordDecision: withDemographics(audited, decided.recordDecision) }
+  const byConsent = decided.recordDecision
+  return {
+    ...decided,
+    reason: `${decided.reason}; the consent app sees only demographics`,
+    recordDecision: withDemographics(byConsent),
+    demographicsOnly: async (resource, base) => !byConsent || await byConsent(resource, base) !== 'permit',
+  }
 }
 
 async function patientConsentDecision(

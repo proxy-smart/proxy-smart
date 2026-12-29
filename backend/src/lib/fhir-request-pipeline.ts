@@ -8,7 +8,8 @@ import { logger } from './logger'
 import { checkConsentWithIal, getConsentConfig } from './consent'
 import { consentRefuses } from './consent/consent-service'
 import { consentOperation } from './consent/provision-rules'
-import { searchParamNames } from './fhir-request-type'
+import { formParams, queryParams, searchParamNames } from './fhir-request-type'
+import { patientLookupOf } from './consent/consent-app-access'
 import { enforceOperationConsent, enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
 import { forgetConsentWrite } from './consent/consent-invalidation'
 import { enforceRecordCustody, screenClosedRecords, writtenPatients, type CustodyContext } from './consent/record-custody'
@@ -407,6 +408,7 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
       ...consentScreenContext(target, caller, req.resourcePath, req.method),
       paramNames: searchParamNames(req.resourcePath, req.method, req.queryString, req.body),
       screenConsent: authorization.screenConsent,
+      patientLookup: patientLookupOf(new URLSearchParams([...queryParams(req.queryString), ...formParams(req.resourcePath, req.method, req.body)])),
     },
     closedScreened,
   )

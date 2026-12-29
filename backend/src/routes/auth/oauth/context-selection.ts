@@ -16,7 +16,7 @@ import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { resolveClientBrandColors } from '@/lib/org-branding'
 import { getRuntimeConsentConfig, resolveConsentAppUrl } from '@/lib/runtime-config'
-import { isConsentApp } from '@/lib/consent/consent-app-access'
+import { PATIENT_LOOKUP_LIMIT, isConsentApp, patientLookupOf } from '@/lib/consent/consent-app-access'
 import { smartStore } from '../smart-proxy-setup'
 import {
   awaitsEncounterChoice,
@@ -41,7 +41,7 @@ import {
 import { EncounterSelectBody, IdentitySelectBody, PatientSelectBody, PickerStepQuery } from '@/schemas'
 
 /** Upstream Patient search params the picker may pass through. */
-const ALLOWED_SEARCH_PARAMS = ['name', '_count', '_offset', '_sort', '_id', 'family', 'given', 'identifier']
+const ALLOWED_SEARCH_PARAMS = ['name', '_count', '_offset', '_sort', '_id', 'family', 'given', 'identifier', 'birthdate']
 
 const PATIENT_OUT_OF_REACH = 'Your access to this patient\'s record through this app is not permitted by their consent.'
 
@@ -164,13 +164,15 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
       }
     }
 
+    const lookup = patientLookupOf(new URLSearchParams(params))
+    if (lookup === 'targeted' && isConsentApp(getRuntimeConsentConfig(), session.clientId)) params._count = String(PATIENT_LOOKUP_LIMIT + 1)
     const upstream = await searchPickerUpstream(session.aud, 'Patient', params)
     if (!upstream.ok) {
       set.status = upstream.status
       return pickerErrorBody(upstream)
     }
     const { status, body } = upstream.value
-    return fhirJson(status, status >= 200 && status < 300 ? await reachablePatientsOnly(session, body) : body)
+    return fhirJson(status, status >= 200 && status < 300 ? await reachablePatientsOnly(session, body, lookup) : body)
   }, {
     detail: { summary: 'Patient Search (Picker)', description: 'Session-validated Patient search for the patient picker SPA, answering only the patients the signed-in practitioner may launch into.', tags: ['authentication'] }
   })
