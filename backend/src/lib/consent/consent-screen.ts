@@ -16,6 +16,7 @@ import { screenAnswer, type RefusalTest, type ScreenedAnswer } from './screen-an
 import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
 import { upstreamFetch } from '../upstream-fetch'
 import type { ConsentConfig, SmartTokenPayload } from './types'
+import { chartProbes, isExemptClient } from './consent-app-access'
 
 export interface ConsentScreenContext {
   tokenPayload: SmartTokenPayload
@@ -64,7 +65,7 @@ async function patientDecisions(ctx: ConsentScreenContext, config: ConsentConfig
   const decisions = new Map<string, PatientConsentDecision>()
   if (patientIds.length === 0) return decisions
   const base = await buildConsentContext(ctx.tokenPayload, ctx.serverName, ctx.resourcePath, ctx.method, ctx.paramNames)
-  if (config.exemptClients.includes(base.clientId)) return decisions
+  if (isExemptClient(config, base.clientId)) return decisions
   await Promise.all([...new Set(patientIds)].map(async (patientId) => {
     const context = { ...base, patientId }
     if (await isOwnRecord(context, ctx.serverUrl, ctx.authHeader)) return
@@ -135,7 +136,7 @@ export async function enforceOperationConsent(
 ): Promise<AccessDecision> {
   const config = getConsentConfig()
   if (!config.enabled || config.mode === 'disabled' || !screensConsent(ctx.tokenPayload)) return { allowed: true }
-  if (config.exemptClients.includes(ctx.tokenPayload.azp || ctx.tokenPayload.sub || 'unknown')) return { allowed: true }
+  if (isExemptClient(config, ctx.tokenPayload.azp || ctx.tokenPayload.sub || 'unknown')) return { allowed: true }
   const path = parseFhirPath(ctx.resourcePath, ctx.method)
   if (!path.isOperation || (path.resourceType && !governedType(config, path.resourceType))) return { allowed: true }
   if (!path.resourceType || !path.resourceId) {
@@ -163,7 +164,7 @@ function screensRead(req: ScreenedRequest, config: ConsentConfig): boolean {
   if (!config.enabled || config.mode === 'disabled') return false
   if (consentOperation(req.method, req.resourcePath) !== 'read' || !(req.screenConsent || screensConsent(req.tokenPayload))) return false
   const clientId = req.tokenPayload.azp || req.tokenPayload.sub || 'unknown'
-  if (config.exemptClients.includes(clientId)) return false
+  if (isExemptClient(config, clientId)) return false
   const path = parseFhirPath(req.resourcePath, req.method)
   if (!path.resourceType) return path.isOperation || path.hasSearchSemantics
   return governedType(config, path.resourceType)
@@ -189,9 +190,13 @@ export function screenableQuery(req: ScreenedRequest, queryString: string): Scre
   const params = [...query, ...form]
   const summary = params.find(([name, value]) => name === '_summary' && UNSCREENABLE_SUMMARIES.has(value))?.[1]
   const hasElements = params.some(([name]) => name === '_elements')
+  const probes = chartProbes(config, req.tokenPayload.azp || req.tokenPayload.sub || 'unknown', params.map(([name]) => name))
+  const enforce = config.mode === 'enforce'
+  if (probes.length > 0 && enforce) {
+    return unscreenable(`${probes.join(', ')} would test records the patient has not shared. The consent app searches patients by their own details only.`)
+  }
   if (!summary && !hasElements) return { allowed: true, queryString }
 
-  const enforce = config.mode === 'enforce'
   logger.consent.warn('Read whose answer cannot be screened for consent as asked', { resourcePath: req.resourcePath, summary, elements: hasElements, wouldDeny: !enforce })
   if (!enforce) return { allowed: true, queryString }
 
