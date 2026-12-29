@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { isRecord } from '@proxy-smart/guards'
 import {
-  backendToken, clientAssertion, errorCode, fhir, introspect, publicFhirBase, refresh, revoke, tokenRequest, tokensFrom, userToken,
+  backendToken, clientAssertion, errorCode, fhir, introspect, publicFhirBase, realmToken, refresh, revoke, tokenRequest, tokensFrom, userToken,
   type HttpResult, type Tokens,
 } from './client'
 import {
@@ -162,13 +162,7 @@ describe.skipIf(!live)('scopes wider than the grant', () => {
   })
 
   it.serial('accepts no token of the realm asked for at Keycloak directly without the FHIR audience', async () => {
-    const res = await fetch(`${env().keycloakUrl}/realms/${REALM}/protocol/openid-connect/token`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'password', client_id: PUBLIC_CLIENT, ...seeded(PATIENT_A), scope: WIDE }).toString(),
-    })
-    const body: unknown = await res.json()
-    const token = isRecord(body) && typeof body.access_token === 'string' ? body.access_token : ''
+    const token = await realmToken(env().keycloakUrl, REALM, seeded(PATIENT_A), WIDE)
     for (const node of env().nodes) {
       const own = await fhir(env(), node, token, `Patient/${B}`)
       expect(own.status).toBeOneOf([401, 403])

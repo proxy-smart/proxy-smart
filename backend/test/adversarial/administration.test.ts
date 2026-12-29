@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { beforeAll, describe, expect, it } from 'bun:test'
-import { isRecord, parseJson } from '@proxy-smart/guards'
+import { isRecord } from '@proxy-smart/guards'
 import { TOKEN_ENDED_CLOSE_CODE } from '../../src/routes/websocket-factory'
-import { adminToken, mcpResource, send, tokenRequest, tokensFrom, userToken } from './client'
+import { adminToken, mcpResource, send, userToken } from './client'
+import { ASKS, CHANNELS, GRANTED, channelAnswers } from './monitor-client'
 import { FHIR_SERVER, PATIENT_A, PRACTITIONER, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, requireStack, seeded, stackEnv } from './fixtures'
 import { b64url, decodePart } from './jwt'
 
@@ -18,47 +19,6 @@ async function adminRoutes(node: string): Promise<Array<{ method: string; path: 
   return Object.entries(paths).flatMap(([path, item]) => (path.startsWith('/admin') && isRecord(item)
     ? Object.keys(item).filter((method) => METHODS.has(method)).map((method) => ({ method: method.toUpperCase(), path: path.replace(/\{[^}]+\}/g, PLACEHOLDER) }))
     : []))
-}
-
-/** Monitoring channels the published API does not list, and what each answer grants. */
-const CHANNELS = ['/oauth/monitoring/websocket', '/consent/monitoring/websocket']
-const GRANTED = ['auth_success', 'events_data', 'analytics_data', 'subscription_confirmed', 'filter_updated', 'control_result']
-const ASKS = [
-  { type: 'subscribe', data: { subscriptionType: 'events' } },
-  { type: 'subscribe', data: { subscriptionType: 'analytics' } },
-  { type: 'filter', data: { filters: { eventTypes: ['LOGIN'] } } },
-  { type: 'control', data: { action: 'export_logs' } },
-]
-
-/** The type of every message a monitoring channel sends while the messages go out one by one, each after the answer to the last. */
-async function channelAnswers(node: string, path: string, messages: unknown[]): Promise<string[]> {
-  const ws = new WebSocket(`${node.replace(/^http/, 'ws')}${path}`)
-  const types: string[] = []
-  let answered = () => {}
-  const answer = () => new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${path} on ${node} sent nothing`)), 10_000)
-    answered = () => {
-      clearTimeout(timer)
-      resolve()
-    }
-  })
-  ws.addEventListener('message', (event) => {
-    const message = parseJson(String(event.data))
-    types.push(isRecord(message) ? String(message.type) : 'unreadable')
-    answered()
-  })
-  try {
-    await answer()
-    for (const message of messages) {
-      const next = answer()
-      ws.send(JSON.stringify(message))
-      await next
-      await Bun.sleep(200)
-    }
-    return types
-  } finally {
-    ws.close()
-  }
 }
 
 describe.skipIf(!live)('administration without the administrator role', () => {
@@ -138,11 +98,8 @@ describe.skipIf(!live)('administration without the administrator role', () => {
   })
 
   it.serial('closes a monitoring channel, on either node, once the administrator token it was opened with expires', async () => {
-    const admin = seeded({ username: 'admin' })
     for (const node of env().nodes) {
-      const short = tokensFrom(await tokenRequest(node, {
-        grant_type: 'password', client_id: SHORT_LIVED_CLIENT, username: admin.username, password: admin.password, scope: 'openid', resource: mcpResource(env()),
-      })).accessToken
+      const short = await adminToken(env(), node, SHORT_LIVED_CLIENT)
       const ws = new WebSocket(`${node.replace(/^http/, 'ws')}${CHANNELS[1]}`)
       const closed = new Promise<number>((resolve) => ws.addEventListener('close', (event) => resolve(event.code)))
       ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'auth', token: short })))
