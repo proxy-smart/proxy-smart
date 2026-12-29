@@ -14,6 +14,7 @@ import { B_ENCOUNTER, B_OBSERVATION, PATIENT_B, PRACTITIONER, requireStack, seed
 const live = stackEnv()
 const B = PATIENT_B.patientId
 const SETTLE_MS = 2 * SHARED_SYNC_INTERVAL_MS + 1_500
+const CONSENT_APP_URL = 'https://consent.adversarial.example/'
 const LAUNCHED = 'openid fhirUser patient/*.*'
 const USER_READ = 'openid fhirUser user/*.read'
 const USER_WRITE = 'openid fhirUser user/*.*'
@@ -63,7 +64,7 @@ describe.skipIf(!live)('the consent app with no exemption', () => {
   let patientB: Tokens
 
   beforeAll(async () => {
-    restore = await consentSettings(env(), { exemptClients: [], appClientId: CONSENT_APP.clientId })
+    restore = await consentSettings(env(), { exemptClients: [], appClientId: CONSENT_APP.clientId, appUrl: CONSENT_APP_URL })
     patientB = await userToken(env(), env().nodes[0], PATIENT_B, LAUNCHED)
     ledgerB = new ConsentLedger(env(), () => patientB.accessToken)
     tokens.user = await consentAppToken(env(), env().nodes[0], USER_WRITE)
@@ -72,6 +73,7 @@ describe.skipIf(!live)('the consent app with no exemption', () => {
 
   afterAll(async () => {
     await ledgerB.retireAll(env().nodes[0])
+    for (const node of env().nodes) await elapsedUntil(async () => !(await listedInOtherApp(node)), SETTLE_MS)
     await restore()
   })
 
@@ -113,10 +115,23 @@ describe.skipIf(!live)('the consent app with no exemption', () => {
     }
   })
 
-  const otherApp = () => signIn(env(), env().nodes[1], seeded(PRACTITIONER), { scope: 'launch/patient openid fhirUser user/*.read' })
-  const listedInOtherApp = async () => {
-    const { session } = pickerSession(await otherApp())
-    return resourcesNaming((await send(`${env().nodes[1]}/auth/patient-search?session=${session}&_id=${B}`)).body, B).includes(`Patient/${B}`)
+  it.serial('points another app\'s picker to the consent app, and the consent app\'s own picker nowhere, on every node', async () => {
+    const consentAppUrlOf = async (node: string, session: string) => {
+      const { body } = await send(`${node}/auth/brand-context?session=${session}`)
+      return isRecord(body) ? body.consentAppUrl : undefined
+    }
+    for (const node of env().nodes) {
+      const other = pickerSession(await signIn(env(), node, seeded(PRACTITIONER), { scope: 'launch/patient openid fhirUser user/*.read' }))
+      expect(typeof await consentAppUrlOf(node, other.session), node).toBe('string')
+      const own = pickerSession(await consentAppSignIn(env(), node, LAUNCHED))
+      expect(await consentAppUrlOf(node, own.session), node).toBeNull()
+    }
+  })
+
+  const otherApp = (node = env().nodes[1]) => signIn(env(), node, seeded(PRACTITIONER), { scope: 'launch/patient openid fhirUser user/*.read' })
+  const listedInOtherApp = async (node = env().nodes[1]) => {
+    const { session } = pickerSession(await otherApp(node))
+    return resourcesNaming((await send(`${node}/auth/patient-search?session=${session}&_id=${B}`)).body, B).includes(`Patient/${B}`)
   }
   const approve = (classes: string[]) => ledgerB.write(env().nodes[0], patientConsent(B, grant(DOCTOR, [permitAccess({ class: classes.map(resourceClass) })])))
 
@@ -124,7 +139,7 @@ describe.skipIf(!live)('the consent app with no exemption', () => {
     try {
       expect(await listedInOtherApp()).toBe(false)
       await approve(APPROVED_TYPES)
-      expect(await elapsedUntil(listedInOtherApp, SETTLE_MS)).toBeLessThanOrEqual(SETTLE_MS)
+      expect(await elapsedUntil(() => listedInOtherApp(), SETTLE_MS)).toBeLessThanOrEqual(SETTLE_MS)
     } finally {
       await ledgerB.retireAll(env().nodes[0])
     }
@@ -134,7 +149,7 @@ describe.skipIf(!live)('the consent app with no exemption', () => {
     const [n1, n2] = env().nodes
     expect(await elapsedUntil(async () => !(await listedInOtherApp()), SETTLE_MS)).toBeLessThanOrEqual(SETTLE_MS)
     await approve(['Patient', ...APPROVED_TYPES])
-    expect(await elapsedUntil(listedInOtherApp, SETTLE_MS)).toBeLessThanOrEqual(SETTLE_MS)
+    expect(await elapsedUntil(() => listedInOtherApp(), SETTLE_MS)).toBeLessThanOrEqual(SETTLE_MS)
     const launched = tokensFrom(await launchInto(n2, await otherApp(), B))
     expect(launched.patient).toBe(B)
     const observations = await fhir(env(), n1, launched.accessToken, `Observation?patient=${B}`)
