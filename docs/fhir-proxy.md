@@ -207,6 +207,14 @@ The proxy recognises the signed-in identity whether or not the app requested the
 
 Self-access answers only *whether the patient consented*. It does not decide *which* record may be read -- see Role-Based Data Isolation below, which must be enforcing for that.
 
+#### The consent app
+
+The client set as the consent app (`appClientId` in `/admin/consent/config`) is where a practitioner finds a patient and asks them for access, and where patients grant it. For a practitioner it reads a patient's `Patient` record without a Consent, in its picker and by search, record by record: any other record in the same answer, such as one pulled in with `_revinclude`, is still decided by the patient's Consents. Searches that could test the chart behind those details (`_has`, `_filter`, `_query`, `_list`) are refused with `403`. Every other read and write it makes for a practitioner needs the patient's consent like any other client's. Access requests are `Task` resources, which sit outside the patient compartment and need no Consent, and a patient using the app reads and grants their own consents under [Self-access](#self-access).
+
+Listing the consent app in `CONSENT_EXEMPT_CLIENTS` has no effect: it keeps to this rule, so a practitioner signed in to it cannot read a record the patient has not shared. Other exempt clients keep their exemption.
+
+When the patient picker of another app may leave a patient out, it links to the consent app, so the practitioner can ask that patient for access.
+
 #### Closed records
 
 A Consent with a provision whose `actor` carries the role `http://terminology.hl7.org/CodeSystem/v3-ParticipationType#CST` (custodian, the Consent IG's `ConsentCustodianRoleVS`) is the consent a record is held on. PCF fixes the base rule's actor role to `IRCP`, so the custodian is named in a nested provision, for example `{ "type": "permit", "actor": [IRCP Organization/x], "provision": [{ "type": "permit", "actor": [CST Organization/x] }] }`. A custodian named only on the base rule does not count. When a patient has such Consents and none is `active` any more, they withdrew it, and the proxy treats the record as closed. A patient with no custodian Consent is not governed by this rule.
