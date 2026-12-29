@@ -21,6 +21,7 @@ const USER_READ = 'openid fhirUser user/*.read'
 const USER_WRITE = 'openid fhirUser user/*.*'
 /** The resource types the consent app grants by default when a patient approves a request. */
 const APPROVED_TYPES = ['Observation', 'Condition', 'MedicationRequest']
+const CONSENT_APP_GRANT = ['Patient', ...APPROVED_TYPES]
 const CHART_READS = [
   `Observation?patient=${B}`, `Condition?patient=${B}`, `DocumentReference?patient=${B}`, `Encounter?patient=${B}`,
   B_OBSERVATION, B_ENCOUNTER, `Patient/${B}/$everything`, `Patient?_id=${B}&_revinclude=Observation:subject`, `Patient/${B}/Observation`,
@@ -139,25 +140,20 @@ describe.skipIf(!live)('the consent app with no exemption', () => {
   }
   const approve = (classes: string[]) => ledgerB.write(env().nodes[0], patientConsent(B, grant(DOCTOR, [permitAccess({ class: classes.map(resourceClass) })])))
 
-  it.serial.failing('lets the practitioner launch into Patient B through another app once she approves his request as the consent app grants it', async () => {
+  it.serial('lets the practitioner launch into Patient B through another app once she approves his request as the consent app grants it, and read what it grants, on every node', async () => {
     try {
-      expect(await listedInOtherApp()).toBe(false)
-      await approve(APPROVED_TYPES)
-      expect(await elapsedUntil(() => listedInOtherApp(), SETTLE_MS)).toBeLessThanOrEqual(SETTLE_MS)
+      for (const node of env().nodes) expect(await listedInOtherApp(node), node).toBe(false)
+      await approve(CONSENT_APP_GRANT)
+      for (const node of env().nodes) expect(await elapsedUntil(() => listedInOtherApp(node), SETTLE_MS), node).toBeLessThanOrEqual(SETTLE_MS)
+      for (const [node, other] of [env().nodes, [...env().nodes].reverse()]) {
+        const launched = tokensFrom(await launchInto(node, await otherApp(node), B))
+        expect(launched.patient, node).toBe(B)
+        const observations = await fhir(env(), other, launched.accessToken, `Observation?patient=${B}`)
+        expect(observations.status, other).toBe(200)
+        expect(resourcesNaming(observations.body, B).length, other).toBeGreaterThan(0)
+      }
     } finally {
       await ledgerB.retireAll(env().nodes[0])
     }
-  })
-
-  it.serial('lets the practitioner launch into Patient B through another app once her grant covers her demographics, and read what it grants', async () => {
-    const [n1, n2] = env().nodes
-    expect(await elapsedUntil(async () => !(await listedInOtherApp()), SETTLE_MS)).toBeLessThanOrEqual(SETTLE_MS)
-    await approve(['Patient', ...APPROVED_TYPES])
-    expect(await elapsedUntil(() => listedInOtherApp(), SETTLE_MS)).toBeLessThanOrEqual(SETTLE_MS)
-    const launched = tokensFrom(await launchInto(n2, await otherApp(), B))
-    expect(launched.patient).toBe(B)
-    const observations = await fhir(env(), n1, launched.accessToken, `Observation?patient=${B}`)
-    expect(observations.status).toBe(200)
-    expect(resourcesNaming(observations.body, B).length).toBeGreaterThan(0)
   })
 })
