@@ -8,7 +8,7 @@ import { tmpdir } from 'os'
 import KcAdminClient from '@keycloak/keycloak-admin-client'
 import { isRecord, optionalString } from '@proxy-smart/guards'
 import { ADMIN_SERVICE, APP_STATE_ATTRIBUTES, IMAGING_SCOPES, LABORATORY_SCOPE, NARROW_SCOPES, ORTHANC_USER, PATIENT_B, PUBLIC_CLIENT, REALM, REPO_ROOT, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, TASK_APP_URL, stackEnvVars, type StackEnv } from './fixtures'
-import { orthancAuthorization, seedDicom, seedSecondFhir, seedTenantRealm } from './seeds'
+import { orthancAuthorization, seedDicom, seedSecondFhir, seedTenantRealm, seedUnconsentedPatient } from './seeds'
 import { summarize, writeSummary } from './summary'
 import { elapsedUntil } from './client'
 
@@ -197,6 +197,7 @@ async function up(): Promise<StackState> {
   await waitFor('second HAPI FHIR', answers(`${hapiSecondUrl}/metadata`), 240_000)
   await waitFor('Orthanc', orthancAnswers, 120_000)
   await seedFhir()
+  await seedUnconsentedPatient(hapiUrl)
   await seedSecondFhir(hapiSecondUrl)
   await seedDicom(orthancUrl)
   await seedKeycloak()

@@ -5,7 +5,7 @@ import { join } from 'path'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import { isRecord } from '@proxy-smart/guards'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from '../helpers/realm-exports'
-import { LINKED_A, LINKED_B, ORTHANC_USER, PATIENT_B, REPO_ROOT, STUDY_B, TENANT, TENANT_ONLY_USER, UNLINKED_DEVICE, seedBundle, seededStudyUid } from './fixtures'
+import { CROWD, LINKED_A, LINKED_B, ORTHANC_USER, PATIENT_B, PATIENT_C, REPO_ROOT, STUDY_B, TENANT, TENANT_ONLY_USER, UNLINKED_DEVICE, seedBundle, seededStudyUid } from './fixtures'
 
 export const orthancAuthorization = (): string => `Basic ${Buffer.from(`${ORTHANC_USER.username}:${ORTHANC_USER.password}`).toString('base64')}`
 
@@ -17,6 +17,14 @@ export async function seedSecondFhir(baseUrl: string): Promise<void> {
   const linked = [LINKED_A, ...LINKED_B, UNLINKED_DEVICE].map((resource) => ({ resource, request: { method: 'PUT', url: `${resource.resourceType}/${resource.id}` } }))
   const res = await fetch(baseUrl, { method: 'POST', headers: { 'content-type': 'application/fhir+json' }, body: JSON.stringify({ ...bundle, entry: [...entry, ...linked] }) })
   if (!res.ok) throw new Error(`seeding the second FHIR server answered ${res.status}: ${(await res.text()).slice(0, 500)}`)
+}
+
+/** Patient C and the crowd on the first server: no Consent, so nobody but each of them reaches their record. */
+export async function seedUnconsentedPatient(baseUrl: string): Promise<void> {
+  for (const patient of [PATIENT_C, ...CROWD]) {
+    const res = await fetch(`${baseUrl}/Patient/${patient.id}`, { method: 'PUT', headers: { 'content-type': 'application/fhir+json' }, body: JSON.stringify(patient) })
+    if (!res.ok) throw new Error(`seeding Patient/${patient.id} answered ${res.status}: ${(await res.text()).slice(0, 500)}`)
+  }
 }
 
 /** Uploads the committed instances with the seed script the other stacks use, then checks Patient B's study is there. */

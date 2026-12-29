@@ -207,6 +207,23 @@ The proxy recognises the signed-in identity whether or not the app requested the
 
 Self-access answers only *whether the patient consented*. It does not decide *which* record may be read -- see Role-Based Data Isolation below, which must be enforcing for that.
 
+#### The consent app
+
+The client set as the consent app (`appClientId` in `/admin/consent/config`) is where a practitioner finds a patient and asks them for access, and where patients grant it. Every read and write it makes for a practitioner needs the patient's consent like any other client's, with one exception: it can look a patient up to file the request.
+
+A lookup names one patient. It is either an exact `identifier`, such as the MRN, or a name (`name`, `family` or `given`, optionally `:exact`) together with an exact `birthdate` (`1995-01-01` or `eq1995-01-01`). For a patient who has not consented, the consent app then gets only `id`, `name`, `birthDate`, `gender` and the identifiers typed `MR` (v2-0203), with a `SUBSETTED` tag in `meta.tag`, as FHIR marks a resource cut down by `_elements`. Everything else is left out: address, telecom, photo, contact, other identifiers, extensions, narrative, links and the patient's practitioners and organization. The same holds for searches, for reads by id, for every node and for the consent app's own patient picker (`/auth/patient-search`, which also accepts `birthdate`).
+
+- A search that is not a lookup, such as browsing, a partial name, a date range or `_id`, lists only the patients who have consented and the practitioner's own record.
+- A lookup that matches more than 10 patients who have not consented lists none of them. The answer holds an `OperationOutcome` entry (`search.mode` `outcome`, issue code `too-costly`) asking for closer details, without saying how many matched.
+- Reading `Patient/<id>` of a patient who has not consented is answered, trimmed, only once the practitioner filed an access request for that patient (a `Task` coded `http://proxy-smart.dev/task-type|access-request` naming them as requester). Before that it is refused with `403`.
+- `_elements` and `_summary` cannot widen the trimmed record, `_summary=count` is refused, and searches that could test the chart behind those details (`_has`, `_filter`, `_query`, `_list`) are refused with `403`.
+
+Patients who have consented, and the practitioner's own record, come back whole. Each trimmed `Patient` record is recorded as a permit in the consent audit log. Access requests are `Task` resources, which sit outside the patient compartment and need no Consent, and a patient using the app reads and grants their own consents under [Self-access](#self-access).
+
+Listing the consent app in `CONSENT_EXEMPT_CLIENTS` has no effect: it keeps to this rule, so a practitioner signed in to it cannot read a record the patient has not shared. Other exempt clients keep their exemption.
+
+When the patient picker of another app may leave a patient out, it links to the consent app, so the practitioner can ask that patient for access.
+
 #### Closed records
 
 A Consent with a provision whose `actor` carries the role `http://terminology.hl7.org/CodeSystem/v3-ParticipationType#CST` (custodian, the Consent IG's `ConsentCustodianRoleVS`) is the consent a record is held on. PCF fixes the base rule's actor role to `IRCP`, so the custodian is named in a nested provision, for example `{ "type": "permit", "actor": [IRCP Organization/x], "provision": [{ "type": "permit", "actor": [CST Organization/x] }] }`. A custodian named only on the base rule does not count. When a patient has such Consents and none is `active` any more, they withdrew it, and the proxy treats the record as closed. A patient with no custodian Consent is not governed by this rule.

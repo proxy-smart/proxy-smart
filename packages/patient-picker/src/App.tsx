@@ -32,6 +32,7 @@ export default function App() {
   const [encounterLoad, setEncounterLoad] = useState<EncounterLoad>({ state: "loading" })
   const [submitting, setSubmitting] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
+  const [consentAppUrl, setConsentAppUrl] = useState<string | null>(null)
 
   // Subscribe to shared-ui's centralized auth-error bus
   useEffect(() => {
@@ -44,6 +45,7 @@ export default function App() {
   // Theme the picker to the launching org's brand colour for this launch only.
   useEffect(() => {
     void fetchBrandContext().then((brand) => {
+      setConsentAppUrl(brand?.consentAppUrl ?? null)
       if (!brand?.primaryColor) return
       const root = document.documentElement
       for (const token of ["--primary", "--main"]) {
@@ -192,7 +194,7 @@ export default function App() {
           </p>
         </div>
 
-        <PatientList onSelect={setSelected} selected={selected} />
+        <PatientList onSelect={setSelected} selected={selected} consentAppUrl={consentAppUrl} />
 
         {selected && (
           <div className="mt-6 flex flex-col gap-3">

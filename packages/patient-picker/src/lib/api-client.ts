@@ -49,9 +49,28 @@ function isResourceOfType<T extends FhirResource["resourceType"]>(
 
 // ── Patient Search API ──────────────────────────────────────────────────────
 
-export async function searchPatients(query: string, count = 20): Promise<Patient[]> {
-  const bundle = await safeFetch(sessionUrl("/auth/patient-search", { name: query, _count: count }), parseBundle)
-  return resourcesOfType(bundle, "Patient")
+/** Patients a search found; `complete` when the answer accounts for every match, which it does not once some were left out. */
+export interface PatientMatches {
+  patients: Patient[]
+  complete: boolean
+  /** The server matched more patients than it lists for a lookup and asks for closer details. */
+  narrow: boolean
+}
+
+function asksToNarrow(resource: FhirResource): boolean {
+  return resource.resourceType === "OperationOutcome" && resource.issue.some((issue) => issue.code === "too-costly")
+}
+
+/** By name and date of birth when one is given, else by name or by an exact identifier such as the MRN. */
+export async function searchPatients(query: string, birthDate = "", count = 20): Promise<PatientMatches> {
+  const searches: Record<string, string>[] = birthDate ? [{ name: query, birthdate: birthDate }] : [{ name: query }, { identifier: query }]
+  const bundles = await Promise.all(searches.map((params) => safeFetch(sessionUrl("/auth/patient-search", { ...params, _count: count }), parseBundle)))
+  const found = new Map(bundles.flatMap((bundle) => resourcesOfType(bundle, "Patient")).map((patient) => [patient.id, patient]))
+  return {
+    patients: [...found.values()],
+    complete: bundles.every((bundle) => bundle.total !== undefined),
+    narrow: bundles.some((bundle) => bundleResources(bundle).some(asksToNarrow)),
+  }
 }
 
 export async function listPatients(offset: number, count = 10): Promise<ResourceBundle> {
@@ -71,6 +90,8 @@ export async function listEncounters(): Promise<Encounter[]> {
 interface BrandContext {
   primaryColor: string | null
   accentColor: string | null
+  /** Where the practitioner asks a patient for access; null when no consent app is configured. */
+  consentAppUrl: string | null
 }
 
 /** Best-effort brand colour for this launch; theming is optional, so a failure returns null. */
@@ -84,6 +105,7 @@ export async function fetchBrandContext(): Promise<BrandContext | null> {
     return {
       primaryColor: "primaryColor" in body ? nullableString(body.primaryColor) : null,
       accentColor: "accentColor" in body ? nullableString(body.accentColor) : null,
+      consentAppUrl: "consentAppUrl" in body ? nullableString(body.consentAppUrl) : null,
     }
   } catch {
     return null
