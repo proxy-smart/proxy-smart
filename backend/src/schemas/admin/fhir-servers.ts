@@ -11,7 +11,6 @@ import { FhirEndpoints } from './common'
 const FhirServerDiscoveryFields = {
   name: t.String({ description: 'Server identifier/name' }),
   publicName: t.Optional(t.String({ description: 'Name clients see in the CapabilityStatement and the brand bundle: the admin-chosen name, else a generic one' })),
-  url: t.String({ description: 'Base URL of the FHIR server' }),
   fhirVersion: t.String({ description: 'FHIR version (e.g., R4, R5)' }),
   serverVersion: t.Optional(t.String({ description: 'FHIR server software version' })),
   serverName: t.Optional(t.String({ description: 'FHIR server software name' })),
@@ -23,6 +22,7 @@ const FhirServerDiscoveryFields = {
 
 const FhirServerAdminFields = {
   ...FhirServerDiscoveryFields,
+  url: t.String({ description: 'Base URL of the upstream FHIR server; administration only, clients reach it through endpoints.base' }),
   organizationIds: t.Optional(t.Array(t.String(), { description: 'Keycloak Organization IDs this server is assigned to. Empty/undefined means available to all organizations.' })),
   upstreamAuth: t.Optional(t.String({ description: 'The upstream authentication an extension registered that every request to this server goes through, instead of the caller\'s token. Absent: requests carry the caller\'s token.' }))
 }
