@@ -63,10 +63,10 @@ describe('GET /admin/fhir-servers', () => {
     }
   })
 
-  it('keeps organization assignments and upstream authentication to the admin routes', async () => {
+  it('keeps the upstream address, organization assignments and upstream authentication to the admin routes', async () => {
     const list = z.object({ servers: z.array(z.record(z.string(), z.unknown())) })
     const publicly = async (path: string) => serverDiscoveryRoutes.handle(new Request(`http://localhost${path}`))
-    const administered = { organizationIds: ['org-1'], upstreamAuth: 'signer' }
+    const administered = { url: HAPI.url, organizationIds: ['org-1'], upstreamAuth: 'signer' }
     expect((await jsonBody(await get('/fhir-servers'), list)).servers[0]).toMatchObject(administered)
     expect(await (await get('/fhir-servers/hapi')).json()).toMatchObject(administered)
     const discovered = [

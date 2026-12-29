@@ -30,7 +30,6 @@ function discoveryFields(server: FHIRServerInfo): DiscoveryFields {
   return {
     name: server.name,
     publicName: publicServerName(server),
-    url: server.url,
     fhirVersion: server.metadata.fhirVersion,
     serverVersion: server.metadata.serverVersion,
     serverName: server.metadata.serverName,
@@ -44,6 +43,7 @@ function discoveryFields(server: FHIRServerInfo): DiscoveryFields {
 function adminFields(server: FHIRServerInfo): AdminFields {
   return {
     ...discoveryFields(server),
+    url: server.url,
     organizationIds: server.organizationIds,
     ...(server.upstreamAuth ? { upstreamAuth: server.upstreamAuth } : {}),
   }

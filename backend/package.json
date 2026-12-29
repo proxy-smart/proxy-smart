@@ -53,7 +53,7 @@
     "jose": "^6.3.1",
     "jsonwebtoken": "^9.0.3",
     "kill-the-clipboard": "^1.1.0",
-    "node-forge": "^1.4.5",
+    "node-forge": "^1.5.0",
     "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
     "resend": "^6.45.0",
