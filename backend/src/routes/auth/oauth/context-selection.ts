@@ -30,14 +30,18 @@ import {
   launchStepDeps,
   pickerErrorBody,
   pickerSubmissionResponse,
+  reachablePatientsOnly,
   resourceIdsInBundle,
   searchPickerUpstream,
+  sessionReachesPatient,
   SESSION_EXPIRED_DESCRIPTION,
 } from './picker-support'
 import { EncounterSelectBody, IdentitySelectBody, PatientSelectBody, PickerStepQuery } from '@/schemas'
 
 /** Upstream Patient search params the picker may pass through. */
 const ALLOWED_SEARCH_PARAMS = ['name', '_count', '_offset', '_sort', '_id', 'family', 'given', 'identifier']
+
+const PATIENT_OUT_OF_REACH = 'Your access to this patient\'s record through this app is not permitted by their consent.'
 
 /** Upper bound on the encounters offered, newest first; the offer is also the allowlist. */
 export const ENCOUNTER_PICKER_LIMIT = 50
@@ -122,6 +126,11 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
   })
 
   .post('/patient-select', async ({ body, headers }) => {
+    const session = body.session ? await smartStore.get(body.session) : null
+    if (session?.pickerAllowed && session.needsPatientPicker && body.patient && !(await sessionReachesPatient(session, body.patient))) {
+      logger.auth.warn('Patient selection refused: the patient is out of the user\'s reach', { clientId: session.clientId })
+      return pickerSubmissionResponse({ type: 'error', status: 403, error: 'access_denied', error_description: PATIENT_OUT_OF_REACH }, headers['content-type'])
+    }
     return pickerSubmissionResponse(await handlePatientSelect(body, await launchStepDeps()), headers['content-type'])
   }, {
     body: PatientSelectBody,
@@ -158,9 +167,10 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
       set.status = upstream.status
       return pickerErrorBody(upstream)
     }
-    return fhirJson(upstream.value.status, upstream.value.body)
+    const { status, body } = upstream.value
+    return fhirJson(status, status >= 200 && status < 300 ? await reachablePatientsOnly(session, body) : body)
   }, {
-    detail: { summary: 'Patient Search (Picker)', description: 'Session-validated Patient search for the patient picker SPA. Proxies to upstream FHIR server without requiring a Bearer token.', tags: ['authentication'] }
+    detail: { summary: 'Patient Search (Picker)', description: 'Session-validated Patient search for the patient picker SPA, answering only the patients the signed-in practitioner may launch into.', tags: ['authentication'] }
   })
 
   // ── Encounter picker: the patient in context's encounters, newest first ──
