@@ -15,6 +15,8 @@ export const BACKEND_CLIENT = 'inferno-backend-services'
 /** A copy of the public client the stack adds, whose access tokens expire within seconds. */
 export const SHORT_LIVED_CLIENT = 'adversarial-short-lived'
 export const SHORT_LIVED_SECONDS = 5
+/** The launch URL the short-lived client registers, which a launch Task names to open it. */
+export const TASK_APP_URL = 'http://localhost:4567/adversarial/launch'
 /** Scopes for one resource type, which the stack adds to the public client. */
 export const NARROW_SCOPES = ['patient/Observation.rs', 'patient/Observation.read']
 export const LABORATORY_SCOPE = 'patient/Observation.rs?category=http://terminology.hl7.org/CodeSystem/observation-category|laboratory'
