@@ -15,6 +15,8 @@ import { Elysia } from 'elysia'
 import { config } from '@/config'
 import { logger } from '@/lib/logger'
 import { resolveClientBrandColors } from '@/lib/org-branding'
+import { getRuntimeConsentConfig, resolveConsentAppUrl } from '@/lib/runtime-config'
+import { isConsentApp } from '@/lib/consent/consent-app-access'
 import { smartStore } from '../smart-proxy-setup'
 import {
   awaitsEncounterChoice,
@@ -223,10 +225,12 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
       return pickerErrorBody(found)
     }
 
-    const brand = await resolveClientBrandColors(found.value.session.clientId)
+    const { clientId } = found.value.session
+    const brand = await resolveClientBrandColors(clientId)
+    const consentAppUrl = isConsentApp(getRuntimeConsentConfig(), clientId) ? null : await resolveConsentAppUrl()
 
     set.headers['Cache-Control'] = 'no-store'
-    return brand
+    return { ...brand, consentAppUrl }
   }, {
-    detail: { summary: 'Brand Context (Picker)', description: 'Session-validated brand colour for theming the patient picker to the launching organization.', tags: ['authentication'] }
+    detail: { summary: 'Brand Context (Picker)', description: 'Session-validated brand colour for theming the patient picker to the launching organization, and the consent app a practitioner asks a patient for access in, unless the launch is that app\'s own.', tags: ['authentication'] }
   })
