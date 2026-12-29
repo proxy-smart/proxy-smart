@@ -15,10 +15,10 @@
  */
 
 import { Elysia } from 'elysia'
-import { decodeJwt } from 'jose'
 import { Value } from '@sinclair/typebox/value'
 import type { Tenant } from '@proxy-smart/extension-api'
 import { validateAdminToken } from '../lib/auth'
+import { watchTokenLifetime, type TokenLifetime } from '../lib/token-lifetime'
 import { currentTenant, runInTenant } from '../lib/tenant-context'
 import { logger } from '../lib/logger'
 import { isRecord, optionalString } from '../lib/type-guards'
@@ -76,22 +76,13 @@ interface ConnectedClient extends WebSocketClient {
   tenant: Tenant | undefined
   unsubscribe: Map<string, () => void>
   token?: string
-  expiry?: ReturnType<typeof setTimeout>
+  lifetime?: TokenLifetime
   end: (code: number, reason: string) => void
 }
 
 /** Application close code for a channel whose token expired, was revoked or lost its role. */
 export const TOKEN_ENDED_CLOSE_CODE = 4001
 const TOKEN_ENDED = 'Token expired or revoked'
-
-function tokenExpiry(token: string): number | undefined {
-  try {
-    const { exp } = decodeJwt(token)
-    return typeof exp === 'number' ? exp * 1000 : undefined
-  } catch {
-    return undefined
-  }
-}
 
 // ─── Shared event filtering ──────────────────────────────────────
 
@@ -168,7 +159,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
   // ── Message handlers ───────────────────────────────────────────
 
   function closeEndedChannel(client: ConnectedClient) {
-    clearTimeout(client.expiry)
+    client.lifetime?.stop()
     client.authenticated = false
     client.token = undefined
     client.ws.send(JSON.stringify({ type: 'auth_error', data: { message: TOKEN_ENDED } }))
@@ -185,10 +176,14 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
     }
   }
 
-  function watchExpiry(client: ConnectedClient, token: string) {
-    clearTimeout(client.expiry)
-    const expiresAt = tokenExpiry(token)
-    if (expiresAt !== undefined) client.expiry = setTimeout(() => closeEndedChannel(client), Math.max(0, expiresAt - Date.now()))
+  function watchLifetime(client: ConnectedClient, token: string) {
+    client.lifetime?.stop()
+    client.lifetime = watchTokenLifetime(token, { authenticate, onEnded: () => closeEndedChannel(client) })
+  }
+
+  /** Whether a push may go out: the channel is authenticated and its token has not ended. */
+  function mayPush(client: ConnectedClient): boolean {
+    return client.authenticated && !client.lifetime?.ended()
   }
 
   async function handleAuth(client: ConnectedClient, message: WebSocketMessageType) {
@@ -201,7 +196,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
       await authenticate(message.token)
       client.authenticated = true
       client.token = message.token
-      watchExpiry(client, message.token)
+      watchLifetime(client, message.token)
       logger.ws.info(`${config.channel} monitoring WebSocket client authenticated`, { clientId: client.id })
       client.ws.send(JSON.stringify({
         type: 'auth_success',
@@ -344,7 +339,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
     client.ws.send(JSON.stringify({ type: 'events_data', data: { events: filteredEvents } }))
 
     listen(client, 'events', config.metricsLogger.subscribe((event) => {
-      if (client.subscriptions.has('events') && client.authenticated) {
+      if (client.subscriptions.has('events') && mayPush(client)) {
         const filtered = config.applyEventFilters([event], client.filters)
         if (filtered.length > 0) {
           client.ws.send(JSON.stringify({ type: 'events_update', data: { event: filtered[0] } }))
@@ -358,7 +353,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
     client.ws.send(JSON.stringify({ type: 'analytics_data', data: analytics }))
 
     listen(client, 'analytics', config.metricsLogger.subscribeAnalytics((analytics) => {
-      if (client.subscriptions.has('analytics') && client.authenticated) {
+      if (client.subscriptions.has('analytics') && mayPush(client)) {
         client.ws.send(JSON.stringify({ type: 'analytics_update', data: analytics }))
       }
     }))
@@ -420,7 +415,7 @@ export function createMonitoringWebSocket<TEvent, TAnalytics>(
         const client = clients.get(ws.id)
         if (client) {
           logger.ws.info(`${config.channel} monitoring WebSocket connection closed`, { clientId: client.id })
-          clearTimeout(client.expiry)
+          client.lifetime?.stop()
           for (const unsubscribe of client.unsubscribe.values()) unsubscribe()
           clients.delete(ws.id)
         }

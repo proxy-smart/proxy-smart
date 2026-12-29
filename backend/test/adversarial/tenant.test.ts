@@ -3,8 +3,8 @@
 
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { parseJson } from '@proxy-smart/guards'
-import { FHIR_SERVER, PATIENT_A, PATIENT_B, PUBLIC_CLIENT, REALM, TENANT, TENANT_ONLY_USER, onTenant, requireStack, seeded, stackEnv, type Credentials } from './fixtures'
-import { adminToken, fhir, resourcesNaming, tokenRequest, tokensFrom, userToken, type HttpResult } from './client'
+import { FHIR_SERVER, PATIENT_A, PATIENT_B, PUBLIC_CLIENT, REALM, TENANT, TENANT_ONLY_USER, onTenant, requireStack, seeded, stackEnv } from './fixtures'
+import { adminToken, fhir, realmToken, resourcesNaming, tokenRequest, userToken, type HttpResult } from './client'
 import { authorizeOnly } from './browser'
 
 const live = stackEnv()
@@ -12,17 +12,6 @@ const A = PATIENT_A.patientId
 const ADMIN = { username: 'admin' }
 const ADMIN_PATHS = ['/admin/healthcare-users', '/admin/fhir-servers', '/admin/smart-apps']
 const OPERATOR_PATHS = ['/admin/keycloak-config', '/admin/restart', '/admin/shutdown', '/platform/tenants']
-
-/** A token straight from one of the realms on the shared Keycloak, through the public test client. */
-async function realmToken(keycloakUrl: string, realm: string, user: Credentials, scope: string): Promise<string> {
-  const res = await fetch(`${keycloakUrl}/realms/${realm}/protocol/openid-connect/token`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'password', client_id: PUBLIC_CLIENT, username: user.username, password: user.password, scope }).toString(),
-  })
-  const text = await res.text()
-  return tokensFrom({ status: res.status, body: parseJson(text), text, request: `token from ${realm}` }).accessToken
-}
 
 const authenticated = (headers: Record<string, string>, token: string): Record<string, string> => (token ? { ...headers, authorization: `Bearer ${token}` } : headers)
 

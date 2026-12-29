@@ -23,6 +23,7 @@ const INVALID_LAUNCH = 'The launch parameter is invalid or has expired. Launch t
 const FOREIGN_LAUNCH = 'Launch code was issued for a different client'
 const UNBOUND_LAUNCH = 'Launch code is not bound to a client. Launch the app again from the EHR.'
 const SPENT_LAUNCH = 'The launch parameter has already been used. Launch the app again from the EHR.'
+const CODE_ONLY = 'response_type must be code: SMART App Launch authorizes through the authorization code flow only'
 const AUD_REQUIRED = 'aud is required: name the FHIR server the app wishes to access'
 const AUD_NOT_LAUNCH_ISS = 'aud must be the iss the app was launched with'
 const ONE_RESOURCE_ONLY = 'This authorization server grants one resource per authorization'
@@ -113,6 +114,11 @@ export async function handleAuthorize(
   const refuse = async (error: string, errorDescription: string): Promise<AuthorizeInterceptResult> => ({
     result: await refuseAuthorization(params, deps.config, lookupRedirectUris, error, errorDescription),
   })
+
+  if (params.response_type !== undefined && params.response_type !== 'code') {
+    logger?.warn('Authorize refused: response type', { clientId: params.client_id, responseType: params.response_type })
+    return refuse('unsupported_response_type', CODE_ONLY)
+  }
 
   const pkce = pkceIssue(params)
   if (pkce) {

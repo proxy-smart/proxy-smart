@@ -222,6 +222,8 @@ describe.skipIf(!live)('authorization endpoint', () => {
     ['a plain PKCE challenge', { code_challenge: verifier, code_challenge_method: 'plain' }],
     ['no PKCE challenge', { code_challenge: null, code_challenge_method: null }],
     ['an audience that is not a FHIR server of the proxy', { aud: `http://${ATTACKER}/fhir` }],
+    ['an implicit grant', { response_type: 'token' }],
+    ['a hybrid response type', { response_type: 'code id_token token' }],
   ] as const) {
     it(`refuses an authorization request with ${name}`, async () => {
       for (const node of env().nodes) {

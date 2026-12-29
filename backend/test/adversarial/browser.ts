@@ -10,6 +10,7 @@ export const APP_REDIRECT = 'http://localhost:4567/custom/smart_stu2_2/redirect'
 export const OTHER_APP_REDIRECT = 'http://localhost:4567/custom/smart_stu2/redirect'
 const MAX_HOPS = 12
 const CALLBACK_PATH = '/auth/smart-callback'
+const PICKER_PATH = '/patient-picker/'
 
 export interface AuthorizeRequest {
   scope: string
@@ -32,6 +33,8 @@ export interface AppRedirect {
   iss: string | null
   /** The proxy callback Keycloak sent the browser to, under the public base. */
   callbackUrl: string | null
+  /** Where the proxy sent the browser to choose a patient, with the launch session and code it carries. */
+  picker?: URL
 }
 
 /** One cookie jar for every localhost port, as a browser keeps it. */
@@ -120,6 +123,7 @@ export async function signIn(env: StackEnv, node: string, user: Credentials, req
         }
       }
       if (new URL(next).pathname === CALLBACK_PATH) callbackUrl = next
+      if (new URL(next).pathname === PICKER_PATH) return { ...landed, code: null, error: null, state: null, iss: null, callbackUrl, picker: new URL(next) }
       url = next.startsWith(env.publicUrl) ? onNode(next, node) : next
       res = await visit(url)
       continue

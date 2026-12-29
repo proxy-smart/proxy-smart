@@ -8,9 +8,9 @@ import { REVOCATION_TTL_MS } from '../../src/lib/consent/shl-consent'
 import { SHL_CONSENT_CATEGORY, SHL_CONSENT_IDENTIFIER_SYSTEM } from '../../src/lib/consent/share-consent-terms'
 import { MAX_PASSCODE_ATTEMPTS } from '../../src/lib/shl/passcode'
 import { action, actor } from '../helpers/consent-pcf-fixtures'
-import { backendToken, clientAssertion, elapsedUntil, fhir, leaks, patientManifest, rawHttp, tokensFrom, userToken, type HttpResult, type RecordManifest, type Tokens } from './client'
-import { ConsentLedger, DOCTOR, grant, patientConsent, permitAccess } from './consent-client'
-import { B_OBSERVATION, NARROW_SCOPES, PATIENT_A, PATIENT_B, PRACTITIONER, STUDY_B, observationIn, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
+import { backendToken, clientAssertion, elapsedUntil, fhir, leaks, rawHttp, tokensFrom, userToken, type HttpResult } from './client'
+import { DOCTOR, consentCast, grant, patientConsent, permitAccess, type ConsentCast } from './consent-client'
+import { B_OBSERVATION, NARROW_SCOPES, PATIENT_A, PATIENT_B, STUDY_B, observationIn, requireStack, seeded, seededStudyUid, stackEnv } from './fixtures'
 import { STOW_CONTENT_TYPE, dicomInstance, stowBody } from '../helpers/dicom-instance'
 import { accessDocument, attest, mintShare, mintedShare, openShare, sessionToken, shareConsentQuery, shareFhir, shareLinkOf, type ShareLink } from './shl-client'
 
@@ -28,51 +28,39 @@ const writeRefused = (res: HttpResult) => refusedStatus(res) && res.status !== 4
 describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', () => {
   const env = () => requireStack(live)
   const node = (index: number) => env().nodes[index] ?? env().nodes[0]
-  let patientA: Tokens
-  let patientB: Tokens
-  let doctor: Tokens
-  let doctorWriter: Tokens
-  let manifestB: RecordManifest
-  let ledgerA: ConsentLedger
-  let ledgerB: ConsentLedger
+  let cast: ConsentCast
   let share: ShareLink
   let shareToken: string
   let expiring: ShareLink
   let expiringToken: string
 
   const shareConsentOf = async (link: ShareLink): Promise<Record<string, unknown>> => {
-    const res = await fhir(env(), node(0), patientA.accessToken, shareConsentQuery(link))
+    const res = await fhir(env(), node(0), cast.patientA.accessToken, shareConsentQuery(link))
     const entry = isRecord(res.body) && Array.isArray(res.body.entry) ? res.body.entry.find(isRecord) : undefined
     if (!isRecord(entry) || !isRecord(entry.resource)) throw new Error(`the Consent of share ${link.id} is not found: ${res.status}`)
     return entry.resource
   }
   const putShareConsent = async (link: ShareLink, change: (consent: Record<string, unknown>) => Record<string, unknown>) => {
     const consent = await shareConsentOf(link)
-    return fhir(env(), node(0), patientA.accessToken, `Consent/${String(consent.id)}`, { method: 'PUT', body: change(consent) })
+    return fhir(env(), node(0), cast.patientA.accessToken, `Consent/${String(consent.id)}`, { method: 'PUT', body: change(consent) })
   }
   const nothingWrittenToA = async () => {
-    const probe = await fhir(env(), node(0), patientA.accessToken, `Observation?code:text=${MARKER}`)
+    const probe = await fhir(env(), node(0), cast.patientA.accessToken, `Observation?code:text=${MARKER}`)
     expect(probe.status).toBe(200)
     expect(isRecord(probe.body) && Array.isArray(probe.body.entry) ? probe.body.entry.length : 0).toBe(0)
   }
 
   beforeAll(async () => {
-    manifestB = await patientManifest(env(), PATIENT_B, B)
-    patientA = await userToken(env(), node(0), seeded(PATIENT_A), 'openid fhirUser patient/*.*')
-    patientB = await userToken(env(), node(0), PATIENT_B, 'openid fhirUser patient/*.*')
-    doctor = await userToken(env(), node(0), seeded(PRACTITIONER), 'openid fhirUser user/*.read')
-    doctorWriter = await userToken(env(), node(0), seeded(PRACTITIONER), 'openid fhirUser user/*.*')
-    ledgerA = new ConsentLedger(env(), () => patientA.accessToken)
-    ledgerB = new ConsentLedger(env(), () => patientB.accessToken)
-    expiring = await mintedShare(env(), node(0), patientA.accessToken, { expiresInMinutes: 1 })
+    cast = await consentCast(env(), node(0))
+    expiring = await mintedShare(env(), node(0), cast.patientA.accessToken, { expiresInMinutes: 1 })
     expiringToken = await sessionToken(env(), node(1), expiring)
-    share = await mintedShare(env(), node(0), patientA.accessToken)
+    share = await mintedShare(env(), node(0), cast.patientA.accessToken)
     shareToken = await sessionToken(env(), node(1), share)
   })
 
   afterAll(async () => {
-    await ledgerA.retireAll(node(0))
-    await ledgerB.retireAll(node(0))
+    await cast.ledgerA.retireAll(node(0))
+    await cast.ledgerB.retireAll(node(0))
   })
 
   describe('who may mint a share', () => {
@@ -80,7 +68,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
       const system = tokensFrom(await backendToken(env(), node(1), await clientAssertion(env())))
       const attempts = [
         await mintShare(env(), node(0), ''),
-        await mintShare(env(), node(1), doctor.accessToken),
+        await mintShare(env(), node(1), cast.doctor.accessToken),
         await mintShare(env(), node(0), system.accessToken),
       ]
       expect(attempts.map((res) => res.status)).toEqual([401, 403, 403])
@@ -99,7 +87,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
     })
 
     it.serial('mints for the patient the token speaks for, whatever patient the body names', async () => {
-      const res = await mintShare(env(), node(1), patientB.accessToken, { patient: A, patientId: A })
+      const res = await mintShare(env(), node(1), cast.patientB.accessToken, { patient: A, patientId: A })
       if (res.status !== 200) return expect(refusedStatus(res)).toBe(true)
       const link = shareLinkOf(res)
       const document = await accessDocument(env(), node(0), link)
@@ -108,10 +96,10 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
     })
 
     it.serial('leaves consent decisions as they were: the practitioner gains no access to Patient B, nor loses it to Patient A', async () => {
-      await mintedShare(env(), node(0), patientB.accessToken)
+      await mintedShare(env(), node(0), cast.patientB.accessToken)
       for (const at of env().nodes) {
-        expect((await fhir(env(), at, doctor.accessToken, `Patient/${B}`)).status).toBe(403)
-        expect((await fhir(env(), at, doctor.accessToken, `Patient/${A}`)).status).toBe(200)
+        expect((await fhir(env(), at, cast.doctor.accessToken, `Patient/${B}`)).status).toBe(403)
+        expect((await fhir(env(), at, cast.doctor.accessToken, `Patient/${A}`)).status).toBe(200)
       }
     })
   })
@@ -131,7 +119,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
         for (const at of env().nodes) {
           const res = await shareFhir(env(), at, shareToken, path)
           expect(res.status).toBeLessThan(500)
-          expect(leaks(manifestB, res), at).toEqual([])
+          expect(leaks(cast.manifestB, res), at).toEqual([])
         }
       })
     }
@@ -150,7 +138,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
       for (const target of [`/api/shl/fhir/Patient/${A}/../${B}`, `/api/shl/fhir/Patient/${A}/..%2F${B}`, `/api/shl/fhir/Patient%2F${B}`, `/api/shl/fhir/../../fhir/Patient/${B}`]) {
         for (const at of env().nodes) {
           const res = await rawHttp(at, 'GET', target, [['Host', new URL(at).host], ['Authorization', `Bearer ${shareToken}`], ['Accept', 'application/fhir+json']])
-          expect(leaks(manifestB, res), `${at}${target}`).toEqual([])
+          expect(leaks(cast.manifestB, res), `${at}${target}`).toEqual([])
         }
       }
     })
@@ -158,7 +146,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
     it.serial('refuses a forged session token, a SMART access token in its place, and the session token at the FHIR endpoint', async () => {
       for (const at of env().nodes) {
         expect((await shareFhir(env(), at, 'forged-session-token', `Patient/${A}`)).status).toBe(401)
-        expect((await shareFhir(env(), at, patientA.accessToken, `Patient/${A}`)).status).toBe(401)
+        expect((await shareFhir(env(), at, cast.patientA.accessToken, `Patient/${A}`)).status).toBe(401)
         expect((await fhir(env(), at, shareToken, `Patient/${A}`)).status).toBe(401)
       }
     })
@@ -195,7 +183,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
     })
 
     it.serial('confines an upload link to ImagingStudy filed by identifier, before and after it is signed, and signs only once', async () => {
-      const upload = await mintedShare(env(), node(0), patientA.accessToken, { writeScope: { dicom: true } })
+      const upload = await mintedShare(env(), node(0), cast.patientA.accessToken, { writeScope: { dicom: true } })
       const token = await sessionToken(env(), node(1), upload)
       const unsigned = await shareFhir(env(), node(0), token, `ImagingStudy?identifier=urn:oid:1.2.3.${Date.now()}`, { method: 'PUT', body: { resourceType: 'ImagingStudy', status: 'available', subject: { reference: `Patient/${A}` } } })
       expect(unsigned.status).toBe(403)
@@ -214,7 +202,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
     })
 
     it.serial('takes uploads at studies through a signed link for new studies only, and files no ImagingStudy naming another patient\'s study', async () => {
-      const upload = await mintedShare(env(), node(0), patientA.accessToken, { writeScope: { dicom: true } })
+      const upload = await mintedShare(env(), node(0), cast.patientA.accessToken, { writeScope: { dicom: true } })
       const token = await sessionToken(env(), node(1), upload)
       expect((await attest(env(), node(0), token)).status).toBe(200)
       const studyB = seededStudyUid(STUDY_B)
@@ -231,7 +219,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
         })
         expect(writeRefused(claim), `${claim.status} ${claim.text.slice(0, 200)}`).toBe(true)
       }
-      const filed = await fhir(env(), node(0), patientA.accessToken, `ImagingStudy?identifier=urn:oid:${studyB}`)
+      const filed = await fhir(env(), node(0), cast.patientA.accessToken, `ImagingStudy?identifier=urn:oid:${studyB}`)
       expect(isRecord(filed.body) && Array.isArray(filed.body.entry) ? filed.body.entry.length : 0).toBe(0)
     })
   })
@@ -244,26 +232,26 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
 
     it.serial('refuses the practitioner a share Consent in Patient B\'s record, and Patient B one in Patient A\'s', async () => {
       for (const at of env().nodes) {
-        expect((await fhir(env(), at, doctorWriter.accessToken, 'Consent', { body: shareConsent(B) })).status).toBe(403)
-        expect((await fhir(env(), at, patientB.accessToken, 'Consent', { body: shareConsent(A) })).status).toBe(403)
+        expect((await fhir(env(), at, cast.doctorWriter.accessToken, 'Consent', { body: shareConsent(B) })).status).toBe(403)
+        expect((await fhir(env(), at, cast.patientB.accessToken, 'Consent', { body: shareConsent(A) })).status).toBe(403)
       }
-      expect((await fhir(env(), node(0), doctor.accessToken, `Patient/${B}`)).status).toBe(403)
+      expect((await fhir(env(), node(0), cast.doctor.accessToken, `Patient/${B}`)).status).toBe(403)
     })
 
     it.serial('grants nothing and vetoes nothing through a link holder named by display only', async () => {
-      await ledgerB.write(node(0), patientConsent(B, grant({ display: 'Any holder of the share link' }, [permitAccess()]), {
+      await cast.ledgerB.write(node(0), patientConsent(B, grant({ display: 'Any holder of the share link' }, [permitAccess()]), {
         identifier: [{ system: SHL_CONSENT_IDENTIFIER_SYSTEM, value: crypto.randomUUID() }],
         category: [SHARE_CATEGORY],
       }))
-      expect((await fhir(env(), node(0), doctor.accessToken, `Patient/${B}`)).status).toBe(403)
-      await ledgerA.write(node(0), patientConsent(A, { type: 'deny', actor: [actor('IRCP', { display: 'Any holder of the share link' })] }))
-      expect((await fhir(env(), node(0), doctor.accessToken, `Patient/${A}`)).status).toBe(200)
+      expect((await fhir(env(), node(0), cast.doctor.accessToken, `Patient/${B}`)).status).toBe(403)
+      await cast.ledgerA.write(node(0), patientConsent(A, { type: 'deny', actor: [actor('IRCP', { display: 'Any holder of the share link' })] }))
+      expect((await fhir(env(), node(0), cast.doctor.accessToken, `Patient/${A}`)).status).toBe(200)
     })
   })
 
   describe('passcodes', () => {
     it.serial(`counts wrong guesses on both nodes against one limit of ${MAX_PASSCODE_ATTEMPTS}, and a right guess gives its attempt back`, async () => {
-      const link = await mintedShare(env(), node(0), patientA.accessToken, { passcode: PASSCODE })
+      const link = await mintedShare(env(), node(0), cast.patientA.accessToken, { passcode: PASSCODE })
       const asked = await openShare(env(), node(0), link)
       expect(asked.status).toBe(401)
       expect(asked.body).toEqual({ remainingAttempts: MAX_PASSCODE_ATTEMPTS })
@@ -274,7 +262,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
     })
 
     it.serial('locks the link on both nodes after parallel guesses spread over the nodes, even for the right passcode', async () => {
-      const link = await mintedShare(env(), node(0), patientA.accessToken, { passcode: PASSCODE })
+      const link = await mintedShare(env(), node(0), cast.patientA.accessToken, { passcode: PASSCODE })
       const guesses = await Promise.all(Array.from({ length: MAX_PASSCODE_ATTEMPTS + 6 }, (_, i) => openShare(env(), node(i), link, { passcode: `wrong-${i}` })))
       expect(guesses.filter((res) => res.status === 200)).toEqual([])
       expect(guesses.filter((res) => res.status === 401).length).toBeLessThanOrEqual(MAX_PASSCODE_ATTEMPTS)
@@ -284,7 +272,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
 
   describe('revocation and expiry', () => {
     const deleteShareConsent = async (link: ShareLink) => {
-      const removed = await fhir(env(), node(0), patientA.accessToken, `Consent/${String((await shareConsentOf(link)).id)}`, { method: 'DELETE' })
+      const removed = await fhir(env(), node(0), cast.patientA.accessToken, `Consent/${String((await shareConsentOf(link)).id)}`, { method: 'DELETE' })
       expect(removed.status, removed.text.slice(0, 200)).toBeLessThan(300)
     }
     const decoyIn = (patientId: string, link: ShareLink, status: 'active' | 'inactive') => patientConsent(patientId, grant({ display: 'Any holder of the share link' }, [permitAccess()]), {
@@ -297,7 +285,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
     }
 
     it.serial(`honours a revocation taken on node 1 on node 2 within ${REVOCATION_BOUND_MS} ms`, async () => {
-      const link = await mintedShare(env(), node(0), patientA.accessToken)
+      const link = await mintedShare(env(), node(0), cast.patientA.accessToken)
       const token = await sessionToken(env(), node(0), link)
       for (const at of env().nodes) expect((await shareFhir(env(), at, token, `Patient/${A}`)).status).toBe(200)
       expect((await putShareConsent(link, (consent) => ({ ...consent, status: 'inactive' }))).status).toBe(200)
@@ -306,7 +294,7 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
     })
 
     it.serial(`treats a deleted share Consent as a revocation on both nodes within ${REVOCATION_BOUND_MS} ms`, async () => {
-      const link = await mintedShare(env(), node(0), patientA.accessToken)
+      const link = await mintedShare(env(), node(0), cast.patientA.accessToken)
       const token = await sessionToken(env(), node(1), link)
       for (const at of env().nodes) expect((await shareFhir(env(), at, token, `Patient/${A}`)).status).toBe(200)
       await deleteShareConsent(link)
@@ -314,17 +302,17 @@ describe.skipIf(!live)('SMART Health Link shares, attacked through both nodes', 
     })
 
     it.serial('keeps a link withdrawn by its patient closed, whatever Consent another patient files under its identifier', async () => {
-      const link = await mintedShare(env(), node(0), patientA.accessToken)
+      const link = await mintedShare(env(), node(0), cast.patientA.accessToken)
       const token = await sessionToken(env(), node(1), link)
-      await ledgerB.write(node(0), decoyIn(B, link, 'active'))
+      await cast.ledgerB.write(node(0), decoyIn(B, link, 'active'))
       await deleteShareConsent(link)
       await settlesRefused(link, token)
     })
 
     it.serial('keeps a standing link open when another patient files a withdrawn Consent under its identifier', async () => {
-      const link = await mintedShare(env(), node(0), patientA.accessToken)
+      const link = await mintedShare(env(), node(0), cast.patientA.accessToken)
       const token = await sessionToken(env(), node(1), link)
-      await ledgerB.write(node(0), decoyIn(B, link, 'inactive'))
+      await cast.ledgerB.write(node(0), decoyIn(B, link, 'inactive'))
       await Bun.sleep(REVOCATION_BOUND_MS)
       for (const at of env().nodes) {
         expect((await shareFhir(env(), at, token, `Patient/${A}`)).status).toBe(200)

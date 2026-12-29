@@ -110,15 +110,26 @@ export function tokenRequest(node: string, fields: Record<string, string>): Prom
 }
 
 /** A user token from the public test client, bound to the FHIR server unless another resource is named. */
-export async function userToken(env: StackEnv, node: string, user: { username: string; password: string }, scope: string, resource = publicFhirBase(env)): Promise<Tokens> {
+export async function userToken(env: StackEnv, node: string, user: { username: string; password: string }, scope: string, resource = publicFhirBase(env), clientId = PUBLIC_CLIENT): Promise<Tokens> {
   return tokensFrom(await tokenRequest(node, {
-    grant_type: 'password', client_id: PUBLIC_CLIENT, username: user.username, password: user.password, scope, resource,
+    grant_type: 'password', client_id: clientId, username: user.username, password: user.password, scope, resource,
   }))
 }
 
-/** The seeded administrator's token for the administration API. */
-export async function adminToken(env: StackEnv, node: string): Promise<string> {
-  return (await userToken(env, node, seeded({ username: 'admin' }), 'openid', mcpResource(env))).accessToken
+/** The seeded administrator's token for the administration API, from the public client unless another is named. */
+export async function adminToken(env: StackEnv, node: string, clientId = PUBLIC_CLIENT): Promise<string> {
+  return (await userToken(env, node, seeded({ username: 'admin' }), 'openid', mcpResource(env), clientId)).accessToken
+}
+
+/** A token straight from one realm of the shared Keycloak through the public test client, bypassing the proxy. */
+export async function realmToken(keycloakUrl: string, realm: string, user: Credentials, scope: string): Promise<string> {
+  const res = await fetch(`${keycloakUrl}/realms/${realm}/protocol/openid-connect/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'password', client_id: PUBLIC_CLIENT, username: user.username, password: user.password, scope }).toString(),
+  })
+  const text = await res.text()
+  return tokensFrom(result(res.status, text, `token from ${realm}`)).accessToken
 }
 
 export function refresh(node: string, refreshToken: string, fields: Record<string, string> = {}): Promise<HttpResult> {
