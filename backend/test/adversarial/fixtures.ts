@@ -28,6 +28,8 @@ export const APP_STATE_ATTRIBUTES = { app_state_codes: JSON.stringify([`${APP_ST
 export const PATIENT_A = { username: 'testuser', patientId: 'test-patient' }
 export const PATIENT_B = { username: 'adversarial-patient-b', patientId: 'jonas-berger', password: 'Adv3rsarial!Patient-B' }
 export const PRACTITIONER = { username: 'doctor', practitionerId: 'example-practitioner' }
+/** A patient the stack adds with no Consent and no records, whom practitioners may only ask for access. */
+export const PATIENT_C = { resourceType: 'Patient', id: 'adversarial-patient-c', name: [{ family: 'Adversarial', given: ['Unconsented'] }] }
 export const CONSENT_A = 'seed-consent-test-patient'
 /** A seeded record in Patient A's chart that she did not add, and two of Patient B's. */
 export const A_RECORD = 'Observation/ai-nodule-rll'

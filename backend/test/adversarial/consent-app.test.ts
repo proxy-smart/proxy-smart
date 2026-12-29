@@ -9,10 +9,11 @@ import { elapsedUntil, fhir, resourcesNaming, send, tokensFrom, userToken, type 
 import { launchInto, pickerSession, signIn } from './browser'
 import { ConsentLedger, DOCTOR, grant, patientConsent, permitAccess } from './consent-client'
 import { CONSENT_APP, accessRequest, consentAppSignIn, consentAppToken, consentSettings } from './consent-app-client'
-import { B_ENCOUNTER, B_OBSERVATION, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
+import { B_ENCOUNTER, B_OBSERVATION, PATIENT_B, PATIENT_C, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const B = PATIENT_B.patientId
+const C = PATIENT_C.id
 const SETTLE_MS = 2 * SHARED_SYNC_INTERVAL_MS + 1_500
 const CONSENT_APP_URL = 'https://consent.adversarial.example/'
 const LAUNCHED = 'openid fhirUser patient/*.*'
@@ -72,9 +73,12 @@ describe.skipIf(!live)('the consent app with no exemption', () => {
   })
 
   afterAll(async () => {
-    await ledgerB.retireAll(env().nodes[0])
-    for (const node of env().nodes) await elapsedUntil(async () => !(await listedInOtherApp(node)), SETTLE_MS)
-    await restore()
+    try {
+      await ledgerB.retireAll(env().nodes[0])
+      for (const node of env().nodes) await elapsedUntil(async () => !(await listedInOtherApp(node)), SETTLE_MS)
+    } finally {
+      await restore()
+    }
   })
 
   it.serial('finds Patient B, who has not consented, by search and in its picker, on every node', async () => {
@@ -86,17 +90,17 @@ describe.skipIf(!live)('the consent app with no exemption', () => {
     }
   })
 
-  it.serial('files an access request for Patient B, reads it back and withdraws it, on every node', async () => {
+  it.serial('files an access request for Patient C, who has not consented, reads it back and withdraws it, on every node', async () => {
     for (const node of env().nodes) {
       for (const [kind, token] of Object.entries({ user: tokens.user })) {
-        const filed = await fhir(env(), node, token.accessToken, 'Task', { body: accessRequest(B) })
-        expect(filed.status, `${kind} on ${node}: ${filed.text.slice(0, 200)}`).toBe(201)
-        const id = idOf(filed)
+        const request = await fhir(env(), node, token.accessToken, 'Task', { body: accessRequest(C) })
+        expect(request.status, `${kind} on ${node}: ${request.text.slice(0, 200)}`).toBe(201)
+        const id = idOf(request)
         const read = await fhir(env(), node, token.accessToken, `Task/${id}`)
         expect(read.status, `${kind} read on ${node}`).toBe(200)
         const mine = await fhir(env(), node, token.accessToken, `Task?requester=${DOCTOR.reference}&code=access-request&_id=${id}`)
-        expect(resourcesNaming(mine.body, B), `${kind} search on ${node}`).toContain(`Task/${id}`)
-        const withdrawn = await fhir(env(), node, token.accessToken, `Task/${id}`, { method: 'PUT', body: { ...accessRequest(B), id, status: 'cancelled' } })
+        expect(resourcesNaming(mine.body, C), `${kind} search on ${node}`).toContain(`Task/${id}`)
+        const withdrawn = await fhir(env(), node, token.accessToken, `Task/${id}`, { method: 'PUT', body: { ...accessRequest(C), id, status: 'cancelled' } })
         expect(withdrawn.status, `${kind} withdraw on ${node}: ${withdrawn.text.slice(0, 200)}`).toBe(200)
       }
     }
