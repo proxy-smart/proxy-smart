@@ -23,11 +23,13 @@ describe('the consent app\'s access to a patient who has not consented', () => {
     expect(consentAppReads(makeConsentConfig(), CONSENT_APP, 'Patient')).toBe(false)
   })
 
-  it('permits the Patient and leaves every other record to the patient\'s consents', async () => {
-    const decide = withDemographics()
+  it('permits the Patient, reporting each one, and leaves every other record to the patient\'s consents', async () => {
+    let reported = 0
+    const decide = withDemographics(() => { reported++ })
     expect(await decide({ resourceType: 'Patient', id: 'b' }, '')).toBe('permit')
     expect(await decide({ resourceType: 'Observation', id: 'o' }, '')).toBe('deny')
-    const perRecord = withDemographics(async () => 'permit')
+    expect(reported).toBe(1)
+    const perRecord = withDemographics(() => {}, async () => 'permit')
     expect(await perRecord({ resourceType: 'Observation', id: 'o' }, '')).toBe('permit')
   })
 

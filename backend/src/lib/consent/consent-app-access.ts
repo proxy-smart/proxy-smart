@@ -23,12 +23,18 @@ export function consentAppReads(config: ConsentConfig, clientId: string, resourc
   return isConsentApp(config, clientId) && (resourceType === null || resourceType === 'Patient')
 }
 
-/** Settles each record of a read: a Patient is permitted, the rest as the patient's consents decide them. */
+export const DEMOGRAPHICS_REASON = 'The consent app reads the patient\'s demographics to find them, which needs no consent'
+
+/** Settles each record of a read: a Patient is permitted, and reported to `permitted`; the rest as the patient's consents decide them. */
 export function withDemographics(
+  permitted: () => void,
   consentDecision?: (resource: unknown, base: string) => Promise<ConsentDecision>,
 ): (resource: unknown, base: string) => Promise<ConsentDecision> {
   return async (resource, base) => {
-    if (isRecord(resource) && resource.resourceType === 'Patient') return 'permit'
+    if (isRecord(resource) && resource.resourceType === 'Patient') {
+      permitted()
+      return 'permit'
+    }
     return consentDecision ? consentDecision(resource, base) : 'deny'
   }
 }

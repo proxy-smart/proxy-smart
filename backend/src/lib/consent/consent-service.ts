@@ -28,7 +28,7 @@ import { consentMetricsLogger, type ConsentDecisionEvent } from '../consent-metr
 import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
 import { isRecord, optionalString } from '../type-guards'
 import { PATIENT_COMPARTMENT } from '../patient-compartment/definition'
-import { consentAppReads, isExemptClient, withDemographics } from './consent-app-access'
+import { DEMOGRAPHICS_REASON, consentAppReads, isExemptClient, withDemographics } from './consent-app-access'
 import { upstreamFetch } from '../upstream-fetch'
 import { requestResourceType } from '../fhir-request-type'
 import { accessLookupHeaders } from '../fhir-upstream-query'
@@ -346,7 +346,11 @@ export async function consentDecisionFor(
 ): Promise<PatientConsentDecision> {
   const decided = await patientConsentDecision(context, serverUrl, authHeader, consentConfig)
   if (decided.decision === 'permit' || !consentAppReads(consentConfig, context.clientId, context.resourceType)) return decided
-  return { ...decided, reason: `${decided.reason}; the consent app sees only demographics`, recordDecision: withDemographics(decided.recordDecision) }
+  const audited = () => logAuditEntry({
+    ...context, timestamp: new Date().toISOString(), decision: 'permit', consentId: null, resourceType: 'Patient',
+    reason: DEMOGRAPHICS_REASON, mode: consentConfig.mode, enforced: consentConfig.mode === 'enforce',
+  })
+  return { ...decided, reason: `${decided.reason}; the consent app sees only demographics`, recordDecision: withDemographics(audited, decided.recordDecision) }
 }
 
 async function patientConsentDecision(
