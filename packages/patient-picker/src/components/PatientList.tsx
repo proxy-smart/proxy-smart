@@ -16,6 +16,8 @@ interface PatientListProps {
 
 export function PatientList({ onSelect, selected, consentAppUrl }: PatientListProps) {
   const [query, setQuery] = useState("")
+  const [birthDate, setBirthDate] = useState("")
+  const [narrow, setNarrow] = useState(false)
   const [searchResults, setSearchResults] = useState<Patient[]>([])
   const [searchComplete, setSearchComplete] = useState(true)
   const [loading, setLoading] = useState(false)
@@ -59,19 +61,21 @@ export function PatientList({ onSelect, selected, consentAppUrl }: PatientListPr
     }
     setLoading(true)
     try {
-      const results = await searchPatients(q)
+      const results = await searchPatients(q, birthDate)
       setSearchResults(results.patients)
       setSearchComplete(results.complete)
+      setNarrow(results.narrow)
       setSearched(true)
     } catch (err) {
       // Auth errors already routed globally; toast the rest
       const msg = err instanceof Error ? err.message : "Search failed"
       setSearchResults([])
+      setNarrow(false)
       toast.error("Patient search failed", { description: msg })
     } finally {
       setLoading(false)
     }
-  }, [query])
+  }, [query, birthDate])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -82,6 +86,8 @@ export function PatientList({ onSelect, selected, consentAppUrl }: PatientListPr
 
   const clearSearch = () => {
     setQuery("")
+    setBirthDate("")
+    setNarrow(false)
     setSearched(false)
     setSearchResults([])
   }
@@ -109,6 +115,14 @@ export function PatientList({ onSelect, selected, consentAppUrl }: PatientListPr
             autoFocus
           />
         </div>
+        <Input
+          type="date"
+          aria-label="Date of birth"
+          value={birthDate}
+          onChange={(e) => setBirthDate(e.target.value)}
+          onKeyDown={handleKeyDown}
+          className="w-40"
+        />
         <Button onClick={() => void doSearch()} disabled={loading || !query.trim()}>
           {loading ? <Spinner size="sm" /> : "Search"}
         </Button>
@@ -129,8 +143,13 @@ export function PatientList({ onSelect, selected, consentAppUrl }: PatientListPr
         </div>
       )}
 
-      {/* Empty search result */}
-      {!isLoading && searched && searchResults.length === 0 && (
+      {!isLoading && searched && narrow && (
+        <div className="text-center text-muted-foreground text-sm" role="status">
+          Several patients match. Add their date of birth, or search by their MRN.
+        </div>
+      )}
+
+      {!isLoading && searched && searchResults.length === 0 && !narrow && (
         <div className="text-center py-8 text-muted-foreground text-sm">
           No patients found. Try a different search term.
         </div>

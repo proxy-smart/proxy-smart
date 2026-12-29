@@ -53,11 +53,24 @@ function isResourceOfType<T extends FhirResource["resourceType"]>(
 export interface PatientMatches {
   patients: Patient[]
   complete: boolean
+  /** The server matched more patients than it lists for a lookup and asks for closer details. */
+  narrow: boolean
 }
 
-export async function searchPatients(query: string, count = 20): Promise<PatientMatches> {
-  const bundle = await safeFetch(sessionUrl("/auth/patient-search", { name: query, _count: count }), parseBundle)
-  return { patients: resourcesOfType(bundle, "Patient"), complete: bundle.total !== undefined }
+function asksToNarrow(resource: FhirResource): boolean {
+  return resource.resourceType === "OperationOutcome" && resource.issue.some((issue) => issue.code === "too-costly")
+}
+
+/** By name and date of birth when one is given, else by name or by an exact identifier such as the MRN. */
+export async function searchPatients(query: string, birthDate = "", count = 20): Promise<PatientMatches> {
+  const searches: Record<string, string>[] = birthDate ? [{ name: query, birthdate: birthDate }] : [{ name: query }, { identifier: query }]
+  const bundles = await Promise.all(searches.map((params) => safeFetch(sessionUrl("/auth/patient-search", { ...params, _count: count }), parseBundle)))
+  const found = new Map(bundles.flatMap((bundle) => resourcesOfType(bundle, "Patient")).map((patient) => [patient.id, patient]))
+  return {
+    patients: [...found.values()],
+    complete: bundles.every((bundle) => bundle.total !== undefined),
+    narrow: bundles.some((bundle) => bundleResources(bundle).some(asksToNarrow)),
+  }
 }
 
 export async function listPatients(offset: number, count = 10): Promise<ResourceBundle> {
