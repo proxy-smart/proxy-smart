@@ -4,8 +4,8 @@
 import type { Consent, ConsentProvision, Reference } from 'fhir/r4'
 import { isRecord, optionalString } from '@proxy-smart/guards'
 import { action, actor, consent } from '../helpers/consent-pcf-fixtures'
-import { elapsedUntil, fhir, type HttpResult } from './client'
-import { PRACTITIONER, type StackEnv } from './fixtures'
+import { elapsedUntil, fhir, patientManifest, userToken, type HttpResult, type RecordManifest, type Tokens } from './client'
+import { PATIENT_A, PATIENT_B, PRACTITIONER, seeded, type StackEnv } from './fixtures'
 
 export const DOCTOR: Reference = { reference: `Practitioner/${PRACTITIONER.practitionerId}` }
 
@@ -83,4 +83,30 @@ export async function settlesTo(nodes: readonly string[], status: number, status
   let slowest = 0
   for (const node of nodes) slowest = Math.max(slowest, await elapsedUntil(async () => (await statusOn(node)) === status, boundMs))
   return slowest
+}
+
+/** Both patients, the practitioner reading and writing, Patient B's chart and a ledger per patient, signed in on one node. */
+export interface ConsentCast {
+  patientA: Tokens
+  patientB: Tokens
+  doctor: Tokens
+  doctorWriter: Tokens
+  manifestB: RecordManifest
+  ledgerA: ConsentLedger
+  ledgerB: ConsentLedger
+}
+
+export async function consentCast(env: StackEnv, node: string): Promise<ConsentCast> {
+  const manifestB = await patientManifest(env, PATIENT_B, PATIENT_B.patientId)
+  const patientA = await userToken(env, node, seeded(PATIENT_A), 'openid fhirUser patient/*.*')
+  const patientB = await userToken(env, node, PATIENT_B, 'openid fhirUser patient/*.*')
+  return {
+    patientA,
+    patientB,
+    manifestB,
+    doctor: await userToken(env, node, seeded(PRACTITIONER), 'openid fhirUser user/*.read'),
+    doctorWriter: await userToken(env, node, seeded(PRACTITIONER), 'openid fhirUser user/*.*'),
+    ledgerA: new ConsentLedger(env, () => patientA.accessToken),
+    ledgerB: new ConsentLedger(env, () => patientB.accessToken),
+  }
 }
