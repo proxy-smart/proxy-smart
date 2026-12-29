@@ -60,10 +60,10 @@ export function createMonitoringRoutes(cfg: MonitoringRoutesConfig) {
 
   for (const spec of cfg.streams ?? []) {
     streams.get(spec.path, async ({ set, headers }) => {
-      const refused = await requireMonitoringReader(headers, set)
-      if (refused) return refused
+      const reader = await requireMonitoringReader(headers, set)
+      if ('error' in reader) return reader
       setStreamHeaders(set)
-      return new Response(createSseStream(spec))
+      return new Response(createSseStream(spec, reader.token))
     }, {
       headers: t.Object({ authorization: t.Optional(t.String()) }),
       response: { 200: StreamResponse, ...REFUSED },
@@ -78,8 +78,8 @@ export function createMonitoringRoutes(cfg: MonitoringRoutesConfig) {
 
   for (const spec of cfg.endpoints ?? []) {
     endpoints.get(spec.path, async ({ query, params, headers, set }) => {
-      const refused = await requireMonitoringReader(headers, set)
-      if (refused) return refused
+      const reader = await requireMonitoringReader(headers, set)
+      if ('error' in reader) return reader
       return spec.handler({ query, params, set })
     }, {
       ...(spec.query && { query: t.Object(spec.query) }),
