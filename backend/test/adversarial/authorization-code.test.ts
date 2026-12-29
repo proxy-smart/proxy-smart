@@ -61,6 +61,32 @@ describe.skipIf(!live)('the authorization code flow, signed in through Keycloak'
     }
   })
 
+  it.serial('redeems a code once when both nodes are asked for it at the same moment', async () => {
+    const [n1, n2] = env().nodes
+    const grant = await signedIn(n1)
+    const answers = await Promise.all([n1, n2, n1, n2].map((node) => exchangeCode(node, grant)))
+    expect(answers.filter((res) => res.status === 200)).toHaveLength(1)
+    for (const res of answers.filter((answer) => answer.status !== 200)) {
+      issuedNoToken(res, 'concurrent redemption')
+      expect(errorCode(res.body)).toBe('invalid_grant')
+    }
+  })
+
+  it.serial('issues no token for another single-use value presented as the code: the state, a launch code, a refresh or access token', async () => {
+    const [n1, n2] = env().nodes
+    const grant = await signedIn(n1)
+    const doctor = await userToken(env(), n1, seeded(PRACTITIONER), 'openid fhirUser user/*.read')
+    const own = await userToken(env(), n1, seeded(PATIENT_A), 'openid fhirUser patient/*.read')
+    const launch = (await mintLaunch(n1, doctor.accessToken, { clientId: PUBLIC_CLIENT, patient: A, iss: publicFhirBase(env()) })).launch ?? ''
+    expect(launch).not.toBe('')
+    for (const [name, value] of [['state', grant.sentState], ['launch code', launch], ['refresh token', own.refreshToken ?? ''], ['access token', own.accessToken]] as const) {
+      const res = await exchangeCode(n2, grant, { code: value })
+      issuedNoToken(res, name)
+      expect(errorCode(res.body), name).toBe('invalid_grant')
+    }
+    expect((await exchangeCode(n2, grant)).status).toBe(200)
+  })
+
   it.serial('delivers no second code when the proxy callback is replayed after the code was redeemed', async () => {
     const [n1, n2] = env().nodes
     const grant = await signedIn(n1)

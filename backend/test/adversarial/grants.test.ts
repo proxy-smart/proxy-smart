@@ -3,8 +3,9 @@
 
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { isRecord } from '@proxy-smart/guards'
+import { SHARED_SYNC_INTERVAL_MS } from '../../src/lib/cache/pg-expiring-table'
 import {
-  backendToken, clientAssertion, errorCode, fhir, introspect, publicFhirBase, realmToken, refresh, revoke, tokenRequest, tokensFrom, userToken,
+  backendToken, clientAssertion, elapsedUntil, errorCode, fhir, introspect, publicFhirBase, realmToken, refresh, revoke, tokenRequest, tokensFrom, userToken,
   type HttpResult, type Tokens,
 } from './client'
 import {
@@ -17,6 +18,7 @@ const A = PATIENT_A.patientId
 const B = PATIENT_B.patientId
 const [OBSERVATION_RS] = NARROW_SCOPES
 const WIDE = 'openid fhirUser patient/*.read'
+const SYNC_BOUND_MS = SHARED_SYNC_INTERVAL_MS + 1_500
 
 const claimsOf = (res: HttpResult): Record<string, unknown> => (isRecord(res.body) ? res.body : {})
 
@@ -57,6 +59,22 @@ describe.skipIf(!live)('token introspection', () => {
         expect(errorCode(res.body)).toBe('insufficient_scope')
         expect(res.text).not.toContain(B)
       }
+    }
+  })
+
+  it.serial(`reports a token and its refresh token revoked on node 1 inactive on node 2 within ${SYNC_BOUND_MS} ms, with none of their claims`, async () => {
+    const [n1, n2] = env().nodes
+    const own = await userToken(env(), n1, seeded(PATIENT_A), WIDE)
+    expect(claimsOf(await introspect(n2, own.accessToken, { client: ADMIN_SERVICE })).active).toBe(true)
+    expect((await revoke(n1, own.accessToken)).status).toBe(200)
+    expect((await revoke(n1, own.refreshToken ?? '')).status).toBe(200)
+    const inactiveOnN2 = async (token: string) => claimsOf(await introspect(n2, token, { client: ADMIN_SERVICE })).active === false
+    expect(await elapsedUntil(() => inactiveOnN2(own.accessToken), SYNC_BOUND_MS)).toBeLessThanOrEqual(SYNC_BOUND_MS)
+    expect(await elapsedUntil(() => inactiveOnN2(own.refreshToken ?? ''), SYNC_BOUND_MS)).toBeLessThanOrEqual(SYNC_BOUND_MS)
+    for (const token of [own.accessToken, own.refreshToken ?? '']) {
+      const res = await introspect(n2, token, { client: ADMIN_SERVICE })
+      expect(Object.keys(claimsOf(res))).toEqual(['active'])
+      expect(res.text).not.toContain(A)
     }
   })
 
