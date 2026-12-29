@@ -54,6 +54,22 @@ function errorRedirect(result: SmartProxyResult) {
 const launchOptions = toLaunchCodeOptions(AUTHORIZE_TEST_CONFIG)
 const launchCode = (payload: LaunchCodePayload) => signLaunchCode(payload, launchOptions)
 
+describe('response type (SMART: the authorization code flow only)', () => {
+  for (const responseType of ['token', 'id_token token', 'code id_token', 'CODE']) {
+    test(`response_type ${responseType} is refused on the registered redirect_uri and nothing is stored`, async () => {
+      const store = new MemoryStore()
+      const { result } = await handleAuthorize(params({ response_type: responseType }), deps(store))
+      expect(errorRedirect(result).error).toBe('unsupported_response_type')
+      expect(await store.size()).toBe(0)
+    })
+  }
+
+  test('response_type code goes on to the identity provider', async () => {
+    const { result } = await handleAuthorize(params({ response_type: 'code' }), deps())
+    expect(reachesIdp(result)).toBe(true)
+  })
+})
+
 describe('PKCE (SMART: S256 SHALL be supported, plain SHALL NOT)', () => {
   test('a request without code_challenge is refused on the registered redirect_uri', async () => {
     const store = new MemoryStore()
