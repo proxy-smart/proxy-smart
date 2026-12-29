@@ -83,9 +83,9 @@ describe.skipIf(!live)('the consent app with no exemption', () => {
 
   it.serial('finds Patient B, who has not consented, by search and in its picker, on every node', async () => {
     for (const node of env().nodes) {
-      expect(resourcesNaming((await fhir(env(), node, tokens.user.accessToken, 'Patient?name=Berger')).body, B)).toContain(`Patient/${B}`)
+      expect(resourcesNaming((await fhir(env(), node, tokens.user.accessToken, 'Patient?name=Berger&birthdate=1995-01-01')).body, B)).toContain(`Patient/${B}`)
       const { session } = pickerSession(await consentAppSignIn(env(), node, LAUNCHED))
-      const listed = await send(`${node}/auth/patient-search?session=${session}&name=Berger`)
+      const listed = await send(`${node}/auth/patient-search?session=${session}&name=Berger&birthdate=1995-01-01`)
       expect(resourcesNaming(listed.body, B), node).toContain(`Patient/${B}`)
     }
   })
