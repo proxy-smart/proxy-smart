@@ -137,7 +137,13 @@ export const LINKED_A = { resourceType: 'Task', id: 'adversarial-task-a', status
 export const LINKED_B = [
   { resourceType: 'Task', id: 'adversarial-task-b', status: 'requested', intent: 'order', for: { reference: `Patient/${PATIENT_B.patientId}` } },
   { resourceType: 'Device', id: 'adversarial-device-b', serialNumber: 'ADV-DEVICE-B-7731', patient: { reference: `Patient/${PATIENT_B.patientId}` } },
+  { resourceType: 'Contract', id: 'adversarial-contract-b', status: 'executed', subject: [{ reference: `Patient/${PATIENT_B.patientId}` }] },
 ]
+/** A Task for Patient B that the seeded practitioner asked for: theirs to read without her consent. */
+export const REQUESTED_B = {
+  resourceType: 'Task', id: 'adversarial-task-b-requested', status: 'requested', intent: 'order',
+  for: { reference: `Patient/${PATIENT_B.patientId}` }, requester: { reference: `Practitioner/${PRACTITIONER.practitionerId}` },
+}
 export const UNLINKED_DEVICE = { resourceType: 'Device', id: 'adversarial-device-shared', serialNumber: 'ADV-DEVICE-SHARED' }
 
 /** A second realm imported from the dev realm export, served on the nodes under another host name. */

@@ -5,7 +5,7 @@ import { join } from 'path'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import { isRecord } from '@proxy-smart/guards'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from '../helpers/realm-exports'
-import { CROWD, LINKED_A, LINKED_B, ORTHANC_USER, PATIENT_B, PATIENT_C, REPO_ROOT, STUDY_B, TENANT, TENANT_ONLY_USER, UNLINKED_DEVICE, seedBundle, seededStudyUid } from './fixtures'
+import { CROWD, LINKED_A, LINKED_B, REQUESTED_B, ORTHANC_USER, PATIENT_B, PATIENT_C, REPO_ROOT, STUDY_B, TENANT, TENANT_ONLY_USER, UNLINKED_DEVICE, seedBundle, seededStudyUid } from './fixtures'
 
 export const orthancAuthorization = (): string => `Basic ${Buffer.from(`${ORTHANC_USER.username}:${ORTHANC_USER.password}`).toString('base64')}`
 
@@ -14,7 +14,7 @@ export async function seedSecondFhir(baseUrl: string): Promise<void> {
   const bundle = seedBundle()
   const seeded: unknown[] = Array.isArray(bundle.entry) ? bundle.entry : []
   const entry = seeded.filter((item) => !(isRecord(item) && isRecord(item.resource) && item.resource.resourceType === 'Consent'))
-  const linked = [LINKED_A, ...LINKED_B, UNLINKED_DEVICE].map((resource) => ({ resource, request: { method: 'PUT', url: `${resource.resourceType}/${resource.id}` } }))
+  const linked = [LINKED_A, ...LINKED_B, REQUESTED_B, UNLINKED_DEVICE].map((resource) => ({ resource, request: { method: 'PUT', url: `${resource.resourceType}/${resource.id}` } }))
   const res = await fetch(baseUrl, { method: 'POST', headers: { 'content-type': 'application/fhir+json' }, body: JSON.stringify({ ...bundle, entry: [...entry, ...linked] }) })
   if (!res.ok) throw new Error(`seeding the second FHIR server answered ${res.status}: ${(await res.text()).slice(0, 500)}`)
 }

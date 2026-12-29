@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from 'bun:test'
 import {
-  PATIENT_LOOKUP_LIMIT, chartProbes, confineDemographics, consentAppReads, demographicsOf, isExemptClient, patientLookupOf, withDemographics,
+  ACCESS_REQUEST_TASK, PATIENT_LOOKUP_LIMIT, chartProbes, confineDemographics, consentAppReads, demographicsOf, isExemptClient, isOwnAccessRequest,
+  patientLookupOf, withDemographics,
   type DemographicsScreen,
 } from '../src/lib/consent/consent-app-access'
 import { makeConsentConfig } from './helpers/consent'
@@ -95,6 +96,16 @@ describe('the consent app\'s access to a patient who has not consented', () => {
       expect(body).not.toHaveProperty('address')
       expect((await confineDemographics({ status: 200, body: patient('consented') }, screen('browse'))).body).toEqual(patient('consented'))
     })
+  })
+
+  it('recognises an access request only when it is coded so and the caller filed it', () => {
+    const base = 'https://fhir.example.com/fhir'
+    const request = { resourceType: 'Task', code: { coding: [ACCESS_REQUEST_TASK] }, for: { reference: 'Patient/c' }, requester: { reference: 'Practitioner/dr' } }
+    expect(isOwnAccessRequest(request, 'Practitioner/dr', base)).toBe(true)
+    expect(isOwnAccessRequest(request, 'Practitioner/other', base)).toBe(false)
+    expect(isOwnAccessRequest({ ...request, code: { coding: [{ system: ACCESS_REQUEST_TASK.system, code: 'other' }] } }, 'Practitioner/dr', base)).toBe(false)
+    expect(isOwnAccessRequest({ ...request, resourceType: 'ServiceRequest' }, 'Practitioner/dr', base)).toBe(false)
+    expect(isOwnAccessRequest({ ...request, requester: undefined }, 'Practitioner/dr', base)).toBe(false)
   })
 
   it('names the search parameters that would probe the chart, for the consent app only', () => {
