@@ -3,13 +3,14 @@
 
 import { createHash, randomBytes } from 'crypto'
 import { isRecord, optionalString, parseJson } from '@proxy-smart/guards'
-import { onNode, publicFhirBase, tokenRequest, type HttpResult } from './client'
+import { onNode, publicFhirBase, send, tokenRequest, type HttpResult } from './client'
 import { PUBLIC_CLIENT, type Credentials, type StackEnv } from './fixtures'
 
 export const APP_REDIRECT = 'http://localhost:4567/custom/smart_stu2_2/redirect'
 export const OTHER_APP_REDIRECT = 'http://localhost:4567/custom/smart_stu2/redirect'
 const MAX_HOPS = 12
 const CALLBACK_PATH = '/auth/smart-callback'
+const PICKER_PATH = '/patient-picker/'
 
 export interface AuthorizeRequest {
   scope: string
@@ -32,6 +33,8 @@ export interface AppRedirect {
   iss: string | null
   /** The proxy callback Keycloak sent the browser to, under the public base. */
   callbackUrl: string | null
+  /** Where the proxy sent the browser to choose a patient, with the launch session and code it carries. */
+  picker?: URL
 }
 
 /** One cookie jar for every localhost port, as a browser keeps it. */
@@ -57,13 +60,23 @@ class CookieJar {
 
 const unescapeHtml = (text: string): string => text.replaceAll('&amp;', '&').replaceAll('&quot;', '"').replaceAll('&#39;', "'")
 
-/** The Keycloak sign-in form's target, if the page is one. */
-function loginAction(html: string): string | null {
+/** The target of the first Keycloak form on the page whose action names this step. */
+function formAction(html: string, step: string): string | null {
   for (const [, action = ''] of html.matchAll(/<form\b[^>]*\baction="([^"]+)"/g)) {
     const target = unescapeHtml(action)
-    if (target.includes('/login-actions/authenticate')) return target
+    if (target.includes(`/login-actions/${step}`)) return target
   }
   return null
+}
+
+/** The hidden fields a Keycloak form posts back with its answer. */
+function hiddenFields(html: string): Record<string, string> {
+  const fields: Record<string, string> = {}
+  for (const [input = ''] of html.matchAll(/<input\b[^>]*type="hidden"[^>]*>/g)) {
+    const name = /\bname="([^"]+)"/.exec(input)?.[1]
+    if (name) fields[name] = unescapeHtml(/\bvalue="([^"]*)"/.exec(input)?.[1] ?? '')
+  }
+  return fields
 }
 
 const pageTitle = (html: string): string => /<title>([^<]*)<\/title>/i.exec(html)?.[1]?.trim() ?? html.slice(0, 200)
@@ -120,6 +133,7 @@ export async function signIn(env: StackEnv, node: string, user: Credentials, req
         }
       }
       if (new URL(next).pathname === CALLBACK_PATH) callbackUrl = next
+      if (new URL(next).pathname === PICKER_PATH) return { ...landed, code: null, error: null, state: null, iss: null, callbackUrl, picker: new URL(next) }
       url = next.startsWith(env.publicUrl) ? onNode(next, node) : next
       res = await visit(url)
       continue
@@ -128,7 +142,13 @@ export async function signIn(env: StackEnv, node: string, user: Credentials, req
     if (res.status >= 400 && url.startsWith(node)) {
       return { ...landed, code: null, error: `http_${res.status}`, state: null, iss: null, callbackUrl }
     }
-    const action = res.status === 200 ? loginAction(html) : null
+    const grantAction = res.status === 200 ? formAction(html, 'consent') : null
+    if (grantAction && signedInOnce) {
+      url = new URL(grantAction, url).href
+      res = await visit(url, { method: 'POST', body: new URLSearchParams({ ...hiddenFields(html), accept: 'Yes' }).toString() })
+      continue
+    }
+    const action = res.status === 200 ? formAction(html, 'authenticate') : null
     if (!action || signedInOnce) throw new Error(`the sign-in stopped at ${new URL(url).pathname} with HTTP ${res.status}: ${pageTitle(html)}`)
     signedInOnce = true
     url = action
@@ -162,6 +182,36 @@ export async function mintLaunch(node: string, token: string, context: Record<st
   const body: unknown = text ? parseJson(text) ?? text : null
   const launch = isRecord(body) ? optionalString(body.launch) : undefined
   return { status: res.status, body, text, request: `POST ${node}/auth/launch ${JSON.stringify(context)}`, ...(launch && { launch }) }
+}
+
+/** A JSON POST, as the picker and launch endpoints take it, with a bearer token when one is given. */
+export function postJson(node: string, path: string, body: Record<string, unknown>, token = ''): Promise<HttpResult> {
+  return send(`${node}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+    body: JSON.stringify(body),
+  })
+}
+
+/** Where a picker submission sends the browser next, from its JSON answer. */
+export function redirectUrlOf(res: HttpResult): URL | null {
+  const url = isRecord(res.body) ? optionalString(res.body.redirect_url) : undefined
+  return url ? new URL(url) : null
+}
+
+/** The picker's session and code, read from where the proxy sent the browser. */
+export function pickerSession(grant: AppRedirect): { session: string; code: string } {
+  const session = grant.picker?.searchParams.get('session')
+  const code = grant.picker?.searchParams.get('code')
+  if (!session || !code) throw new Error(`the sign-in reached no patient picker: ${grant.error ?? grant.code}`)
+  return { session, code }
+}
+
+/** Chooses a patient in the picker and redeems the code the app is sent for that launch. */
+export async function launchInto(node: string, grant: AppRedirect, patient: string): Promise<HttpResult> {
+  const { session, code } = pickerSession(grant)
+  const chosen = redirectUrlOf(await postJson(node, '/auth/patient-select', { session, code, patient }))
+  return exchangeCode(node, { ...grant, code: chosen?.searchParams.get('code') ?? null })
 }
 
 /** The authorize request alone, without following it: where the proxy sends the browser first. */

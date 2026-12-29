@@ -212,7 +212,7 @@ export function createToolExecutor(
         context.app ?? requireDispatchApp(),
       )
 
-      const text = result.content[0]?.text ?? ''
+      const text = result.content.flatMap((block) => (block.type === 'text' ? [block.text] : []))[0] ?? ''
       if (result.isError) {
         throw new Error(text || `Tool execution failed: ${toolName}`)
       }

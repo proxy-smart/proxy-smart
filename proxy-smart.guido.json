@@ -780,7 +780,7 @@
     {
       "name": "CONSENT_EXEMPT_CLIENTS",
       "value": "",
-      "info": "Comma-separated OAuth client IDs whose requests skip consent checks. Use it for trusted internal clients such as clinical systems that operate under treatment exceptions.",
+      "info": "Comma-separated OAuth client IDs whose requests skip consent checks. Use it for trusted internal clients such as clinical systems that operate under treatment exceptions. The consent app is never exempt; it keeps to its own rule (see the FHIR proxy page).",
       "example": "ehr-integration,admin-ui",
       "range": "string",
       "link": "docs/environment-variables.md#consent-enforcement",

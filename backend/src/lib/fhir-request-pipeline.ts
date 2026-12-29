@@ -8,10 +8,11 @@ import { logger } from './logger'
 import { checkConsentWithIal, getConsentConfig } from './consent'
 import { consentRefuses } from './consent/consent-service'
 import { consentOperation } from './consent/provision-rules'
-import { searchParamNames } from './fhir-request-type'
-import { enforceOperationConsent, enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
+import { formParams, queryParams, searchParamNames } from './fhir-request-type'
+import { patientLookupOf } from './consent/consent-app-access'
+import { chartsWritten, enforceOperationConsent, enforceWriteConsent, screenableQuery, screenUnconsentedRecords, screensConsent, type ConsentScreenContext } from './consent/consent-screen'
 import { forgetConsentWrite } from './consent/consent-invalidation'
-import { enforceRecordCustody, screenClosedRecords, writtenPatients, type CustodyContext } from './consent/record-custody'
+import { enforceRecordCustody, screenClosedRecords, type CustodyContext } from './consent/record-custody'
 import { storedPatients } from './patient-compartment/stored-resource'
 import { enforceScopeAccess, enforceRoleBasedFiltering, type AccessControlContext } from './smart-access-control'
 import { enforceScopeConstraints } from './smart-scope-constraints'
@@ -202,7 +203,7 @@ async function authorizeRecordAccess(target: FhirTarget, caller: FhirCaller, req
     if ('allowed' in consent) return consent
     perRecord = consent.perRecord
     const screenContext = consentScreenContext(target, caller, req.resourcePath, req.method)
-    const writeConsent = await enforceWriteConsent(screenContext, () => writtenPatients(acCtx, req.body))
+    const writeConsent = await enforceWriteConsent(screenContext, () => chartsWritten(acCtx, req.body))
     if (!writeConsent.allowed) return denied(writeConsent.status, { error: writeConsent.error, message: writeConsent.message })
     const operationConsent = await enforceOperationConsent(screenContext, (type, id) => storedPatients(acCtx, type, id, 'operation consent lookup'))
     if (!operationConsent.allowed) return denied(operationConsent.status, { error: operationConsent.error, message: operationConsent.message })
@@ -407,6 +408,7 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
       ...consentScreenContext(target, caller, req.resourcePath, req.method),
       paramNames: searchParamNames(req.resourcePath, req.method, req.queryString, req.body),
       screenConsent: authorization.screenConsent,
+      patientLookup: patientLookupOf(new URLSearchParams([...queryParams(req.queryString), ...formParams(req.resourcePath, req.method, req.body)])),
     },
     closedScreened,
   )

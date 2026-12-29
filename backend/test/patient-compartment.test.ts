@@ -3,7 +3,7 @@
 
 import { describe, it, expect, mock, spyOn } from 'bun:test'
 import { enforceRoleBasedFiltering, type AccessControlContext } from '../src/lib/smart-access-control'
-import { patientCompartmentVerdict } from '../src/lib/patient-compartment/definition'
+import { handledBy, patientCompartmentVerdict, recordPatients } from '../src/lib/patient-compartment/definition'
 import { patchRefusal } from '../src/lib/patient-compartment/patch-guard'
 import { logger } from '../src/lib/logger'
 import { isRecord } from '../src/lib/type-guards'
@@ -515,5 +515,25 @@ describe('patchRefusal', () => {
     expect(patchRefusal(op('Observation.note[0]'), 'Observation', guarded)).toBeNull()
     expect(patchRefusal(op('Observation.note.where(true)'), 'Observation', guarded)).not.toBeNull()
     expect(patchRefusal(op('Condition.note'), 'Observation', guarded)).not.toBeNull()
+  })
+})
+
+describe('the patients a record is about, for consent', () => {
+  const task = { resourceType: 'Task', for: { reference: 'Patient/b' }, requester: { reference: 'Practitioner/dr' }, owner: { reference: `${SERVER}/Practitioner/owner` } }
+
+  it('takes a linked record\'s patient from its linking element, and a compartment record\'s from the compartment', () => {
+    expect(recordPatients(task, SERVER)).toEqual(['b'])
+    expect(recordPatients({ resourceType: 'Device', patient: { reference: `${SERVER}/Patient/b` } }, SERVER)).toEqual(['b'])
+    expect(recordPatients({ resourceType: 'Contract', subject: [{ reference: 'Patient/b' }, { reference: 'Group/g' }] }, SERVER)).toEqual(['b'])
+    expect(recordPatients({ resourceType: 'Observation', subject: { reference: 'Patient/a' } }, SERVER)).toEqual(['a'])
+    expect(recordPatients({ resourceType: 'Device', patient: { reference: 'https://elsewhere.example/Patient/b' } }, SERVER)).toEqual([])
+  })
+
+  it('names who handles a Task by its requester or owner on this server, and nobody for other types', () => {
+    expect(handledBy(task, 'Practitioner/dr', SERVER)).toBe(true)
+    expect(handledBy(task, 'Practitioner/owner', SERVER)).toBe(true)
+    expect(handledBy(task, 'Practitioner/other', SERVER)).toBe(false)
+    expect(handledBy({ ...task, requester: { reference: 'https://elsewhere.example/Practitioner/dr' } }, 'Practitioner/dr', SERVER)).toBe(false)
+    expect(handledBy({ resourceType: 'Device', owner: { reference: 'Practitioner/dr' } }, 'Practitioner/dr', SERVER)).toBe(false)
   })
 })

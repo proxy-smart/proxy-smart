@@ -32,6 +32,7 @@ import { mockLoggerModule } from './helpers/mock-logger'
 import { TEST_BASE_URL, TEST_KC_BASE_URL, TEST_REALM, BASE_TEST_ENV, testRequest, useTestEnv } from './helpers/test-env'
 import { captureRequest, fakeFetch, jsonResponse, keycloakFetch } from './helpers/fake-fetch'
 import { jsonBody } from './helpers/http'
+import type { LaunchMintRequest } from '../src/lib/launch-authorization'
 import { OAuthErrorBody } from './helpers/oauth-bodies'
 import { parseJsonRecord } from '@proxy-smart/guards'
 import { z } from 'zod'
@@ -81,6 +82,15 @@ mock.module('@/lib/auth', () => ({
     }
     return { sub: 'test-user' }
   },
+}))
+
+let reachablePatients: (patient: string) => boolean = () => true
+const { authorizeLaunchMint: judgeLaunch, defaultLaunchMintDeps } = await import('../src/lib/launch-authorization')
+mock.module('@/lib/launch-authorization', () => ({
+  defaultLaunchMintDeps,
+  authorizeLaunchMint: async (caller: Record<string, unknown>, request: LaunchMintRequest, authHeader: string) =>
+    request.patient === undefined ? judgeLaunch(caller, request, authHeader)
+      : reachablePatients(request.patient) ? { allowed: true } : { allowed: false, reason: 'not reachable' },
 }))
 
 // Mock the Keycloak admin lookup behind getRegisteredRedirectUris (VULN 1 fix).
@@ -609,6 +619,25 @@ describe('SMART Launch Flow Integration', () => {
       expect(session).not.toBeNull()
       expect(session!.patient).toBe(TEST_PATIENT_ID)
       expect(session!.needsPatientPicker).toBe(false)
+    })
+
+    it('POST refuses a patient the practitioner may not launch into, sends no code and keeps the session waiting', async () => {
+      const [sessionKey] = await createTestSession({ needsPatientPicker: true, pickerAllowed: true })
+      reachablePatients = (patient) => patient !== TEST_PATIENT_ID
+      try {
+        const res = await authRoutes.handle(testRequest('/auth/patient-select', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ session: sessionKey, code: 'auth-code-from-kc', patient: TEST_PATIENT_ID }),
+        }))
+        expect(res.status).toBe(403)
+        expect((await jsonBody(res, OAuthErrorBody)).error).toBe('access_denied')
+        const session = await launchContextStore.get(sessionKey)
+        expect(session?.needsPatientPicker).toBe(true)
+        expect(session?.patient).toBeUndefined()
+      } finally {
+        reachablePatients = () => true
+      }
     })
 
     it('POST returns 400 when session is missing', async () => {

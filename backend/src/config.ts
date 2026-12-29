@@ -272,7 +272,7 @@ export const config = {
   fhir: {
     /** The deployment's own FHIR servers; a tenant registers its own and sees none of these. */
     get serverBases(): string[] {
-      return currentTenant() ? [] : listEnv('FHIR_SERVER_BASE')
+      return currentTenant() ? [] : listEnv('FHIR_SERVER_BASE').map(trimTrailingSlashes)
     },
     supportedVersions: process.env.FHIR_SUPPORTED_VERSIONS?.split(',').map(s => s.trim()) || ['R4'],
     // Upper bound on entries in a batch or transaction Bundle; each entry is authorised separately.

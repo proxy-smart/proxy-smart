@@ -3,7 +3,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
-import { PrefabApp } from '@maxhealth.tech/prefab'
+import { PrefabApp, type Component } from '@maxhealth.tech/prefab'
 import { toolForm, labelFromToolName, uiToolMeta } from '@maxhealth.tech/elysia-mcp/prefab'
 import type { ToolMetadata } from '@maxhealth.tech/elysia-mcp'
 import { toolText } from '@maxhealth.tech/mcp-http'
@@ -42,6 +42,15 @@ function describeForm(toolName: string, meta: ToolMetadata): string {
   return `Rendered the form for ${toolName} (${meta.method} ${meta.path}). Submitting it calls ${toolName}; nothing has been changed yet.`
 }
 
+/** The model reads only what was asked for; the form itself rides in `_meta` for the host's app. */
+export function formResult(toolName: string, meta: ToolMetadata, form: Component) {
+  const app = new PrefabApp({ title: labelFromToolName(toolName), view: form })
+  return app.toMcpResult({
+    summary: describeForm(toolName, meta),
+    facts: { tool: toolName, method: meta.method, path: meta.path, submitted: false },
+  })
+}
+
 /** `show_form`: a prefab form built from the target tool's own input schema, so form and validation cannot drift. */
 export function registerToolFormTool(server: McpServer, isAdmin: boolean): void {
   const tools = buildFormIndex(isAdmin)
@@ -73,8 +82,7 @@ export function registerToolFormTool(server: McpServer, isAdmin: boolean): void 
         return toolText(`${tool} takes no arguments a form can ask for — call it directly.`, { isError: true })
       }
 
-      const app = new PrefabApp({ title: labelFromToolName(tool), view: form })
-      return { ...toolText(describeForm(tool, meta)), structuredContent: app.toJSON() }
+      return formResult(tool, meta, form)
     },
   )
 }

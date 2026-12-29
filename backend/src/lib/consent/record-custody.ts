@@ -7,7 +7,7 @@ import { nextPageUrl } from '../fhir-bundle'
 import { upstreamFhirQuery, type UpstreamQueryContext } from '../fhir-upstream-query'
 import { logger } from '../logger'
 import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
-import { compartmentPatients } from '../patient-compartment/definition'
+import { compartmentPatients, recordPatients } from '../patient-compartment/definition'
 import { storedPatients } from '../patient-compartment/stored-resource'
 import { refusesPatients, screenAnswer, type ScreenedAnswer } from './screen-answer'
 import { getRuntimeConsentConfig } from '../runtime-config'
@@ -117,7 +117,7 @@ async function ownPatientOf(ctx: AccessControlContext): Promise<string | null> {
 export async function writtenPatients(ctx: AccessControlContext, body: string | undefined): Promise<string[] | null> {
   const patients = new Set<string>()
   const resource = parseJsonRecord(body)
-  if (resource) for (const id of compartmentPatients(resource, ctx.serverUrl)) patients.add(id)
+  if (resource) for (const id of recordPatients(resource, ctx.serverUrl)) patients.add(id)
   const { resourceType, resourceId } = parseFhirPath(ctx.resourcePath, ctx.method)
   if (resourceType && resourceId && ctx.method !== 'POST') {
     const stored = await storedPatients(ctx, resourceType, resourceId, 'record custody lookup')
@@ -173,7 +173,7 @@ export async function enforceRecordCustody(ctx: AccessControlContext, body?: str
 export async function screenClosedRecords(ctx: CustodyContext & { referenceBase: string }, answer: ScreenedAnswer): Promise<ScreenedAnswer> {
   const enforce = getRuntimeConsentConfig().mode === 'enforce'
   return screenAnswer(answer, {
-    patientsOf: (resource) => (isRecord(resource) ? compartmentPatients(resource, ctx.referenceBase) : []),
+    patientsOf: (resource) => (isRecord(resource) ? recordPatients(resource, ctx.referenceBase) : []),
     refusedAmong: async (patientIds) => refusesPatients(await closedRecords(ctx, patientIds)),
     enforce,
     refusal: { status: 403, body: { error: 'record_closed', message: CLOSED_MESSAGE } },

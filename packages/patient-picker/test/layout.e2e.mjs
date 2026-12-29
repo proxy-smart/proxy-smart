@@ -49,7 +49,7 @@ const encounters = Array.from({ length: 12 }, (_, i) => ({
 const bundle = (resources, total) => ({
   resourceType: 'Bundle',
   type: 'searchset',
-  total,
+  ...(total === null ? {} : { total }),
   entry: resources.map((resource) => ({ resource })),
 });
 
@@ -65,14 +65,17 @@ after(async () => {
   await browser?.close();
 });
 
-async function openPicker(viewport, query) {
+const CONSENT_APP_URL = 'https://consent.test/';
+
+async function openPicker(viewport, query, { consentAppUrl = null, listed = patients, total = TOTAL } = {}) {
   const page = await browser.newPage({ viewport });
   await page.route(`${ORIGIN}/**`, async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/auth/patient-search') {
       const offset = Number(url.searchParams.get('_offset') ?? 0);
-      return route.fulfill({ json: bundle(patients.slice(offset, offset + PAGE), TOTAL) });
+      return route.fulfill({ json: bundle(listed.slice(offset, offset + PAGE), total) });
     }
+    if (url.pathname === '/auth/brand-context') return route.fulfill({ json: { primaryColor: null, accentColor: null, consentAppUrl } });
     if (url.pathname === '/auth/encounter-search') return route.fulfill({ json: bundle(encounters, encounters.length) });
     if (url.pathname.startsWith('/patient-picker/')) {
       const rel = url.pathname.slice('/patient-picker/'.length) || 'index.html';
@@ -138,3 +141,43 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
+
+const consentLink = (page) => page.getByTestId('consent-request-link');
+const DESKTOP = VIEWPORTS[0];
+
+test('offers the consent app when the list may leave patients out, and only then', async () => {
+  const cases = [
+    { name: 'some left out', options: { consentAppUrl: CONSENT_APP_URL, listed: patients.slice(0, 3), total: null }, offered: true },
+    { name: 'none listed', options: { consentAppUrl: CONSENT_APP_URL, listed: [], total: null }, offered: true },
+    { name: 'every match listed', options: { consentAppUrl: CONSENT_APP_URL }, offered: false },
+    { name: 'no consent app configured', options: { consentAppUrl: null, listed: patients.slice(0, 3), total: null }, offered: false },
+  ];
+  for (const { name, options, offered } of cases) {
+    const page = await openPicker(DESKTOP, '', options);
+    try {
+      await page.waitForLoadState('networkidle');
+      if (offered) {
+        await consentLink(page).waitFor({ state: 'visible', timeout: 5000 });
+        assert.equal(await consentLink(page).getAttribute('href'), CONSENT_APP_URL, name);
+      } else {
+        await page.getByTestId('patient-row').first().waitFor({ state: 'visible' });
+        await page.waitForTimeout(500);
+        assert.equal(await consentLink(page).count(), 0, name);
+      }
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+test('offers the consent app when a search finds nobody', async () => {
+  const page = await openPicker(DESKTOP, '', { consentAppUrl: CONSENT_APP_URL, listed: [], total: 0 });
+  try {
+    await page.getByPlaceholder('Search by name or MRN...').fill('Berger');
+    await page.keyboard.press('Enter');
+    await consentLink(page).waitFor({ state: 'visible' });
+    assert.equal(await consentLink(page).getAttribute('href'), CONSENT_APP_URL);
+  } finally {
+    await page.close();
+  }
+});

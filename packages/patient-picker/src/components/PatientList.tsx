@@ -10,11 +10,16 @@ const PAGE_SIZE = 10
 interface PatientListProps {
   onSelect: (patient: Patient) => void
   selected: Patient | null
+  /** Offered when the list may leave a patient out: where to ask them for access. */
+  consentAppUrl: string | null
 }
 
-export function PatientList({ onSelect, selected }: PatientListProps) {
+export function PatientList({ onSelect, selected, consentAppUrl }: PatientListProps) {
   const [query, setQuery] = useState("")
+  const [birthDate, setBirthDate] = useState("")
+  const [narrow, setNarrow] = useState(false)
   const [searchResults, setSearchResults] = useState<Patient[]>([])
+  const [searchComplete, setSearchComplete] = useState(true)
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
 
@@ -56,18 +61,21 @@ export function PatientList({ onSelect, selected }: PatientListProps) {
     }
     setLoading(true)
     try {
-      const results = await searchPatients(q)
-      setSearchResults(results)
+      const results = await searchPatients(q, birthDate)
+      setSearchResults(results.patients)
+      setSearchComplete(results.complete)
+      setNarrow(results.narrow)
       setSearched(true)
     } catch (err) {
       // Auth errors already routed globally; toast the rest
       const msg = err instanceof Error ? err.message : "Search failed"
       setSearchResults([])
+      setNarrow(false)
       toast.error("Patient search failed", { description: msg })
     } finally {
       setLoading(false)
     }
-  }, [query])
+  }, [query, birthDate])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -78,6 +86,8 @@ export function PatientList({ onSelect, selected }: PatientListProps) {
 
   const clearSearch = () => {
     setQuery("")
+    setBirthDate("")
+    setNarrow(false)
     setSearched(false)
     setSearchResults([])
   }
@@ -86,6 +96,8 @@ export function PatientList({ onSelect, selected }: PatientListProps) {
   const showSearchResults = searched || loading
   const displayPatients = showSearchResults ? searchResults : browsePatients
   const isLoading = showSearchResults ? loading : browseLoading
+  const mayLeaveOut = showSearchResults ? searched && (searchResults.length === 0 || !searchComplete) : browsePatients.length === 0 || browseTotal === null
+  const consentRequestUrl = !isLoading && mayLeaveOut ? consentAppUrl : null
 
   return (
     <div className="space-y-4">
@@ -103,6 +115,14 @@ export function PatientList({ onSelect, selected }: PatientListProps) {
             autoFocus
           />
         </div>
+        <Input
+          type="date"
+          aria-label="Date of birth"
+          value={birthDate}
+          onChange={(e) => setBirthDate(e.target.value)}
+          onKeyDown={handleKeyDown}
+          className="w-40"
+        />
         <Button onClick={() => void doSearch()} disabled={loading || !query.trim()}>
           {loading ? <Spinner size="sm" /> : "Search"}
         </Button>
@@ -123,8 +143,13 @@ export function PatientList({ onSelect, selected }: PatientListProps) {
         </div>
       )}
 
-      {/* Empty search result */}
-      {!isLoading && searched && searchResults.length === 0 && (
+      {!isLoading && searched && narrow && (
+        <div className="text-center text-muted-foreground text-sm" role="status">
+          Several patients match. Add their date of birth, or search by their MRN.
+        </div>
+      )}
+
+      {!isLoading && searched && searchResults.length === 0 && !narrow && (
         <div className="text-center py-8 text-muted-foreground text-sm">
           No patients found. Try a different search term.
         </div>
@@ -176,6 +201,15 @@ export function PatientList({ onSelect, selected }: PatientListProps) {
             </div>
           )}
         </>
+      )}
+
+      {consentRequestUrl && (
+        <p className="text-center text-sm text-muted-foreground">
+          Not finding your patient?{" "}
+          <a href={consentRequestUrl} target="_blank" rel="noopener noreferrer" className="underline text-primary" data-testid="consent-request-link">
+            Ask them for access in Consent Manager
+          </a>
+        </p>
       )}
     </div>
   )

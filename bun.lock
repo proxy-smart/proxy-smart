@@ -40,9 +40,9 @@
         "@elysia/static": "^1.4.12",
         "@keycloak/keycloak-admin-client": "26.8.4",
         "@max-health-inc/fhir-smart": "^2.2.31",
-        "@maxhealth.tech/elysia-mcp": "^2.1.1",
+        "@maxhealth.tech/elysia-mcp": "^3.0.0",
         "@maxhealth.tech/mcp-http": "^0.8.3",
-        "@maxhealth.tech/prefab": "^0.3.26",
+        "@maxhealth.tech/prefab": "^0.3.29",
         "@modelcontextprotocol/server": "^2.5.0",
         "@opentelemetry/api": "^1.10.0",
         "@opentelemetry/context-async-hooks": "^3.2.0",
@@ -65,7 +65,7 @@
         "jose": "^6.3.1",
         "jsonwebtoken": "^9.0.3",
         "kill-the-clipboard": "^1.1.0",
-        "node-forge": "^1.4.5",
+        "node-forge": "^1.5.0",
         "nodemailer": "^10.6.7",
         "pg": "^8.23.1",
         "resend": "^6.45.0",
@@ -483,11 +483,11 @@
 
     "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.98.0", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.98.0/061d52949bc0205a7842f55771677a062d68fc02", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.9.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0" } }, "sha512-rWfFRxsQsjLZ7nnCmcuVBZg/tlj9qIutgkSg8hfZkZaUzehF7Od/0tRU2Q/VOYSeBLIUUIg3F0HMnfGCxn/rMw=="],
 
-    "@maxhealth.tech/elysia-mcp": ["@maxhealth.tech/elysia-mcp@2.1.1", "", { "dependencies": { "@toon-format/toon": "^4.1.1" }, "peerDependencies": { "@maxhealth.tech/prefab": ">=0.3.22", "@modelcontextprotocol/server": ">=2.0.0", "@sinclair/typebox": ">=0.34.0", "elysia": ">=1.2.0" }, "optionalPeers": ["@maxhealth.tech/prefab"] }, "sha512-/16sUGiYmJd+wDp4nJYwopNkjPygudPzKCSLQBCWJ6NkmLfiatWFGuEvX0yXs5w2vCkIg42clLdI2ALaiZsfDQ=="],
+    "@maxhealth.tech/elysia-mcp": ["@maxhealth.tech/elysia-mcp@3.0.0", "", { "dependencies": { "@maxhealth.tech/mcp-http": "^0.8.0", "@toon-format/toon": "^4.1.1" }, "peerDependencies": { "@maxhealth.tech/prefab": ">=0.3.29", "@modelcontextprotocol/server": ">=2.0.0", "@sinclair/typebox": ">=0.34.0", "elysia": ">=1.2.0" }, "optionalPeers": ["@maxhealth.tech/prefab"] }, "sha512-BQ5Ph/31qu3nHy1LuWFnzo4gsMjgeBRAOyV9a9AzXvRQfqwSZW1bt4pLeVVswm/wZ/BqReuaSJYSosV5hNSulA=="],
 
     "@maxhealth.tech/mcp-http": ["@maxhealth.tech/mcp-http@0.8.3", "", { "dependencies": { "jose": "^6.2.18" }, "peerDependencies": { "@modelcontextprotocol/server": "^2.0.0", "hono": "^4.13.5 || ^5.0.0", "zod": "^4.2.0" }, "optionalPeers": ["@modelcontextprotocol/server", "hono", "zod"] }, "sha512-eDxhOA3ZO6Oy+fadKpxbdCUnsAu5tQvM+eRB8/EtUo6cR5k5mv6/KfQEs7ARSMMeUlhU4qE1MfcyKaICApDtrw=="],
 
-    "@maxhealth.tech/prefab": ["@maxhealth.tech/prefab@0.3.26", "", {}, "sha512-tM72ZZg9pDoeSpd1BEtJ2VbD8VejC9I3SJYdocZ21GiBwfb8VT/aSa4Q1BqNOmLcCSCYfL2boE20yHDC11q+bg=="],
+    "@maxhealth.tech/prefab": ["@maxhealth.tech/prefab@0.3.29", "", {}, "sha512-3tAyA+OasvcWkRJotvRovZ9OLhtqqCn1pYlB5AY7JKyiPCb4JD9DJIhyJ7uIlDlSEWDcQl2NCaXJ6hrAgueEIQ=="],
 
     "@microsoft/kiota-abstractions": ["@microsoft/kiota-abstractions@1.0.0-preview.103", "", { "dependencies": { "@opentelemetry/api": "^1.7.0", "@std-uritemplate/std-uritemplate": "^2.0.0", "tinyduration": "^3.3.0", "tslib": "^2.6.2" } }, "sha512-om7nKH8nWyEAQ0lgbIdKdrkmznhkdDJdliCnAIo31X/hlUah1aBzvfUx+pbyp67Q040yLK+2J6P7AnvGSoN/qQ=="],
 
@@ -1481,7 +1481,7 @@
 
     "natural-compare": ["natural-compare@1.4.0", "", {}, "sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw=="],
 
-    "node-forge": ["node-forge@1.4.5", "", {}, "sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA=="],
+    "node-forge": ["node-forge@1.6.0", "", {}, "sha512-MB+160A8MGJsG0/G+C7SGrCWEsgVwEjEREP5IVhzAQjXZjOkxAffAI3PkS7ZzWgwR3goxvSmh+AC7udl/1T0dA=="],
 
     "node-releases": ["node-releases@2.0.69", "", {}, "sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg=="],
 

@@ -4,6 +4,7 @@
 import { validateAdminToken } from '@/lib/auth'
 import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { AuthorizationError } from '@/lib/admin-utils'
+import { watchTokenLifetime } from '@/lib/token-lifetime'
 
 const KEEPALIVE_INTERVAL_MS = 30_000
 
@@ -26,19 +27,21 @@ function frame(payload: unknown): Uint8Array {
   return encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
 }
 
-/** 401 or 403 as the admin guard answers; keeps the handler safe even without the guard in front. */
+const readsMonitoring = (token: string) => validateAdminToken(token, 'read')
+
+/** The reader's token, or 401 or 403 as the admin guard answers; keeps the handler safe even without the guard in front. */
 export async function requireMonitoringReader(
   headers: Record<string, string | undefined>,
   set: MonitoringResponseSet,
-): Promise<{ error: string } | null> {
+): Promise<{ error: string } | { token: string }> {
   const token = extractBearer(headers.authorization)
   if (!token) {
     set.status = 401
     return { error: 'Unauthorized' }
   }
   try {
-    await validateAdminToken(token, 'read')
-    return null
+    await readsMonitoring(token)
+    return { token }
   } catch (error) {
     set.status = error instanceof AuthorizationError ? 403 : 401
     return { error: error instanceof AuthorizationError ? 'Forbidden' : 'Unauthorized' }
@@ -51,8 +54,8 @@ export function setStreamHeaders(set: MonitoringResponseSet): void {
   set.headers['Connection'] = 'keep-alive'
 }
 
-/** Unsubscribes and stops the keepalive when the client cancels or an enqueue fails. */
-export function createSseStream<T>(source: SseSource<T>): ReadableStream {
+/** Unsubscribes and stops the keepalive when the client cancels or an enqueue fails, and ends once the reader's token does. */
+export function createSseStream<T>(source: SseSource<T>, token?: string): ReadableStream {
   let stop = () => {}
   return new ReadableStream({
     start(controller) {
@@ -66,11 +69,24 @@ export function createSseStream<T>(source: SseSource<T>): ReadableStream {
         if (!active) return
         active = false
         clearInterval(keepAlive)
+        lifetime?.stop()
         unsubscribe()
       }
 
+      const lifetime = token === undefined ? undefined : watchTokenLifetime(token, {
+        authenticate: readsMonitoring,
+        onEnded: () => {
+          stop()
+          try {
+            controller.close()
+          } catch {
+            return
+          }
+        },
+      })
+
       const send = (payload: unknown) => {
-        if (!active) return
+        if (!active || lifetime?.ended()) return
         try {
           controller.enqueue(frame(payload))
         } catch {

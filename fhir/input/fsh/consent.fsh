@@ -77,6 +77,23 @@ Description: "Patient-privacy consent governing which organizations, practitione
 * provision.provision.action MS
 * provision.provision.class MS
 
+Invariant: mhc-grant-patient
+Description: "A permit limited to resource classes also lists Patient, so the practitioner can open the patient's record."
+Expression: "provision.provision.where(type = 'permit' and class.exists()).all(class.where(system = 'http://hl7.org/fhir/resource-types' and code = 'Patient').exists())"
+Severity: #error
+
+Profile: MaxHealthPractitionerGrant
+Parent: MaxHealthConsent
+Id: maxhealth-practitioner-grant
+Title: "Max Health Practitioner Grant"
+Description: "A patient's grant of access to one practitioner, made on their own or by approving an AccessRequestTask. The base provision denies by default and names the practitioner as information recipient; its nested permits state the actions and resource classes granted, and a permit limited to classes always includes Patient."
+
+* obeys mhc-share-permit and mhc-grant-patient
+* provision.actor 1..* MS
+* provision.actor.reference only Reference(Practitioner)
+* provision.actor ^short = "The practitioner, as information recipient"
+* provision.provision 1..* MS
+
 Invariant: mhc-share-permit
 Description: "A share denies by default and states what the link permits in nested permits only."
 Expression: "provision.type = 'deny' and provision.provision.exists() and provision.provision.all(type = 'permit')"

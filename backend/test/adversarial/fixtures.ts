@@ -15,6 +15,8 @@ export const BACKEND_CLIENT = 'inferno-backend-services'
 /** A copy of the public client the stack adds, whose access tokens expire within seconds. */
 export const SHORT_LIVED_CLIENT = 'adversarial-short-lived'
 export const SHORT_LIVED_SECONDS = 5
+/** The launch URL the short-lived client registers, which a launch Task names to open it. */
+export const TASK_APP_URL = 'http://localhost:4567/adversarial/launch'
 /** Scopes for one resource type, which the stack adds to the public client. */
 export const NARROW_SCOPES = ['patient/Observation.rs', 'patient/Observation.read']
 export const LABORATORY_SCOPE = 'patient/Observation.rs?category=http://terminology.hl7.org/CodeSystem/observation-category|laboratory'
@@ -26,6 +28,22 @@ export const APP_STATE_ATTRIBUTES = { app_state_codes: JSON.stringify([`${APP_ST
 export const PATIENT_A = { username: 'testuser', patientId: 'test-patient' }
 export const PATIENT_B = { username: 'adversarial-patient-b', patientId: 'jonas-berger', password: 'Adv3rsarial!Patient-B' }
 export const PRACTITIONER = { username: 'doctor', practitionerId: 'example-practitioner' }
+export const MRN_TYPE = { system: 'http://terminology.hl7.org/CodeSystem/v2-0203', code: 'MR' }
+/** A patient the stack adds with no Consent and no records, whom practitioners may only ask for access. */
+export const PATIENT_C = {
+  resourceType: 'Patient', id: 'adversarial-patient-c', gender: 'female', birthDate: '1961-03-14',
+  name: [{ family: 'Adversarial', given: ['Unconsented'] }],
+  identifier: [
+    { type: { coding: [MRN_TYPE] }, system: 'https://adversarial.example/mrn', value: 'ADV-MRN-0003' },
+    { system: 'https://adversarial.example/insurance', value: 'ADV-INSURANCE-0003' },
+  ],
+  telecom: [{ system: 'phone', value: '+1-555-0100-003' }],
+  address: [{ line: ['3 Adversarial Way'], city: 'Springfield' }],
+}
+/** More patients sharing one name and birth date than a consent app lookup may answer with. */
+export const CROWD = Array.from({ length: 11 }, (_, i) => ({
+  resourceType: 'Patient', id: `adversarial-crowd-${i}`, gender: 'unknown', birthDate: '1970-01-01', name: [{ family: 'Crowd', given: [`Member${i}`] }],
+}))
 export const CONSENT_A = 'seed-consent-test-patient'
 /** A seeded record in Patient A's chart that she did not add, and two of Patient B's. */
 export const A_RECORD = 'Observation/ai-nodule-rll'
@@ -119,7 +137,13 @@ export const LINKED_A = { resourceType: 'Task', id: 'adversarial-task-a', status
 export const LINKED_B = [
   { resourceType: 'Task', id: 'adversarial-task-b', status: 'requested', intent: 'order', for: { reference: `Patient/${PATIENT_B.patientId}` } },
   { resourceType: 'Device', id: 'adversarial-device-b', serialNumber: 'ADV-DEVICE-B-7731', patient: { reference: `Patient/${PATIENT_B.patientId}` } },
+  { resourceType: 'Contract', id: 'adversarial-contract-b', status: 'executed', subject: [{ reference: `Patient/${PATIENT_B.patientId}` }] },
 ]
+/** A Task for Patient B that the seeded practitioner asked for: theirs to read without her consent. */
+export const REQUESTED_B = {
+  resourceType: 'Task', id: 'adversarial-task-b-requested', status: 'requested', intent: 'order',
+  for: { reference: `Patient/${PATIENT_B.patientId}` }, requester: { reference: `Practitioner/${PRACTITIONER.practitionerId}` },
+}
 export const UNLINKED_DEVICE = { resourceType: 'Device', id: 'adversarial-device-shared', serialNumber: 'ADV-DEVICE-SHARED' }
 
 /** A second realm imported from the dev realm export, served on the nodes under another host name. */
