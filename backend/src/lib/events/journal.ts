@@ -46,6 +46,8 @@ export interface EventJournalConfig<TEvent> {
   retentionMs?: number
   /** How often a node picks up what the others wrote to the shared store; 0 leaves it to sync(). */
   syncIntervalMs?: number
+  /** How often analytics are recomputed and published while events arrive; 0 does both on every write. */
+  analyticsRefreshMs?: number
 }
 
 /** What the monitoring and websocket route factories need from a journal. */
@@ -61,6 +63,8 @@ export const DEFAULT_RING_BUFFER_SIZE = 1000
 export const TENANT_RING_BUFFER_SIZE = 200
 export const DAY_MS = 24 * 60 * 60 * 1000
 const DEFAULT_ANALYTICS_WINDOW_MS = DAY_MS
+/** Recomputing on every event cost more CPU than serving the request it recorded. */
+const DEFAULT_ANALYTICS_REFRESH_MS = 1000
 
 export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   protected readonly logDir: string
@@ -78,6 +82,9 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   private readonly store: JournalStore<TEvent>
   private readonly shared: PostgresJournalStore<TEvent> | null
   private syncTimer: ReturnType<typeof setInterval> | null = null
+  private readonly analyticsRefreshMs: number
+  private analyticsStale = false
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null
   private initialized = false
 
   constructor(protected readonly journalConfig: EventJournalConfig<TEvent>) {
@@ -94,6 +101,7 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
       : null
     this.ringBufferSize = journalConfig.ringBufferSize ?? (tenant ? TENANT_RING_BUFFER_SIZE : DEFAULT_RING_BUFFER_SIZE)
     this.analyticsWindowMs = journalConfig.analyticsWindowMs ?? DEFAULT_ANALYTICS_WINDOW_MS
+    this.analyticsRefreshMs = journalConfig.analyticsRefreshMs ?? DEFAULT_ANALYTICS_REFRESH_MS
   }
 
   /** Domain aggregation over the analytics window. */
@@ -145,6 +153,8 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   dispose(): void {
     if (this.syncTimer) clearInterval(this.syncTimer)
     this.syncTimer = null
+    if (this.refreshTimer) clearTimeout(this.refreshTimer)
+    this.refreshTimer = null
     this.store.dispose()
   }
 
@@ -158,10 +168,22 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
     }
   }
 
-  /** Append, notify, then refresh analytics: the single-event write path. */
+  /** Append and notify, then leave the analytics stale: the single-event write path. */
   protected async record(event: TEvent): Promise<void> {
     await this.append(event)
-    await this.refreshAnalytics()
+    if (this.analyticsRefreshMs === 0) return this.refreshAnalytics()
+    this.analyticsStale = true
+    this.scheduleRefresh()
+  }
+
+  /** One refresh per interval however many events arrive, and none while nobody is told: a reader recomputes what is stale. */
+  private scheduleRefresh(): void {
+    if (this.refreshTimer || (!this.analyticsFile && this.analyticsSubscribers.size === 0)) return
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null
+      void this.refreshAnalytics()
+    }, this.analyticsRefreshMs)
+    this.refreshTimer.unref?.()
   }
 
   /** Append to the ring buffer and the store, then notify; analytics are left alone, so a batch writer refreshes once. */
@@ -217,6 +239,10 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
   }
 
   getAnalytics(): TAnalytics | null {
+    if (this.analyticsStale) {
+      this.analytics = this.computeAnalytics(this.eventsInWindow())
+      this.analyticsStale = false
+    }
     return this.analytics
   }
 
@@ -242,6 +268,7 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
 
   subscribeAnalytics(cb: (analytics: TAnalytics) => void): () => void {
     this.analyticsSubscribers.add(cb)
+    if (this.analyticsStale) this.scheduleRefresh()
     return () => { this.analyticsSubscribers.delete(cb) }
   }
 
@@ -249,6 +276,7 @@ export abstract class EventJournal<TEvent extends JournalEvent, TAnalytics> {
 
   protected async refreshAnalytics(): Promise<void> {
     try {
+      this.analyticsStale = false
       const analytics = this.computeAnalytics(this.eventsInWindow())
       this.analytics = analytics
 

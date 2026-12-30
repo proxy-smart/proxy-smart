@@ -41,6 +41,7 @@ export class TestJournal extends EventJournal<TestEvent, TestAnalytics> {
       isEvent: matchesSchema(TestEventSchema),
       logDir,
       postgres: null,
+      analyticsRefreshMs: 0,
       ...overrides,
     })
   }
@@ -57,7 +58,11 @@ export class TestJournal extends EventJournal<TestEvent, TestAnalytics> {
     )
   }
 
+  /** How often the analytics were computed. */
+  computations = 0
+
   protected computeAnalytics(recent: TestEvent[]): TestAnalytics {
+    this.computations++
     return {
       total: recent.length,
       successRate: percent(recent.filter(event => event.ok).length, recent.length, { round: true }),
