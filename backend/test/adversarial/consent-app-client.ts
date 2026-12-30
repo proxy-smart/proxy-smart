@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { isRecord } from '@proxy-smart/guards'
+import { getProxySmartTaskInputVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ProxySmartTaskInputVS'
 import { SHARED_SYNC_INTERVAL_MS } from '../../src/lib/cache/pg-expiring-table'
+import { ACCESS_REQUEST_TASK } from '../../src/lib/consent/consent-app-access'
 import { adminToken, elapsedUntil, send, tokensFrom, type Tokens } from './client'
 import { exchangeCode, launchInto, signIn, type AppRedirect } from './browser'
 import { PRACTITIONER, seeded, type StackEnv } from './fixtures'
@@ -10,16 +12,15 @@ import { DOCTOR } from './consent-client'
 
 /** The consent management app as the realm registers it, with a redirect URI it lists. */
 export const CONSENT_APP = { clientId: 'consent-app', redirectUri: 'http://localhost:5174/callback' }
-export const ACCESS_REQUEST_CODE = { system: 'http://proxy-smart.dev/task-type', code: 'access-request' }
 const SETTLE_MS = 2 * SHARED_SYNC_INTERVAL_MS + 1_500
 const CONFIG_PATH = '/admin/consent/config'
 
 /** A practitioner's request to reach a patient's record, shaped as the consent app files it. */
 export function accessRequest(patientId: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    resourceType: 'Task', status: 'requested', intent: 'order', code: { coding: [ACCESS_REQUEST_CODE] },
+    resourceType: 'Task', status: 'requested', intent: 'order', code: { coding: [ACCESS_REQUEST_TASK] },
     for: { reference: `Patient/${patientId}` }, requester: DOCTOR, authoredOn: new Date().toISOString(),
-    input: [{ type: { coding: [{ system: 'http://proxy-smart.dev/task-input', code: 'resource-types' }] }, valueString: 'Observation,Condition' }],
+    input: [{ type: { coding: [{ ...getProxySmartTaskInputVSConcept('resource-types') }] }, valueString: 'Observation,Condition' }],
     ...extra,
   }
 }

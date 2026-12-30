@@ -6,7 +6,8 @@ import { isRecord } from '@proxy-smart/guards'
 import { bundleResources } from '../../src/lib/fhir-bundle'
 import { fhir, resourcesNaming, send, type HttpResult, type Tokens } from './client'
 import { pickerSession } from './browser'
-import { ACCESS_REQUEST_CODE, CONSENT_APP, accessRequest, consentAppSignIn, consentAppToken, consentSettings } from './consent-app-client'
+import { ACCESS_REQUEST_TASK } from '../../src/lib/consent/consent-app-access'
+import { CONSENT_APP, accessRequest, consentAppSignIn, consentAppToken, consentSettings } from './consent-app-client'
 import { CROWD, MRN_TYPE, PATIENT_A, PATIENT_B, PATIENT_C, requireStack, stackEnv } from './fixtures'
 
 const live = stackEnv()
@@ -54,7 +55,7 @@ describe.skipIf(!live)('patients the consent app may look up without their conse
     restore = await consentSettings(env(), { exemptClients: [], appClientId: CONSENT_APP.clientId })
     user = await consentAppToken(env(), env().nodes[0], 'openid fhirUser user/*.*')
     const [node] = env().nodes
-    const filed = await fhir(env(), node, user.accessToken, `Task?patient=Patient/${C}&code=${ACCESS_REQUEST_CODE.system}|${ACCESS_REQUEST_CODE.code}&status:not=entered-in-error&_count=100`, {
+    const filed = await fhir(env(), node, user.accessToken, `Task?patient=Patient/${C}&code=${ACCESS_REQUEST_TASK.system}|${ACCESS_REQUEST_TASK.code}&status:not=entered-in-error&_count=100`, {
       headers: { 'cache-control': 'no-cache' },
     })
     for (const task of bundleResources(filed.body, isRecord)) {
