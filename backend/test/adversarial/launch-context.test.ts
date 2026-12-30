@@ -40,7 +40,7 @@ describe.skipIf(!live)('the patient picker of a practitioner\'s standalone launc
   it.serial('lists nothing of Patient B, whose consent does not name the practitioner, however the search names her, on every node', async () => {
     const { session } = await pickerOf(env().nodes[0])
     for (const node of env().nodes) {
-      for (const query of ['', `_id=${B}`, 'name=Berger', 'family=Berger', `identifier=${B}`, '_count=200']) {
+      for (const query of ['', `_id=${B}`, 'name=Berger', 'family=Berger', `identifier=${B}`, '_count=100']) {
         const res = await search(node, session, query)
         expect(res.status, `${query} on ${node}`).toBeOneOf([200, 400, 403])
         expect(resourcesNaming(res.body, B), `${query} on ${node}`).toEqual([])

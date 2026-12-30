@@ -20,13 +20,18 @@ const PORTS = {
   hapi: Number(process.env.ADVERSARIAL_HAPI_PORT ?? 58081),
   hapiSecond: Number(process.env.ADVERSARIAL_HAPI_SECOND_PORT ?? 58082),
   orthanc: Number(process.env.ADVERSARIAL_ORTHANC_PORT ?? 58042),
+  healthLake: Number(process.env.ADVERSARIAL_HEALTHLAKE_PORT ?? 58083),
   nodes: (process.env.ADVERSARIAL_NODE_PORTS ?? '58445,58446').split(',').map(Number),
 }
 const PUBLIC_URL = process.env.ADVERSARIAL_PUBLIC_URL ?? 'http://localhost:8445'
+/** `healthlake` puts HAPI behind the answers Amazon HealthLake gives (healthlake-like.ts). */
+const HEALTHLAKE_LIKE = process.env.ADVERSARIAL_UPSTREAM === 'healthlake'
 const RESULTS = process.env.ADVERSARIAL_RESULTS_DIR ?? join(tmpdir(), PROJECT)
 const BACKEND = join(REPO_ROOT, 'backend')
 /** Stops the FHIR server mid-run, so it runs on its own after the others. */
 const FAILURE_SUITE = 'upstream-failure'
+/** Network loss is the same whatever the server answers, so it is tried on HAPI alone. */
+const LONE_SUITES = HEALTHLAKE_LIKE ? [] : [FAILURE_SUITE]
 const TEST_SUFFIX = '.test.ts'
 const SUITES = readdirSync(import.meta.dir)
   .filter((file) => file.endsWith(TEST_SUFFIX))
@@ -80,6 +85,7 @@ const answers = (url: string) => async () => (await fetch(url, { signal: AbortSi
 const keycloakUrl = `http://localhost:${PORTS.keycloak}`
 const hapiUrl = `http://localhost:${PORTS.hapi}/fhir`
 const hapiSecondUrl = `http://localhost:${PORTS.hapiSecond}/fhir`
+const healthLakeUrl = `http://localhost:${PORTS.healthLake}/r4`
 const orthancUrl = `http://localhost:${PORTS.orthanc}`
 const orthancAnswers = async () => (await fetch(`${orthancUrl}/system`, { headers: { authorization: orthancAuthorization() }, signal: AbortSignal.timeout(5000) })).ok
 
@@ -162,7 +168,7 @@ function startNode(port: number, signingKeyFile: string): number {
     ALLOW_DEV_FIXTURE_SECRET: 'true',
     SHL_EXCHANGE_CLIENT_ID: 'shl-exchange',
     SHL_EXCHANGE_CLIENT_SECRET: 'shl-exchange-dev-secret',
-    FHIR_SERVER_BASE: `${hapiUrl},${hapiSecondUrl}`,
+    FHIR_SERVER_BASE: `${HEALTHLAKE_LIKE ? healthLakeUrl : hapiUrl},${hapiSecondUrl}`,
     DICOMWEB_BASE_URL: `${orthancUrl}/dicom-web`,
     DICOMWEB_USERNAME: ORTHANC_USER.username,
     DICOMWEB_PASSWORD: ORTHANC_USER.password,
@@ -175,7 +181,11 @@ function startNode(port: number, signingKeyFile: string): number {
     LOG_LEVEL: 'info',
   }
   mkdirSync(env.DATA_DIR, { recursive: true })
-  const child = Bun.spawn(['bun', 'run', 'src/index.ts'], { cwd: BACKEND, env, stdout: Bun.file(log), stderr: Bun.file(`${log}.err`), detached: true })
+  return startProcess(['bun', 'run', 'src/index.ts'], env, log)
+}
+
+function startProcess(command: string[], env: Record<string, string | undefined>, log: string): number {
+  const child = Bun.spawn(command, { cwd: BACKEND, env, stdout: Bun.file(log), stderr: Bun.file(`${log}.err`), detached: true })
   child.unref()
   return child.pid
 }
@@ -209,6 +219,11 @@ async function up(): Promise<StackState> {
 
   // One after the other, as a rolling start brings nodes up: each reconciles Keycloak at boot.
   const state: StackState = { pids: [], keyDir, env: { nodes: [], publicUrl: PUBLIC_URL, keycloakUrl, hapiContainer: hapiContainer() } }
+  if (HEALTHLAKE_LIKE) {
+    state.pids.push(startProcess(['bun', 'run', 'test/adversarial/healthlake-like.ts', String(PORTS.healthLake), hapiUrl], process.env, join(RESULTS, 'healthlake-like.log')))
+    writeFileSync(STATE_FILE, JSON.stringify(state, null, 2))
+    await waitFor('HealthLake-like FHIR server', answers(`${healthLakeUrl}/metadata`), 30_000)
+  }
   for (const port of PORTS.nodes) {
     state.pids.push(startNode(port, signingKeyFile))
     writeFileSync(STATE_FILE, JSON.stringify(state, null, 2))
@@ -263,7 +278,7 @@ async function runSuites(env: StackEnv, suites: string[]): Promise<number> {
 
 /** Every suite that ran, in the job summary and in summary.json; fails when any scenario failed or none passed. */
 function report(): number {
-  const summary = summarize(RESULTS, [...SUITES, FAILURE_SUITE])
+  const summary = summarize(RESULTS, [...SUITES, ...LONE_SUITES])
   writeSummary(RESULTS, summary)
   const stepSummary = optionalString(process.env.GITHUB_STEP_SUMMARY)
   if (stepSummary) appendFileSync(stepSummary, readFileSync(join(RESULTS, 'summary.md'), 'utf8'))
@@ -280,7 +295,7 @@ async function run(): Promise<number> {
   process.on('SIGTERM', stop)
   try {
     const { env } = await up()
-    const failed = await runSuites(env, SUITES) + await runSuites(env, [FAILURE_SUITE])
+    const failed = await runSuites(env, SUITES) + await runSuites(env, LONE_SUITES)
     return Math.max(report(), failed > 0 ? 1 : 0)
   } finally {
     down()

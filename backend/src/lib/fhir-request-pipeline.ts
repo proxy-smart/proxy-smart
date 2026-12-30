@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import { nextPageUrl } from './fhir-bundle'
 import { ORIGIN_VERIFY_HEADER } from './client-ip'
 import { config } from '../config'
 import type { FHIRServerInfo } from './fhir-server-store'
@@ -14,6 +15,7 @@ import { chartsWritten, enforceOperationConsent, enforceWriteConsent, screenable
 import { forgetConsentWrite } from './consent/consent-invalidation'
 import { enforceRecordCustody, screenClosedRecords, type CustodyContext } from './consent/record-custody'
 import { storedPatients } from './patient-compartment/stored-resource'
+import { patientFilters } from './patient-compartment/definition'
 import { enforceScopeAccess, enforceRoleBasedFiltering, type AccessControlContext } from './smart-access-control'
 import { enforceScopeConstraints } from './smart-scope-constraints'
 import { confineAnswer, type AnswerConfinement } from './patient-compartment/answer-confinement'
@@ -36,7 +38,7 @@ import { isPlainFhirPath } from '@proxy-smart/guards'
 import { tokenClientId } from './jwt-claims'
 import {
   getServerCapabilities, normalizeSearchParams, isInteractionSupported, isHistorySupported,
-  isOperationSupported, isPatchFormatSupported, parseFhirPath, type FhirRequestContext, type ServerCapabilities,
+  isOperationSupported, isPageContinuation, isPatchFormatSupported, parseFhirPath, type FhirRequestContext, type ServerCapabilities,
 } from './fhir-capabilities'
 import { upstreamFetch, type UpstreamFetch } from './upstream-fetch'
 import { traceFhirResourceType } from './tracing/server-span'
@@ -157,11 +159,14 @@ export async function authorizeFhirRequest(target: FhirTarget, caller: FhirCalle
 export function imagingStudyLookups(target: FhirTarget): Pick<DicomAccessDeps, 'searchImagingStudies' | 'studyFiled'> {
   return {
     searchImagingStudies: async (caller, query): Promise<ImagingStudySearch> => {
-      const { status, body } = await executeFhirRequest(target, caller, {
-        method: 'GET', resourcePath: 'ImagingStudy', queryString: `?${query}`,
-        headers: new Headers({ authorization: caller.authHeader, accept: 'application/fhir+json' }),
-      })
-      return { status, studyUids: status === 200 ? studyUidsOf(body) : [] }
+      const headers = new Headers({ authorization: caller.authHeader, accept: 'application/fhir+json' })
+      const queryString = `?${query}`
+      const { status, body } = isPageContinuation(new URLSearchParams(query))
+        ? await executeFhirPage(target, caller, queryString, headers)
+        : await executeFhirRequest(target, caller, { method: 'GET', resourcePath: 'ImagingStudy', queryString, headers })
+      if (status !== 200) return { status, studyUids: [] }
+      const next = nextPageUrl(body, proxyBaseUrl(target))
+      return { status, studyUids: studyUidsOf(body), ...(next && { next: new URL(next).search.slice(1) }) }
     },
     studyFiled: (studyUid) => studyFiled(target.serverInfo.url, studyUid, { fetch: target.upstreamFetch, token: () => getServiceAccountToken() }),
   }
@@ -385,6 +390,10 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
         const lost = normResult.strippedParams.filter((p) => needed.has(p))
         if (lost.length > 0) {
           return { status: 403, headers: {}, body: operationOutcome('forbidden', `The upstream server does not declare search parameter ${lost.join(', ')} on ${fhirCtx.resourceType}, which access control needs to confine this search.`) }
+        }
+        const unfiltered = patientFilters(fhirCtx.resourceType, normResult.strippedParams)
+        if (unfiltered.length > 0) {
+          return notSupported(400, `The upstream server does not declare search parameter ${unfiltered.join(', ')} on ${fhirCtx.resourceType}. Without it the search would answer with other patients' records.`)
         }
         const normalized = normResult.normalizedParams.toString()
         queryString = normalized ? `?${normalized}` : ''

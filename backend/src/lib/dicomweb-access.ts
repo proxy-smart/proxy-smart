@@ -8,6 +8,7 @@
  * one viewer session fetches hundreds of frames of the same study.
  */
 
+import { UPSTREAM_PAGE_SIZE } from './fhir-bundle'
 import { sha256 } from './hash'
 import { hasSystemScope, isSystemScope, parseTokenScopes } from '@proxy-smart/auth'
 import { refusal, upstreamUnverifiable, type AccessDecision, type Refusal } from './access-decision'
@@ -25,6 +26,8 @@ export type DicomAccessMode = 'enforce' | 'audit-only' | 'disabled'
 export interface ImagingStudySearch {
   status: number
   studyUids: string[]
+  /** The query string of the next page, when there is one. */
+  next?: string
 }
 
 export interface DicomAccessDeps {
@@ -46,7 +49,8 @@ const DECISION_TTL_MS = 5 * 60 * 1000
 /** Short, because a study uploaded a moment ago has no ImagingStudy yet and must not stay refused. */
 const NOT_FOUND_TTL_MS = 30 * 1000
 const MAX_CACHED_DECISIONS = 20_000
-const STUDY_SEARCH_LIMIT = 200
+/** Pages of studies read per caller, up to 1000 studies. */
+const STUDY_SEARCH_PAGES = 10
 /** FHIR answers that refuse the caller on the merits; any other non-200 means the lookup itself failed. */
 const REFUSING_STATUSES = new Set([401, 403])
 
@@ -189,10 +193,16 @@ async function decideStudy(
 }
 
 /** The studies the caller can read as ImagingStudies, as the FHIR proxy answers for them. */
-export function readableStudies(caller: FhirCaller, deps: DicomAccessDeps): Promise<ImagingStudySearch> {
-  return deps
-    .searchImagingStudies(caller, `_count=${STUDY_SEARCH_LIMIT}&_elements=identifier`)
-    .catch((): ImagingStudySearch => ({ status: 502, studyUids: [] }))
+export async function readableStudies(caller: FhirCaller, deps: DicomAccessDeps): Promise<ImagingStudySearch> {
+  const studyUids: string[] = []
+  let query: string | undefined = `_count=${UPSTREAM_PAGE_SIZE}&_elements=identifier`
+  for (let page = 0; query && page < STUDY_SEARCH_PAGES; page++) {
+    const found: ImagingStudySearch = await deps.searchImagingStudies(caller, query).catch((): ImagingStudySearch => ({ status: 502, studyUids: [] }))
+    if (found.status !== 200) return { status: found.status, studyUids: [] }
+    studyUids.push(...found.studyUids)
+    query = found.next
+  }
+  return { status: 200, studyUids }
 }
 
 /** Narrow a QIDO study search to the studies the caller can read as ImagingStudies. */

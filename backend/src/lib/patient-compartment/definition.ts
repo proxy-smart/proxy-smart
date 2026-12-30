@@ -120,6 +120,14 @@ export function compartmentSearchParam(resourceType: string, patientId: string):
   return [membership.param, membership.param === '_id' ? patientId : `${PATIENT}/${patientId}`]
 }
 
+const PATIENT_FILTERS: ReadonlySet<string> = new Set(['patient', 'subject'])
+
+/** The parameters among `names` that pick whose records a search of this type answers with; none for a type that holds no patient's. */
+export function patientFilters(resourceType: string, names: readonly string[]): string[] {
+  if (!PATIENT_COMPARTMENT.has(resourceType) && !PATIENT_LINKED.has(resourceType)) return []
+  return names.filter((name) => PATIENT_FILTERS.has(name.split(/[:.]/)[0]))
+}
+
 /** Top-level elements a write must not change to stay in the compartment it was checked against. */
 export function compartmentRootElements(resourceType: string): ReadonlySet<string> {
   if (confinedBySecurityContext(resourceType)) return new Set(['id', BINARY_CONTEXT])
