@@ -28,6 +28,7 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
   readonly shared = true
   private readonly table: PgExpiringTable
   private pending: TEvent[] = []
+  private writing: Promise<boolean> | null = null
   private cursor = 0
 
   constructor(private readonly options: PostgresJournalOptions<TEvent>) {
@@ -105,15 +106,25 @@ export class PostgresJournalStore<TEvent extends JournalEvent> implements Journa
     return true
   }
 
-  /** Writes what is held, oldest first; on failure it stays held for the next call. */
+  /**
+   * Writes what is held, oldest first, one statement at a time: what requests record meanwhile goes out together in
+   * the next. On failure it stays held for the next call.
+   */
   private async flush(): Promise<void> {
-    if (this.pending.length === 0) return
+    while (this.pending.length > 0) {
+      this.writing ??= this.writePending().finally(() => { this.writing = null })
+      if (!(await this.writing)) return
+    }
+  }
+
+  private async writePending(): Promise<boolean> {
     const batch = [...this.pending]
     const written = await this.table.outage.attempt('append', () => this.insert(batch), false)
     if (written) {
       const stored = new Set(batch)
       this.pending = this.pending.filter(event => !stored.has(event))
     }
+    return written
   }
 
   private async insert(batch: readonly TEvent[]): Promise<boolean> {

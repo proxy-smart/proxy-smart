@@ -118,6 +118,32 @@ describe('EventJournal', () => {
       })
     })
 
+    it('publishes once for a burst of writes when it refreshes on an interval, and still reads fresh', async () => {
+      await withJournal({ analyticsRefreshMs: 250, analyticsFilename: 'analytics.json' }, async (journal, dir) => {
+        const updates: number[] = []
+        journal.subscribeAnalytics(analytics => updates.push(analytics.total))
+        await Promise.all(Array.from({ length: 20 }, () => journal.write({ kind: 'login', ok: true })))
+
+        expect(updates).toEqual([])
+        expect(journal.getAnalytics()?.total).toBe(20)
+        await Bun.sleep(400)
+        expect(updates).toEqual([20])
+        expect(AnalyticsSnapshot.parse(JSON.parse(readFileSync(join(dir, 'analytics.json'), 'utf8'))).total).toBe(20)
+        journal.dispose()
+      })
+    })
+
+    it('computes nothing on a write while nobody reads the analytics', async () => {
+      await withJournal({ analyticsRefreshMs: 20 }, async journal => {
+        const computed = journal.computations
+        await Promise.all(Array.from({ length: 20 }, () => journal.write({ kind: 'login', ok: true })))
+        await Bun.sleep(60)
+        expect(journal.computations).toBe(computed)
+        expect(journal.getAnalytics()?.total).toBe(20)
+        expect(journal.computations).toBe(computed + 1)
+      })
+    })
+
     it('stops publishing analytics to a subscriber that left', async () => {
       await withJournal({}, async journal => {
         const left: number[] = []
