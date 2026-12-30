@@ -12,6 +12,7 @@ import { CircuitBreaker } from './resilience/circuit-breaker'
 import { DependencyUnavailableError, isUnreachable } from './resilience/unavailable'
 import { tracedFetch } from './tracing/client-spans'
 import { authenticatedInit, requireUpstreamAuth } from './upstream-auth'
+import { upstreamBalancer } from './upstream-balancer'
 
 /** How the proxy reaches an upstream server: plain fetch, mTLS, or a stand-in under test. */
 export type UpstreamFetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -134,7 +135,7 @@ export const upstreamFetch: UpstreamFetch = async (url, rawInit) => {
   try {
     const response = await tracedFetch('upstream', url, init, async (traced) => {
       const sent = auth ? await authenticatedInit(auth, url, traced) : traced
-      return fetch(url, tls ? { ...sent, tls } : sent)
+      return upstreamBalancer.fetch(url, tls ? { ...sent, tls } : sent)
     })
     circuits.delete(origin)
     return response

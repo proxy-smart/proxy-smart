@@ -454,6 +454,12 @@ For a server with `upstreamAuth` set:
 
 Per-server mTLS applies on top.
 
+## Upstream Replicas
+
+When a FHIR or DICOMweb server's hostname resolves to several private addresses, as with service discovery in front of several replicas, the proxy spreads its requests over them. Each request goes to the replica with the fewest open requests, and to another one if a replica refuses the connection. The addresses are looked up again every five seconds while requests come in, so added and removed replicas are picked up without a restart. A request never waits for that lookup: until the addresses are known, it is sent to the hostname as usual. TLS still verifies the certificate against the hostname.
+
+A hostname with a single address or with public addresses is called as usual, and so is every upstream when an `HTTP_PROXY` or `HTTPS_PROXY` is set.
+
 ## SMART Configuration
 
 Each FHIR server exposes a `/.well-known/smart-configuration` endpoint through the proxy, dynamically generated from Keycloak's OIDC configuration and cached for performance.
