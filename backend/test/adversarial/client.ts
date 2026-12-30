@@ -6,6 +6,8 @@ import { connect } from 'net'
 import { SignJWT, importJWK, type JWTHeaderParameters } from 'jose'
 import { isRecord, optionalString, parseJson, stringArray } from '@proxy-smart/guards'
 import { bundleResources, nextPageUrl } from '../../src/lib/fhir-bundle'
+import { parseCapabilityStatement, type ServerCapabilities } from '../../src/lib/fhir-capabilities'
+import { isCapabilityStatement } from '../../src/lib/fhir-capability-statement'
 import { BACKEND_CLIENT, FHIR_SERVER, PUBLIC_CLIENT, SECOND_FHIR_SERVER, backendClientKey, seeded, type Credentials, type StackEnv } from './fixtures'
 
 export interface HttpResult {
@@ -204,6 +206,13 @@ export function fhir(env: StackEnv, node: string, token: string, path: string, i
 }
 
 /** A search and every page after it, following the proxy's next links on alternating nodes. */
+/** What the FHIR server under attack declares, as the proxy reads it: servers differ in the operations they offer. */
+export async function serverCapabilities(env: StackEnv): Promise<ServerCapabilities> {
+  const metadata = (await fhir(env, env.nodes[0], '', 'metadata')).body
+  if (!isCapabilityStatement(metadata)) throw new Error('the proxy serves no CapabilityStatement')
+  return parseCapabilityStatement(metadata, publicFhirBase(env), FHIR_SERVER)
+}
+
 export async function allPages(env: StackEnv, token: string, path: string, maxPages = 12): Promise<HttpResult[]> {
   const pages: HttpResult[] = []
   let url: string | undefined = path
@@ -311,8 +320,8 @@ function chartOf(patientId: string, resources: Array<[string, Record<string, unk
 /** Reads the patient's chart with the patient's own token: $everything, and the Provenance, AuditEvent and Consent about it. */
 export async function recordManifest(env: StackEnv, token: string, patientId: string): Promise<RecordManifest> {
   const pages = [
-    ...(await allPages(env, token, `Patient/${patientId}/$everything?_count=200`, 20)),
-    ...(await Promise.all(['Provenance', 'AuditEvent', 'Consent'].map((type) => fhir(env, env.nodes[0], token, `${type}?patient=${patientId}&_count=200`)))),
+    ...(await allPages(env, token, `Patient/${patientId}/$everything?_count=100`, 20)),
+    ...(await Promise.all(['Provenance', 'AuditEvent', 'Consent'].map((type) => fhir(env, env.nodes[0], token, `${type}?patient=${patientId}&_count=100`)))),
   ].filter((page) => page.status === 200)
   const chart = chartOf(patientId, pages.flatMap((page) => resourcesIn(page.body)))
   if (!chart.has(`Patient/${patientId}`)) throw new Error(`the manifest of Patient/${patientId} holds no Patient; its own token could not read it`)

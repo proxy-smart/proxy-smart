@@ -379,6 +379,8 @@ Regardless of strict mode, the proxy strips search parameters and `_include`/`_r
 
 A parameter that access control added (the patient compartment, tenant tag or a scope constraint) is never stripped: if the upstream server does not declare it, the request is refused with `403` instead of being widened.
 
+The client's own `patient` or `subject` filter is not stripped either on types that hold patients' records: without it the search would answer with other patients' records, so it is refused with `400`.
+
 ## Batch and Transaction Bundles
 
 `POST [base]` with a `Bundle` of type `batch` or `transaction` is authorised entry by entry, because every stage above keys off a request path. The body must be JSON, hold at most `FHIR_BUNDLE_MAX_ENTRIES` entries, and give each entry `request.method` and a `request.url` that is relative or absolute against this proxy's base for the server.

@@ -12,6 +12,7 @@ mockLoggerModule()
 
 const PACS = 'http://pacs.internal:8042/dicom-web'
 const STUDY = '1.2.3.1'
+const SECOND_STUDY = '1.2.3.2'
 const study = {
   resourceType: 'ImagingStudy', id: 's1', status: 'available', subject: { reference: 'Patient/p1' },
   identifier: [{ system: 'urn:dicom:uid', value: `urn:oid:${STUDY}` }], endpoint: [{ reference: 'Endpoint/e1' }],
@@ -32,12 +33,27 @@ const openidConfiguration = {
   token_endpoint_auth_methods_supported: ['private_key_jwt'],
 }
 
+/** How the upstream pages an ImagingStudy search, if it does: HAPI's cursor on the base, or Amazon HealthLake's token on the search. */
+let paging: '_getpages' | 'page' | null = null
+function pagedStudies(url: URL): Response | null {
+  if (!paging) return null
+  if (Number(url.searchParams.get('_count') ?? 0) > 100) return Response.json({ resourceType: 'OperationOutcome', issue: [{ severity: 'error', code: 'processing' }] }, { status: 400 })
+  const second = url.searchParams.has(paging)
+  const next = paging === 'page' ? `${url.origin}/fhir/ImagingStudy${url.search}&page=t2` : `${url.origin}/fhir?_getpages=t2&_getpagesoffset=1&_count=100`
+  return Response.json({
+    resourceType: 'Bundle', type: 'searchset', link: second ? [] : [{ relation: 'next', url: next }],
+    entry: [{ resource: second ? { ...study, id: 's2', identifier: [{ system: 'urn:dicom:uid', value: `urn:oid:${SECOND_STUDY}` }] } : study }],
+  }, { headers: { 'content-type': 'application/fhir+json' } })
+}
+
 const upstream = Bun.serve({
   port: 0,
   fetch(request) {
     const url = new URL(request.url)
     if (url.pathname.endsWith('/openid-configuration')) return Response.json(openidConfiguration)
     if (url.pathname === '/fhir/metadata') return Response.json(capabilityStatement, { headers: { 'content-type': 'application/fhir+json' } })
+    const paged = pagedStudies(url)
+    if (paged) return paged
     const wanted = url.searchParams.get('identifier')
     const found = !wanted || wanted.includes(STUDY)
     const entry = found ? [{ resource: study }, ...(url.searchParams.has('_include') ? [{ resource: endpoint, search: { mode: 'include' } }] : [])] : []
@@ -58,7 +74,7 @@ mockFhirServerStore({
 
 const { fhirRoutes } = await import('../src/routes/fhir')
 const { dicomAccessDeps } = await import('../src/routes/dicomweb-access-deps')
-const { authorizeDicomRead, clearDicomAccessCache } = await import('../src/lib/dicomweb-access')
+const { authorizeDicomRead, clearDicomAccessCache, readableStudies } = await import('../src/lib/dicomweb-access')
 const { authorizeFhirRequest, createFhirTarget, executeFhirRequest } = await import('../src/lib/fhir-request-pipeline')
 const { smartConfigService } = await import('../src/lib/smart-config')
 const { config } = await import('../src/config')
@@ -116,5 +132,15 @@ describe('SMART Imaging Access', () => {
     })
     expect(await file(STUDY)).toMatchObject({ allowed: true })
     expect(await file('9.9.9')).toMatchObject({ allowed: false, status: 502 })
+  })
+
+  it.serial.each(['_getpages', 'page'] as const)('finds the caller\'s studies on every page of an upstream that pages with %s and takes at most 100 a page', async (style) => {
+    paging = style
+    try {
+      const found = await readableStudies({ tokenPayload: caller('patient/ImagingStudy.rs'), authHeader: 'Bearer t' }, dicomAccessDeps)
+      expect(found).toEqual({ status: 200, studyUids: [STUDY, SECOND_STUDY] })
+    } finally {
+      paging = null
+    }
   })
 })

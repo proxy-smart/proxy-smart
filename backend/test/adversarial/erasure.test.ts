@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { randomUUID } from 'crypto'
 import { isRecord } from '@proxy-smart/guards'
 import { bundleResources } from '../../src/lib/fhir-bundle'
-import { fhir, leaks, patientManifest, userToken, type HttpResult, type RecordManifest } from './client'
+import { fhir, leaks, patientManifest, serverCapabilities, userToken, type HttpResult, type RecordManifest } from './client'
 import { createdId } from './consent-client'
 import { A_RECORD, B_ENCOUNTER, B_OBSERVATION, CONSENT_A, PATIENT_A, PATIENT_B, PRACTITIONER, observationIn, requireStack, seeded, stackEnv } from './fixtures'
 
@@ -22,6 +22,8 @@ describe.skipIf(!live)('erasing records, and the records a user added', () => {
   let manifestA: RecordManifest
   let manifestB: RecordManifest
   const written: string[] = []
+  /** A server that cannot purge history, as Amazon HealthLake, has every erasure refused with 501 and keeps the record. */
+  let purges = true
 
   const erase = (node: string, token: string, reference: string) => fhir(env(), node, token, `${reference}/$erase`, { method: 'POST' })
   const statusOf = async (token: string, reference: string, node = env().nodes[0]) => (await fhir(env(), node, token, reference)).status
@@ -41,12 +43,13 @@ describe.skipIf(!live)('erasing records, and the records a user added', () => {
     return res
   }
   const refusedAndKept = async (res: HttpResult, statuses: number[], reference: string, owner: string, detail: string) => {
-    expect(res.status, `${detail}: ${res.text.slice(0, 200)}`).toBeOneOf(statuses)
+    expect(res.status, `${detail}: ${res.text.slice(0, 200)}`).toBeOneOf(purges ? statuses : [...statuses, 501])
     expect(await statusOf(owner, reference), `${reference} after ${detail}`).toBe(200)
   }
 
   beforeAll(async () => {
     const [n1] = env().nodes
+    purges = (await serverCapabilities(env())).resources.get('Observation')?.operations.has('expunge') ?? false
     manifestA = await patientManifest(env(), seeded(PATIENT_A), A)
     manifestB = await patientManifest(env(), PATIENT_B, B)
     tokens.patientA = (await userToken(env(), n1, seeded(PATIENT_A), 'openid fhirUser patient/*.*')).accessToken
@@ -62,6 +65,7 @@ describe.skipIf(!live)('erasing records, and the records a user added', () => {
   it.serial('erases on node 2 a record Patient A added on node 1, gone on both nodes with its added-by Provenance (control)', async () => {
     const [n1, n2] = env().nodes
     const reference = await add()
+    if (!purges) return refusedAndKept(await erase(n2, tokens.patientA, reference), [], reference, tokens.patientA, 'a server that cannot purge')
     expect((await erase(n2, tokens.patientA, reference)).status).toBe(200)
     for (const node of [n1, n2]) {
       for (const search of [`Observation?_id=${reference.split('/')[1]}`, `Provenance?target=${reference}`]) {
