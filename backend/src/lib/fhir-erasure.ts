@@ -5,7 +5,7 @@ import { referenceTarget } from '@proxy-smart/guards'
 import { actorOf, ADDED_BY_POLICY, chartPatientOf, creationOf, recordAdder, type FhirResource } from './fhir-authorship'
 import type { StudyImageErasure } from './dicom-storage'
 import { dicomStudyIdentifierQuery, dicomStudyUidsOf } from './dicom-uid'
-import { nextPageUrl } from './fhir-bundle'
+import { UPSTREAM_PAGE_SIZE, nextPageUrl } from './fhir-bundle'
 import { asArray, collectReferences } from './fhir-references'
 import { logger } from './logger'
 import { normalizeFhirUser } from './patient-context'
@@ -188,7 +188,7 @@ async function eraseImages(req: ErasureRequest, versions: FhirResource[]): Promi
   const erased: string[] = []
   const kept: string[] = []
   for (const studyUid of studyUids) {
-    const named = resourcesOf(await collectEntries(req, `ImagingStudy?${dicomStudyIdentifierQuery(studyUid)}&_elements=identifier&_count=100`))
+    const named = resourcesOf(await collectEntries(req, `ImagingStudy?${dicomStudyIdentifierQuery(studyUid)}&_elements=identifier&_count=${UPSTREAM_PAGE_SIZE}`))
     if (named.some((r) => r.id !== req.resourceId)) {
       kept.push(studyUid)
       continue
@@ -218,10 +218,10 @@ async function erase(req: ErasureRequest): Promise<ErasureOutcome> {
     throw new ErasureRefusal(501, 'not-supported', 'This FHIR server cannot purge resource history, so records cannot be erased here')
   }
 
-  const versions = resourcesOf(await collectEntries(req, `${reference}/_history?_count=100`))
+  const versions = resourcesOf(await collectEntries(req, `${reference}/_history?_count=${UPSTREAM_PAGE_SIZE}`))
   if (versions.length === 0) throw new ErasureRefusal(404, 'not-found', `${reference} was not found`)
 
-  const provenance = resourcesOf(await collectEntries(req, `Provenance?target=${encodeURIComponent(reference)}&_count=100`))
+  const provenance = resourcesOf(await collectEntries(req, `Provenance?target=${encodeURIComponent(reference)}&_count=${UPSTREAM_PAGE_SIZE}`))
   const basis = await addedByMember(req, versions, provenance, member)
   if (!basis) {
     throw new ErasureRefusal(403, 'forbidden', `${reference} was not added by you, so it is not yours to erase`)
@@ -231,7 +231,7 @@ async function erase(req: ErasureRequest): Promise<ErasureOutcome> {
   }
 
   const referrers = resourcesOf(
-    (await collectEntries(req, `${resourceType}?_id=${encodeURIComponent(resourceId)}&_revinclude=*&_count=100`))
+    (await collectEntries(req, `${resourceType}?_id=${encodeURIComponent(resourceId)}&_revinclude=*&_count=${UPSTREAM_PAGE_SIZE}`))
       .filter((e) => isRecord(e.search) && e.search.mode === 'include'),
   ).filter((r) => r.resourceType !== 'Provenance')
   if (referrers.length > 0) {

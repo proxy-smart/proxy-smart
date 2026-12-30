@@ -10,7 +10,7 @@ import { parseFhirPath } from './fhir-capabilities'
 import { actorOf, ADDED_BY_POLICY, authorshipAgent, chartPatientOf, signedCreation, type FhirResource, type LinkedIdentity } from './fhir-authorship'
 import { linkedIdentityFor } from './authorship-identity'
 import { operationOutcome } from './fhir-operation-outcome'
-import { nextPageUrl } from './fhir-bundle'
+import { UPSTREAM_PAGE_SIZE, nextPageUrl } from './fhir-bundle'
 import { upstreamFhirQuery, type UpstreamQueryContext } from './fhir-upstream-query'
 import { logger } from './logger'
 import { lookupStored } from './patient-compartment/stored-resource'
@@ -27,7 +27,6 @@ const STATUS_FIELDS = ['status', 'verificationStatus'] as const
 const VERSION_META = ['versionId', 'lastUpdated', 'source'] as const
 const COMPARED_APART: ReadonlySet<string> = new Set([...STATUS_FIELDS, 'meta', 'note'])
 const PAGE_LIMIT = 20
-const PAGE_SIZE = 100
 
 export type AuthorRequest = { kind: 'authored' } | { kind: 'retraction'; reference: string; patientId: string | null }
 
@@ -134,7 +133,7 @@ function agentSearch(agent: Reference): string | undefined {
 
 async function provenanceAddedBy(ctx: AuthoredLookupContext, agent: string): Promise<{ provenance: FhirResource[]; truncated: boolean }> {
   const provenance: FhirResource[] = []
-  let url: string | null = `${ctx.serverUrl}/Provenance?${agent}&_count=${PAGE_SIZE}`
+  let url: string | null = `${ctx.serverUrl}/Provenance?${agent}&_count=${UPSTREAM_PAGE_SIZE}`
   for (let page = 0; url && page < PAGE_LIMIT; page++) {
     const bundle = await upstreamFhirQuery(ctx, url, 'authored records lookup')
     if (!bundle) throw new Error('The Provenance search failed upstream')
@@ -182,8 +181,8 @@ export async function signedCreations(ctx: AuthoredLookupContext, actor: string,
 /** Each creation as the record was created; records since erased are left out. */
 export async function readSignedCreations(ctx: AuthoredLookupContext, signed: SignedCreation[]): Promise<AuthoredRecord[]> {
   const records: AuthoredRecord[] = []
-  for (let i = 0; i < signed.length; i += PAGE_SIZE) {
-    const page = signed.slice(i, i + PAGE_SIZE)
+  for (let i = 0; i < signed.length; i += UPSTREAM_PAGE_SIZE) {
+    const page = signed.slice(i, i + UPSTREAM_PAGE_SIZE)
     const resources = await readCreations(ctx, page.map(({ creation }) => creation))
     page.forEach((item, j) => {
       const resource = resources[j]
@@ -217,7 +216,7 @@ export async function authoredRecords(
       { fullUrl: `${ctx.serverUrl}/Provenance/${String(p.id)}`, resource: p },
     ])
     if (truncated) {
-      entry.push({ fullUrl: 'urn:proxy-smart:authored:truncated', resource: operationOutcome('too-costly', `Only the first ${PAGE_LIMIT * PAGE_SIZE} records are included`, { severity: 'warning' }) })
+      entry.push({ fullUrl: 'urn:proxy-smart:authored:truncated', resource: operationOutcome('too-costly', `Only the first ${PAGE_LIMIT * UPSTREAM_PAGE_SIZE} records are included`, { severity: 'warning' }) })
     }
     return { status: 200, body: { resourceType: 'Bundle', type: 'collection', timestamp: new Date().toISOString(), entry } }
   } catch (error) {

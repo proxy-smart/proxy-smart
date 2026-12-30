@@ -3,7 +3,7 @@
 
 import { refusal, upstreamUnverifiable, type AccessDecision } from '../access-decision'
 import { parseFhirPath } from '../fhir-capabilities'
-import { nextPageUrl } from '../fhir-bundle'
+import { UPSTREAM_PAGE_SIZE, nextPageUrl } from '../fhir-bundle'
 import { upstreamFhirQuery, type UpstreamQueryContext } from '../fhir-upstream-query'
 import { logger } from '../logger'
 import { fhirUserOfToken, ownPatientIdOf, resolveTokenPatientId } from '../patient-context'
@@ -23,7 +23,7 @@ export const CUSTODIAN_ROLE = { system: 'http://terminology.hl7.org/CodeSystem/v
 /** Managing consent is how a closed record is opened again, so it is never closed itself. */
 const ALWAYS_REACHABLE: ReadonlySet<string> = new Set(['Consent'])
 const LOOKUP_BATCH = 50
-const LOOKUP_PAGES = 10
+const LOOKUP_PAGES = 20
 const ERASE = 'erase'
 const CLOSED_MESSAGE = 'The patient withdrew the consent this record is held on, so it is closed: nothing can be added, and only the patient can see it.'
 
@@ -67,7 +67,7 @@ export type ConsentLookupContext = UpstreamQueryContext & { serverUrl: string }
 /** These patients' Consents in every status, read past any cache; null when the lookup failed, so callers fail closed. */
 export async function storedConsents(ctx: ConsentLookupContext, patientIds: readonly string[]): Promise<Record<string, unknown>[] | null> {
   const consents: Record<string, unknown>[] = []
-  let url: string | null = `${ctx.serverUrl}/Consent?patient=${patientIds.map((id) => encodeURIComponent(`Patient/${id}`)).join(',')}&_count=200`
+  let url: string | null = `${ctx.serverUrl}/Consent?patient=${patientIds.map((id) => encodeURIComponent(`Patient/${id}`)).join(',')}&_count=${UPSTREAM_PAGE_SIZE}`
   for (let page = 0; url && page < LOOKUP_PAGES; page++) {
     const bundle = await upstreamFhirQuery(ctx, url, 'record custody lookup')
     if (!bundle) return null

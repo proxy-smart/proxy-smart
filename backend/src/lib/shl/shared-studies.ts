@@ -3,6 +3,7 @@
 
 import { studyUidsOf } from '../dicom-uid'
 import { refusal, type Refusal } from '../access-decision'
+import { UPSTREAM_PAGE_SIZE, nextPageUrl } from '../fhir-bundle'
 import { logger } from '../logger'
 import { screenSharedPatientAnswer } from './patient-scope'
 import { applySelectiveFilter, type SelectiveScope } from './scope'
@@ -16,7 +17,8 @@ export interface ShareImaging {
   selective?: SelectiveScope
 }
 
-const STUDY_LOOKUP_LIMIT = 1000
+/** Pages of studies read per patient, up to 1000 studies. */
+const STUDY_LOOKUP_PAGES = 10
 const CACHE_TTL_MS = 60_000
 const MAX_CACHED = 5_000
 
@@ -30,18 +32,21 @@ export function clearSharedStudiesCache(): void {
 export async function patientStudyUids(share: ShareImaging, deps: ServiceLookupDeps = serviceLookupDeps): Promise<string[] | null> {
   try {
     const token = await deps.token()
-    const query = new URLSearchParams({ patient: `Patient/${share.patientId}`, _count: String(STUDY_LOOKUP_LIMIT) })
-    const resp = await deps.fetch(`${share.fhirServerUrl}/ImagingStudy?${query}`, {
-      headers: { accept: 'application/fhir+json', authorization: `Bearer ${token}` },
-    })
-    if (!resp.ok) {
-      logger.auth.warn('Shared patient studies could not be listed', { status: resp.status })
-      return null
-    }
     const shared = { patientId: share.patientId, serverUrl: share.fhirServerUrl }
-    const screened = screenSharedPatientAnswer(await resp.json(), shared)
-    const kept = share.selective ? applySelectiveFilter(screened.body, share.selective).body : screened.body
-    const uids = studyUidsOf(kept)
+    const query = new URLSearchParams({ patient: `Patient/${share.patientId}`, _count: String(UPSTREAM_PAGE_SIZE) })
+    const uids: string[] = []
+    let url: string | null = `${share.fhirServerUrl}/ImagingStudy?${query}`
+    for (let page = 0; url && page < STUDY_LOOKUP_PAGES; page++) {
+      const resp = await deps.fetch(url, { headers: { accept: 'application/fhir+json', authorization: `Bearer ${token}` } })
+      if (!resp.ok) {
+        logger.auth.warn('Shared patient studies could not be listed', { status: resp.status })
+        return null
+      }
+      const body: unknown = await resp.json()
+      const screened = screenSharedPatientAnswer(body, shared)
+      uids.push(...studyUidsOf(share.selective ? applySelectiveFilter(screened.body, share.selective).body : screened.body))
+      url = nextPageUrl(body, share.fhirServerUrl)
+    }
     return share.studyInstanceUID ? uids.filter((uid) => uid === share.studyInstanceUID) : uids
   } catch (error) {
     logger.auth.warn('Shared patient studies could not be listed', { error: error instanceof Error ? error.message : String(error) })

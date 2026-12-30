@@ -3,6 +3,9 @@
 
 import { isRecord } from './type-guards'
 
+/** The most results a page asks an upstream for: Amazon HealthLake answers 400 above 100. */
+export const UPSTREAM_PAGE_SIZE = 100
+
 /** Resources of an upstream searchset that pass `guard`; anything not a Bundle yields none. */
 export function bundleResources<T>(bundle: unknown, guard: (value: unknown) => value is T): T[] {
   if (!isRecord(bundle) || !Array.isArray(bundle.entry)) return []
