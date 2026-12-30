@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **fhir**: requests to a FHIR or DICOMweb server with several replicas behind one internal hostname are spread over all of them; they all went to one ([Upstream Replicas](docs/fhir-proxy.md#upstream-replicas))
 - **beta**: the Orthanc container's health check no longer calls `curl`, which the image does not ship, so the container reports healthy
 - **admin**: creating or updating an organization that is gone by the time it is read back answers 404
 - **auth**: signing out after a failed launch returns to the app's registered start page, also for an app served under a path; an app under a proxy path gets its Home URL from a start page registered in full
