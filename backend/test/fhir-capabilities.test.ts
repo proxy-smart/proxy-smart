@@ -436,6 +436,20 @@ describe('isPatchFormatSupported', () => {
 // ── parseCapabilityStatement ───────────────────────────────────────────────
 
 describe('parseCapabilityStatement', () => {
+  it('knows a search parameter the server names only in its own _include values, as Amazon HealthLake does with patient', () => {
+    const capabilities = parseCapabilityStatement({
+      resourceType: 'CapabilityStatement', status: 'active', fhirVersion: '4.0.1',
+      rest: [{ mode: 'server', resource: [{
+        type: 'Condition',
+        searchParam: [{ name: 'subject', type: 'reference' }, { name: 'code', type: 'token' }],
+        searchInclude: ['Condition:patient', 'Condition:subject', 'Encounter:location', '*'],
+      }] }],
+    }, 'https://healthlake.test/r4', 'healthlake')
+    const search = normalizeSearchParams(capabilities, 'Condition', '?patient=p1&location=l1&_count=50')
+    expect(search.normalizedParams.get('patient')).toBe('p1')
+    expect(search.strippedParams).toEqual(['location'])
+  })
+
 
   it('parses a realistic HAPI FHIR CapabilityStatement', () => {
     const raw = {

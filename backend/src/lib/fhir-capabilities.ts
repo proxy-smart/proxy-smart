@@ -400,7 +400,9 @@ export function normalizeSearchParams(
     if (
       FHIR_UNIVERSAL_PARAMS.has(rootParam) ||
       capabilities.systemSearchParams.has(rootParam) ||
-      resourceCap.searchParams.has(rootParam)
+      resourceCap.searchParams.has(rootParam) ||
+      // An _include value names a search parameter; Amazon HealthLake declares `patient` nowhere else.
+      resourceCap.searchInclude.has(`${resourceType}:${rootParam}`)
     ) {
       normalizedParams.append(key, value)
     } else {
