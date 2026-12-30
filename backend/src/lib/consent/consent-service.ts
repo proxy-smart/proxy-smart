@@ -15,7 +15,7 @@ import {
   type SmartTokenPayload,
   isFhirConsent,
 } from './types'
-import { bundleResources } from '../fhir-bundle'
+import { UPSTREAM_PAGE_SIZE, bundleResources } from '../fhir-bundle'
 import { addedBy, addedByRequester } from './added-by-requester'
 import { consentRecordOf } from './consent-record'
 import { actingPractitioner, requesterOrganizations } from './organization-membership'
@@ -84,7 +84,7 @@ async function fetchConsents(
   authHeader: string
 ): Promise<FhirConsent[] | null> {
   // Actor filtering happens in memory; FHIR Consent search support for actor queries is uneven.
-  const searchUrl = `${serverUrl}/Consent?patient=Patient/${patientId}&status=active&_count=100`
+  const searchUrl = `${serverUrl}/Consent?patient=Patient/${patientId}&status=active&_count=${UPSTREAM_PAGE_SIZE}`
 
   logger.consent.debug('Fetching consents from FHIR server', { 
     searchUrl: searchUrl.replace(serverUrl, '[server]'),

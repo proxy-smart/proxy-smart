@@ -43,6 +43,23 @@ describe('studies a share link holds', () => {
     expect(new URL(d.urls[0]).searchParams.get('patient')).toBe(`Patient/${PATIENT}`)
   })
 
+  it('reads every page of an upstream that takes at most 100 a page, as Amazon HealthLake does', async () => {
+    const urls: string[] = []
+    const paged: ServiceLookupDeps = {
+      token: async () => 'service-token',
+      fetch: async (url) => {
+        urls.push(url)
+        const parsed = new URL(url)
+        if (Number(parsed.searchParams.get('_count') ?? 0) > 100) return new Response('_count too large', { status: 400 })
+        return parsed.searchParams.get('page') === '2'
+          ? Response.json({ resourceType: 'Bundle', type: 'searchset', entry: [study('c', '1.3', PATIENT)] })
+          : Response.json({ resourceType: 'Bundle', type: 'searchset', link: [{ relation: 'next', url: `${SERVER}/ImagingStudy?page=2` }], entry: BUNDLE.slice(0, 2) })
+      },
+    }
+    expect(await patientStudyUids({ patientId: PATIENT, fhirServerUrl: SERVER }, paged)).toEqual(['1.1', '1.2', '1.3'])
+    expect(urls).toHaveLength(2)
+  })
+
   it('narrows a study-scoped share to its study, and to nothing when the study is not the patient\'s', async () => {
     expect(await patientStudyUids({ patientId: PATIENT, fhirServerUrl: SERVER, studyInstanceUID: '1.2' }, deps(BUNDLE))).toEqual(['1.2'])
     expect(await patientStudyUids({ patientId: PATIENT, fhirServerUrl: SERVER, studyInstanceUID: '9.9' }, deps(BUNDLE))).toEqual([])

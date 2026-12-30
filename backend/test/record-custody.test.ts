@@ -36,6 +36,8 @@ interface Upstream {
   stored: Record<string, Res>
   lookups: number
   failing: boolean
+  /** The largest _count the server takes; Amazon HealthLake answers 400 above 100. */
+  maxPage?: number
 }
 
 function upstream(partial: Partial<Upstream> = {}): Upstream {
@@ -50,6 +52,7 @@ function fetcher(u: Upstream): AccessControlContext['upstreamFetch'] {
   return async (url) => {
     if (u.failing) return new Response('down', { status: 500 })
     const parsed = new URL(url)
+    if (u.maxPage !== undefined && Number(parsed.searchParams.get('_count') ?? 0) > u.maxPage) return new Response('_count too large', { status: 400 })
     if (parsed.pathname.endsWith('/Consent')) {
       u.lookups++
       const asked = (parsed.searchParams.get('patient') ?? '').split(',')
@@ -112,6 +115,12 @@ describe('a record-holding consent, naming the custodian beneath its base as PCF
 
     it('refuses a clinician in a closed chart outright', async () => {
       expect((await enforceRecordCustody(ctx(upstream(), 'GET', 'Observation', clinicianInChart))).allowed).toBe(false)
+    })
+
+    it('looks consents up in pages an upstream that takes at most 100 a page answers, as Amazon HealthLake does', async () => {
+      const u = upstream({ maxPage: 100 })
+      expect(await enforceRecordCustody(ctx(u, 'GET', 'Observation', clinicianInChart))).toMatchObject({ allowed: false, error: 'record_closed' })
+      expect(await enforceRecordCustody(ctx(u, 'GET', 'Observation', member))).toEqual({ allowed: true, screenReads: false })
     })
 
     it('leaves an open record and an ungoverned one alone', async () => {
