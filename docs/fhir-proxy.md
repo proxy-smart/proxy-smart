@@ -375,7 +375,7 @@ When `strictCapabilities` is enabled on a FHIR server:
 
 #### Search Parameter Normalization (always active)
 
-Regardless of strict mode, the proxy strips search parameters and `_include`/`_revinclude` values not declared by the upstream server. This prevents `400` errors from servers that reject unknown parameters. Stripped parameters are listed in the `x-proxy-stripped-params` response header.
+Regardless of strict mode, the proxy strips search parameters and `_include`/`_revinclude` values not declared by the upstream server. This prevents `400` errors from servers that reject unknown parameters. A parameter counts as declared when the resource lists it under `searchParam` or names it in its own `searchInclude` (`Condition:patient`), the only place Amazon HealthLake declares `patient` for many types. Stripped parameters are listed in the `x-proxy-stripped-params` response header.
 
 A parameter that access control added (the patient compartment, tenant tag or a scope constraint) is never stripped: if the upstream server does not declare it, the request is refused with `403` instead of being widened.
 
