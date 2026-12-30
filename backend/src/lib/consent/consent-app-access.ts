@@ -5,6 +5,7 @@
 
 import { getAllSecurityLabelsConcept } from '@max-health-inc/fhir-smart/valuesets/ValueSet-AllSecurityLabels'
 import { literalReferenceTarget } from '@proxy-smart/guards'
+import { getProxySmartTaskTypeVSConcept } from '@proxy-smart/consent-fhir/valuesets/ValueSet-ProxySmartTaskTypeVS'
 import type { ConsentConfig, ConsentDecision } from './types'
 import { operationOutcome } from '../fhir-operation-outcome'
 import { isRecord } from '../type-guards'
@@ -98,7 +99,7 @@ export interface DemographicsAnswer {
 }
 
 /** How a practitioner's access request to a patient is coded, as the consent app files it. */
-export const ACCESS_REQUEST_TASK = { system: 'http://proxy-smart.dev/task-type', code: 'access-request' }
+export const ACCESS_REQUEST_TASK = getProxySmartTaskTypeVSConcept('access-request')
 
 /** Whether a record is an access request the caller (a local `Type/id`) filed: a Task coded so, with them as requester. */
 export function isOwnAccessRequest(resource: unknown, caller: string, serverUrl: string): boolean {
