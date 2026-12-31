@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { upstreamFhirQuery } from '../fhir-upstream-query'
+import { isRemark } from '../fhir-operation-outcome'
 import { recordPatients } from './definition'
 import { isRecord } from '../type-guards'
 import type { AccessControlContext } from '../smart-access-control'
@@ -11,9 +12,10 @@ export type StoredLookup =
   | { status: 'absent' }
   | { status: 'unverifiable' }
 
-/** The entry of an `_id` search answer that is `resourceType/id` itself; entries of anything else prove nothing. */
+/** The entry of an `_id` search answer that is `resourceType/id` itself; entries of anything else, but for the server's remarks, prove nothing. */
 function storedIn(bundle: Record<string, unknown>, resourceType: string, id: string): StoredLookup {
-  const entries = Array.isArray(bundle.entry) ? bundle.entry : []
+  const answered: unknown[] = Array.isArray(bundle.entry) ? bundle.entry : []
+  const entries = answered.filter((entry) => !isRecord(entry) || !isRemark(entry.resource))
   for (const entry of entries) {
     if (isRecord(entry) && isRecord(entry.resource) && entry.resource.resourceType === resourceType && entry.resource.id === id) {
       return { status: 'found', resource: entry.resource }

@@ -31,7 +31,7 @@ import { PATIENT_COMPARTMENT } from '../patient-compartment/definition'
 import { consentAppReads, isExemptClient, withDemographics } from './consent-app-access'
 import { upstreamFetch } from '../upstream-fetch'
 import { requestResourceType } from '../fhir-request-type'
-import { accessLookupHeaders } from '../fhir-upstream-query'
+import { accessLookup } from '../fhir-upstream-query'
 
 // The token decides whose consent governs; the path is a last resort so the check is never skipped.
 async function extractPatientId(
@@ -93,7 +93,7 @@ async function fetchConsents(
   })
 
   try {
-    const response = await upstreamFetch(searchUrl, { method: 'GET', headers: accessLookupHeaders(authHeader) })
+    const response = await accessLookup(upstreamFetch, searchUrl, authHeader)
 
     if (!response.ok) {
       logger.consent.warn('Failed to fetch consents', { 

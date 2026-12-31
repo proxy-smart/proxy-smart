@@ -31,6 +31,12 @@ export function operationOutcome(
   return { resourceType: 'OperationOutcome', issue: [issue] }
 }
 
+/** An outcome that only remarks on a request the server did answer, as a search answer may carry beside its matches. */
+export function isRemark(resource: unknown): boolean {
+  if (!isRecord(resource) || resource.resourceType !== 'OperationOutcome' || !Array.isArray(resource.issue)) return false
+  return resource.issue.length > 0 && resource.issue.every((issue) => isRecord(issue) && (issue.severity === 'warning' || issue.severity === 'information'))
+}
+
 export function issueCodeForStatus(status: number): string {
   if (status === 401) return 'login'
   if (status === 403) return 'forbidden'
