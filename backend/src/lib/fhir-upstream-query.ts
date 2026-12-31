@@ -19,6 +19,7 @@ function accessLookupHeaders(authHeader: string): Record<string, string> {
 
 /** Answers worth asking again: throttling, a gateway, and HealthLake whose identity provider did not answer in time (424). */
 const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([424, 429, 502, 503, 504])
+const LOOKUP_ATTEMPTS = 4
 
 class TransientAnswer extends Error {
   constructor(readonly response: Response) {
@@ -29,11 +30,12 @@ class TransientAnswer extends Error {
 /** Asks an access-control question, again after a transient failure: a lookup that fails withholds the records it decides on. */
 export async function accessLookup(fetchUpstream: UpstreamFetch, url: string, authHeader: string): Promise<Response> {
   try {
-    return await retryAsync(async () => {
+    return await retryAsync(async (attempt) => {
       const response = await fetchUpstream(url, { method: 'GET', headers: accessLookupHeaders(authHeader) })
-      if (TRANSIENT_STATUSES.has(response.status)) throw new TransientAnswer(response)
-      return response
-    }, { attempts: 4, baseDelayMs: 250, maxDelayMs: 1_000, shouldRetry: (error) => error instanceof TransientAnswer })
+      if (!TRANSIENT_STATUSES.has(response.status)) return response
+      if (attempt < LOOKUP_ATTEMPTS) await response.body?.cancel()
+      throw new TransientAnswer(response)
+    }, { attempts: LOOKUP_ATTEMPTS, baseDelayMs: 250, maxDelayMs: 1_000, shouldRetry: (error) => error instanceof TransientAnswer })
   } catch (error) {
     if (error instanceof TransientAnswer) return error.response
     throw error
