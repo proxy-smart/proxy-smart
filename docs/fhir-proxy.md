@@ -125,7 +125,7 @@ Because the answer is what gets checked, a read for such a token must return rec
 - `_summary=count` and `_summary=text` are refused with `403` and an OperationOutcome, since neither answer names the patient.
 - `_elements` gets the elements that name the patient added to it (for example `subject` on Observation). Combined with `_include` or `_revinclude`, on an operation, or in a `POST _search` form body, it is refused instead.
 - An answer that is not JSON (for example `_format=xml`) is refused with `406 not-supported`.
-- An operation on one record (such as `$diff`, `$meta`, `$meta-add` or `$everything` on an Encounter) is decided before it runs: the proxy reads the record and needs the consent of every patient it belongs to, or answers `403 consent_denied`. `$diff`, `$meta`, `$meta-add` and `$meta-delete` at the server base or on a type answer outside a Bundle of records, so they are refused with `403 consent_denied`.
+- An operation on one record (such as `$diff`, `$meta`, `$meta-add` or `$everything` on an Encounter) is decided before it runs: the proxy reads the record and needs the consent of every patient it belongs to, or answers `403 consent_denied`. A `GET` of `$everything` only reads, so it is sent to the server while that is being decided and its answer is held back until every consent is there. `$diff`, `$meta`, `$meta-add` and `$meta-delete` at the server base or on a type answer outside a Bundle of records, so they are refused with `403 consent_denied`.
 - A searchset's `total` is removed when records were taken out of the page or further pages are still to come, since it would count records the caller does not get.
 
 `audit-only` logs each of these and changes nothing.
@@ -375,9 +375,11 @@ When `strictCapabilities` is enabled on a FHIR server:
 
 #### Search Parameter Normalization (always active)
 
-Regardless of strict mode, the proxy strips search parameters and `_include`/`_revinclude` values not declared by the upstream server. This prevents `400` errors from servers that reject unknown parameters. Stripped parameters are listed in the `x-proxy-stripped-params` response header.
+Regardless of strict mode, the proxy strips search parameters and `_include`/`_revinclude` values not declared by the upstream server. This prevents `400` errors from servers that reject unknown parameters. A parameter counts as declared when the resource lists it under `searchParam` or names it in its own `searchInclude` (`Condition:patient`), the only place Amazon HealthLake declares `patient` for many types. Stripped parameters are listed in the `x-proxy-stripped-params` response header.
 
 A parameter that access control added (the patient compartment, tenant tag or a scope constraint) is never stripped: if the upstream server does not declare it, the request is refused with `403` instead of being widened.
+
+The client's own `patient` or `subject` filter is not stripped either on types that hold patients' records: without it the search would answer with other patients' records, so it is refused with `400`.
 
 ## Batch and Transaction Bundles
 
@@ -451,6 +453,12 @@ For a server with `upstreamAuth` set:
 - **Fail closed.** If the named upstream authentication is not registered (the extension is not loaded), the proxy sends nothing to the server and answers `503`. An extension that fails to authenticate a request stops it too, and redirects from the server are not followed.
 
 Per-server mTLS applies on top.
+
+## Upstream Replicas
+
+When a FHIR or DICOMweb server's hostname resolves to several private addresses, as with service discovery in front of several replicas, the proxy spreads its requests over them. Each request goes to the replica with the fewest open requests, and to another one if a replica refuses the connection. The addresses are looked up again every five seconds while requests come in, so added and removed replicas are picked up without a restart. A request never waits for that lookup: until the addresses are known, it is sent to the hostname as usual. TLS still verifies the certificate against the hostname.
+
+A hostname with a single address or with public addresses is called as usual, and so is every upstream when an `HTTP_PROXY` or `HTTPS_PROXY` is set.
 
 ## SMART Configuration
 

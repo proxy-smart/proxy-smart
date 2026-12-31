@@ -68,11 +68,25 @@ function readManifestApp(dirName: string, hiddenIds: ReadonlySet<string>): Disco
     }
 }
 
+const SCAN_TTL_MS = 30_000
+const NONE_HIDDEN: ReadonlySet<string> = new Set()
+let scanned: { apps: DiscoveredApp[]; expiresAt: number } | null = null
+
+/** The apps under public/apps, read from disk at most every 30 s: the consent settings ask for them on every request. */
+function scannedApps(): DiscoveredApp[] {
+    if (!scanned || scanned.expiresAt <= Date.now()) {
+        const apps = existsSync(PUBLIC_APPS_DIR)
+            ? readdirSync(PUBLIC_APPS_DIR, { withFileTypes: true })
+                .filter(entry => entry.isDirectory())
+                .flatMap(entry => readManifestApp(entry.name, NONE_HIDDEN) ?? [])
+            : []
+        scanned = { apps, expiresAt: Date.now() + SCAN_TTL_MS }
+    }
+    return scanned.apps
+}
+
 function filesystemApps(hiddenIds: ReadonlySet<string>): DiscoveredApp[] {
-    if (!existsSync(PUBLIC_APPS_DIR)) return []
-    return readdirSync(PUBLIC_APPS_DIR, { withFileTypes: true })
-        .filter(entry => entry.isDirectory())
-        .flatMap(entry => readManifestApp(entry.name, hiddenIds) ?? [])
+    return scannedApps().map(app => ({ ...app, hidden: hiddenIds.has(app.id) }))
 }
 
 function publishedApp(app: PublishedApp, hiddenIds: ReadonlySet<string>): DiscoveredApp {
@@ -94,9 +108,9 @@ function publishedApp(app: PublishedApp, hiddenIds: ReadonlySet<string>): Discov
     }
 }
 
-/** The app this deployment serves under public/apps for a category, e.g. its consent app. */
-export function servedAppOfCategory(category: string): DiscoveredApp | undefined {
-    return filesystemApps(new Set(getHiddenAppIds())).find(app => app.category === category)
+/** The app this deployment serves under public/apps for a category, e.g. its consent app, whether or not the store hides it. */
+export function servedAppOfCategory(category: string): Omit<DiscoveredApp, 'hidden'> | undefined {
+    return scannedApps().find(app => app.category === category)
 }
 
 /** Published registered apps plus filesystem apps under public/apps; the realm's published app wins a shared client id. */

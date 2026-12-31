@@ -149,11 +149,20 @@ describe.skipIf(!live)('patient compartment across nodes', () => {
     const first = await fhir(env(), env().nodes[0], b.accessToken, 'Observation?_count=5')
     expect(resourcesNaming(first.body, B).length).toBe(5)
     const next = nextLink(env(), first.body)
-    expect(next).toContain('_getpages')
+    expect(next).toMatch(/[?&](_getpages|page)=/)
+    // A page token on the search itself, as Amazon HealthLake hands out, can also be put on Patient A's own search.
+    const reaimed = (next ?? '').replace(encodeURIComponent(`Patient/${B}`), encodeURIComponent(`Patient/${A}`))
     for (const node of env().nodes) {
       const stolen = await fhir(env(), node, a.accessToken, next ?? '')
-      expect(stolen.status).toBe(403)
       expect(leaks(manifest, stolen)).toEqual([])
+      expect(resourcesNaming(stolen.body, B)).toEqual([])
+      if (reaimed === next) {
+        expect(stolen.status).toBe(403)
+        continue
+      }
+      const own = await fhir(env(), node, a.accessToken, reaimed)
+      expect(resourcesNaming(own.body, B), `${reaimed} on ${node}: ${own.status}`).toEqual([])
+      expect(leaks(manifest, own)).toEqual([])
     }
     const own = await fhir(env(), env().nodes[1], b.accessToken, next ?? '')
     expect(own.status).toBe(200)

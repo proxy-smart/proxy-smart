@@ -220,6 +220,14 @@ describe('normalizeSearchParams', () => {
     expect(result.normalizedParams.get('_summary')).toBe('true')
   })
 
+  it("keeps the page token of a next link, which servers like Amazon HealthLake answer with but do not declare", () => {
+    const caps = makeCaps()
+    const healthLake = normalizeSearchParams(caps, 'Patient', '?_count=100&name=smith&page=AAMA-token')
+    expect(healthLake.strippedParams).toEqual([])
+    expect(healthLake.normalizedParams.get('page')).toBe('AAMA-token')
+    expect(normalizeSearchParams(caps, 'Patient', '?ct=azure-token&_page_token=google-token').strippedParams).toEqual([])
+  })
+
   it('handles modifiers (param:modifier)', () => {
     const caps = makeCaps()
     const result = normalizeSearchParams(caps, 'Patient', '?name:exact=Smith&foo:not=bar')
@@ -428,6 +436,20 @@ describe('isPatchFormatSupported', () => {
 // ── parseCapabilityStatement ───────────────────────────────────────────────
 
 describe('parseCapabilityStatement', () => {
+  it('knows a search parameter the server names only in its own _include values, as Amazon HealthLake does with patient', () => {
+    const capabilities = parseCapabilityStatement({
+      resourceType: 'CapabilityStatement', status: 'active', fhirVersion: '4.0.1',
+      rest: [{ mode: 'server', resource: [{
+        type: 'Condition',
+        searchParam: [{ name: 'subject', type: 'reference' }, { name: 'code', type: 'token' }],
+        searchInclude: ['Condition:patient', 'Condition:subject', 'Encounter:location', '*'],
+      }] }],
+    }, 'https://healthlake.test/r4', 'healthlake')
+    const search = normalizeSearchParams(capabilities, 'Condition', '?patient=p1&location=l1&_count=50')
+    expect(search.normalizedParams.get('patient')).toBe('p1')
+    expect(search.strippedParams).toEqual(['location'])
+  })
+
 
   it('parses a realistic HAPI FHIR CapabilityStatement', () => {
     const raw = {

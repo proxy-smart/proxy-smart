@@ -17,7 +17,7 @@ import { shlSessionStore, type ShlSession } from '@/lib/shl/session-store'
 import { getServiceAccountToken, serviceAccountFhirHeaders, SHL_WRITE_SCOPE } from '@/lib/service-account'
 import { getDefaultFhirServerUrl } from '@/lib/fhir-server-store'
 import { invalidateConsent } from '@/lib/consent/consent-invalidation'
-import { accessLookupHeaders } from '@/lib/fhir-upstream-query'
+import { accessLookup } from '@/lib/fhir-upstream-query'
 import { compartmentPatients } from '@/lib/patient-compartment/definition'
 import { shareConsentIssuer, SHL_CONSENT_CATEGORY, SHL_CONSENT_IDENTIFIER_SYSTEM, type ShareConsentIssuer } from '@/lib/consent/share-consent-terms'
 import { bundleResources } from '@/lib/fhir-bundle'
@@ -95,9 +95,7 @@ function shareConsentSearch(shlId: string, patientId: string): string {
 async function lookupShareConsent(shlId: string, share: ShareConsentSubject, serviceToken: () => Promise<string>): Promise<ShareConsentStatus> {
   try {
     const token = await serviceToken()
-    const resp = await upstreamFetch(`${share.fhirServerUrl}/Consent?${shareConsentSearch(shlId, share.patientId)}&_count=10`, {
-      headers: accessLookupHeaders(`Bearer ${token}`),
-    })
+    const resp = await accessLookup(upstreamFetch, `${share.fhirServerUrl}/Consent?${shareConsentSearch(shlId, share.patientId)}&_count=10`, `Bearer ${token}`)
     if (!resp.ok) {
       logger.consent.warn('SHL revocation check answered with an error', { shlId, status: resp.status })
       return 'unverifiable'

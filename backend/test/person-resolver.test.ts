@@ -85,7 +85,7 @@ describe('Person Resolver', () => {
   })
 
   describe('getIalConfig', () => {
-    it('should return default config when no env vars set', () => {
+    it.serial('should return default config when no env vars set', () => {
       const config = getIalConfig()
       
       expect(config.enabled).toBe(false)
@@ -97,7 +97,7 @@ describe('Person Resolver', () => {
       expect(config.cacheTtl).toBe(300000)
     })
 
-    it('should read config from env vars', () => {
+    it.serial('should read config from env vars', () => {
       process.env.IAL_ENABLED = 'true'
       process.env.IAL_MINIMUM_LEVEL = 'level2'
       process.env.IAL_SENSITIVE_RESOURCE_TYPES = 'MedicationRequest,DiagnosticReport'
@@ -117,7 +117,7 @@ describe('Person Resolver', () => {
   })
 
   describe('resolvePerson', () => {
-    it('should return error when no Person in fhirUser', async () => {
+    it.serial('should return error when no Person in fhirUser', async () => {
       const token = createMockToken({ fhirUser: undefined })
       
       const result = await resolvePerson(
@@ -132,7 +132,7 @@ describe('Person Resolver', () => {
       expect(result.linkedPatients).toEqual([])
     })
 
-    it('should return error when fhirUser is not a Person', async () => {
+    it.serial('should return error when fhirUser is not a Person', async () => {
       const token = createMockToken({ fhirUser: 'Practitioner/doc-123' })
       
       const result = await resolvePerson(
@@ -146,7 +146,7 @@ describe('Person Resolver', () => {
       expect(result.error).toContain('No Person reference')
     })
 
-    it('should fetch Person from FHIR server and extract links', async () => {
+    it.serial('should fetch Person from FHIR server and extract links', async () => {
       mockFetch(async () => new Response(JSON.stringify(mockPerson), {
         status: 200,
         headers: { 'Content-Type': 'application/fhir+json' }
@@ -172,7 +172,7 @@ describe('Person Resolver', () => {
       expect(result.validatedPatient?.patientId).toBe('patient-456')
     })
 
-    it('should cache Person after fetch', async () => {
+    it.serial('should cache Person after fetch', async () => {
       let fetchCount = 0
       mockFetch(async () => {
         fetchCount++
@@ -196,7 +196,7 @@ describe('Person Resolver', () => {
       expect(result2.person).toEqual(mockPerson)
     })
 
-    it('should handle 404 Person not found', async () => {
+    it.serial('should handle 404 Person not found', async () => {
       mockFetch(async () => new Response(null, { status: 404 }))
 
       const token = createMockToken()
@@ -212,7 +212,7 @@ describe('Person Resolver', () => {
       expect(result.error).toBe('Person not found')
     })
 
-    it('should handle fetch errors gracefully', async () => {
+    it.serial('should handle fetch errors gracefully', async () => {
       mockFetch(async () => { throw new Error('Network error') })
 
       const token = createMockToken()
@@ -228,7 +228,7 @@ describe('Person Resolver', () => {
       expect(result.cached).toBe(false)
     })
 
-    it('should handle Person with no links', async () => {
+    it.serial('should handle Person with no links', async () => {
       mockFetch(async () => new Response(JSON.stringify(mockPersonNoLinks), {
         status: 200,
         headers: { 'Content-Type': 'application/fhir+json' }
@@ -248,7 +248,7 @@ describe('Person Resolver', () => {
       expect(result.patientLinkVerified).toBe(false)
     })
 
-    it('should extract Person ID from full URL', async () => {
+    it.serial('should extract Person ID from full URL', async () => {
       mockFetch(async () => new Response(JSON.stringify(mockPerson), {
         status: 200,
         headers: { 'Content-Type': 'application/fhir+json' }
@@ -276,7 +276,7 @@ describe('Person Resolver', () => {
       }))
     })
 
-    it('should allow when IAL checking is disabled', async () => {
+    it.serial('should allow when IAL checking is disabled', async () => {
       // IAL_ENABLED defaults to false
       const token = createMockToken()
       
@@ -292,7 +292,7 @@ describe('Person Resolver', () => {
       expect(result.reason).toContain('disabled')
     })
 
-    it('should enforce minimum IAL when enabled', async () => {
+    it.serial('should enforce minimum IAL when enabled', async () => {
       process.env.IAL_ENABLED = 'true'
       process.env.IAL_MINIMUM_LEVEL = 'level3'
       
@@ -311,7 +311,7 @@ describe('Person Resolver', () => {
       expect(result.requiredLevel).toBe('level3')
     })
 
-    it('should allow when IAL meets requirement', async () => {
+    it.serial('should allow when IAL meets requirement', async () => {
       process.env.IAL_ENABLED = 'true'
       process.env.IAL_MINIMUM_LEVEL = 'level2'
       
@@ -329,7 +329,7 @@ describe('Person Resolver', () => {
       expect(result.actualLevel).toBe('level3')
     })
 
-    it('should enforce higher IAL for sensitive resources', async () => {
+    it.serial('should enforce higher IAL for sensitive resources', async () => {
       process.env.IAL_ENABLED = 'true'
       process.env.IAL_MINIMUM_LEVEL = 'level1'
       process.env.IAL_SENSITIVE_RESOURCE_TYPES = 'MedicationRequest,DiagnosticReport'
@@ -351,7 +351,7 @@ describe('Person Resolver', () => {
       expect(result.actualLevel).toBe('level3')
     })
 
-    it('should deny when patient link not verified', async () => {
+    it.serial('should deny when patient link not verified', async () => {
       process.env.IAL_ENABLED = 'true'
       process.env.IAL_VERIFY_PATIENT_LINK = 'true'
       
@@ -369,7 +369,7 @@ describe('Person Resolver', () => {
       expect(result.reason).toContain('not linked')
     })
 
-    it('should allow on Person lookup failure when configured', async () => {
+    it.serial('should allow on Person lookup failure when configured', async () => {
       process.env.IAL_ENABLED = 'true'
       process.env.IAL_ALLOW_ON_PERSON_LOOKUP_FAILURE = 'true'
       
@@ -391,7 +391,7 @@ describe('Person Resolver', () => {
   })
 
   describe('verifyPatientLinkOnly', () => {
-    it('should return verified true when no patient context', async () => {
+    it.serial('should return verified true when no patient context', async () => {
       const token = createMockToken({ patient: undefined })
       
       const result = await verifyPatientLinkOnly(
@@ -405,7 +405,7 @@ describe('Person Resolver', () => {
       expect(result.reason).toContain('No patient context')
     })
 
-    it('should return verified true when fhirUser is not a Person', async () => {
+    it.serial('should return verified true when fhirUser is not a Person', async () => {
       const token = createMockToken({ fhirUser: 'Practitioner/doc-123' })
       
       const result = await verifyPatientLinkOnly(
@@ -419,7 +419,7 @@ describe('Person Resolver', () => {
       expect(result.reason).toContain('not a Person reference')
     })
 
-    it('should verify patient link when present', async () => {
+    it.serial('should verify patient link when present', async () => {
       mockFetch(async () => new Response(JSON.stringify(mockPerson), {
         status: 200,
         headers: { 'Content-Type': 'application/fhir+json' }
@@ -439,7 +439,7 @@ describe('Person Resolver', () => {
       expect(result.reason).toContain('IAL: level3')
     })
 
-    it('should fail verification when patient not linked', async () => {
+    it.serial('should fail verification when patient not linked', async () => {
       mockFetch(async () => new Response(JSON.stringify(mockPerson), {
         status: 200,
         headers: { 'Content-Type': 'application/fhir+json' }
@@ -460,7 +460,7 @@ describe('Person Resolver', () => {
   })
 
   describe('Person Cache', () => {
-    it('should track cache statistics', async () => {
+    it.serial('should track cache statistics', async () => {
       const initialStats = getPersonCacheStats()
       expect(initialStats.entries).toBe(0)
       expect(initialStats.oldestEntry).toBeNull()
@@ -478,7 +478,7 @@ describe('Person Resolver', () => {
       expect(statsAfter.oldestEntry).not.toBeNull()
     })
 
-    it('should clear cache', async () => {
+    it.serial('should clear cache', async () => {
       mockFetch(async () => new Response(JSON.stringify(mockPerson), {
         status: 200,
         headers: { 'Content-Type': 'application/fhir+json' }
@@ -500,7 +500,7 @@ describe('Person Resolver', () => {
   // ===========================================================================
 
   describe('extractLinkedIdentities', () => {
-    it('should extract Patient and Practitioner links', () => {
+    it.serial('should extract Patient and Practitioner links', () => {
       const person: FhirPerson = {
         resourceType: 'Person',
         id: 'person-multi',
@@ -535,11 +535,11 @@ describe('Person Resolver', () => {
       })
     })
 
-    it('should return empty array for person without links', () => {
+    it.serial('should return empty array for person without links', () => {
       expect(extractLinkedIdentities(mockPersonNoLinks)).toEqual([])
     })
 
-    it('should skip non-standard resource types in links', () => {
+    it.serial('should skip non-standard resource types in links', () => {
       const person: FhirPerson = {
         resourceType: 'Person',
         id: 'person-odd',
@@ -567,7 +567,7 @@ describe('Person Resolver', () => {
       ]
     }
 
-    it('should return raw fhirUser when patientFacing is undefined (backward compat)', async () => {
+    it.serial('should return raw fhirUser when patientFacing is undefined (backward compat)', async () => {
       const result = await resolveFhirUserForClient(
         'Practitioner/abc',
         undefined,
@@ -578,7 +578,7 @@ describe('Person Resolver', () => {
       expect(result).toBe('Practitioner/abc')
     })
 
-    it('should return raw fhirUser when it already matches expected type (patientFacing=true, Patient/*)', async () => {
+    it.serial('should return raw fhirUser when it already matches expected type (patientFacing=true, Patient/*)', async () => {
       const result = await resolveFhirUserForClient(
         'Patient/xyz',
         true,
@@ -589,17 +589,17 @@ describe('Person Resolver', () => {
       expect(result).toBe('Patient/xyz')
     })
 
-    it('keeps a PractitionerRole fhirUser for a clinician-facing client (SMART 2.1)', async () => {
+    it.serial('keeps a PractitionerRole fhirUser for a clinician-facing client (SMART 2.1)', async () => {
       for (const fhirUser of ['PractitionerRole/role-1', 'https://fhir.example.com/PractitionerRole/role-1']) {
         expect(await resolveFhirUserForClient(fhirUser, false, 'https://fhir.example.com', 'server-1', 'Bearer token')).toBe(fhirUser)
       }
     })
 
-    it('does not hand a PractitionerRole fhirUser to a patient-facing client', async () => {
+    it.serial('does not hand a PractitionerRole fhirUser to a patient-facing client', async () => {
       expect(await resolveFhirUserForClient('PractitionerRole/role-1', true, 'https://fhir.example.com', 'server-1', 'Bearer token')).toBeUndefined()
     })
 
-    it('should return raw fhirUser when it already matches expected type (patientFacing=false, Practitioner/*)', async () => {
+    it.serial('should return raw fhirUser when it already matches expected type (patientFacing=false, Practitioner/*)', async () => {
       const result = await resolveFhirUserForClient(
         'Practitioner/abc',
         false,
@@ -610,7 +610,7 @@ describe('Person Resolver', () => {
       expect(result).toBe('Practitioner/abc')
     })
 
-    it('should return undefined when fhirUser is wrong type and not Person (omit claim)', async () => {
+    it.serial('should return undefined when fhirUser is wrong type and not Person (omit claim)', async () => {
       const result = await resolveFhirUserForClient(
         'Practitioner/abc',
         true, // wants Patient
@@ -621,7 +621,7 @@ describe('Person Resolver', () => {
       expect(result).toBeUndefined()
     })
 
-    it('should resolve Person → Patient when patientFacing=true', async () => {
+    it.serial('should resolve Person → Patient when patientFacing=true', async () => {
       mockFetch(async () => new Response(JSON.stringify(personWithBothLinks), {
         status: 200,
         headers: { 'Content-Type': 'application/fhir+json' }
@@ -637,7 +637,7 @@ describe('Person Resolver', () => {
       expect(result).toBe('Patient/pat-dual')
     })
 
-    it('should resolve Person → Practitioner when patientFacing=false', async () => {
+    it.serial('should resolve Person → Practitioner when patientFacing=false', async () => {
       mockFetch(async () => new Response(JSON.stringify(personWithBothLinks), {
         status: 200,
         headers: { 'Content-Type': 'application/fhir+json' }
@@ -653,7 +653,7 @@ describe('Person Resolver', () => {
       expect(result).toBe('Practitioner/pract-dual')
     })
 
-    it('should return undefined when Person has no matching link type', async () => {
+    it.serial('should return undefined when Person has no matching link type', async () => {
       const personOnlyPatient: FhirPerson = {
         resourceType: 'Person',
         id: 'person-patient-only',
@@ -678,7 +678,7 @@ describe('Person Resolver', () => {
       expect(result).toBeUndefined()
     })
 
-    it('should return undefined when Person not found (404)', async () => {
+    it.serial('should return undefined when Person not found (404)', async () => {
       mockFetch(async () => new Response('', { status: 404 }))
 
       const result = await resolveFhirUserForClient(
@@ -693,7 +693,7 @@ describe('Person Resolver', () => {
 
     // ─── Edge cases & bug regression ───────────────────────────────────
 
-    it('BUG: should NOT treat RelatedPerson/* as Person/* (substring false match)', async () => {
+    it.serial('BUG: should NOT treat RelatedPerson/* as Person/* (substring false match)', async () => {
       // "RelatedPerson/rel-1".includes("Person/") === true — must not trigger Person resolution
       // No fetch mock — if it tries to fetch, it proves the bug
       const fetchSpy = mock(() => Promise.resolve(new Response('SHOULD NOT BE CALLED', { status: 500 })))
@@ -712,7 +712,7 @@ describe('Person Resolver', () => {
       expect(fetchSpy).not.toHaveBeenCalled()
     })
 
-    it('BUG: should NOT treat RelatedPerson/* as Person/* when patientFacing=false', async () => {
+    it.serial('BUG: should NOT treat RelatedPerson/* as Person/* when patientFacing=false', async () => {
       const fetchSpy = mock(() => Promise.resolve(new Response('SHOULD NOT BE CALLED', { status: 500 })))
       global.fetch = fetchSpy as unknown as typeof global.fetch
 
@@ -727,7 +727,7 @@ describe('Person Resolver', () => {
       expect(fetchSpy).not.toHaveBeenCalled()
     })
 
-    it('should handle full URL fhirUser that matches expected type', async () => {
+    it.serial('should handle full URL fhirUser that matches expected type', async () => {
       const result = await resolveFhirUserForClient(
         'https://fhir.example.com/Patient/pat-url',
         true,
@@ -738,7 +738,7 @@ describe('Person Resolver', () => {
       expect(result).toBe('https://fhir.example.com/Patient/pat-url')
     })
 
-    it('should handle full URL fhirUser for Person resolution', async () => {
+    it.serial('should handle full URL fhirUser for Person resolution', async () => {
       mockFetch(async () => new Response(JSON.stringify(personWithBothLinks), {
         status: 200,
         headers: { 'Content-Type': 'application/fhir+json' }
@@ -754,7 +754,7 @@ describe('Person Resolver', () => {
       expect(result).toBe('Patient/pat-dual')
     })
 
-    it('should omit claim when full URL fhirUser is wrong type and not Person', async () => {
+    it.serial('should omit claim when full URL fhirUser is wrong type and not Person', async () => {
       const result = await resolveFhirUserForClient(
         'https://fhir.example.com/Practitioner/pract-1',
         true, // wants Patient
@@ -765,7 +765,7 @@ describe('Person Resolver', () => {
       expect(result).toBeUndefined()
     })
 
-    it('should handle empty serverUrl gracefully (no servers configured)', async () => {
+    it.serial('should handle empty serverUrl gracefully (no servers configured)', async () => {
       mockFetch(async () => new Response('', { status: 500 }))
 
       const result = await resolveFhirUserForClient(

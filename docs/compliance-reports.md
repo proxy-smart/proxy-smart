@@ -171,6 +171,8 @@ bun run test:adversarial
 This brings the stack up under the compose project `proxy-smart-adversarial`,
 runs every suite, writes the results to a temporary folder (set
 `ADVERSARIAL_RESULTS_DIR` to choose it) and removes the stack and its volumes.
+With `ADVERSARIAL_UPSTREAM=healthlake` the suites run against HAPI behind the answers
+Amazon HealthLake gives (`backend/test/adversarial/healthlake-like.ts`); CI runs both.
 To keep the stack up between runs, use the steps one by one from `backend`:
 
 <!-- doccheck: skip — shell commands -->

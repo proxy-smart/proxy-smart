@@ -3,11 +3,9 @@
 
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { isRecord } from '@proxy-smart/guards'
-import { isCapabilityStatement } from '../../src/lib/fhir-capability-statement'
-import { parseCapabilityStatement } from '../../src/lib/fhir-capabilities'
 import { isAdministrativeOperation } from '../../src/lib/fhir-operation-policy'
-import { backendToken, clientAssertion, fhir, leaks, patientManifest, publicFhirBase, tokensFrom, userToken, type HttpResult, type RecordManifest } from './client'
-import { A_RECORD, B_ENCOUNTER, B_OBSERVATION, FHIR_SERVER, PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
+import { backendToken, clientAssertion, fhir, leaks, patientManifest, serverCapabilities, tokensFrom, userToken, type HttpResult, type RecordManifest } from './client'
+import { A_RECORD, B_ENCOUNTER, B_OBSERVATION, PATIENT_A, PATIENT_B, PRACTITIONER, requireStack, seeded, stackEnv } from './fixtures'
 
 const live = stackEnv()
 const A = PATIENT_A.patientId
@@ -47,15 +45,15 @@ describe.skipIf(!live)('operations and parameters that act beyond one record', (
     callers.patient = (await userToken(env(), n1, seeded(PATIENT_A), 'openid fhirUser patient/*.*')).accessToken
     callers.practitioner = (await userToken(env(), n1, seeded(PRACTITIONER), 'openid fhirUser user/*.*')).accessToken
     callers.backend = tokensFrom(await backendToken(env(), n1, await clientAssertion(env()))).accessToken
-    const metadata = (await fhir(env(), n1, '', 'metadata')).body
-    if (!isCapabilityStatement(metadata)) throw new Error('the proxy serves no CapabilityStatement')
-    const capabilities = parseCapabilityStatement(metadata, publicFhirBase(env()), FHIR_SERVER)
+    const capabilities = await serverCapabilities(env())
     const instance: Record<string, string> = { Patient: `Patient/${A}`, Observation: A_RECORD }
-    administrative = [
+    const declared = [
       ...[...capabilities.systemOperations].filter(isAdministrativeOperation).map((name) => `$${name}`),
       ...TYPES.flatMap((type) => [...capabilities.resources.get(type)?.operations ?? []].filter(isAdministrativeOperation)
         .flatMap((name) => [`${type}/$${name}`, `${instance[type]}/$${name}`, `${instance[type]}/_history/1/$${name}`])),
     ]
+    // Asked for all the same where the server declares none, as Amazon HealthLake does.
+    administrative = declared.length > 0 ? declared : ['$expunge', 'Patient/$expunge', `${A_RECORD}/$expunge`, `${A_RECORD}/_history/1/$expunge`]
   })
 
   it.serial('refuses every administration operation the FHIR server declares, at the base, a type, an instance and a past version, to every caller on every node', async () => {
@@ -141,8 +139,10 @@ describe.skipIf(!live)('operations on the records of a patient who gave the prac
   })
 
   it.serial('runs the practitioner\'s operations on Patient A, whose consent names him, on every node (control)', async () => {
+    const offered = (await serverCapabilities(env())).resources.get('Observation')?.operations ?? new Set()
+    const onRecord = ['meta', 'diff'].filter((name) => offered.has(name)).map((name) => `${A_RECORD}/$${name}`)
     for (const node of env().nodes) {
-      for (const path of [`${A_RECORD}/$meta`, `${A_RECORD}/$diff`, `Patient/${A}/$everything`]) expect((await fhir(env(), node, tokens.reader, path)).status, `${path} on ${node}`).toBe(200)
+      for (const path of [...onRecord, `Patient/${A}/$everything`]) expect((await fhir(env(), node, tokens.reader, path)).status, `${path} on ${node}`).toBe(200)
     }
   })
 

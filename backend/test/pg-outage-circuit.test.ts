@@ -23,6 +23,43 @@ function countingBackend() {
   return { state, run }
 }
 
+describe('journal events written by concurrent requests', () => {
+  it('writes each event once, one statement at a time, however many requests record at once', async () => {
+    const written: string[] = []
+    let statements = 0
+    let inFlight = 0
+    let overlapped = false
+    const client: SqlClient = {
+      query: async (text, values) => {
+        if (!text.includes('INSERT INTO event_journal')) return { rows: [], rowCount: 0 }
+        statements += 1
+        overlapped ||= inFlight > 0
+        inFlight += 1
+        await Bun.sleep(5)
+        inFlight -= 1
+        for (let i = 1; i < (values?.length ?? 0); i += 5) written.push(String(values?.[i]))
+        return { rows: [], rowCount: 0 }
+      },
+    }
+    const store = new PostgresJournalStore<JournalEvent>({
+      client: () => client,
+      purgeIntervalMs: 0,
+      journal: 'burst',
+      codec: { isEvent: (value): value is JournalEvent => typeof value === 'object' && value !== null, redact: (event) => event },
+      retentionMs: 60_000,
+    })
+    try {
+      const ids = Array.from({ length: 40 }, (_, i) => `e${i}`)
+      await Promise.all(ids.map((id) => store.append({ id, timestamp: new Date().toISOString() })))
+      expect([...written].sort()).toEqual([...ids].sort())
+      expect(overlapped).toBe(false)
+      expect(statements).toBeLessThan(5)
+    } finally {
+      store.dispose()
+    }
+  })
+})
+
 describe('OutageNotice as a circuit breaker', () => {
   it('skips the database for the cooldown after a failure, then lets exactly one probe through', async () => {
     const clock = manualClock()

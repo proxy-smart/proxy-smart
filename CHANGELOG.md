@@ -34,6 +34,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **fhir**: a record can be created under an id of the app's choice on servers that remark on a search with a warning, as Amazon HealthLake does; the proxy answered 502
+- **consent**: a consent or access lookup the FHIR server throttles or fails for a moment is asked again, up to three times; before, records of patients who had consented could be missing from an answer
+- **fhir**: requests to a FHIR or DICOMweb server with several replicas behind one internal hostname are spread over all of them; they all went to one ([Upstream Replicas](docs/fhir-proxy.md#upstream-replicas))
 - **beta**: the Orthanc container's health check no longer calls `curl`, which the image does not ship, so the container reports healthy
 - **admin**: creating or updating an organization that is gone by the time it is read back answers 404
 - **auth**: signing out after a failed launch returns to the app's registered start page, also for an app served under a path; an app under a proxy path gets its Home URL from a start page registered in full
@@ -45,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🔧 Maintenance
 
+- **consent**: `$everything` on one record is fetched while the patients' consents are being checked, so the check no longer adds a whole lookup to the response time; the answer still goes out only once every consent is there
 - **keycloak**: move the server and `@keycloak/keycloak-admin-client` to 26.8.4; [keycloak-features.md](docs/keycloak-features.md) lists what the release changes for a deployment
 - **beta**: move Orthanc to 26.12.0 (Orthanc 1.13.1, DICOMweb 1.24, PostgreSQL plugin 11.0); its first start moves the PostgreSQL index to schema revision 11
 - **dev**: the development compose runs the same Orthanc image as beta

@@ -61,11 +61,18 @@ jobs:
           key: adversarial-multinode
 
   adversarial:
-    name: Two nodes, one Postgres, one Keycloak
+    name: Two nodes, one Postgres, one Keycloak (${{ matrix.upstream }})
     needs: verified
     if: ${{ !cancelled() && needs.verified.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # healthlake is HAPI behind the answers Amazon HealthLake gives (backend/test/adversarial/healthlake-like.ts).
+        upstream: [hapi, healthlake]
+    env:
+      ADVERSARIAL_UPSTREAM: ${{ matrix.upstream }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -97,7 +104,7 @@ jobs:
       # Stops HAPI mid-run and starts it again, so it runs on its own after the other suites.
       - name: Fail the FHIR server mid-run
         id: upstream
-        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' && matrix.upstream == 'hapi' }}
         working-directory: backend
         env:
           ADVERSARIAL_RESULTS_DIR: ${{ runner.temp }}/adversarial
@@ -121,11 +128,20 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: adversarial-multinode-report
+          name: adversarial-multinode-report${{ matrix.upstream == 'healthlake' && '-healthlake' || '' }}
           path: ${{ runner.temp }}/adversarial/
           if-no-files-found: warn
           retention-days: 30
 
+  recorded:
+    name: Record the verified tree
+    needs: adversarial
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
       - name: Record the verified tree
         uses: max-network/.github/.github/actions/verified-tree@main
         with:

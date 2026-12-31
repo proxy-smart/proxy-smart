@@ -84,8 +84,9 @@ const FHIR_UNIVERSAL_PARAMS = new Set([
   // Common search params (spec-defined for all resources)
   '_id', '_lastUpdated', '_tag', '_profile', '_security', '_text',
   '_content', '_list', '_has', '_type', '_source',
-  // Pagination
-  '_offset', '_page', '_getpages', '_getpagesoffset',
+  // Pagination, with the page tokens managed servers put in their next links without declaring them:
+  // HAPI's _getpages, Amazon HealthLake's page, Azure's ct and Google Cloud Healthcare's _page_token.
+  '_offset', '_page', '_getpages', '_getpagesoffset', 'page', 'ct', '_page_token',
   // Bundle
   '_bundletype',
 ])
@@ -399,7 +400,9 @@ export function normalizeSearchParams(
     if (
       FHIR_UNIVERSAL_PARAMS.has(rootParam) ||
       capabilities.systemSearchParams.has(rootParam) ||
-      resourceCap.searchParams.has(rootParam)
+      resourceCap.searchParams.has(rootParam) ||
+      // An _include value names a search parameter; Amazon HealthLake declares `patient` nowhere else.
+      resourceCap.searchInclude.has(`${resourceType}:${rootParam}`)
     ) {
       normalizedParams.append(key, value)
     } else {

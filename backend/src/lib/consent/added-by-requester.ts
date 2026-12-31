@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { recordAdder } from '../fhir-authorship'
+import { UPSTREAM_PAGE_SIZE } from '../fhir-bundle'
 import { logger } from '../logger'
 import { normalizeFhirUser } from '../patient-context'
 import { isRecord } from '../type-guards'
@@ -21,8 +22,8 @@ export async function addedBy(resourceType: string, resourceId: string, serverUr
   const reference = `${resourceType}/${resourceId}`
   try {
     const [versions, provenance] = await Promise.all([
-      entriesOf(`${serverUrl}/${reference}/_history?_count=100`, authHeader),
-      entriesOf(`${serverUrl}/Provenance?target=${encodeURIComponent(reference)}&_count=100`, authHeader),
+      entriesOf(`${serverUrl}/${reference}/_history?_count=${UPSTREAM_PAGE_SIZE}`, authHeader),
+      entriesOf(`${serverUrl}/Provenance?target=${encodeURIComponent(reference)}&_count=${UPSTREAM_PAGE_SIZE}`, authHeader),
     ])
     return await recordAdder(resourceType, resourceId, versions, provenance)
   } catch (error) {
