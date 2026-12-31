@@ -2,16 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { existsSync, readFileSync } from 'fs'
-import { join, dirname, resolve } from 'path'
-import { fileURLToPath } from 'url'
 import { loadMcpEndpointConfig } from './lib/mcp-endpoint-config'
 import { currentTenant } from './lib/tenant-context'
 import { resolveEmbeddingSettings, type EmbeddingSettings } from './lib/ai/embedding-model'
 import { basicAuthHeader } from './lib/http-auth'
 import { buildVersion } from './lib/build-version'
+import packageJson from '../package.json' with { type: 'json' }
 import { ENFORCEMENT_DEFAULTS, parseAssuranceLevel, parseEnforcementMode, parseSecurityFlag, type EnforcementMode } from './lib/enforcement-mode'
 import { DEFAULT_SHARE_POLICY_URI, type IdentityAssuranceLevel } from './lib/consent/types'
-import { optionalString, requireRecord, sameOrigin, trimTrailingSlashes } from '@proxy-smart/guards'
+import { sameOrigin, trimTrailingSlashes } from '@proxy-smart/guards'
 import { parseDeploymentStage, type DeploymentStage } from '@proxy-smart/site-kit/stage'
 
 export interface UploadAdmissionConfig {
@@ -24,32 +23,6 @@ export interface UploadAdmissionConfig {
 
 // Seeded by keycloak/realm-export.json and public in this repo; index.ts refuses it in production.
 export const DEV_FIXTURE_ADMIN_CLIENT_SECRET = 'admin-service-secret'
-
-interface PackageJson { name: string; displayName?: string; version: string }
-
-function readPackageJson(path: string): PackageJson {
-  const pkg = requireRecord(JSON.parse(readFileSync(path, 'utf-8')), path)
-  const { name, version } = pkg
-  if (typeof name !== 'string' || typeof version !== 'string') throw new Error(`${path} lacks a name or version`)
-  return { name, displayName: optionalString(pkg.displayName), version }
-}
-
-let packageJson: PackageJson
-try {
-  const __filename = fileURLToPath(import.meta.url)
-  const __dirname = dirname(__filename)
-  packageJson = readPackageJson(join(__dirname, '..', 'package.json'))
-} catch {
-  try {
-    packageJson = readPackageJson(resolve(process.cwd(), 'package.json'))
-  } catch {
-    packageJson = {
-      name: 'proxy-smart-backend',
-      displayName: 'Proxy Smart Backend',
-      version: '0.0.1-alpha'
-    }
-  }
-}
 
 function nonNegativeInt(raw: string | undefined, fallback: number): number {
   const value = raw?.trim()
@@ -131,7 +104,7 @@ export const config = {
   proxySigningJwksUrl: process.env.PROXY_SIGNING_JWKS_URL || null,
   
   name: packageJson.name,
-  displayName: packageJson.displayName || packageJson.name,
+  displayName: packageJson.displayName,
   version: buildVersion(packageJson.version, {
     BUILD_VERSION: process.env.BUILD_VERSION,
     BUILD_SHA: process.env.BUILD_SHA,
@@ -373,7 +346,7 @@ export const config = {
 
   // User-Access Brands (SMART App Launch 2.2.0 Section 8)
   brand: {
-    get name() { return process.env.BRAND_NAME || packageJson.displayName || packageJson.name },
+    get name() { return process.env.BRAND_NAME || packageJson.displayName },
     get website() { return process.env.BRAND_WEBSITE || process.env.BASE_URL || 'http://localhost:8445' },
     get logoUrl() { return process.env.BRAND_LOGO_URL || null },
     get logoLicenseUrl() { return process.env.BRAND_LOGO_LICENSE_URL || null },

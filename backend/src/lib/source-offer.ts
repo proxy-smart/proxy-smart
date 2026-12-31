@@ -40,10 +40,9 @@ export function buildSourceOffer(): SourceOffer {
   const repositoryUrl = trimTrailingSlashes(config.source.repositoryUrl)
   const commit = commitFromVersion(version)
 
-  // '0.0.1-alpha' is config's fallback when package.json cannot be read.
   const sourceUrl = commit
     ? `${repositoryUrl}/tree/${commit}`
-    : version && version !== '0.0.1-alpha'
+    : version
       ? `${repositoryUrl}/releases/tag/v${version}`
       : repositoryUrl
 
