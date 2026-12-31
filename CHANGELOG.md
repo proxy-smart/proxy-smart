@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🔧 Maintenance
 
+- **consent**: `$everything` on one record is fetched while the patients' consents are being checked, so the check no longer adds a whole lookup to the response time; the answer still goes out only once every consent is there
 - **keycloak**: move the server and `@keycloak/keycloak-admin-client` to 26.8.4; [keycloak-features.md](docs/keycloak-features.md) lists what the release changes for a deployment
 - **beta**: move Orthanc to 26.12.0 (Orthanc 1.13.1, DICOMweb 1.24, PostgreSQL plugin 11.0); its first start moves the PostgreSQL index to schema revision 11
 - **dev**: the development compose runs the same Orthanc image as beta

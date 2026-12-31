@@ -254,6 +254,47 @@ describe('consent screening through the pipeline', () => {
     expect(entryIds(result.body)).toEqual(['recent'])
   })
 
+  describe('$everything', () => {
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/fhir+json' } })
+    const bundle = (...resources: unknown[]) => ({ resourceType: 'Bundle', type: 'searchset', entry: resources.map((resource) => ({ resource })) })
+    const reader = { ...practitioner, tokenPayload: { ...practitioner.tokenPayload, scope: 'openid user/*.cruds' } }
+    const everythingOf = (patient: string, stored: () => Promise<Response>, answer: () => Promise<Response>) => {
+      const serving: FhirTarget = { ...target, upstreamFetch: async (url: string) => {
+        if (url.includes('$everything')) return answer()
+        return url.includes('/Patient?_id=') ? stored() : json({})
+      } }
+      return executeFhirRequest(serving, reader, { method: 'GET', resourcePath: `Patient/${patient}/$everything`, queryString: '', headers: new Headers() })
+    }
+
+    it.serial('is fetched while the patient lookup is still open', async () => {
+      const asked = Promise.withResolvers<void>()
+      const result = await everythingOf('consented', async () => {
+        await asked.promise
+        return json(bundle({ resourceType: 'Patient', id: 'consented' }))
+      }, async () => {
+        asked.resolve()
+        return json(bundle(observation('consented')))
+      })
+      expect(result.status).toBe(200)
+      expect(entryIds(result.body)).toEqual(['obs-consented'])
+    }, 2000)
+
+    it.serial('answers a refusal alone when a patient linked to the record has not consented, whatever the server answered', async () => {
+      const linked = { resourceType: 'Patient', id: 'consented', link: [{ type: 'seealso', other: { reference: 'Patient/other' } }] }
+      for (const answer of [async () => json(bundle(observation('consented'))), async () => { throw new Error('upstream down') }, () => new Promise<Response>(() => undefined)]) {
+        const result = await everythingOf('consented', async () => json(bundle(linked)), answer)
+        expect(result.status).toBe(403)
+        expect(JSON.stringify(result.body)).not.toContain('obs-consented')
+      }
+    }, 2000)
+
+    it.serial('is refused when the patient lookup fails', async () => {
+      const result = await everythingOf('consented', async () => json({}, 400), async () => json(bundle(observation('consented'))))
+      expect(result.status).toBe(502)
+      expect(JSON.stringify(result.body)).not.toContain('obs-consented')
+    })
+  })
+
   it.serial('refuses a practitioner write into the chart of a patient who has not consented, without forwarding it', async () => {
     const forwarded: string[] = []
     const writer = { ...practitioner, tokenPayload: { ...practitioner.tokenPayload, scope: 'openid user/Observation.cruds' } }
