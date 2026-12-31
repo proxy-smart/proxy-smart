@@ -35,6 +35,13 @@ export const SYSTEM_SCOPE_OPERATIONS: ReadonlySet<string> = new Set(['export', '
 /** Operations answering with record content or changes outside a Bundle of resources, which no consent screen can check. */
 export const UNSCREENABLE_OPERATIONS: ReadonlySet<string> = new Set(['diff', 'meta', 'meta-add', 'meta-delete'])
 
+/** Operations that only read and answer with a Bundle of records, so they can be fetched like a read while access is still being decided. */
+const RECORD_READ_OPERATIONS: ReadonlySet<string> = new Set(['everything'])
+
+export function isRecordReadOperation(method: string, resourcePath: string): boolean {
+  return method === 'GET' && RECORD_READ_OPERATIONS.has(parseFhirPath(resourcePath, method).operationName ?? '')
+}
+
 const DESTRUCTIVE_DELETE_PARAMS = ['_expunge', '_cascade'] as const
 
 export interface OperationPolicyRequest {

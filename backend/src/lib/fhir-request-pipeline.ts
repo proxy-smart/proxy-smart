@@ -21,7 +21,7 @@ import { enforceScopeConstraints } from './smart-scope-constraints'
 import { confineAnswer, type AnswerConfinement } from './patient-compartment/answer-confinement'
 import type { ScreenedAnswer } from './consent/screen-answer'
 import { enforceTenantIsolation } from './tenant-isolation'
-import { enforceOperationPolicy } from './fhir-operation-policy'
+import { enforceOperationPolicy, isRecordReadOperation } from './fhir-operation-policy'
 import { enforceClientServerAccess } from './client-server-access'
 import { enforceIncludeAccess } from './smart-include-access'
 import { ERASE_OPERATION, eraseRecord } from './fhir-erasure'
@@ -41,6 +41,7 @@ import {
   isOperationSupported, isPageContinuation, isPatchFormatSupported, parseFhirPath, type FhirRequestContext, type ServerCapabilities,
 } from './fhir-capabilities'
 import { upstreamFetch, type UpstreamFetch } from './upstream-fetch'
+import type { AccessDecision } from './access-decision'
 import { traceFhirResourceType } from './tracing/server-span'
 import { proxyBaseUrl } from './fhir-proxy-base'
 import { withProxyDicomEndpoints } from './imaging/endpoints'
@@ -83,7 +84,9 @@ export interface FhirRequestInput {
 export type FhirAuthorization =
   /** `screenReads`: the answer may hold records whose patient closed them, which must come out. */
   /** `screenConsent`: the answer is screened for patient consent, record by record where the consents ask for it. */
-  | { allowed: true; queryString: string; tenantOrgId: string | null; screenReads: boolean; screenConsent?: boolean; confined?: AnswerConfinement }
+  | { allowed: true; queryString: string; tenantOrgId: string | null; screenReads: boolean; screenConsent?: boolean; confined?: AnswerConfinement
+    /** Still being decided: the answer may be fetched, and must not go out before this allows it. */
+    operationConsent?: Promise<AccessDecision> }
   | { allowed: false; status: number; body: Record<string, unknown>; headers?: Record<string, string> }
 
 export interface FhirProxyResult {
@@ -117,7 +120,7 @@ export function forwardableHeaders(source: Headers): Headers {
   return headers
 }
 
-function denied(status: number | undefined, body: Record<string, unknown> | undefined): FhirAuthorization {
+function denied(status: number | undefined, body: Record<string, unknown> | undefined): Extract<FhirAuthorization, { allowed: false }> {
   return { allowed: false, status: status ?? 403, body: body ?? { error: 'access_denied' } }
 }
 
@@ -144,8 +147,19 @@ async function checkConsent(target: FhirTarget, caller: FhirCaller, req: FhirReq
   })
 }
 
-/** {@link authorizeRecordAccess}, then the studies a written ImagingStudy names. */
+/** The whole decision on a request, with nothing left pending. */
 export async function authorizeFhirRequest(target: FhirTarget, caller: FhirCaller, req: FhirRequestInput): Promise<FhirAuthorization> {
+  const authorization = await authorizeUpToConsent(target, caller, req)
+  return await pendingRefusal(authorization) ?? authorization
+}
+
+async function pendingRefusal(authorization: FhirAuthorization): Promise<Extract<FhirAuthorization, { allowed: false }> | null> {
+  const consent = authorization.allowed ? await authorization.operationConsent : undefined
+  return consent && !consent.allowed ? denied(consent.status, { error: consent.error, message: consent.message }) : null
+}
+
+/** {@link authorizeRecordAccess}, then the studies a written ImagingStudy names; a record read may still await its `operationConsent`. */
+async function authorizeUpToConsent(target: FhirTarget, caller: FhirCaller, req: FhirRequestInput): Promise<FhirAuthorization> {
   const authorization = await authorizeRecordAccess(target, caller, req)
   if (!authorization.allowed) return authorization
   const filing = await imagingStudyWriteRefusal(caller, req, {
@@ -201,6 +215,7 @@ async function authorizeRecordAccess(target: FhirTarget, caller: FhirCaller, req
   }
   let screenReads = false
   let perRecord = false
+  let operationConsent: Promise<AccessDecision> | undefined
   if (author?.kind === 'retraction') {
     logAuthorAccess(acCtx, author.patientId, author.reference.split('/')[0] ?? null, 'The clinician who added this record marked it entered-in-error')
   } else {
@@ -210,8 +225,13 @@ async function authorizeRecordAccess(target: FhirTarget, caller: FhirCaller, req
     const screenContext = consentScreenContext(target, caller, req.resourcePath, req.method)
     const writeConsent = await enforceWriteConsent(screenContext, () => chartsWritten(acCtx, req.body))
     if (!writeConsent.allowed) return denied(writeConsent.status, { error: writeConsent.error, message: writeConsent.message })
-    const operationConsent = await enforceOperationConsent(screenContext, (type, id) => storedPatients(acCtx, type, id, 'operation consent lookup'))
-    if (!operationConsent.allowed) return denied(operationConsent.status, { error: operationConsent.error, message: operationConsent.message })
+    operationConsent = enforceOperationConsent(screenContext, (type, id) => storedPatients(acCtx, type, id, 'operation consent lookup'))
+    if (isRecordReadOperation(req.method, req.resourcePath)) {
+      operationConsent.catch(() => undefined)
+    } else {
+      const decided = await operationConsent
+      if (!decided.allowed) return denied(decided.status, { error: decided.error, message: decided.message })
+    }
     const custody = await enforceRecordCustody(acCtx, req.body)
     if (!custody.allowed) return denied(custody.status, { error: custody.error, message: custody.message })
     screenReads = custody.screenReads
@@ -242,6 +262,7 @@ async function authorizeRecordAccess(target: FhirTarget, caller: FhirCaller, req
     tenantOrgId: tenant.tenant.organizationId,
     screenReads,
     confined: role.confined,
+    operationConsent,
     screenConsent: (perRecord || screensConsent(caller.tokenPayload)) && getConsentConfig().enabled && getConsentConfig().mode !== 'disabled',
   }
 }
@@ -346,7 +367,7 @@ export async function forwardToUpstream(
 
 /** Authorise, normalise and proxy one FHIR interaction. */
 export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller, req: FhirRequestInput): Promise<FhirProxyResult> {
-  const authorization = await authorizeFhirRequest(target, caller, req)
+  const authorization = await authorizeUpToConsent(target, caller, req)
   if (!authorization.allowed) return { status: authorization.status, headers: authorization.headers ?? {}, body: authorization.body }
 
   const fhirCtx = parseFhirPath(req.resourcePath, req.method)
@@ -406,10 +427,14 @@ export async function executeFhirRequest(target: FhirTarget, caller: FhirCaller,
     }
   }
 
-  const result = await forwardToUpstream(target, caller, { ...req, queryString }, {
+  const answering = forwardToUpstream(target, caller, { ...req, queryString }, {
     resourceType: fhirCtx.resourceType || 'unknown',
     tenantOrgId: authorization.tenantOrgId,
   })
+  answering.catch(() => undefined)
+  const refused = await pendingRefusal(authorization)
+  if (refused) return { status: refused.status, headers: {}, body: refused.body }
+  const result = await answering
   const confined = confinedAnswer(target, req.resourcePath, result, authorization.confined, fhirCtx.hasSearchSemantics ? fhirCtx.resourceType : null)
   const closedScreened = authorization.screenReads ? await screenClosedRecords({ ...custodyContext(target, caller), referenceBase: proxyBaseUrl(target) }, confined) : confined
   const screened = await screenUnconsentedRecords(
