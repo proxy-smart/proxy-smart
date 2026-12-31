@@ -210,7 +210,6 @@ Each stage runs in `enforce` (blocks with HTTP 403), `audit-only` (logs what `en
 | Search conditions | 8 ms | 15 ms | 57 ms | 63 ms |
 | Search encounters with participants | 10 ms | 18 ms | 67 ms | 72 ms |
 | Search patients by family name | 8 ms | 14 ms | 56 ms | 62 ms |
-| `$everything` | 35 ms | 51 ms | 118 ms | 125 ms |
 
 Measured on December 31, 2026, with 40 requests per second, one Proxy Smart node with 1 vCPU, two HAPI nodes with 0.5 vCPU each and 48 synthetic patients. Requests carried a valid access token. No request failed, and the Proxy Smart node used about 10% of its CPU.
 
