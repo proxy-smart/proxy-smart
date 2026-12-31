@@ -201,30 +201,20 @@ Each stage runs in `enforce` (blocks with HTTP 403), `audit-only` (logs what `en
 
 ## Scalability
 
-Backend nodes share their state through PostgreSQL, so the proxy scales by adding nodes, and sign-in and token issuance scale with Keycloak. The figures below are Keycloak's own published benchmarks, not measurements of Proxy Smart; Proxy Smart's own performance testing is still open (see Roadmap).
+**Proxy Smart adds 5 to 9 ms to the median response time of a FHIR read or search**, measured on AWS with HAPI FHIR and Amazon HealthLake.
 
-### Official Keycloak Benchmarks ([source](https://www.keycloak.org/high-availability/single-cluster/introduction))
+| Median response time | HAPI directly | HAPI through Proxy Smart | HealthLake directly | HealthLake through Proxy Smart |
+|---|---|---|---|---|
+| Read a patient | 4 ms | 9 ms | 43 ms | 48 ms |
+| Search observations | 18 ms | 27 ms | 84 ms | 90 ms |
+| Search conditions | 8 ms | 15 ms | 57 ms | 63 ms |
+| Search encounters with participants | 10 ms | 18 ms | 67 ms | 72 ms |
+| Search patients by family name | 8 ms | 14 ms | 56 ms | 62 ms |
+| `$everything` | 35 ms | 51 ms | 118 ms | 125 ms |
 
-| Metric | Regularly Tested | Max Tested |
-|---|---|---|
-| **Users** | 1,000,000 | 30,000,000 |
-| **Password logins/sec** | 300 | 1,000 |
-| **Token refreshes/sec** | -- | 20,000 |
-| **Client credential grants/sec** | -- | 2,000 |
+Measured on December 31, 2026, with 40 requests per second, one Proxy Smart node with 1 vCPU, two HAPI nodes with 0.5 vCPU each and 48 synthetic patients. Requests carried a valid access token. No request failed, and the Proxy Smart node used about 10% of its CPU.
 
-### CPU Sizing ([source](https://www.keycloak.org/high-availability/multi-cluster/concepts-memory-and-cpu-sizing))
-
-| Operation | vCPU per unit |
-|---|---|
-| 15 password logins/sec | 1 vCPU |
-| 120 client credential grants/sec | 1 vCPU |
-| 120 refresh token requests/sec | 1 vCPU |
-
-Base memory per Keycloak pod: **1,250 MB** (includes caches for 10,000 sessions).
-
-### Keycloak's Largest Tested Setup
-
-6 Pods across 3 AWS availability zones, each with 40 vCPU / 8 GB RAM, backed by Aurora PostgreSQL multi-AZ -- achieving **1,000 logins + 20,000 token refreshes per second**. CPU usage scales linearly with request count.
+Backend nodes share their state through PostgreSQL, so the proxy scales by adding nodes. Checking a valid token does not call Keycloak, so only sign-ins and token requests depend on Keycloak's size; see [its sizing guide](https://www.keycloak.org/high-availability/multi-cluster/concepts-memory-and-cpu-sizing).
 
 ## Documentation
 
