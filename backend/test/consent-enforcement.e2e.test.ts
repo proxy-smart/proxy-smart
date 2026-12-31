@@ -758,6 +758,18 @@ describe('Consent Enforcement E2E', () => {
       expect(fetchCount).toBe(2)
     })
 
+    it.serial('asks again when the consent lookup fails for a moment, as HealthLake does under a burst', async () => {
+      setConsentConfig()
+      const answers = [424, 429]
+      mockGlobalFetch(async () => {
+        const status = answers.shift()
+        return status ? new Response('busy', { status }) : Response.json(makeConsentBundle([makePermitConsent()]))
+      })
+      const result = await testCheckConsent(createToken(), 'hapi', 'https://fhir.example.com', 'Patient/patient-123', 'GET', 'Bearer tok')
+      expect(result.decision).toBe('permit')
+      expect(answers).toEqual([])
+    })
+
     it.serial('denies while the consent lookup fails, without caching the failure', async () => {
       setConsentConfig()
       let upstreamUp = false

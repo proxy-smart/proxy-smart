@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### 🐛 Bug Fixes
 
 - **fhir**: a record can be created under an id of the app's choice on servers that remark on a search with a warning, as Amazon HealthLake does; the proxy answered 502
+- **consent**: a consent or access lookup the FHIR server throttles or fails for a moment is asked again, up to three times; before, records of patients who had consented could be missing from an answer
 - **fhir**: requests to a FHIR or DICOMweb server with several replicas behind one internal hostname are spread over all of them; they all went to one ([Upstream Replicas](docs/fhir-proxy.md#upstream-replicas))
 - **beta**: the Orthanc container's health check no longer calls `curl`, which the image does not ship, so the container reports healthy
 - **admin**: creating or updating an organization that is gone by the time it is read back answers 404
