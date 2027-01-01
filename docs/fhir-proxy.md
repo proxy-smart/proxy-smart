@@ -400,7 +400,7 @@ A relative or caregiver reaches a patient's record through a `RelatedPerson`: it
 - **Only the patient decides who has access.** Writes to `Consent`, `Person` and `RelatedPerson` are refused, and so are creating share links and reading the access log
 - **What they add** is recorded under the `RelatedPerson` (see [Who Added a Record](#who-added-a-record)), and both they and the patient may [erase](#record-erasure) it. Records a clinician attested are protected from them as from the patient
 
-With [IAL checks](#4-consent--ial-enforcement) enabled, a `Person` must link to the patient itself, so acting through a `RelatedPerson` is refused.
+With [IAL checks](environment-variables#identity-assurance-level-ial) enabled, a `Person` must link to the patient itself, so acting through a `RelatedPerson` is refused.
 
 To end access, withdraw the Consent and set `RelatedPerson.active` to `false` or close its `period`.
 
