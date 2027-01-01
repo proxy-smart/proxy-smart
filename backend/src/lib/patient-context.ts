@@ -61,9 +61,16 @@ export async function issuedFhirUser(tokenPayload: Record<string, unknown>): Pro
   return (await storedContext(tokenPayload))?.fhirUser
 }
 
-/** Whom the token speaks for: its fhirUser claim, else the identity it was issued for, requested or not. */
+/** The RelatedPerson someone signed in as, to act for the patient it names; undefined for anyone acting as themself. */
+export async function actingRelative(tokenPayload: Record<string, unknown>): Promise<string | undefined> {
+  const claim = normalizeFhirUser(optionalString(tokenPayload.fhirUser) ?? '')
+  const identity = claim && !claim.startsWith('Person/') ? claim : normalizeFhirUser(await issuedFhirUser(tokenPayload) ?? '')
+  return identity.startsWith('RelatedPerson/') ? identity : undefined
+}
+
+/** Whom the token speaks for: a relative it acts as, its fhirUser claim, else the identity it was issued for, requested or not. */
 export async function fhirUserOfToken(tokenPayload: Record<string, unknown>): Promise<string | undefined> {
-  return optionalString(tokenPayload.fhirUser) || await issuedFhirUser(tokenPayload)
+  return await actingRelative(tokenPayload) ?? (optionalString(tokenPayload.fhirUser) || await issuedFhirUser(tokenPayload))
 }
 
 /** The id of the Patient a fhirUser is, or the one its Person links to; null for anyone else. */

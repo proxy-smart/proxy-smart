@@ -276,7 +276,9 @@ On a body, the proxy evaluates the token parameters `category`, `code`, `status`
 
 When enabled (`ROLE_BASED_FILTERING_MODE=enforce`), confines a request to one patient's FHIR compartment. This is the only stage that decides **which** patient may be read or written; scope enforcement checks resource types, and consent checks who may receive data.
 
-Two rules, in order:
+Three rules, in order:
+
+**Someone signed in as a `RelatedPerson`** is confined to the patient that relation names, see [Acting for Someone Else](#acting-for-someone-else).
 
 **A `patient/`-scoped grant is confined to one patient**, whoever the user is -- per SMART, "if the app has any patient-level scopes, they will be scoped to Patient 123". The patient is resolved the same way consent resolves it: `patient` claim, then the launch context captured at token exchange, then `fhirUser` when it names a `Patient`. A token holding `patient/` scopes with none of those resolving is refused, rather than widened to the whole server.
 
@@ -388,12 +390,26 @@ The client's own `patient` or `subject` filter is not stripped either on types t
 - **batch**: each entry runs through the whole pipeline as if it were its own request, and is sent upstream as one. The answer is a `batch-response` Bundle with each entry's `response.status`, `location`, `etag` and `lastModified`; a refused or invalid entry carries an `OperationOutcome` and the other entries still run.
 - **transaction**: atomic, so it is never split. Every entry gets the operation policy, consent, tenant, scope (with constraints) and patient-compartment decisions, so a write entry is confined like a single write. If any is refused, the whole transaction is refused with an `OperationOutcome` whose `expression` names the entry. A search that the compartment, tenant or a scope constraint would have to narrow is admitted only when that narrowing is already in its query, because a transaction cannot be rewritten. An admitted transaction is forwarded upstream unchanged. `$erase` and `$authored` cannot be part of a transaction.
 
+## Acting for Someone Else
+
+A relative or caregiver reaches a patient's record through a `RelatedPerson`: it names the patient, and the caregiver's `Person` links to it. One account can hold several, next to the person's own `Patient`.
+
+- **At sign-in** the [Patient Picker](apps/patient-picker) asks whose record to open, naming each patient. An app whose `allowedFhirUserTypes` is set without `RelatedPerson` is never offered these choices. The token response then carries `fhirUser: RelatedPerson/…` and the patient the relation names
+- **On every request** the relation is read from the FHIR server and must be `active` (or not say), within its `period`, and name a patient on the same server, the one the sign-in was for. Otherwise the answer is `403`, or `502` when it could not be read. A relation that was read is reused for up to 60 seconds, so ending one takes effect within that time
+- **Consent still decides.** The relation alone opens nothing while consent is enforced, and a `patient/` token issued without opening a record is refused: the patient's Consent names the relative as its recipient (`RelatedPerson/…`), for the kinds of records it permits. The caregiver's own record is out of reach until they sign in as themself
+- **Only the patient decides who has access.** Writes to `Consent`, `Person` and `RelatedPerson` are refused, and so are creating share links and reading the access log
+- **What they add** is recorded under the `RelatedPerson` (see [Who Added a Record](#who-added-a-record)), and both they and the patient may [erase](#record-erasure) it. Records a clinician attested are protected from them as from the patient
+
+With [IAL checks](#4-consent--ial-enforcement) enabled, a `Person` must link to the patient itself, so acting through a `RelatedPerson` is refused.
+
+To end access, withdraw the Consent and set `RelatedPerson.active` to `false` or close its `period`.
+
 ## Who Added a Record
 
 Whenever a signed-in user (a token with `fhirUser`) creates a record through the proxy, by `POST`, by a `PUT` that creates, or inside a batch or transaction, the proxy writes a Provenance recording it, conforming to the `AddedByProvenance` profile of the Consent IG (`@proxy-smart/consent-fhir`):
 
 - `target`: the record at the version it was created as (`Condition/123/_history/1`), plus the Patient whose chart it belongs to, so a patient-scoped `Provenance` search finds it
-- `agent`: the user as `enterer`; `activity`: `CREATE`; `policy`: `https://proxy-smart.com/fhir/policy/added-by`. R4 lets no Provenance agent reference a Person, so a Person sign-in is named by the Patient it acts as, or the Practitioner for a clinician sign-in, and by its fhirUser identifier (`https://proxy-smart.com/fhir/sid/fhir-user`) when it links neither. The signature still names the Person
+- `agent`: the user as `enterer`; `activity`: `CREATE`; `policy`: `https://proxy-smart.com/fhir/policy/added-by`. R4 lets no Provenance agent reference a Person, so a Person sign-in is named by the Patient it acts as, the Practitioner for a clinician sign-in, or the RelatedPerson when acting for someone else, and by its fhirUser identifier (`https://proxy-smart.com/fhir/sid/fhir-user`) when it links neither. The signature still names the Person
 - `signature`: a JWS (`application/jose`) signed with the proxy signing key, whose claims bind the user (`sub`), and the identity a Person signed in as (`as`), to that creation (`tgt`)
 
 Provenance and AuditEvent are not tracked this way, and neither are writes by backend services with no user behind them. Each Provenance is validated against the profile before it is written. A failure to write it is logged and the create still stands. Only the signature counts as proof: a client can write a Provenance with the same policy, but not one the proxy's key verifies.

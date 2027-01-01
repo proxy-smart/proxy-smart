@@ -44,6 +44,9 @@ export const PATIENT_C = {
 export const CROWD = Array.from({ length: 11 }, (_, i) => ({
   resourceType: 'Patient', id: `adversarial-crowd-${i}`, gender: 'unknown', birthDate: '1970-01-01', name: [{ family: 'Crowd', given: [`Member${i}`] }],
 }))
+/** A relative the stack adds, who may act for Patient A once she consents. */
+export const RELATIVE_OF_A = { resourceType: 'RelatedPerson', id: 'adversarial-relative-a', active: true, patient: { reference: `Patient/${PATIENT_A.patientId}` } }
+export const CARER = { username: 'adversarial-carer', password: 'Adv3rsarial!Carer' }
 export const CONSENT_A = 'seed-consent-test-patient'
 /** A seeded record in Patient A's chart that she did not add, and two of Patient B's. */
 export const A_RECORD = 'Observation/ai-nodule-rll'

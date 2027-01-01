@@ -8,12 +8,8 @@ const CONSENT = { resourceType: 'Consent', id: 'c1' }
 const outcome = (severity: string) => ({ resourceType: 'OperationOutcome', issue: [{ severity, code: 'processing' }] })
 
 const lookup = (...resources: unknown[]) => lookupStored({
-  tokenPayload: {},
-  serverId: 'fhir',
   serverName: 'fhir',
   serverUrl: 'https://fhir.test/R4',
-  resourcePath: 'Consent/c1',
-  method: 'PUT',
   authHeader: 'Bearer t',
   upstreamFetch: async () => Response.json({ resourceType: 'Bundle', type: 'searchset', entry: resources.map((resource) => ({ resource })) }),
 }, 'Consent', 'c1', 'test lookup')

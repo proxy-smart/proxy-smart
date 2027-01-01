@@ -78,11 +78,13 @@ asked, and `choose` when several do. `candidatesForScopes(candidates, scope, sha
 behind it, answering an EHR launch first because that is a stronger statement about why this human
 is here than the scopes an EHR-launched app also sets.
 
-An `IdentityCandidate` is a `reference` the token can carry verbatim, its `resourceType`, and an
-optional `display` for the picker. `IdentityType` and `IDENTITY_TYPES` name the three the flow can
+An `IdentityCandidate` is a `reference` the token can carry verbatim, its `resourceType`, an
+optional `display` for the picker and, for a `RelatedPerson`, the `patient` it acts for;
+`identityPatient(identity)` is the record it opens. A standalone patient launch offers every candidate
+with a record, so someone who acts for a relative is asked whose record to open. `IdentityType` and `IDENTITY_TYPES` name the three the flow can
 use: `Patient`, `Practitioner` and `RelatedPerson`.
 
-`handleIdentitySelect(params, deps)` completes the picker. `isOfferedIdentity(reference, offered)`
+`handleIdentitySelect(params, deps)` completes the picker. `offeredIdentity(reference, offered)`
 is the whole authorization on that path: the offer was built from the signed-in human's own Person,
 so a reference outside it is one they were never entitled to be. Without that check a session key
 would be enough to name any Practitioner on the server and be issued a token as them. The picker

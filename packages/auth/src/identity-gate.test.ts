@@ -12,6 +12,7 @@ import type { LaunchSession } from './types'
 
 const PATIENT: IdentityCandidate = { reference: 'Patient/1', resourceType: 'Patient' }
 const PRACTITIONER: IdentityCandidate = { reference: 'Practitioner/2', resourceType: 'Practitioner' }
+const CARER: IdentityCandidate = { reference: 'RelatedPerson/3', resourceType: 'RelatedPerson', patient: '7', display: 'Anna N' }
 
 async function setup(session: Partial<LaunchSession>, identities: IdentityCandidate[] | Error) {
   const store = new MemoryStore()
@@ -68,7 +69,7 @@ describe('identity gate', () => {
     expect(result.type === 'redirect' && result.url).toContain('/patient-picker/?choose=identity')
     const updated = await store.get('session-key')
     expect(updated?.needsIdentityPicker).toBe(true)
-    expect(updated?.identityOffered).toEqual(['Patient/1', 'Practitioner/2'])
+    expect(updated?.identityOffered).toEqual([PATIENT, PRACTITIONER])
   })
 
   test('never interacts when the client sent prompt=none', async () => {
@@ -123,6 +124,47 @@ describe('identity gate', () => {
   })
 })
 
+describe('someone who acts for a relative', () => {
+  const PATIENT_LAUNCH = 'openid fhirUser launch/patient patient/*.rs'
+
+  test('is asked whose record to open, and opens the relative\'s as the RelatedPerson', async () => {
+    const { store, deps } = await setup({ scope: PATIENT_LAUNCH }, [PATIENT, CARER])
+    const { result } = await callback(deps)
+    expect(result.type === 'redirect' && result.url).toContain('choose=identity')
+
+    await handleIdentitySelect({ session: 'session-key', code: 'auth-code-123', identity: 'RelatedPerson/3' }, deps)
+
+    expect(await store.get('session-key')).toMatchObject({ fhirUser: 'RelatedPerson/3', patient: '7', needsPatientPicker: false })
+  })
+
+  test.each(['Person/9', 'RelatedPerson/3'])('with nobody else\'s record to open, %s is not asked', async (fhirUser) => {
+    const { store, deps } = await setup({ scope: PATIENT_LAUNCH, fhirUser }, [CARER])
+
+    const { result } = await callback(deps)
+
+    expect(result.type === 'redirect' && result.url).toContain('app.example.com/callback')
+    expect(await store.get('session-key')).toMatchObject({ fhirUser: 'RelatedPerson/3', patient: '7' })
+  })
+
+  test('a silent sign-in never picks one of several relatives', async () => {
+    const other: IdentityCandidate = { ...CARER, reference: 'RelatedPerson/4', patient: '8' }
+    const { deps } = await setup({ scope: PATIENT_LAUNCH, prompt: 'none' }, [CARER, other])
+
+    const { result } = await callback(deps)
+
+    expect(result.type === 'redirect' && new URL(result.url).searchParams.get('error')).toBe('interaction_required')
+  })
+
+  test('an EHR launch keeps the patient it named', async () => {
+    const { store, deps } = await setup({ scope: 'openid fhirUser launch', ehrLaunch: true, patient: '55' }, [PATIENT, CARER])
+    await callback(deps)
+
+    await handleIdentitySelect({ session: 'session-key', code: 'auth-code-123', identity: 'RelatedPerson/3' }, deps)
+
+    expect((await store.get('session-key'))?.patient).toBe('55')
+  })
+})
+
 describe('handleIdentitySelect', () => {
   async function offered() {
     const store = new MemoryStore()
@@ -131,7 +173,7 @@ describe('handleIdentitySelect', () => {
       clientId: 'some-app',
       scope: 'openid fhirUser',
       needsIdentityPicker: true,
-      identityOffered: ['Patient/1', 'Practitioner/2'],
+      identityOffered: [PATIENT, PRACTITIONER],
       fhirUser: 'Person/9',
     }))
     return { store, deps: makeCallbackDeps(store) }
@@ -184,7 +226,7 @@ describe('a user-level sign-in by a Person linking a Patient and a Practitioner'
     const { store, deps } = await setup({ scope: USER_LEVEL, needsPatientPicker: false }, [PATIENT, PRACTITIONER])
     const { result } = await callback(deps)
     expect(result.type === 'redirect' && result.url).toContain('choose=identity')
-    expect((await store.get('session-key'))?.identityOffered).toEqual(['Patient/1', 'Practitioner/2'])
+    expect((await store.get('session-key'))?.identityOffered).toEqual([PATIENT, PRACTITIONER])
 
     await handleIdentitySelect({ session: 'session-key', code: 'auth-code-123', identity }, deps)
     return enrichTokenResponse(

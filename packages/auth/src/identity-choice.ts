@@ -3,6 +3,8 @@
 
 // A Person's linked identities are offered regardless of which account signed in; do not add a per-party filter.
 
+import { isRecord, optionalString } from '@proxy-smart/guards'
+import { extractPatientFromFhirUser } from './fhir-user'
 import { isStandaloneLaunch, parseScopes } from './smart-scopes'
 
 /** No PractitionerRole: R4 `Person.link.target` cannot reference one. */
@@ -15,6 +17,20 @@ export interface IdentityCandidate {
   reference: string
   resourceType: IdentityType
   display?: string
+  /** The id of the Patient a RelatedPerson acts for. */
+  patient?: string
+}
+
+export function isIdentityCandidate(value: unknown): value is IdentityCandidate {
+  return isRecord(value)
+    && typeof value.reference === 'string'
+    && IDENTITY_TYPES.some((type) => type === value.resourceType)
+    && [value.display, value.patient].every((field) => field === undefined || optionalString(field) !== undefined)
+}
+
+/** The Patient whose record this identity opens: its own, or the one a RelatedPerson acts for. */
+export function identityPatient(identity: IdentityCandidate): string | null {
+  return extractPatientFromFhirUser(identity.reference) ?? identity.patient ?? null
 }
 
 export interface LaunchShape {
@@ -42,8 +58,8 @@ export function candidatesForScopes(
   }
 
   if (!isStandaloneLaunch(parseScopes(scope), !!shape.patientContextEstablished)) return [...candidates]
-  const patients = candidates.filter((c) => c.resourceType === 'Patient')
-  return patients.length > 0 ? patients : [...candidates]
+  const withRecord = candidates.filter((candidate) => identityPatient(candidate) !== null)
+  return withRecord.length > 0 ? withRecord : [...candidates]
 }
 
 export function chooseIdentity(
@@ -59,6 +75,6 @@ export function chooseIdentity(
 }
 
 /** Membership in the offer IS the authorization: the POST is attacker-controlled. */
-export function isOfferedIdentity(reference: string, offered: readonly string[]): boolean {
-  return offered.includes(reference)
+export function offeredIdentity(reference: string, offered: readonly IdentityCandidate[]): IdentityCandidate | undefined {
+  return offered.find((identity) => identity.reference === reference)
 }

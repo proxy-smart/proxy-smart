@@ -11,7 +11,9 @@ import { validateToken } from '@/lib/auth'
 import { readUnverifiedClaims } from '@/lib/jwt-claims'
 import { fhirResourceUrlFor, getAllServers, type FHIRServerInfo } from '@/lib/fhir-server-store'
 import { getSmartClientConfig } from '@/lib/smart-client-config-cache'
-import { resolveFhirUserForClient } from '@/lib/consent/person-resolver'
+import { identitiesForPerson, resolveFhirUserForClient } from '@/lib/consent/person-resolver'
+import { relativeCandidate } from '@/lib/related-person'
+import { upstreamFetch } from '@/lib/upstream-fetch'
 import { recordLastLogin } from '@/lib/last-login'
 import { tokenContextStore, sanitizeFhirContext, type TokenContext } from '@/lib/token-context-store'
 import type { TokenActor } from '@/lib/token-actor'
@@ -87,7 +89,14 @@ export async function fhirUserResolver(sessionAud: string | undefined, accessTok
   const resolve = (fhirUser: string, patientFacing: boolean | undefined) => resolveFhirUserForClient(
     fhirUser, patientFacing, server?.url || fhirBaseUrl, server?.identifier || '', `Bearer ${accessToken}`,
   )
-  return { fhirBaseUrl, resolve }
+  const linksRelative = async (fhirUser: string): Promise<boolean> => {
+    if (!server) return false
+    const authHeader = `Bearer ${accessToken}`
+    const ctx = { serverUrl: server.url, serverName: server.name, authHeader, upstreamFetch }
+    const relatives = (await identitiesForPerson(fhirUser, server.url, server.identifier, authHeader)).filter(({ resourceType }) => resourceType === 'RelatedPerson')
+    return (await Promise.all(relatives.map(({ reference }) => relativeCandidate(ctx, reference)))).some(Boolean)
+  }
+  return { fhirBaseUrl, resolve, linksRelative }
 }
 
 function applyCarried(data: TokenResponseBody, carried: TokenContext, granted: Set<string>): void {

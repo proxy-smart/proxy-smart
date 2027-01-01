@@ -4,7 +4,7 @@
 import type { Context } from 'elysia'
 import { validateToken } from '@/lib/auth'
 import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
-import { normalizeFhirUser } from '@/lib/patient-context'
+import { actingRelative, normalizeFhirUser } from '@/lib/patient-context'
 import { bareId, resolveCallerIdentity } from '@/lib/caller-identity'
 import { logger } from '@/lib/logger'
 import type { ErrorResponseType } from '@/schemas'
@@ -52,7 +52,8 @@ export async function authenticateSelfPatient(
   const { token, payload } = caller
 
   const fhirUser = typeof payload.fhirUser === 'string' ? normalizeFhirUser(payload.fhirUser) : ''
-  const patientId = fhirUser.startsWith('Patient/')
+  const actsForAnother = await actingRelative(payload) !== undefined
+  const patientId = actsForAnother ? null : fhirUser.startsWith('Patient/')
     ? bareId(fhirUser)
     : fhirUser.startsWith('Person/')
       ? (await resolveCallerIdentity({ fhirUser }, `Bearer ${token}`)).patientId

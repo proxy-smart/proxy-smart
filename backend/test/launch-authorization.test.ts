@@ -14,6 +14,7 @@ function deps(ownPatient: string | null, practitioner?: string, consentPermits: 
     server: async () => server,
     ownPatientId: async () => ownPatient,
     practitionerOf: async () => practitioner,
+    relatedPatientId: async (relative) => (relative === 'RelatedPerson/r1' ? '1005' : null),
     consentPermits,
   }
 }
@@ -28,6 +29,13 @@ describe('who may mint a launch code', () => {
   it('refuses a member launching for someone else\'s patient record', async () => {
     const member = { sub: 'u2', fhirUser: 'Person/p2' }
     expect((await authorizeLaunchMint(member, { patient: 'Patient/1005', clientId: APP }, 'Bearer t', deps('2002'))).allowed).toBe(false)
+  })
+
+  it('lets a relative launch for the patient they act for, and for nobody once the relation ended', async () => {
+    const mint = (fhirUser: string, patient: string) => authorizeLaunchMint({ sub: 'u5', fhirUser }, { patient, clientId: APP }, 'Bearer t', deps('2002'))
+    expect(await mint('RelatedPerson/r1', '1005')).toEqual({ allowed: true })
+    expect((await mint('RelatedPerson/r1', '2002')).allowed).toBe(false)
+    expect((await mint('RelatedPerson/ended', '1005')).allowed).toBe(false)
   })
 
   it('refuses a caller with no record of their own', async () => {
