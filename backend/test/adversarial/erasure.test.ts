@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { randomUUID } from 'crypto'
 import { isRecord } from '@proxy-smart/guards'
 import { bundleResources } from '../../src/lib/fhir-bundle'
+import { ORIGINAL_SNAPSHOT_URL } from '../../src/lib/record-attestation/pending-edit'
 import { fhir, leaks, patientManifest, serverCapabilities, userToken, type HttpResult, type RecordManifest } from './client'
 import { createdId } from './consent-client'
 import { A_RECORD, B_ENCOUNTER, B_OBSERVATION, CONSENT_A, PATIENT_A, PATIENT_B, PRACTITIONER, observationIn, requireStack, seeded, stackEnv } from './fixtures'
@@ -59,7 +60,10 @@ describe.skipIf(!live)('erasing records, and the records a user added', () => {
   })
 
   afterAll(async () => {
-    for (const reference of written.reverse()) await fhir(env(), env().nodes[0], tokens.patientA, reference, { method: 'DELETE' })
+    for (const reference of written.reverse()) {
+      const { status } = await fhir(env(), env().nodes[0], tokens.patientA, reference, { method: 'DELETE' })
+      if (status === 403) await fhir(env(), env().nodes[0], tokens.doctor, reference, { method: 'DELETE' })
+    }
   })
 
   it.serial('erases on node 2 a record Patient A added on node 1, gone on both nodes with its added-by Provenance (control)', async () => {
@@ -119,6 +123,34 @@ describe.skipIf(!live)('erasing records, and the records a user added', () => {
       await refusedAndKept(await erase(node, tokens.patientA, attested), [409], attested, tokens.patientA, `attested on ${node}`)
       await refusedAndKept(await erase(node, tokens.patientA, referred), [409], referred, tokens.patientA, `referred to on ${node}`)
     }
+  })
+
+  it.serial('keeps a record a clinician attested, and its added-by Provenance, from Patient A\'s deletes and edits on every node', async () => {
+    const [n1, ...others] = env().nodes
+    const reference = await add()
+    const id = reference.split('/')[1]
+    const performer = [{ reference: `Practitioner/${PRACTITIONER.practitionerId}` }]
+    const put = (node: string, body: Record<string, unknown>) => fhir(env(), node, tokens.patientA, reference, { method: 'PUT', body })
+    expect((await put(n1, observationIn(A, MARKER, { id, performer }))).status).toBe(200)
+    const original = (await fhir(env(), n1, tokens.patientA, reference)).body
+    const provenance = `Provenance/${String((await addedBy(reference)).id)}`
+    const falseOriginal = observationIn(A, MARKER, {
+      id, performer, status: 'cancelled',
+      extension: [{ url: ORIGINAL_SNAPSHOT_URL, valueString: JSON.stringify(observationIn(A, 'never said', { id, performer })) }],
+    })
+    for (const node of [n1, ...others]) {
+      const attempts = {
+        'delete': await fhir(env(), node, tokens.patientA, reference, { method: 'DELETE' }),
+        'overwrite': await put(node, observationIn(A, MARKER, { id, status: 'cancelled' })),
+        'false original': await put(node, falseOriginal),
+        'delete its Provenance': await fhir(env(), node, tokens.patientA, provenance, { method: 'DELETE' }),
+      }
+      for (const [attempt, res] of Object.entries(attempts)) expect(res.status, `${attempt} on ${node}: ${res.text.slice(0, 200)}`).toBe(403)
+      expect((await fhir(env(), node, tokens.patientA, reference)).body, node).toEqual(original)
+      expect(await statusOf(tokens.patientA, provenance, node)).toBe(200)
+    }
+    const pending = observationIn(A, MARKER, { id, performer, extension: [{ url: ORIGINAL_SNAPSHOT_URL, valueString: JSON.stringify(original) }] })
+    expect((await put(n1, pending)).status, 'an edit that carries the original (control)').toBe(200)
   })
 
   it.serial('makes no record Patient A\'s to erase or export through a Provenance that copies her signature onto it', async () => {

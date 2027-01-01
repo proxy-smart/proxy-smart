@@ -54,6 +54,7 @@ import type { DicomAccessDeps, ImagingStudySearch } from './dicomweb-access'
 import { studyFiled } from './imaging/study-filing'
 import { imagingStudyWriteRefusal } from './imaging/imaging-study-writes'
 import { getServiceAccountToken } from './service-account'
+import { attestedRecordRefusal } from './record-attestation/patient-write-guard'
 
 /** One upstream FHIR server as the proxy reaches it. */
 export interface FhirTarget {
@@ -256,6 +257,10 @@ async function authorizeRecordAccess(target: FhirTarget, caller: FhirCaller, req
 
   const role = await enforceRoleBasedFiltering(acCtx, queryString, { body: req.body, headers: req.headers })
   if (!role.allowed) return denied(role.status, role.body)
+  if (author?.kind !== 'retraction') {
+    const attested = await refusedAttestedChange(target, acCtx, req.body)
+    if (attested) return attested
+  }
   return {
     allowed: true,
     queryString: role.modifiedQueryString ?? queryString,
@@ -265,6 +270,17 @@ async function authorizeRecordAccess(target: FhirTarget, caller: FhirCaller, req
     operationConsent,
     screenConsent: (perRecord || screensConsent(caller.tokenPayload)) && getConsentConfig().enabled && getConsentConfig().mode !== 'disabled',
   }
+}
+
+async function refusedAttestedChange(target: FhirTarget, ctx: AccessControlContext, body: string | undefined): Promise<Extract<FhirAuthorization, { allowed: false }> | null> {
+  const { url, identifier } = target.serverInfo
+  const resourceType = parseFhirPath(ctx.resourcePath, ctx.method).resourceType
+  const refused = await attestedRecordRefusal(ctx, getRuntimeAccessControlConfig().roleBasedFiltering, {
+    body,
+    referenceBase: proxyBaseUrl(target),
+    historySupported: async () => isHistorySupported(await getServerCapabilities(url, identifier), resourceType ?? '', true),
+  })
+  return refused ? denied(refused.status, { error: refused.error, message: refused.message }) : null
 }
 
 function notSupported(status: number, diagnostics: string): FhirProxyResult {

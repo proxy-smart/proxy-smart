@@ -2,22 +2,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { referenceTarget } from '@proxy-smart/guards'
-import { actorOf, ADDED_BY_POLICY, chartPatientOf, creationOf, recordAdder, type FhirResource } from './fhir-authorship'
+import { actorOf, chartPatientOf, creationOf, recordAddition, type FhirResource, type RecordAddition } from './fhir-authorship'
 import type { StudyImageErasure } from './dicom-storage'
 import { dicomStudyIdentifierQuery, dicomStudyUidsOf } from './dicom-uid'
-import { UPSTREAM_PAGE_SIZE, nextPageUrl } from './fhir-bundle'
+import { UPSTREAM_PAGE_SIZE } from './fhir-bundle'
 import { asArray, collectReferences } from './fhir-references'
 import { logger } from './logger'
 import { normalizeFhirUser } from './patient-context'
+import { addedByAMember, ATTESTING_FIELDS, isAttested, tracksAuthorship } from './record-attestation/attestation'
+import { EvidenceUnavailable, readEntries, readProvenance, readVersions, resourcesOf } from './record-attestation/evidence'
 import { isRecord } from './type-guards'
 import type { UpstreamFetch } from './upstream-fetch'
 
 /** `POST [base]/[type]/[id]/$erase`, answered by the proxy rather than forwarded. */
 export const ERASE_OPERATION = 'erase'
 
-const CLINICIAN_TYPES: ReadonlySet<string> = new Set(['Practitioner', 'PractitionerRole', 'Organization'])
-const ATTESTING_FIELDS = ['asserter', 'recorder', 'performer', 'requester', 'informationSource', 'author', 'attester', 'verifier'] as const
-const VERIFIED_CODES: ReadonlySet<string> = new Set(['confirmed', 'verified'])
 const KEPT_TYPES: ReadonlyMap<string, string> = new Map([
   ['Patient', 'Erasing the Patient resource removes the whole record, which this operation does not do'],
   ['Person', 'Erasing a Person removes an identity, which this operation does not do'],
@@ -26,7 +25,6 @@ const KEPT_TYPES: ReadonlyMap<string, string> = new Map([
   ['AuditEvent', 'Audit events are kept as the record of who accessed what'],
 ])
 const MEMBER_TYPES = ['Patient/', 'Person/'] as const
-const PAGE_LIMIT = 20
 
 export interface ErasureRequest {
   resourceType: string
@@ -65,29 +63,6 @@ function refersTo(reference: unknown, type: string, id: string): boolean {
   return target?.type === type && target.id === id
 }
 
-function isClinicianReference(reference: string): boolean {
-  const target = referenceTarget(reference)
-  return target !== null && CLINICIAN_TYPES.has(target.type)
-}
-
-function hasVerifiedStatus(resource: FhirResource): boolean {
-  const status = resource.verificationStatus
-  if (!isRecord(status)) return false
-  return asArray(status.coding).some((c) => isRecord(c) && typeof c.code === 'string' && VERIFIED_CODES.has(c.code))
-}
-
-function versionAttested(resource: FhirResource): boolean {
-  if (hasVerifiedStatus(resource)) return true
-  return ATTESTING_FIELDS.some((field) => collectReferences(resource[field]).some(isClinicianReference))
-}
-
-function provenanceAttested(provenance: FhirResource): boolean {
-  return asArray(provenance.agent).some((agent) => {
-    if (!isRecord(agent)) return false
-    return [agent.who, agent.onBehalfOf].some((r) => isRecord(r) && typeof r.reference === 'string' && isClinicianReference(r.reference))
-  })
-}
-
 /** Who the signed-in member is, as the proxy may have recorded them adding a record: their fhirUser and, for a Person, their own Patient. */
 async function memberIdentities(req: ErasureRequest): Promise<Set<string>> {
   const actor = actorOf(req.tokenPayload)
@@ -101,10 +76,6 @@ function localReference(reference: string): string | undefined {
   return target ? `${target.type}/${target.id}` : undefined
 }
 
-function tracksAuthorship(provenance: FhirResource): boolean {
-  return Array.isArray(provenance.policy) && provenance.policy.includes(ADDED_BY_POLICY)
-}
-
 /** Records with no added-by note: the member's when created on their own chart naming no one else; attested ones are refused later. */
 function selfReported(versions: FhirResource[], member: Set<string>): boolean {
   const created = creationOf(versions)
@@ -114,10 +85,13 @@ function selfReported(versions: FhirResource[], member: Set<string>): boolean {
   return authors.every((author) => author !== undefined && member.has(author))
 }
 
-/** The member added this record: the proxy signed it so, or no one signed it and it names only them. */
-async function addedByMember(req: ErasureRequest, versions: FhirResource[], provenance: FhirResource[], member: Set<string>): Promise<'signed' | 'self-reported' | undefined> {
-  const adder = await recordAdder(req.resourceType, req.resourceId, versions, provenance)
-  if (adder !== undefined) return member.has(adder) ? 'signed' : undefined
+/** Why the record is the member's to erase: they added it, no one signed it and it names only them, or another member added it to their chart. */
+function erasureBasis(req: ErasureRequest, versions: FhirResource[], provenance: FhirResource[], addition: RecordAddition | undefined, member: Set<string>): 'signed' | 'self-reported' | 'own-chart' | undefined {
+  if (addition) {
+    if (member.has(addition.adder)) return 'signed'
+    const ownChart = versions.every((version) => member.has(chartPatientOf(version) ?? ''))
+    return ownChart && addedByAMember(addition) ? 'own-chart' : undefined
+  }
   if (!req.unsignedOwnRecords || provenance.some(tracksAuthorship)) return undefined
   return selfReported(versions, member) ? 'self-reported' : undefined
 }
@@ -134,25 +108,6 @@ async function ensureOk(res: Response, action: string, tolerated: readonly numbe
   if (res.ok || tolerated.includes(res.status)) return
   const detail = await res.text().catch(() => '')
   throw new ErasureRefusal(502, 'exception', `${action} failed upstream (HTTP ${res.status}) ${detail.slice(0, 200)}`.trim())
-}
-
-async function collectEntries(req: ErasureRequest, path: string): Promise<FhirResource[]> {
-  const entries: FhirResource[] = []
-  let next: string | null = path
-  for (let page = 0; next && page < PAGE_LIMIT; page++) {
-    const res = await call(req, 'GET', next)
-    if (res.status === 404 || res.status === 410) return entries
-    await ensureOk(res, `Reading ${path}`)
-    const bundle: unknown = await res.json()
-    if (!isRecord(bundle)) break
-    entries.push(...asArray(bundle.entry).filter(isRecord))
-    next = nextPageUrl(bundle, req.serverUrl)
-  }
-  return entries
-}
-
-function resourcesOf(entries: FhirResource[]): FhirResource[] {
-  return entries.map((e) => e.resource).filter(isRecord)
 }
 
 async function expunge(req: ErasureRequest, reference: string): Promise<void> {
@@ -188,7 +143,7 @@ async function eraseImages(req: ErasureRequest, versions: FhirResource[]): Promi
   const erased: string[] = []
   const kept: string[] = []
   for (const studyUid of studyUids) {
-    const named = resourcesOf(await collectEntries(req, `ImagingStudy?${dicomStudyIdentifierQuery(studyUid)}&_elements=identifier&_count=${UPSTREAM_PAGE_SIZE}`))
+    const named = resourcesOf(await readEntries(req, `ImagingStudy?${dicomStudyIdentifierQuery(studyUid)}&_elements=identifier&_count=${UPSTREAM_PAGE_SIZE}`))
     if (named.some((r) => r.id !== req.resourceId)) {
       kept.push(studyUid)
       continue
@@ -218,20 +173,21 @@ async function erase(req: ErasureRequest): Promise<ErasureOutcome> {
     throw new ErasureRefusal(501, 'not-supported', 'This FHIR server cannot purge resource history, so records cannot be erased here')
   }
 
-  const versions = resourcesOf(await collectEntries(req, `${reference}/_history?_count=${UPSTREAM_PAGE_SIZE}`))
+  const versions = await readVersions(req, reference)
   if (versions.length === 0) throw new ErasureRefusal(404, 'not-found', `${reference} was not found`)
 
-  const provenance = resourcesOf(await collectEntries(req, `Provenance?target=${encodeURIComponent(reference)}&_count=${UPSTREAM_PAGE_SIZE}`))
-  const basis = await addedByMember(req, versions, provenance, member)
+  const provenance = await readProvenance(req, reference)
+  const addition = await recordAddition(resourceType, resourceId, versions, provenance)
+  const basis = erasureBasis(req, versions, provenance, addition, member)
   if (!basis) {
-    throw new ErasureRefusal(403, 'forbidden', `${reference} was not added by you, so it is not yours to erase`)
+    throw new ErasureRefusal(403, 'forbidden', `${reference} was added neither by you nor, on your own chart, by another patient or caregiver, so it cannot be erased here. The organization that holds the record decides on such a request.`)
   }
-  if (versions.some(versionAttested) || provenance.some(provenanceAttested)) {
-    throw new ErasureRefusal(409, 'business-rule', `A clinician attested ${reference}, so it can be marked entered-in-error but not erased`)
+  if (isAttested({ versions, provenance }, addition)) {
+    throw new ErasureRefusal(409, 'business-rule', `A clinician attested ${reference}, so it can be marked entered-in-error but not erased here. The organization that holds the record decides on such a request.`)
   }
 
   const referrers = resourcesOf(
-    (await collectEntries(req, `${resourceType}?_id=${encodeURIComponent(resourceId)}&_revinclude=*&_count=${UPSTREAM_PAGE_SIZE}`))
+    (await readEntries(req, `${resourceType}?_id=${encodeURIComponent(resourceId)}&_revinclude=*&_count=${UPSTREAM_PAGE_SIZE}`))
       .filter((e) => isRecord(e.search) && e.search.mode === 'include'),
   ).filter((r) => r.resourceType !== 'Provenance')
   if (referrers.length > 0) {
@@ -247,8 +203,8 @@ async function erase(req: ErasureRequest): Promise<ErasureOutcome> {
   await ensureOk(await call(req, 'DELETE', reference), `Deleting ${reference}`, [404, 410])
   await expunge(req, reference)
 
-  logger.fhir.info('Erased a record at the request of the member who added it', {
-    reference, member: [...member], basis, provenance: provenance.length, versions: versions.length, images,
+  logger.fhir.info('Erased a record at a member\'s request', {
+    reference, member: [...member], basis, adder: addition?.adder, provenance: provenance.length, versions: versions.length, images,
   })
   const imagesKept = images && images.kept.length > 0 ? '; its images stay because another record names the same study' : ''
   return { status: 200, body: outcome('information', 'informational', `${reference} was erased${imagesKept}`) }
@@ -258,7 +214,8 @@ async function erase(req: ErasureRequest): Promise<ErasureOutcome> {
 export async function eraseRecord(req: ErasureRequest): Promise<ErasureOutcome> {
   try {
     return await erase(req)
-  } catch (error) {
+  } catch (caught) {
+    const error = caught instanceof EvidenceUnavailable ? new ErasureRefusal(502, 'exception', caught.message) : caught
     if (error instanceof ErasureRefusal) {
       logger.fhir.warn('Record erasure refused', { resourceType: req.resourceType, resourceId: req.resourceId, status: error.status, reason: error.message })
       return { status: error.status, body: outcome('error', error.code, error.message) }

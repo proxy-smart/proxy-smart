@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **fhir**: `$erase` lets a patient remove from their own chart what a caregiver or relative added there, and an import that arrived already marked verified ([Record Erasure](docs/fhir-proxy.md#record-erasure))
+- **fhir**: a patient's change to a record a clinician attested is kept as an unverified edit beside the original, and such a record is not deleted by a patient ([Records a Clinician Attested](docs/fhir-proxy.md#records-a-clinician-attested))
 - **fhir**: a record can be created under an id of the app's choice on servers that remark on a search with a warning, as Amazon HealthLake does; the proxy answered 502
 - **consent**: a consent or access lookup the FHIR server throttles or fails for a moment is asked again, up to three times; before, records of patients who had consented could be missing from an answer
 - **fhir**: requests to a FHIR or DICOMweb server with several replicas behind one internal hostname are spread over all of them; they all went to one ([Upstream Replicas](docs/fhir-proxy.md#upstream-replicas))
