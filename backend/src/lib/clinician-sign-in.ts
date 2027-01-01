@@ -5,12 +5,12 @@ import { getFhirUserResourceType } from '@proxy-smart/auth'
 import { issuedFhirUser, normalizeFhirUser } from './patient-context'
 import { optionalString } from './type-guards'
 
-const CLINICIAN_TYPES: ReadonlySet<string> = new Set(['Practitioner', 'PractitionerRole'])
+export const CLINICIAN_SIGN_IN_TYPES: ReadonlySet<string> = new Set(['Practitioner', 'PractitionerRole'])
 
 /** A Person sign-in issued for a Practitioner: chosen at sign-in, or resolved so by a clinician app. */
 export async function signsInAsClinician(tokenPayload: Record<string, unknown>): Promise<boolean> {
   const claim = optionalString(tokenPayload.fhirUser)
   if (!claim || !normalizeFhirUser(claim).startsWith('Person/')) return false
   const issued = await issuedFhirUser(tokenPayload)
-  return issued !== undefined && CLINICIAN_TYPES.has(getFhirUserResourceType(issued) ?? '')
+  return issued !== undefined && CLINICIAN_SIGN_IN_TYPES.has(getFhirUserResourceType(issued) ?? '')
 }

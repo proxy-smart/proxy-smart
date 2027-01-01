@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'bun:test'
 import { validateAddedByProvenance } from '@proxy-smart/consent-fhir'
 import {
-  ADDED_BY_POLICY, actorOf, addedByProvenance, createdRecords, recordAuthorship, signedAdder,
+  ADDED_BY_POLICY, actorOf, addedByProvenance, createdRecords, recordAuthorship, signedAddition,
 } from '../src/lib/fhir-authorship'
 import { isRecord, requireRecord } from '../src/lib/type-guards'
 
@@ -57,8 +57,8 @@ describe('added-by Provenance', () => {
       target: [{ reference: 'Condition/c1/_history/1' }, { reference: 'Patient/p1' }],
       agent: [{ who: { reference: 'Patient/p1' } }],
     })
-    expect(await signedAdder(provenance, 'Condition/c1/_history/1')).toBe('Patient/p1')
-    expect(await signedAdder(provenance, 'Condition/c2/_history/1')).toBeUndefined()
+    expect((await signedAddition(provenance, 'Condition/c1/_history/1'))?.adder).toBe('Patient/p1')
+    expect((await signedAddition(provenance, 'Condition/c2/_history/1'))?.adder).toBeUndefined()
     expect((await validateAddedByProvenance(provenance)).errors).toEqual([])
   })
 
@@ -69,7 +69,7 @@ describe('added-by Provenance', () => {
   it('names a Person with no linked record by its fhirUser identifier', async () => {
     const provenance = await addedByProvenance({ type: 'Coverage', id: 'cv1', version: '1', chart: 'Patient/p1' }, 'Person/m1')
     expect(provenance.agent).toMatchObject([{ who: { identifier: { value: 'Person/m1' } } }])
-    expect(await signedAdder(provenance, 'Coverage/cv1/_history/1')).toBe('Person/m1')
+    expect((await signedAddition(provenance, 'Coverage/cv1/_history/1'))?.adder).toBe('Person/m1')
   })
 
   it('does not anchor a created Patient to itself', async () => {
@@ -84,7 +84,7 @@ describe('added-by Provenance', () => {
     const jws = Buffer.from(String(signature.data), 'base64').toString('utf8').split('.')
     const claims = Buffer.from(JSON.stringify({ tgt: 'Condition/c1/_history/1', sub: 'Patient/p2' })).toString('base64url')
     const tampered = { ...provenance, signature: [{ ...signature, data: Buffer.from(`${jws[0]}.${claims}.${jws[2]}`).toString('base64') }] }
-    expect(await signedAdder(tampered, 'Condition/c1/_history/1')).toBeUndefined()
+    expect((await signedAddition(tampered, 'Condition/c1/_history/1'))?.adder).toBeUndefined()
   })
 })
 
@@ -119,7 +119,7 @@ describe('recordAuthorship', () => {
     expect(member.posts).toHaveLength(1)
     const provenance = member.posts[0].body
     expect(provenance.agent).toMatchObject([{ who: { reference: 'Patient/p1' } }])
-    expect(await signedAdder(provenance, 'Coverage/cv1/_history/1')).toBe('Person/m1')
+    expect((await signedAddition(provenance, 'Coverage/cv1/_history/1'))?.adder).toBe('Person/m1')
     expect((await validateAddedByProvenance(provenance)).errors).toEqual([])
   })
 
