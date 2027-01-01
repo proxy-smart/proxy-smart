@@ -22,6 +22,7 @@ const savedEnv = overrideEnv(ENV)
 const { config } = await import('../src/config')
 const { consentAccessLogRoutes } = await import('../src/routes/api/consent-access-log')
 const { consentMetricsLogger } = await import('../src/lib/consent-metrics-logger')
+const { tokenContextStore } = await import('../src/lib/token-context-store')
 const { accessLogFilters } = await import('../src/lib/consent/access-log')
 
 const AccessLogBody = z.object({ events: z.array(z.looseObject({ resourceType: z.string() })) })
@@ -63,6 +64,14 @@ describe('GET /consent/monitoring/access-log', () => {
     const res = await accessLog(tokenWith({ fhirUser: 'Practitioner/7', patient: PATIENT }))
     expect(res.status).toBe(403)
     expect(await res.json()).not.toHaveProperty('events')
+  })
+
+  it('refuses someone signed in to act for the patient', async () => {
+    expect((await accessLog(tokenWith({ fhirUser: 'RelatedPerson/r1', patient: PATIENT }))).status).toBe(403)
+
+    const jti = crypto.randomUUID()
+    await tokenContextStore.set(jti, { patient: PATIENT, fhirUser: 'RelatedPerson/r1', clientId: 'consent-app' })
+    expect((await accessLog(tokenWith({ jti, fhirUser: 'Person/carer' }))).status).toBe(403)
   })
 
   it('refuses a patient claim with no fhirUser behind it', async () => {

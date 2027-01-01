@@ -61,10 +61,11 @@ type TokenRequestBody = Record<string, string | undefined>
 /** Who the token was issued to must be someone its client admits; a client's own credentials name no user. */
 async function userRestrictionOutcome(issuedToken: string, grantType: string | undefined, sessionAud: string | undefined): Promise<UserRestrictionOutcome> {
   if (grantType === 'client_credentials') return { allowed: true }
-  const linkedIdentity = async (fhirUser: string, patientFacing: boolean) =>
-    (await fhirUserResolver(sessionAud, issuedToken)).resolve(fhirUser, patientFacing)
   try {
-    return await checkUserRestrictions(await readGrantedToken(issuedToken), userRestrictionDeps(linkedIdentity))
+    return await checkUserRestrictions(await readGrantedToken(issuedToken), userRestrictionDeps({
+      linkedIdentity: async (fhirUser, patientFacing) => (await fhirUserResolver(sessionAud, issuedToken)).resolve(fhirUser, patientFacing),
+      linksRelative: async (fhirUser) => (await fhirUserResolver(sessionAud, issuedToken)).linksRelative(fhirUser),
+    }))
   } catch (error) {
     logger.auth.error('Cannot check who the issued token belongs to', { error: error instanceof Error ? error.message : String(error) })
     return { allowed: false, status: 503, error: 'temporarily_unavailable', description: 'Who may sign in to this app cannot be verified right now.' }

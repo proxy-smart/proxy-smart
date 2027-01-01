@@ -71,9 +71,10 @@ export const contextSelectionRoutes = new Elysia({ tags: ['authentication'] })
 
     // Only what the callback already offered: nothing is enumerable here.
     return {
-      identities: (found.value.session.identityOffered ?? []).map((reference) => ({
+      identities: (found.value.session.identityOffered ?? []).map(({ reference, resourceType, display }) => ({
         reference,
-        resourceType: reference.split('/')[0] ?? '',
+        resourceType,
+        ...(display && { display }),
       })),
     }
   }, {

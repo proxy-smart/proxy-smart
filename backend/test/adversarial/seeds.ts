@@ -5,7 +5,7 @@ import { join } from 'path'
 import type KcAdminClient from '@keycloak/keycloak-admin-client'
 import { isRecord } from '@proxy-smart/guards'
 import { DEV_REALM_EXPORT_PATH, readRealmExport } from '../helpers/realm-exports'
-import { CROWD, LINKED_A, LINKED_B, REQUESTED_B, ORTHANC_USER, PATIENT_B, PATIENT_C, REPO_ROOT, STUDY_B, TENANT, TENANT_ONLY_USER, UNLINKED_DEVICE, seedBundle, seededStudyUid } from './fixtures'
+import { CROWD, LINKED_A, LINKED_B, REQUESTED_B, ORTHANC_USER, PATIENT_B, PATIENT_C, RELATIVE_OF_A, REPO_ROOT, STUDY_B, TENANT, TENANT_ONLY_USER, UNLINKED_DEVICE, seedBundle, seededStudyUid } from './fixtures'
 
 export const orthancAuthorization = (): string => `Basic ${Buffer.from(`${ORTHANC_USER.username}:${ORTHANC_USER.password}`).toString('base64')}`
 
@@ -19,11 +19,12 @@ export async function seedSecondFhir(baseUrl: string): Promise<void> {
   if (!res.ok) throw new Error(`seeding the second FHIR server answered ${res.status}: ${(await res.text()).slice(0, 500)}`)
 }
 
-/** Patient C and the crowd on the first server: no Consent, so nobody but each of them reaches their record. */
-export async function seedUnconsentedPatient(baseUrl: string): Promise<void> {
-  for (const patient of [PATIENT_C, ...CROWD]) {
-    const res = await fetch(`${baseUrl}/Patient/${patient.id}`, { method: 'PUT', headers: { 'content-type': 'application/fhir+json' }, body: JSON.stringify(patient) })
-    if (!res.ok) throw new Error(`seeding Patient/${patient.id} answered ${res.status}: ${(await res.text()).slice(0, 500)}`)
+/** On the first server: Patient C and the crowd, with no Consent, so nobody but each of them reaches their record, and Patient A's relative. */
+export async function seedAddedRecords(baseUrl: string): Promise<void> {
+  for (const resource of [PATIENT_C, ...CROWD, RELATIVE_OF_A]) {
+    const reference = `${resource.resourceType}/${resource.id}`
+    const res = await fetch(`${baseUrl}/${reference}`, { method: 'PUT', headers: { 'content-type': 'application/fhir+json' }, body: JSON.stringify(resource) })
+    if (!res.ok) throw new Error(`seeding ${reference} answered ${res.status}: ${(await res.text()).slice(0, 500)}`)
   }
 }
 

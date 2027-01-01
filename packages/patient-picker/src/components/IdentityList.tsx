@@ -3,7 +3,7 @@ import { Button, PageLoader } from "@max-health-inc/shared-ui"
 import { Stethoscope, HeartPulse, Users, type LucideIcon } from "lucide-react"
 import { fetchIdentityOptions, type Identity } from "@/lib/api-client"
 
-/** Labelled by ROLE, never by name: every option is the same person. */
+/** Labelled by role, and for a relative by the patient's name: every option is the same person signing in. */
 const ROLES: Record<string, { title: string; blurb: string; icon: LucideIcon }> = {
   Patient: {
     title: "Your own health record",
@@ -63,7 +63,7 @@ export function IdentityList({ onSelect, selected }: {
             >
               <Icon className="h-5 w-5 shrink-0" />
               <span className="min-w-0">
-                <span className="block font-medium">{role?.title ?? identity.resourceType}</span>
+                <span className="block font-medium">{identity.display ?? role?.title ?? identity.resourceType}</span>
                 <span className="block text-xs opacity-80">{role?.blurb ?? identity.reference}</span>
               </span>
             </Button>

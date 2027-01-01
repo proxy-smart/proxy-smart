@@ -7,8 +7,8 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import KcAdminClient from '@keycloak/keycloak-admin-client'
 import { isRecord, optionalString } from '@proxy-smart/guards'
-import { ADMIN_SERVICE, APP_STATE_ATTRIBUTES, IMAGING_SCOPES, LABORATORY_SCOPE, NARROW_SCOPES, ORTHANC_USER, PATIENT_B, PUBLIC_CLIENT, REALM, REPO_ROOT, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, TASK_APP_URL, stackEnvVars, type StackEnv } from './fixtures'
-import { orthancAuthorization, seedDicom, seedSecondFhir, seedTenantRealm, seedUnconsentedPatient } from './seeds'
+import { ADMIN_SERVICE, APP_STATE_ATTRIBUTES, CARER, IMAGING_SCOPES, LABORATORY_SCOPE, NARROW_SCOPES, ORTHANC_USER, PATIENT_B, PUBLIC_CLIENT, REALM, RELATIVE_OF_A, REPO_ROOT, SHORT_LIVED_CLIENT, SHORT_LIVED_SECONDS, TASK_APP_URL, stackEnvVars, type StackEnv } from './fixtures'
+import { orthancAuthorization, seedDicom, seedSecondFhir, seedTenantRealm, seedAddedRecords } from './seeds'
 import { summarize, writeSummary } from './summary'
 import { elapsedUntil } from './client'
 
@@ -98,23 +98,28 @@ async function seedFhir(): Promise<void> {
   if (!res.ok) throw new Error(`seeding the FHIR fixtures answered ${res.status}: ${(await res.text()).slice(0, 500)}`)
 }
 
-/** Patient B, resource-type scopes on the public test client, and a copy of it whose tokens expire within seconds. */
+/** Patient B and Patient A's relative, resource-type scopes on the public test client, and a copy of it whose tokens expire within seconds. */
 async function seedKeycloak(): Promise<void> {
   const admin = new KcAdminClient({ baseUrl: keycloakUrl, realmName: 'master' })
   await admin.auth({ grantType: 'password', clientId: 'admin-cli', username: 'admin', password: 'admin' })
   await seedTenantRealm(admin, keycloakUrl)
   admin.setConfig({ realmName: REALM })
 
-  if ((await admin.users.find({ username: PATIENT_B.username, exact: true })).length === 0) {
+  const accounts = [
+    { ...PATIENT_B, lastName: 'Patient B', fhirUser: `Patient/${PATIENT_B.patientId}` },
+    { ...CARER, lastName: 'Carer', fhirUser: `RelatedPerson/${RELATIVE_OF_A.id}` },
+  ]
+  for (const { username, password, lastName, fhirUser } of accounts) {
+    if ((await admin.users.find({ username, exact: true })).length > 0) continue
     await admin.users.create({
-      username: PATIENT_B.username,
+      username,
       enabled: true,
       emailVerified: true,
-      email: `${PATIENT_B.username}@example.org`,
+      email: `${username}@example.org`,
       firstName: 'Adversarial',
-      lastName: 'Patient B',
-      attributes: { fhirUser: [`Patient/${PATIENT_B.patientId}`] },
-      credentials: [{ type: 'password', value: PATIENT_B.password, temporary: false }],
+      lastName,
+      attributes: { fhirUser: [fhirUser] },
+      credentials: [{ type: 'password', value: password, temporary: false }],
     })
   }
 
@@ -207,7 +212,7 @@ async function up(): Promise<StackState> {
   await waitFor('second HAPI FHIR', answers(`${hapiSecondUrl}/metadata`), 240_000)
   await waitFor('Orthanc', orthancAnswers, 120_000)
   await seedFhir()
-  await seedUnconsentedPatient(hapiUrl)
+  await seedAddedRecords(hapiUrl)
   await seedSecondFhir(hapiSecondUrl)
   await seedDicom(orthancUrl)
   await seedKeycloak()

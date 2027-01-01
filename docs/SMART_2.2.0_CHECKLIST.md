@@ -157,6 +157,7 @@ Each deployment declares its mode in its environment rather than inheriting the 
 - [x] The SHALL rules on `fhirContext` items are enforced where launch context enters the proxy (see EHR launch)
 - [x] `PractitionerRole` as `fhirUser` (SMART 2.1), kept for clinician-facing clients
 - [x] A `fhirUser` is read as one of the types SMART allows: `Patient`, `Practitioner`, `PractitionerRole`, `RelatedPerson`, `Person` (`backend/src/lib/patient-context.ts`)
+- [x] A `RelatedPerson` sign-in gets the patient it acts for as launch context and is confined to that patient while the relation is active (`backend/src/lib/related-person.ts`)
 - [x] Introspection returns the absolute `fhirUser` of the token response, not the raw claim
 - [ ] The `fhirUser` claim inside the `id_token` is Keycloak's raw user attribute and may be relative; only the token response and introspection values are made absolute. The proxy cannot re-sign Keycloak's `id_token`, and the attribute names no FHIR server, so an absolute value is only well defined for a single-server deployment
 

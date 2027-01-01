@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { isRecord, isStringArray } from '@proxy-smart/guards'
+import { isIdentityCandidate } from '../identity-choice'
 import type { LaunchSession } from '../types'
 
-type Kind<T> = T extends string ? 'string' : T extends boolean ? 'boolean' : T extends number ? 'number' : 'strings'
+type Kind<T> = T extends string ? 'string' : T extends boolean ? 'boolean' : T extends number ? 'number' : T extends string[] ? 'strings' : 'identities'
 type Rule<T> = undefined extends T ? `${Kind<NonNullable<T>>}?` : Kind<T>
 
 const SHAPE: { [K in keyof LaunchSession]-?: Rule<LaunchSession[K]> } = {
@@ -31,7 +32,7 @@ const SHAPE: { [K in keyof LaunchSession]-?: Rule<LaunchSession[K]> } = {
   ehrLaunch: 'boolean?',
   prompt: 'string?',
   needsIdentityPicker: 'boolean?',
-  identityOffered: 'strings?',
+  identityOffered: 'identities?',
   pickerAllowed: 'boolean?',
   identityUnresolved: 'boolean?',
   aud: 'string?',
@@ -49,6 +50,7 @@ function matches(rule: string, value: unknown): boolean {
     case 'string': return typeof value === 'string'
     case 'boolean': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && Number.isFinite(value)
+    case 'identities': return Array.isArray(value) && value.every(isIdentityCandidate)
     default: return isStringArray(value)
   }
 }

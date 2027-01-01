@@ -3,16 +3,23 @@
 
 /** The REQUEST decides where it can; the human decides where it cannot. Nothing guesses. */
 import { describe, test, expect } from 'bun:test'
-import { chooseIdentity, candidatesForScopes, isOfferedIdentity, type IdentityCandidate } from './identity-choice'
+import { chooseIdentity, candidatesForScopes, offeredIdentity, type IdentityCandidate } from './identity-choice'
 
 const patient: IdentityCandidate = { reference: 'Patient/1', resourceType: 'Patient', display: 'Max N' }
 const practitioner: IdentityCandidate = { reference: 'Practitioner/2', resourceType: 'Practitioner', display: 'Dr N' }
 const related: IdentityCandidate = { reference: 'RelatedPerson/3', resourceType: 'RelatedPerson' }
+const carer: IdentityCandidate = { ...related, patient: '7', display: 'Anna N' }
 
 describe('candidatesForScopes', () => {
   test('a standalone patient-context launch can only be satisfied by a Patient', () => {
     expect(candidatesForScopes([patient, practitioner], 'launch/patient openid')).toEqual([patient])
     expect(candidatesForScopes([patient, practitioner], 'patient/Observation.rs')).toEqual([patient])
+  })
+
+  test('a relative opens the record of the Patient they act for, beside their own', () => {
+    expect(candidatesForScopes([patient, practitioner, carer], 'launch/patient')).toEqual([patient, carer])
+    expect(candidatesForScopes([practitioner, carer], 'patient/Observation.rs')).toEqual([carer])
+    expect(candidatesForScopes([patient, related], 'launch/patient')).toEqual([patient])
   })
 
   test('an EHR launch is NOT narrowed, because the patient is somebody else', () => {
@@ -74,13 +81,13 @@ describe('chooseIdentity', () => {
   })
 })
 
-describe('isOfferedIdentity', () => {
+describe('offeredIdentity', () => {
   test('accepts a reference the session offered', () => {
-    expect(isOfferedIdentity('Practitioner/2', ['Patient/1', 'Practitioner/2'])).toBe(true)
+    expect(offeredIdentity('Practitioner/2', [patient, practitioner])).toEqual(practitioner)
   })
 
   test('refuses one it did not, which is the whole authorization check on the POST', () => {
-    expect(isOfferedIdentity('Practitioner/999', ['Patient/1', 'Practitioner/2'])).toBe(false)
-    expect(isOfferedIdentity('', ['Patient/1'])).toBe(false)
+    expect(offeredIdentity('Practitioner/999', [patient, practitioner])).toBeUndefined()
+    expect(offeredIdentity('', [patient])).toBeUndefined()
   })
 })

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Max Health Inc.
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
+import type { IdentityCandidate } from './identity-choice'
+
 /** Launch context resolved during the authorize flow, stored until token exchange */
 export interface LaunchSession {
   /** The client's own redirect_uri; the IdP is sent the proxy callback instead */
@@ -41,7 +43,7 @@ export interface LaunchSession {
   /** The user's Person links to several usable identities and the request did not settle which. */
   needsIdentityPicker?: boolean
   /** Identities the picker offered; membership IS the authorization check for the POSTed choice. */
-  identityOffered?: string[]
+  identityOffered?: IdentityCandidate[]
   /** Set ONLY by the callback gate for a practitioner; the patient search endpoint refuses without it. */
   pickerAllowed?: boolean
   /** The host could not identify the user at callback time; not the same as having no fhirUser. */
