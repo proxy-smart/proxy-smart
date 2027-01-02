@@ -12,6 +12,7 @@ import {
   type FhirPersonSearchQueryType,
 } from '@/schemas/admin/users'
 import { getServerInfoByName } from './fhir-server-store'
+import { personChanged } from './consent/person-cache'
 import { bundleResources, nextPageUrl } from './fhir-bundle'
 import { serviceAccountFhirHeaders, SHL_READ_SCOPE, SHL_WRITE_SCOPE } from './service-account'
 import { isRecord } from './type-guards'
@@ -126,19 +127,35 @@ function validLink(reference: string): string {
   return `${target.type}/${target.id}`
 }
 
+type RequestedLink = FhirPersonLinksRequestType['links'][number]
+
+const personLink = ({ reference, display, assurance }: RequestedLink) => ({
+  target: { reference: validLink(reference), ...(display && { display }) },
+  assurance,
+})
+
 /** Read-modify-write of Person.link, guarded by the version read so a concurrent edit is not overwritten. */
-export async function replacePersonLinks(serverName: string, personId: string, request: FhirPersonLinksRequestType): Promise<AdminFhirPersonType> {
-  const link = request.links.map(({ reference, display, assurance }) => ({
-    target: { reference: validLink(reference), ...(display && { display }) },
-    assurance,
-  }))
+async function changeLinks(serverName: string, personId: string, change: (stored: unknown[]) => unknown[]): Promise<AdminFhirPersonType> {
   const base = await serverBase(serverName)
   const current = await readUpstream(base, personId, SHL_WRITE_SCOPE)
   const versionId = isRecord(current.meta) && typeof current.meta.versionId === 'string' ? current.meta.versionId : undefined
   const res = await upstream(personUrl(base, personId), SHL_WRITE_SCOPE, {
     method: 'PUT',
-    body: { ...current, link },
+    body: { ...current, link: change(Array.isArray(current.link) ? current.link : []) },
     headers: { Prefer: 'return=representation', ...(versionId && { 'If-Match': `W/"${versionId}"` }) },
   })
-  return adminView(await personFrom(res, 'Updating the Person'))
+  const updated = adminView(await personFrom(res, 'Updating the Person'))
+  await personChanged(personId)
+  return updated
+}
+
+export function replacePersonLinks(serverName: string, personId: string, request: FhirPersonLinksRequestType): Promise<AdminFhirPersonType> {
+  const links = request.links.map(personLink)
+  return changeLinks(serverName, personId, () => links)
+}
+
+/** Adds one link and leaves the stored ones as they are. */
+export function addPersonLink(serverName: string, personId: string, link: RequestedLink): Promise<AdminFhirPersonType> {
+  const added = personLink(link)
+  return changeLinks(serverName, personId, (stored) => [...stored, added])
 }

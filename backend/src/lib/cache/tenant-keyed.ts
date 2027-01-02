@@ -47,4 +47,9 @@ export abstract class TenantKeyed<TValue, TStore extends KeyedStore<TValue>> {
   clear(): void {
     for (const key of this.keys()) this.store.delete(tenantKey(key))
   }
+
+  /** Drops every tenant's entries, for a change another node announced without naming its tenant. */
+  clearEveryTenant(): void {
+    for (const key of [...this.store.keys()]) this.store.delete(key)
+  }
 }

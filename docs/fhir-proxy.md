@@ -402,6 +402,8 @@ A relative or caregiver reaches a patient's record through a `RelatedPerson`: it
 
 With [IAL checks](environment-variables#identity-assurance-level-ial) enabled, a `Person` must link to the patient itself, so acting through a `RelatedPerson` is refused.
 
+A patient can set this up themself by [inviting someone](patient-api.md#record-invitations) from the consent app.
+
 To end access, withdraw the Consent and set `RelatedPerson.active` to `false` or close its `period`.
 
 ## Who Added a Record
