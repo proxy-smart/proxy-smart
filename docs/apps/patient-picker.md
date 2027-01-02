@@ -9,7 +9,7 @@ One bundle serves three modes, selected by the `choose` URL parameter:
 | Mode | `choose` | Shown when |
 |---|---|---|
 | Patient | (absent) | A practitioner launches a standalone app that needs a patient (`launch/patient`, a `patient/` scope, or `launch/encounter`) |
-| Identity | `identity` | The signed-in Person links to several identities and the request does not settle which one |
+| Identity | `identity` | The signed-in Person links to several identities, such as their own record and a relative's, and the request does not settle which one |
 | Encounter | `encounter` | The app asked for `launch/encounter` and the patient is known, either picked here or from a Patient `fhirUser` |
 
 ```
@@ -86,7 +86,7 @@ bun run dev
 |---|---|
 | `PatientList` | Fetches and displays searchable list of FHIR Patient resources |
 | `EncounterList` | Lists the selected patient's encounters with period, location, status and class |
-| `IdentityList` | Lists the identities the sign-in offered, labelled by role |
+| `IdentityList` | Lists the identities the sign-in offered, labelled by role, and for a relative by the patient's name |
 | `SelectableRow` | The selectable card row the lists render |
 | `PickerHeader` | The header above each mode |
 | `App` | Orchestrates parameter parsing, the mode, selection state, and submission |

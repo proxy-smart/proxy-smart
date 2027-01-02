@@ -7,6 +7,9 @@ import { getAllServers, ensureServersInitialized, fhirResourceUrlFor, type FHIRS
 import { getRuntimeAccessControlConfig } from '@/lib/runtime-config'
 import { oauthMetricsLogger } from '@/lib/oauth-metrics-logger'
 import { identitiesForPerson } from '@/lib/consent/person-resolver'
+import { normalizeFhirUser } from '@/lib/patient-context'
+import { relativeCandidate } from '@/lib/related-person'
+import { upstreamFetch } from '@/lib/upstream-fetch'
 import { optionalString } from '@/lib/type-guards'
 import { getAdminClient } from '@/lib/kc-admin-factory'
 import { findSessionUserId } from '@/lib/kc-session-resolver'
@@ -17,10 +20,8 @@ import { fhirVersionToSemver } from '@/lib/fhir-utils'
 import type { AuthorizationDetailType } from '@/schemas'
 import { accountClaims, checkUserRestrictions, restrictsAnyone } from '@/lib/client-user-restrictions'
 import {
-  IDENTITY_TYPES,
   type CallbackHandlerDeps,
   type IdentityCandidate,
-  type IdentityType,
   type LaunchSession,
 } from '@proxy-smart/auth'
 import { hostMatchesDomain, trimTrailingSlashes } from '@proxy-smart/guards'
@@ -119,8 +120,26 @@ export async function validateAdditionalResource(clientId: string, resource: str
   return `This app is not granted tokens for ${resource}`
 }
 
+async function admitsRelatives(clientId: string): Promise<boolean> {
+  const { allowedFhirUserTypes } = await getClientUserRestrictions(clientId)
+  return allowedFhirUserTypes.length === 0 || allowedFhirUserTypes.includes('RelatedPerson')
+}
+
+/** The patients these relatives still act for; one that cannot be read is left out unless nothing else remains to offer. */
+async function relativeCandidates(references: string[], server: FHIRServerInfo, hasOthers: boolean): Promise<IdentityCandidate[]> {
+  const ctx = { serverUrl: server.url, serverName: server.identifier, authHeader: '', upstreamFetch }
+  const reads = await Promise.allSettled(references.map((reference) => relativeCandidate(ctx, reference)))
+  const candidates = reads.flatMap((read) => (read.status === 'fulfilled' && read.value ? [read.value] : []))
+  const failed = reads.find((read) => read.status === 'rejected')
+  if (failed) {
+    logger.auth.warn('Could not read whom a user acts for', { server: server.name, error: String(failed.reason) })
+    if (!hasOthers && candidates.length === 0) throw failed.reason
+  }
+  return candidates
+}
+
 /**
- * The identities behind a `Person` fhirUser. Read upstream with no bearer — no token exists
+ * The identities behind a `Person` fhirUser, or the patient a `RelatedPerson` one acts for. Read upstream with no bearer — no token exists
  * yet, and the proxy is the one asking. A launch naming no server throws, which defers the choice.
  */
 export const resolveIdentities = async (session: LaunchSession): Promise<IdentityCandidate[]> => {
@@ -130,11 +149,14 @@ export const resolveIdentities = async (session: LaunchSession): Promise<Identit
   const serverInfo = session.aud ? await findFhirServerForBase(session.aud) : null
   if (!serverInfo) throw new Error('The launch names no FHIR server to read the Person from')
 
-  const identities = await identitiesForPerson(session.fhirUser, serverInfo.url, serverInfo.identifier)
-  return identities
-    .filter((identity): identity is typeof identity & { resourceType: IdentityType } =>
-      IDENTITY_TYPES.includes(identity.resourceType))
-    .map((identity) => ({ reference: identity.reference, resourceType: identity.resourceType }))
+  const fhirUser = normalizeFhirUser(session.fhirUser)
+  const linked = fhirUser.startsWith('RelatedPerson/')
+    ? [{ reference: fhirUser, resourceType: 'RelatedPerson' as const }]
+    : await identitiesForPerson(session.fhirUser, serverInfo.url, serverInfo.identifier)
+  const own = linked.flatMap(({ reference, resourceType }) => (resourceType === 'RelatedPerson' ? [] : [{ reference, resourceType }]))
+  const relatives = linked.flatMap(({ reference, resourceType }) => (resourceType === 'RelatedPerson' ? [reference] : []))
+  if (relatives.length === 0 || !await admitsRelatives(session.clientId)) return own
+  return [...own, ...await relativeCandidates(relatives, serverInfo, own.length > 0)]
 }
 
 const CLINICIAN_IDENTITIES: readonly string[] = ['Practitioner', 'PractitionerRole']
@@ -159,6 +181,8 @@ export const admitUser: NonNullable<CallbackHandlerDeps['admitUser']> = async (s
         const wanted = patientFacing ? ['Patient'] : CLINICIAN_IDENTITIES
         return (await resolveIdentities({ ...session, fhirUser })).find((identity) => wanted.includes(identity.resourceType))?.reference
       },
+      linksRelative: async (fhirUser) =>
+        (await resolveIdentities({ ...session, fhirUser })).some((identity) => identity.resourceType === 'RelatedPerson'),
     })
     return !outcome.allowed && outcome.status === 400 ? { error: 'access_denied', error_description: outcome.description } : null
   } catch (error) {

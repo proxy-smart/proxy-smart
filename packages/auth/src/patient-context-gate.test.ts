@@ -132,7 +132,7 @@ describe('picker refusals go back to the client', () => {
   })
 
   test('an identity the session never offered', async () => {
-    const { deps } = await setup({ fhirUser: 'Person/9', needsIdentityPicker: true, identityOffered: ['Patient/1'] })
+    const { deps } = await setup({ fhirUser: 'Person/9', needsIdentityPicker: true, identityOffered: [{ reference: 'Patient/1', resourceType: 'Patient' }] })
 
     const result = await handleIdentitySelect({ session: 'key', code: 'code-1', identity: 'Practitioner/999' }, deps)
 

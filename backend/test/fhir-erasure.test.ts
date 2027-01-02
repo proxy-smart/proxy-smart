@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import { describe, expect, it } from 'bun:test'
-import { addedByProvenance, ADDED_BY_POLICY } from '../src/lib/fhir-authorship'
+import { addedByProvenance, ADDED_BY_POLICY, fhirUserAgent } from '../src/lib/fhir-authorship'
 import { eraseRecord, type ErasureRequest } from '../src/lib/fhir-erasure'
 
 const BASE = 'http://fhir.test/fhir'
@@ -45,8 +45,12 @@ function condition(extra: Res = {}): Res {
   return { resourceType: 'Condition', id: 'c1', meta: { versionId: '1' }, subject: { reference: 'Patient/p1' }, ...extra }
 }
 
-async function addedBy(actor: string, version = '1'): Promise<Res> {
-  const provenance = await addedByProvenance({ type: 'Condition', id: 'c1', version, chart: 'Patient/p1' }, actor)
+const CONFIRMED = { verificationStatus: { coding: [{ code: 'confirmed' }] } }
+const UNCONFIRMED = { verificationStatus: { coding: [{ code: 'provisional' }] } }
+
+async function addedBy(actor: string, version = '1', actedAs?: string): Promise<Res> {
+  const who = actedAs ? { reference: actedAs } : fhirUserAgent(actor)
+  const provenance = await addedByProvenance({ type: 'Condition', id: 'c1', version, chart: 'Patient/p1' }, actor, who)
   return { ...provenance, id: `added-${actor.replace('/', '-')}` }
 }
 
@@ -129,11 +133,55 @@ describe('eraseRecord', () => {
     expect((await eraseRecord(request(s))).status).toBe(409)
   })
 
-  it('refuses a record about the member that someone else added', async () => {
-    const s = await server({ provenance: [await addedBy('Patient/p2')] })
-    const result = await eraseRecord(request(s))
-    expect(result.status).toBe(403)
+  it.each([
+    ['another patient', 'Patient/p2', undefined],
+    ['a relative', 'RelatedPerson/r1', undefined],
+    ['a caregiver signed in as their Person', 'Person/carer', 'Patient/p2'],
+  ])('lets a patient erase from their own chart what %s added', async (_label, adder, actedAs) => {
+    const s = await server({ provenance: [await addedBy(adder, '1', actedAs)] })
+    expect((await eraseRecord(request(s))).status).toBe(200)
+    expect(s.calls).toContain('DELETE Condition/c1')
+  })
+
+  it.each([
+    ['a clinician', 'Practitioner/dr1', undefined],
+    ['a clinician signed in as their Person', 'Person/doc', 'Practitioner/dr1'],
+    ['a Person the proxy could not place', 'Person/doc', undefined],
+  ])('refuses a patient a record of their own chart that %s added', async (_label, adder, actedAs) => {
+    const s = await server({ provenance: [await addedBy(adder, '1', actedAs)] })
+    expect((await eraseRecord(request(s))).status).toBe(403)
     expect(s.calls.some((c) => c.startsWith('DELETE'))).toBe(false)
+  })
+
+  it('does not take a Person for a caregiver because the Provenance was relabelled', async () => {
+    const relabelled = { ...(await addedBy('Person/doc', '1', 'Practitioner/dr1')), agent: [{ who: { reference: 'Patient/p1' } }] }
+    expect((await eraseRecord(request(await server({ provenance: [relabelled] })))).status).toBe(403)
+  })
+
+  it('refuses a caregiver what the patient added, and a record that was on another chart in any version', async () => {
+    const carer = { tokenPayload: { fhirUser: 'Person/carer', patient: 'p1', scope: 'patient/Condition.cruds' } }
+    expect((await eraseRecord(request(await server(), carer))).status).toBe(403)
+    const moved = await server({
+      history: [condition({ meta: { versionId: '2' } }), condition({ subject: { reference: 'Patient/p9' } })],
+      provenance: [await addedBy('Patient/p2')],
+    })
+    expect((await eraseRecord(request(moved))).status).toBe(403)
+  })
+
+  it('lets a member erase an import that arrived confirmed, until the mark is taken off and set again here', async () => {
+    const imported = condition(CONFIRMED)
+    const reviewed = [condition({ ...CONFIRMED, meta: { versionId: '3' } }), condition({ ...UNCONFIRMED, meta: { versionId: '2' } }), imported]
+    expect((await eraseRecord(request(await server({ history: [imported] })))).status).toBe(200)
+    expect((await eraseRecord(request(await server({ history: [condition({ ...CONFIRMED, meta: { versionId: '2' } }), imported] })))).status).toBe(200)
+    expect((await eraseRecord(request(await server({ history: reviewed })))).status).toBe(409)
+  })
+
+  it('answers 502 when it cannot read who stands behind a record', async () => {
+    for (const fail of ['Condition/c1/_history', 'Provenance?target=']) {
+      const s = await server({ fail })
+      expect((await eraseRecord(request(s))).status).toBe(502)
+      expect(s.calls.some((c) => c.startsWith('DELETE'))).toBe(false)
+    }
   })
 
   it('refuses a record nobody is recorded as having added on another patient\'s chart', async () => {
@@ -142,7 +190,7 @@ describe('eraseRecord', () => {
   })
 
   it('ignores a Provenance a client wrote claiming to have added the record', async () => {
-    const relabelled = { ...(await addedBy('Patient/p2')), agent: [{ who: { reference: 'Patient/p1' } }] }
+    const relabelled = { ...(await addedBy('Practitioner/dr1')), agent: [{ who: { reference: 'Patient/p1' } }] }
     const unsigned = {
       resourceType: 'Provenance', id: 'claim', policy: [ADDED_BY_POLICY],
       target: [{ reference: 'Condition/c1/_history/1' }], agent: [{ who: { reference: 'Patient/p1' } }],
@@ -214,7 +262,7 @@ describe('eraseRecord', () => {
 
     it('does not apply once an added-by Provenance points at the record', async () => {
       const s = await selfReported()
-      s.provenance.push(await addedBy('Patient/p2'))
+      s.provenance.push(await addedBy('Practitioner/dr1'))
       expect((await eraseRecord(request(s))).status).toBe(403)
     })
 

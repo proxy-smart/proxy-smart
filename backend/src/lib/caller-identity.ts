@@ -7,7 +7,9 @@
  */
 
 import { getDefaultFhirServer } from './fhir-server-store'
-import { normalizeFhirUser, resolveTokenPatientIdViaPerson } from './patient-context'
+import { actingRelative, normalizeFhirUser, resolveTokenPatientIdViaPerson } from './patient-context'
+import { relationTo } from './related-person'
+import { upstreamFetch } from './upstream-fetch'
 import { resolveFhirUserForClient } from './consent/person-resolver'
 import { optionalString } from './type-guards'
 
@@ -20,6 +22,8 @@ export interface CallerIdentityDeps {
   server: () => Promise<FhirServerRef | null>
   ownPatientId: (caller: Record<string, unknown>, server: FhirServerRef, authHeader: string) => Promise<string | null>
   practitionerOf: (fhirUser: string, server: FhirServerRef, authHeader: string) => Promise<string | undefined>
+  /** The patient a RelatedPerson still acts for. */
+  relatedPatientId: (relative: string, server: FhirServerRef, authHeader: string) => Promise<string | null>
 }
 
 export interface CallerIdentity {
@@ -32,6 +36,10 @@ export const defaultCallerIdentityDeps: CallerIdentityDeps = {
   ownPatientId: resolveTokenPatientIdViaPerson,
   practitionerOf: (fhirUser, server, authHeader) =>
     resolveFhirUserForClient(fhirUser, false, server.url, server.identifier, authHeader),
+  relatedPatientId: async (relative, server, authHeader) => {
+    const relation = await relationTo({ serverUrl: server.url, serverName: server.identifier, authHeader, upstreamFetch }, relative)
+    return relation.status === 'acts-for' ? relation.patientId : null
+  },
 }
 
 /** A FHIR reference or bare id reduced to the bare id. */
@@ -48,6 +56,8 @@ export async function resolveCallerIdentity(
   const server = await deps.server()
   if (!server) return { patientId: null, practitioner: false }
 
+  const relative = await actingRelative(caller)
+  if (relative) return { patientId: await deps.relatedPatientId(relative, server, authHeader), practitioner: false }
   const patientId = await deps.ownPatientId(caller, server, authHeader)
   const fhirUser = optionalString(caller.fhirUser)
   if (!fhirUser) return { patientId, practitioner: false }

@@ -11,12 +11,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **packages**: `@proxy-smart/healthlake` is no longer published from this repository; the HealthLake integration ships with the AWS Marketplace editions of Proxy Smart. A HealthLake data store is still registered like any other FHIR server ([AWS HealthLake](docs/healthlake.md))
 - **consent**: the one-off PCF mapper is removed with the last Consents it converted: `POST /admin/consent/migrate-pcf`, `bun run consent:migrate-pcf` and the `privacyPolicyUri` consent setting (`CONSENT_PRIVACY_POLICY_URI`) are gone, and nothing reads the earlier Consent shape or share category any more
 - **admin**: only `proxy-smart-admin` grants admin by default, as a realm role or as a role on the admin UI client; the generic names `admin`, `realm-admin`, `manage-users`, `manage-clients`, `manage-realm` and `realm-management` no longer do. Keycloak's own `realm-management` write roles still count. A deployment that relied on the old names grants `proxy-smart-admin` or lists its roles in `KEYCLOAK_ADMIN_REALM_ROLES` / `KEYCLOAK_ADMIN_CLIENT_ROLES`
+- **auth**: `@proxy-smart/auth` keeps the identities a sign-in offered as objects (`LaunchSession.identityOffered: IdentityCandidate[]`), and `offeredIdentity` replaces `isOfferedIdentity`. An identity choice open during the upgrade has to be started again
 - **fhir-servers**: `PATCH /admin/fhir-servers/:server_id/strict-capabilities` is removed; set `strictCapabilities` through `PATCH /admin/fhir-servers/:server_id/settings`
 - **idps**: the single `organizationId` is removed from identity provider requests and responses; `organizationIds` lists every linked organization
 - **seed**: the clients in `keycloak/realm-export.json` register each start page and callback in full instead of `/*`, and the admin UI no longer accepts every local port. Realms already imported keep their addresses; an app that returns anywhere else needs that address registered
 
 ### ✨ Features
 
+- **consent**: a patient invites a relative, friend or caregiver to their record from the consent app: `/api/record-invitations` lists, emails, accepts and ends invitations, and accepting links the RelatedPerson to the signed-in account
+- **admin**: a change to a Person's links reaches every node within seconds instead of when its cached copy expires
+- **auth**: a relative or caregiver can act for a patient: a `Person` that links to a `RelatedPerson` chooses at sign-in whose record to open, and is confined to that patient while the relation is active and the patient's Consent names them ([Acting for Someone Else](docs/fhir-proxy.md#acting-for-someone-else))
 - **consent**: new app setting `registersPatients` for a backend service that signs patients up: it may link a patient who has no Consent in any status to their `Person` and record their first Consent, with no need to exempt the whole client from consent. A refused sign-up write names the setting ([Registering new patients](docs/fhir-proxy.md#registering-new-patients))
 - **fhir-servers**: upstream authentication for upstreams that accept only their own credentials: an extension registers it through `registerUpstreamAuth` (`@proxy-smart/extension-api` 0.2.0), and the new `upstreamAuth` server setting (`PATCH /admin/fhir-servers/:server_id/settings`) assigns it to a FHIR server. Every request to that server, the proxy's own lookups included, then goes through it instead of carrying the caller's token, with the caller's `sub`, client, tenant and granted scopes passed along when the request is made for them. A server whose upstream authentication is not loaded gets no request ([Upstream Authentication](docs/fhir-proxy.md#upstream-authentication))
 - **fhir-servers**: `GET /admin/fhir-servers` lists the upstream authentications the loaded extensions registered as `upstreamAuthOptions`, the values the `upstreamAuth` server setting accepts
@@ -34,6 +38,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **consent**: the email about an access request also reaches a patient whose account is a `Person` linked to their record
+- **fhir**: `$erase` lets a patient remove from their own chart what a caregiver or relative added there, and an import that arrived already marked verified ([Record Erasure](docs/fhir-proxy.md#record-erasure))
+- **fhir**: a patient's change to a record a clinician attested is kept as an unverified edit beside the original, and such a record is not deleted by a patient ([Records a Clinician Attested](docs/fhir-proxy.md#records-a-clinician-attested))
 - **fhir**: a record can be created under an id of the app's choice on servers that remark on a search with a warning, as Amazon HealthLake does; the proxy answered 502
 - **consent**: a consent or access lookup the FHIR server throttles or fails for a moment is asked again, up to three times; before, records of patients who had consented could be missing from an answer
 - **fhir**: requests to a FHIR or DICOMweb server with several replicas behind one internal hostname are spread over all of them; they all went to one ([Upstream Replicas](docs/fhir-proxy.md#upstream-replicas))
@@ -60,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🔒 Security
 
+- **fhir**: a signed-in user's create, update or patch of a Person keeps or removes its links but adds none, except to the user's own record on a new Person, and raises no `assurance`; administrators and backend services manage them
 - **consent**: a Consent's `class` is matched against the type of the records a request returns: a compartment search is decided on the type it reads, and a read of several types (`$everything`, `_include`, `_revinclude`) is screened record by record
 - **shl**: only the patient mints a SMART Health Link (`fhirUser` is the Patient or a Person linked to it), and the token must grant, unconstrained, everything the link hands on: `patient/*.rs` for the whole record, `patient/ImagingStudy.rs` and `patient/Patient.rs` for one study, and `patient/ImagingStudy.cu` for uploads. A practitioner or backend service with a patient in context gets `403`
 - **launch**: a practitioner mints an EHR launch code for a patient only when that patient's consent lets them read the record through the app being launched, decided as a FHIR read would be

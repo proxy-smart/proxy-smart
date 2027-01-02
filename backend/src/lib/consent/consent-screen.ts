@@ -149,10 +149,11 @@ export async function enforceWriteConsent(ctx: ConsentScreenContext, chartsOf: (
   const registration = await patientRegistration({ ...ctx, upstreamFetch }, requester, [...refused])
   if (registration === 'allowed') {
     for (const patientId of refused) {
-      logAuditEntry({
-        ...requester, patientId, timestamp: new Date().toISOString(), decision: 'permit', consentId: null,
-        reason: 'The app registers new patients, and this one has no consent yet', mode: config.mode, enforced: config.mode === 'enforce',
-      })
+      logAuditEntry(
+        { ...requester, patientId },
+        { decision: 'permit', consentId: null, reason: 'The app registers new patients, and this one has no consent yet' },
+        config.mode,
+      )
     }
     return { allowed: true }
   }
@@ -285,10 +286,11 @@ export async function demographicsScreen(ctx: ConsentScreenContext, config: Cons
       return !decided.demographicsOnly || await decided.demographicsOnly(patient, ctx.referenceBase)
     },
     requested: (patientId) => filedAccessRequest(ctx, requester.fhirUser, patientId),
-    shown: (patientId) => logAuditEntry({
-      ...requester, patientId, timestamp: new Date().toISOString(), decision: 'permit', consentId: null, resourceType: 'Patient',
-      reason: DEMOGRAPHICS_REASON, mode: config.mode, enforced: config.mode === 'enforce',
-    }),
+    shown: (patientId) => logAuditEntry(
+      { ...requester, patientId, resourceType: 'Patient' },
+      { decision: 'permit', consentId: null, reason: DEMOGRAPHICS_REASON },
+      config.mode,
+    ),
   }
 }
 

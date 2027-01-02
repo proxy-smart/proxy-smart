@@ -32,6 +32,7 @@ export * from './mcp'
 export * from './consent'
 export * from './consent-monitoring'
 export * from './connected-apps'
+export * from './record-invitation'
 
 // Admin audit schemas (audit trail events + analytics)
 export * from './admin-audit'

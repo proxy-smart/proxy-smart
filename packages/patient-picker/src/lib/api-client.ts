@@ -144,12 +144,15 @@ export function submitEncounterSelection(session: string, code: string, encounte
 export interface Identity {
   reference: string
   resourceType: string
+  /** The patient a relative acts for. */
+  display?: string
 }
 
 function isIdentity(value: unknown): value is Identity {
   return typeof value === "object" && value !== null
     && "reference" in value && typeof value.reference === "string"
     && "resourceType" in value && typeof value.resourceType === "string"
+    && (!("display" in value) || typeof value.display === "string")
 }
 
 function parseIdentities(body: unknown): Identity[] {

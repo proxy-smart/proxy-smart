@@ -4,6 +4,8 @@
 import type { FhirPerson } from './types'
 import { logger } from '../logger'
 import { TenantTtlCache } from '../cache/tenant-ttl-cache'
+import { PostgresFeedBackend, SharedFeed } from '../cache/shared-feed'
+import { hasDatabaseUrl } from '../pg-pool'
 
 /** fetchedAt rides along for the cache stats; expiry is the cache's own. */
 interface CachedPerson {
@@ -11,7 +13,20 @@ interface CachedPerson {
   fetchedAt: number
 }
 
-const personCache = new TenantTtlCache<CachedPerson>({ ttlMs: 5 * 60 * 1000 })
+const PERSON_TTL_MS = 5 * 60 * 1000
+const personCache = new TenantTtlCache<CachedPerson>({ ttlMs: PERSON_TTL_MS })
+
+const changes = new SharedFeed({
+  label: 'person changes',
+  shared: hasDatabaseUrl() ? new PostgresFeedBackend({ name: 'person_change', column: 'person_id' }) : null,
+  apply: () => personCache.clearEveryTenant(),
+})
+
+/** Forgets cached Persons after one changed: on this node at once, on the others at their next sync. */
+export async function personChanged(personId: string): Promise<void> {
+  clearPersonCache()
+  await changes.publish(personId, Date.now() + PERSON_TTL_MS)
+}
 
 function getPersonCacheKey(serverName: string, personId: string): string {
   return `${serverName}:${personId}`

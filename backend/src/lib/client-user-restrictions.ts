@@ -20,6 +20,8 @@ export interface UserRestrictionDeps {
   restrictions(clientId: string): Promise<UserRestrictions>
   /** The Patient (true) or Practitioner (false) a Person links to. */
   linkedIdentity(fhirUser: string, patientFacing: boolean): Promise<string | undefined>
+  /** Whether a Person links to a RelatedPerson that still acts for a patient. */
+  linksRelative?(fhirUser: string): Promise<boolean>
   /** The account's fhirUser attribute, for a token whose scope left the claim out. */
   accountFhirUser?(userId: string): Promise<string | undefined>
 }
@@ -28,8 +30,8 @@ export type UserRestrictionOutcome =
   | { allowed: true }
   | { allowed: false; status: 400 | 503; error: 'invalid_grant' | 'temporarily_unavailable'; description: string }
 
-export function userRestrictionDeps(linkedIdentity: UserRestrictionDeps['linkedIdentity']): UserRestrictionDeps {
-  return { restrictions: getClientUserRestrictions, linkedIdentity, accountFhirUser }
+export function userRestrictionDeps(links: Pick<UserRestrictionDeps, 'linkedIdentity' | 'linksRelative'>): UserRestrictionDeps {
+  return { restrictions: getClientUserRestrictions, ...links, accountFhirUser }
 }
 
 export function restrictsAnyone(restrictions: UserRestrictions): boolean {
@@ -79,6 +81,7 @@ async function identityTypes(fhirUser: string | undefined, allowed: ReadonlySet<
     const linked = typeOf(await deps.linkedIdentity(fhirUser, patientFacing))
     if (linked) types.add(linked)
   }
+  if (allowed.has('RelatedPerson') && await deps.linksRelative?.(fhirUser)) types.add('RelatedPerson')
   return types
 }
 

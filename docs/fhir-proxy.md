@@ -232,7 +232,7 @@ A closed record stays where it is, but:
 
 | Caller | Closed record |
 |---|---|
-| The patient (`fhirUser` their Patient, or a Person linked to it) | May read, `DELETE` and `$erase`; may not create or update |
+| The patient (`fhirUser` their Patient, or a Person linked to it) | May read, `DELETE` and `$erase`, except [what a clinician attested](#records-a-clinician-attested); may not create or update |
 | Anyone with the patient in context (clinician launch, app) | Refused, reads included |
 | A caller with no patient in context (practitioner user-level, backend service) | Writes landing in the record, by body or by the stored resource, are refused; reads are screened: entries of closed records leave a search Bundle, and a closed resource read on its own is refused |
 | A share link (SHL) the patient made | Reads go on; uploads and attestation are refused |
@@ -276,7 +276,9 @@ On a body, the proxy evaluates the token parameters `category`, `code`, `status`
 
 When enabled (`ROLE_BASED_FILTERING_MODE=enforce`), confines a request to one patient's FHIR compartment. This is the only stage that decides **which** patient may be read or written; scope enforcement checks resource types, and consent checks who may receive data.
 
-Two rules, in order:
+Three rules, in order:
+
+**Someone signed in as a `RelatedPerson`** is confined to the patient that relation names, see [Acting for Someone Else](#acting-for-someone-else).
 
 **A `patient/`-scoped grant is confined to one patient**, whoever the user is -- per SMART, "if the app has any patient-level scopes, they will be scoped to Patient 123". The patient is resolved the same way consent resolves it: `patient` claim, then the launch context captured at token exchange, then `fhirUser` when it names a `Patient`. A token holding `patient/` scopes with none of those resolving is refused, rather than widened to the whole server.
 
@@ -352,7 +354,7 @@ SMART requires a server that supports linking Patient records through `Patient.l
 - the R4 CompartmentDefinition puts the *linking* Patient in the linked patient's compartment, not the reverse; a write is judged by id only, and widening reads across links would let either side of a link read the other
 - the launch context names one patient; a client that needs a linked record asks for a launch with that patient
 
-A Person resource (`Person.link`) is used only to resolve a Person `fhirUser` to its Patient on the server, never to widen the compartment.
+A Person resource (`Person.link`) is used only to resolve a Person `fhirUser` to its Patient on the server, never to widen the compartment. Because those links decide whom an account signs in as, a signed-in user may keep or remove them but not add one or raise its `assurance`; an administrator or a backend service does that. A new Person may name the user's own record.
 
 A Person that links both a Patient and a Practitioner is filtered as the identity its token was issued for: the one picked at sign-in, or the one a patient-facing or clinician app resolves the Person to. Issued for the Practitioner, it is treated as a practitioner below; otherwise it is confined to its Patient, as when the token carries no issued identity.
 
@@ -388,21 +390,43 @@ The client's own `patient` or `subject` filter is not stripped either on types t
 - **batch**: each entry runs through the whole pipeline as if it were its own request, and is sent upstream as one. The answer is a `batch-response` Bundle with each entry's `response.status`, `location`, `etag` and `lastModified`; a refused or invalid entry carries an `OperationOutcome` and the other entries still run.
 - **transaction**: atomic, so it is never split. Every entry gets the operation policy, consent, tenant, scope (with constraints) and patient-compartment decisions, so a write entry is confined like a single write. If any is refused, the whole transaction is refused with an `OperationOutcome` whose `expression` names the entry. A search that the compartment, tenant or a scope constraint would have to narrow is admitted only when that narrowing is already in its query, because a transaction cannot be rewritten. An admitted transaction is forwarded upstream unchanged. `$erase` and `$authored` cannot be part of a transaction.
 
+## Acting for Someone Else
+
+A relative or caregiver reaches a patient's record through a `RelatedPerson`: it names the patient, and the caregiver's `Person` links to it. One account can hold several, next to the person's own `Patient`.
+
+- **At sign-in** the [Patient Picker](apps/patient-picker) asks whose record to open, naming each patient. An app whose `allowedFhirUserTypes` is set without `RelatedPerson` is never offered these choices. The token response then carries `fhirUser: RelatedPerson/…` and the patient the relation names
+- **On every request** the relation is read from the FHIR server and must be `active` (or not say), within its `period`, and name a patient on the same server, the one the sign-in was for. Otherwise the answer is `403`, or `502` when it could not be read. A relation that was read is reused for up to 60 seconds, so ending one takes effect within that time
+- **Consent still decides.** The relation alone opens nothing while consent is enforced, and a `patient/` token issued without opening a record is refused: the patient's Consent names the relative as its recipient (`RelatedPerson/…`), for the kinds of records it permits. The caregiver's own record is out of reach until they sign in as themself
+- **Only the patient decides who has access.** Writes to `Consent`, `Person` and `RelatedPerson` are refused, and so are creating share links and reading the access log
+- **What they add** is recorded under the `RelatedPerson` (see [Who Added a Record](#who-added-a-record)), and both they and the patient may [erase](#record-erasure) it. Records a clinician attested are protected from them as from the patient
+
+With [IAL checks](environment-variables#identity-assurance-level-ial) enabled, a `Person` must link to the patient itself, so acting through a `RelatedPerson` is refused.
+
+A patient can set this up themself by [inviting someone](patient-api.md#record-invitations) from the consent app.
+
+To end access, withdraw the Consent and set `RelatedPerson.active` to `false` or close its `period`.
+
 ## Who Added a Record
 
 Whenever a signed-in user (a token with `fhirUser`) creates a record through the proxy, by `POST`, by a `PUT` that creates, or inside a batch or transaction, the proxy writes a Provenance recording it, conforming to the `AddedByProvenance` profile of the Consent IG (`@proxy-smart/consent-fhir`):
 
 - `target`: the record at the version it was created as (`Condition/123/_history/1`), plus the Patient whose chart it belongs to, so a patient-scoped `Provenance` search finds it
-- `agent`: the user as `enterer`; `activity`: `CREATE`; `policy`: `https://proxy-smart.com/fhir/policy/added-by`. R4 lets no Provenance agent reference a Person, so a Person sign-in is named by the Patient it acts as, or the Practitioner for a clinician sign-in, and by its fhirUser identifier (`https://proxy-smart.com/fhir/sid/fhir-user`) when it links neither. The signature still names the Person
-- `signature`: a JWS (`application/jose`) signed with the proxy signing key, whose claims bind the user (`sub`) to that creation (`tgt`)
+- `agent`: the user as `enterer`; `activity`: `CREATE`; `policy`: `https://proxy-smart.com/fhir/policy/added-by`. R4 lets no Provenance agent reference a Person, so a Person sign-in is named by the Patient it acts as, the Practitioner for a clinician sign-in, or the RelatedPerson when acting for someone else, and by its fhirUser identifier (`https://proxy-smart.com/fhir/sid/fhir-user`) when it links neither. The signature still names the Person
+- `signature`: a JWS (`application/jose`) signed with the proxy signing key, whose claims bind the user (`sub`), and the identity a Person signed in as (`as`), to that creation (`tgt`)
 
 Provenance and AuditEvent are not tracked this way, and neither are writes by backend services with no user behind them. Each Provenance is validated against the profile before it is written. A failure to write it is logged and the create still stands. Only the signature counts as proof: a client can write a Provenance with the same policy, but not one the proxy's key verifies.
 
 ## Record Erasure
 
-`POST [base]/[type]/[id]/$erase` permanently removes one record the signed-in member added, together with its history. The proxy answers it rather than forwarding it, and the upstream server must support `$expunge`.
+`POST [base]/[type]/[id]/$erase` permanently removes one record a patient or caregiver added, together with its history. The proxy answers it rather than forwarding it, and the upstream server must support `$expunge`.
 
-The right follows who added the record, not whom it is about: a member can erase what they entered or imported, a caregiver what they added to someone else's chart, and nobody a record that someone else added about them.
+| Record | Who may erase it here |
+|---|---|
+| Entered or imported by a patient, on their own chart | That patient |
+| Added by a caregiver, relative or other patient to someone else's chart | The one who added it, and the patient whose chart it is |
+| Added or attested by a clinician | Nobody: the organization that holds the record decides |
+
+This covers what the proxy can decide on its own. A patient's legal right to erasure reaches further and is addressed to the organization holding the record, which weighs it against its duty to keep medical records.
 
 It runs after consent, tenant and scope checks, and the scope check treats it as a delete, so the token needs `d` (or `write`) on the resource type. The proxy then refuses with an `OperationOutcome` unless all of these hold:
 
@@ -410,8 +434,8 @@ It runs after consent, tenant and scope checks, and the scope check treats it as
 |---|---|
 | The user is a member (`fhirUser: Patient/…` or `Person/…`); clinicians mark records `entered-in-error` instead | `403` |
 | The record is not a Patient, Person, Consent, Provenance or AuditEvent | `422` |
-| A Provenance signed by this proxy names the user, or for a Person their own Patient, as having added the record at the version it was created as. Where `FHIR_ERASE_UNSIGNED_OWN_RECORDS` is `true`, a record with no added-by Provenance at all, such as one written before the proxy could sign authorship for a Person, qualifies instead when the version it was created as is on the member's own chart and names no author (asserter, recorder, performer and the rest below) other than the member. The next check still keeps whatever a clinician attested | `403` |
-| No version has `verificationStatus` `confirmed`, and no version names a Practitioner, PractitionerRole or Organization as asserter, recorder, performer, requester, information source, author, attester or verifier | `409` |
+| A Provenance signed by this proxy names the user, or for a Person their own Patient, as having added the record at the version it was created as. On the member's own chart it may also name another Patient, a RelatedPerson, or a Person signed in as a Patient, as long as every version of the record is on that chart. Where `FHIR_ERASE_UNSIGNED_OWN_RECORDS` is `true`, a record with no added-by Provenance at all, such as one written before the proxy could sign authorship for a Person, qualifies instead when the version it was created as is on the member's own chart and names no author (asserter, recorder, performer and the rest below) other than the member. The next check still keeps whatever a clinician attested | `403` |
+| No version is marked verified, by `verificationStatus` or a `meta.tag` with the code `confirmed` or `verified`, and no version names a Practitioner, PractitionerRole or Organization as asserter, recorder, performer, requester, information source, author, attester or verifier. A record a member added already marked verified, as an import can be, counts as verified only once the mark was taken off and set again | `409` |
 | No Provenance about the record has such an agent | `409` |
 | Nothing but Provenance references the record | `409`, naming the referencing resources |
 | The upstream server advertises `$expunge` | `501` |
@@ -419,6 +443,21 @@ It runs after consent, tenant and scope checks, and the scope check treats it as
 A record a clinician attested stays: mark it `entered-in-error` instead, which keeps the original recognisable as medical record law requires. A consent is withdrawn rather than erased, so the record of what was agreed stays.
 
 When the checks pass, a Provenance about this record alone, or about it and its chart's Patient, is deleted; one about several records loses only this target; both are expunged. Then the record is deleted and expunged, including earlier versions. The proxy logs the erasure (reference and member, no content) and answers `200`.
+
+## Records a Clinician Attested
+
+A record is attested when a clinician or organization is named on it or in a Provenance about it, or when it is marked verified, by the same rules as for [erasure](#record-erasure). On a record a member added, a clinician it already named at that time does not count, so members keep control of their own entries.
+
+A patient, relative or caregiver cannot delete an attested record, nor change it by `PATCH`, `$meta-add` or `$meta-delete`. A `PUT` is admitted in two cases, so that an app can let a patient propose a correction:
+
+- The edit is not marked verified, names the same people and carries the record as it stood before, as JSON, in the extension `http://proxy-smart.com/fhir/StructureDefinition/original-snapshot`. A clinician then approves it
+- It restores exactly the record that extension holds
+
+Provenance and AuditEvent resources that name a clinician, and every added-by Provenance, cannot be changed or deleted by them either. A change or delete without an id is refused, since there is no record to check. Clinicians and backend services are not affected, and the user who added a record may still [mark it entered-in-error](#author-access).
+
+The rule leaves out resources patients share with their care team: Patient, Person, RelatedPerson, Consent, Task, Appointment, AppointmentResponse, Communication, CommunicationRequest and Basic.
+
+A refusal is `403` with `error: record_attested`, or `502` when the record's history or Provenance cannot be read. The check follows `ROLE_BASED_FILTERING_MODE`: `audit-only` logs what it would refuse.
 
 ## Author Access
 

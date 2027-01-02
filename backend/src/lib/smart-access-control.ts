@@ -10,8 +10,10 @@ import { hasPatientCompartmentScope, hasUserLevelScope, parseTokenScopes } from 
 import { refusal, refusedResult } from './access-decision'
 import { logger } from './logger'
 import { getRuntimeAccessControlConfig } from './runtime-config'
-import { normalizeFhirUser, resolveTokenPatientViaPerson } from './patient-context'
+import { actingRelative, normalizeFhirUser, resolveTokenPatientViaPerson } from './patient-context'
+import { relativeAccess } from './related-person'
 import { resolveFhirUserForClient } from './consent/person-resolver'
+import { personLinkDecision } from './consent/person-links'
 import { resolveScopeGrant, resolveScopeOperation, scopedResourceType, type ScopeConstraint } from './smart-scope-grants'
 import { confinePatientWrite, isCompartmentWrite, type WriteRequest } from './patient-compartment/write-confinement'
 import { confinePatientRead } from './patient-compartment/read-confinement'
@@ -129,6 +131,24 @@ export async function enforceRoleBasedFiltering(
   const confineUser = (compartment: string) => isWrite
     ? confinePatientWrite(ctx, queryString, write, compartment, isEnforce)
     : confinePatientRead(ctx, queryString, compartment, { narrow: true, refuse: isEnforce }, write.body)
+
+  const relative = await actingRelative(ctx.tokenPayload)
+  if (relative) {
+    const access = await relativeAccess(ctx, relative)
+    if (access.allowed) return confine(`Patient/${access.patientId}`)
+    logger.fhir.warn('Request on behalf of a patient refused', {
+      reason: access.message, resourceType, method: ctx.method, relative, server: ctx.serverName, wouldDeny: !isEnforce,
+    })
+    return isEnforce ? refusedResult(access) : { allowed: true, modifiedQueryString: queryString }
+  }
+
+  const links = await personLinkDecision(ctx, write)
+  if (!links.allowed) {
+    logger.fhir.warn('Write to the identities of a Person refused', {
+      reason: links.message, method: ctx.method, server: ctx.serverName, wouldDeny: !isEnforce,
+    })
+    if (isEnforce) return refusedResult(links)
+  }
 
   // ── 1. Patient-compartment grants: SMART scopes them to the launch patient, whoever the user is ─
   const grantedScopes = parseTokenScopes(ctx.tokenPayload)

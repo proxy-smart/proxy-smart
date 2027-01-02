@@ -34,17 +34,9 @@ export function deriveOverall(fhirStatus: string, keycloakStatus: string, openCi
 
 type OpenCircuit = NonNullable<SystemStatus['openCircuits']>[number];
 
-function originOf(url: string): string | null {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-}
-
 /** The open circuits among these upstream URLs, so a tenant sees only its own servers. */
 export function circuitsAmong(urls: readonly string[], open: readonly OpenCircuit[] = openUpstreamCircuits()): OpenCircuit[] {
-  const origins = new Set(urls.map(originOf));
+  const origins = new Set(urls.map((url) => URL.parse(url)?.origin));
   return open.filter((circuit) => origins.has(circuit.origin));
 }
 

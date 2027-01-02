@@ -16,9 +16,14 @@ import { getServiceAccountAdmin } from '@/lib/service-account-admin'
 import { logger } from '@/lib/logger'
 import { config } from '@/config'
 import { validateToken } from '@/lib/auth'
-import { normalizeFhirUser } from '@/lib/patient-context'
+import { issuedFhirUser, normalizeFhirUser } from '@/lib/patient-context'
+import { getDefaultFhirServer } from '@/lib/fhir-server-store'
+import { personsLinkedTo } from '@/lib/fhir-person-admin'
+import { parseFhirReference } from '@proxy-smart/guards'
+import { optionalString } from '@/lib/type-guards'
 import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { sendEmail, isEmailConfigured } from '@/lib/email'
+import { actionEmailHtml } from '@/lib/action-email'
 import { resolveConsentAppUrl } from '@/lib/runtime-config'
 import { AccessRequestNotificationResponse } from '@/schemas/consent'
 import { CommonErrorResponses, ErrorResponse } from '@/schemas/common'
@@ -26,23 +31,28 @@ import { escapeHtml } from '@maxhealth.tech/prefab'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Find a Keycloak user whose fhirUser attribute matches a Patient/id reference */
+/** The Persons that are this patient on the default FHIR server. */
+async function personReferences(patientRef: string): Promise<string[]> {
+  const target = parseFhirReference(patientRef)
+  const server = await getDefaultFhirServer()
+  if (target?.type !== 'Patient' || !server) return []
+  return (await personsLinkedTo(server.identifier, 'Patient', target.id)).map((id) => `Person/${id}`)
+}
+
+/** The verified address of an account tied to the patient, directly or through a Person. */
 async function findUserEmailByFhirPatient(patientRef: string): Promise<string | null> {
   if (!config.keycloak.isConfigured) return null
 
   try {
     const admin = await getServiceAccountAdmin()
-    // Search by attribute: fhirUser = Patient/<id>
-    const users = await admin.users.find({
-      realm: admin.realmName,
-      q: `fhirUser:${patientRef}`,
-      max: 5,
-    })
-
-    for (const u of users) {
-      if (u.email && u.emailVerified) return u.email
+    const emailOf = async (fhirUser: string) =>
+      (await admin.users.find({ realm: admin.realmName, q: `fhirUser:${fhirUser}`, max: 5 })).find((user) => user.email && user.emailVerified)?.email
+    const direct = await emailOf(patientRef)
+    if (direct) return direct
+    for (const person of await personReferences(patientRef)) {
+      const email = await emailOf(person)
+      if (email) return email
     }
-
     return null
   } catch (err) {
     logger.server.error('Failed to look up patient email', { err, patientRef })
@@ -62,43 +72,18 @@ function buildAccessRequestEmailHtml(params: {
     ? resourceTypes.map(t => `<li>${escapeHtml(t)}</li>`).join('')
     : '<li>All available records</li>'
 
-  return `
-<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #1a1a1a;">
-  <div style="border-bottom: 2px solid #0066cc; padding-bottom: 16px; margin-bottom: 24px;">
-    <h2 style="margin: 0; color: #0066cc;">New Access Request</h2>
-  </div>
-  
+  return actionEmailHtml({
+    heading: 'New Access Request',
+    body: `
   <p>Hi ${escapeHtml(patientName)},</p>
-  
   <p><strong>${escapeHtml(practitionerName)}</strong> has requested access to your medical records.</p>
-  
   ${reason ? `<p><strong>Reason:</strong> ${escapeHtml(reason)}</p>` : ''}
-  
   <p><strong>Requested records:</strong></p>
   <ul>${typesList}</ul>
-  
-  <p>You can review and approve or deny this request in your consent portal:</p>
-  
-  <div style="text-align: center; margin: 32px 0;">
-    <a href="${escapeHtml(consentAppUrl)}" 
-       style="background-color: #0066cc; color: white; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 500;">
-      Review Request
-    </a>
-  </div>
-  
-  <p style="color: #666; font-size: 13px;">
-    If you did not expect this request, you can safely ignore this email or deny the request.
-  </p>
-  
-  <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;">
-  <p style="color: #999; font-size: 12px;">
-    This is an automated notification from Proxy Smart. Do not reply to this email.
-  </p>
-</body>
-</html>`
+  <p>You can review and approve or deny this request in your consent portal:</p>`,
+    action: { label: 'Review Request', url: consentAppUrl },
+    ifUnexpected: 'If you did not expect this request, you can safely ignore this email or deny the request.',
+  })
 }
 
 // ── Route ────────────────────────────────────────────────────────────────────
@@ -123,7 +108,7 @@ export const consentNotifyRoutes = new Elysia({ prefix: '/consent', tags: ['cons
       }
 
       // Only a practitioner asks a patient for access; any other caller could use this to email any patient.
-      const fhirUser = typeof caller.fhirUser === 'string' ? normalizeFhirUser(caller.fhirUser) : ''
+      const fhirUser = normalizeFhirUser(await issuedFhirUser(caller) ?? optionalString(caller.fhirUser) ?? '')
       if (!/^(Practitioner|PractitionerRole)\//.test(fhirUser)) {
         set.status = 403
         return { error: 'Forbidden', details: 'Only a practitioner can request access to a patient record' }

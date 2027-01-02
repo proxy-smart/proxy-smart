@@ -29,7 +29,7 @@ function personIdOf(fhirUser: string): string | null {
   return target?.type === 'Person' ? target.id : null
 }
 
-function normalizeAssuranceLevel(assurance: string | undefined): IdentityAssuranceLevel {
+export function normalizeAssuranceLevel(assurance: string | undefined): IdentityAssuranceLevel {
   if (!assurance) {
     return 'level1'
   }

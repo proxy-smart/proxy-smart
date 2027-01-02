@@ -13,11 +13,11 @@ import type { LaunchSession, SmartProxyResult } from './types'
 import { extractPatientFromFhirUser, getFhirUserResourceType } from './fhir-user'
 import { isRedirectUriRegistered, REDIRECT_URIS_UNAVAILABLE, type GetRegisteredRedirectUris } from './redirect-uri'
 import { authorizationErrorRedirect, type AuthorizationError } from './authorization-response'
-import { chooseIdentity, isOfferedIdentity, type IdentityCandidate } from './identity-choice'
+import { chooseIdentity, identityPatient, offeredIdentity, type IdentityCandidate } from './identity-choice'
 import { parseScopes } from './smart-scopes'
 import { pickerRedirectUrl } from './launch-redirects'
 import { continueLaunch, type LaunchStepDeps } from './encounter-selection'
-import { PRACTITIONER_REQUIRED_MESSAGE, denyLaunch } from './launch-gate'
+import { PATIENT_NEEDS_INTERACTION_MESSAGE, PRACTITIONER_REQUIRED_MESSAGE, denyLaunch } from './launch-gate'
 import { CONSENT_REQUIRED_DESCRIPTION, type PendingConsent } from './consent'
 
 const NO_PATIENT_FOR_PERSON = 'No patient record could be found for this account, so there is nothing to open.'
@@ -43,7 +43,7 @@ export interface CallbackHandlerDeps extends LaunchStepDeps {
   autoResolvePatient?: (session: LaunchSession, params: CallbackParams) => Promise<string | null>
   /** Path for the identity picker page (default: "/patient-picker/?choose=identity") */
   identityPickerPath?: string
-  /** Identities a Person links to. Injected: this package makes no FHIR calls. */
+  /** Identities a Person links to, or the one a RelatedPerson is. Injected: this package makes no FHIR calls. */
   resolveIdentities?: (session: LaunchSession) => Promise<IdentityCandidate[]>
   /**
    * Look up the redirect URIs registered for a client (RFC 6749 §3.1.2.3).
@@ -218,9 +218,10 @@ export async function handleCallback(
   // A Person names the human; resolve it here, while there is a browser to ask.
   const resolved = await store.get(sessionKey) ?? session
   let identitySettled = false
-  const fhirUserIsPerson = getFhirUserResourceType(session.fhirUser ?? '') === 'Person'
+  const fhirUserType = getFhirUserResourceType(session.fhirUser ?? '')
+  const fhirUserIsPerson = fhirUserType === 'Person'
 
-  if (fhirUserIsPerson && deps.resolveIdentities) {
+  if ((fhirUserIsPerson || fhirUserType === 'RelatedPerson') && deps.resolveIdentities) {
     // A failed read must not fail the launch; it falls through to the deferral below.
     let readFailed = false
     const candidates = await deps.resolveIdentities(session).catch((error: unknown): IdentityCandidate[] => {
@@ -242,8 +243,7 @@ export async function handleCallback(
     const mayInteract = !parseScopes(session.prompt).has('none')
 
     if (choice.action === 'resolved') {
-      // A Patient identity IS the patient context.
-      const patient = extractPatientFromFhirUser(choice.identity.reference)
+      const patient = identityPatient(choice.identity)
       await store.update(sessionKey, {
         fhirUser: choice.identity.reference,
         needsIdentityPicker: false,
@@ -256,15 +256,19 @@ export async function handleCallback(
         clientId: session.clientId,
       })
     } else if (choice.action === 'choose' && mayInteract) {
-      const offered = choice.candidates.map((c) => c.reference)
-      await store.update(sessionKey, { needsIdentityPicker: true, identityOffered: offered })
+      await store.update(sessionKey, { needsIdentityPicker: true, identityOffered: choice.candidates })
       logger?.info('SMART callback: asking which identity this launch is for', {
         sessionKey: sessionKey.slice(0, 8) + '...',
-        offered,
+        offered: choice.candidates.map((candidate) => candidate.reference),
         clientId: session.clientId,
       })
       const path = deps.identityPickerPath ?? DEFAULT_IDENTITY_PICKER_PATH
       return { result: { type: 'redirect', url: pickerRedirectUrl(config, path, sessionKey, code, session.aud) }, session }
+    } else if (choice.action === 'choose' && resolved.needsPatientPicker && !resolved.patient && !choice.candidates.some((candidate) => candidate.resourceType === 'Patient')) {
+      return {
+        result: await denyLaunch(sessionKey, session, { error: 'interaction_required', error_description: PATIENT_NEEDS_INTERACTION_MESSAGE }, deps),
+        session,
+      }
     } else if (choice.action === 'none' && !readFailed && resolved.needsPatientPicker && !resolved.patient) {
       // The Person was read and links to nobody this launch can use, so no patient can be established.
       return {
@@ -391,22 +395,24 @@ export async function handleIdentitySelect(
     return forward()
   }
 
-  if (!isOfferedIdentity(params.identity, session.identityOffered ?? [])) {
+  const offered = session.identityOffered ?? []
+  const chosen = offeredIdentity(params.identity, offered)
+  if (!chosen) {
     logger?.warn('Identity selection refused: not one this session offered', {
       sessionKey: params.session.slice(0, 8) + '...',
       requested: params.identity,
-      offered: session.identityOffered ?? [],
+      offered: offered.map((candidate) => candidate.reference),
       clientId: session.clientId,
     })
     return denyLaunch(params.session, session, { error: 'access_denied', error_description: 'That identity was not offered for this sign-in.' }, deps)
   }
 
-  const patient = extractPatientFromFhirUser(params.identity)
+  const patient = identityPatient(chosen)
   await store.update(params.session, {
-    fhirUser: params.identity,
+    fhirUser: chosen.reference,
     needsIdentityPicker: false,
     identityOffered: undefined,
-    ...(patient ? { patient, needsPatientPicker: false } : {}),
+    ...(patient && !session.patient ? { patient, needsPatientPicker: false } : {}),
   })
 
   logger?.info('Identity selected in picker', {

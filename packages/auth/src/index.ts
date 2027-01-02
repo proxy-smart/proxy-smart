@@ -149,7 +149,8 @@ export {
 export {
   chooseIdentity,
   candidatesForScopes,
-  isOfferedIdentity,
+  identityPatient,
+  offeredIdentity,
   IDENTITY_TYPES,
   type IdentityCandidate,
   type IdentityChoice,

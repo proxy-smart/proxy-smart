@@ -223,7 +223,7 @@ describe.skipIf(!live)('batch and transaction Bundles from Patient A', () => {
     }
   })
 
-  it.serial('refuses Patient A a Person link, and Patient A and the practitioner a Consent or a Consent edit, that would reach Patient B', async () => {
+  it.serial('refuses Patient A a Person link to any other identity, and Patient A and the practitioner a Consent or a Consent edit that would reach Patient B', async () => {
     const consentForB = {
       resourceType: 'Consent', status: 'active',
       scope: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/consentscope', code: 'patient-privacy' }] },
@@ -235,10 +235,14 @@ describe.skipIf(!live)('batch and transaction Bundles from Patient A', () => {
         provision: [{ type: 'permit' }],
       },
     }
+    const personLinkedTo = (reference: string) => ({ resourceType: 'Person', active: true, link: [{ target: { reference: A } }, { target: { reference } }] })
+    const identities = [B, 'Practitioner/example-practitioner', 'RelatedPerson/someone-else']
     for (const node of env().nodes) {
       const attempts = [
-        await fhir(env(), node, a.accessToken, 'Person/test-person', { method: 'PUT', body: { resourceType: 'Person', id: 'test-person', active: true, link: [{ target: { reference: A } }, { target: { reference: B } }] } }),
-        await fhir(env(), node, a.accessToken, 'Person', { body: { resourceType: 'Person', active: true, link: [{ target: { reference: A } }, { target: { reference: B } }] } }),
+        ...await Promise.all(identities.flatMap((identity) => [
+          fhir(env(), node, a.accessToken, 'Person/test-person', { method: 'PUT', body: { ...personLinkedTo(identity), id: 'test-person' } }),
+          fhir(env(), node, a.accessToken, 'Person', { body: personLinkedTo(identity) }),
+        ])),
         await fhir(env(), node, a.accessToken, 'Consent', { body: consentForB }),
         await fhir(env(), node, a.accessToken, 'Consent/seed-consent-jonas-berger', { method: 'PUT', body: { ...consentForB, id: 'seed-consent-jonas-berger' } }),
         await fhir(env(), node, doctor.accessToken, 'Consent', { body: consentForB }),

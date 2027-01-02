@@ -9,9 +9,9 @@ import {
   type FhirConsent,
   type ConsentCheckContext,
   type ConsentCheckResult,
-  type ConsentAuditEntry,
   type ConsentConfig,
   type ConsentDecision,
+  type ConsentMode,
   type SmartTokenPayload,
   isFhirConsent,
 } from './types'
@@ -122,26 +122,29 @@ async function fetchConsents(
 
 type IalAuditSummary = ConsentDecisionEvent['ial']
 
+interface AuditedDecision {
+  decision: ConsentDecision
+  consentId: string | null
+  reason: string
+  cached?: boolean
+  checkDurationMs?: number
+  ialCheck?: IalAuditSummary
+}
+
 /** Log a consent decision for the audit trail; an `ialCheck` key marks a combined Consent+IAL decision. */
 export function logAuditEntry(
-  entry: ConsentAuditEntry & { ialCheck?: IalAuditSummary },
-  extra?: { cached?: boolean; checkDurationMs?: number },
+  request: Omit<ConsentCheckContext, 'resourceId' | 'fhirUser' | 'scopes'>,
+  { decision, consentId, reason, cached = false, checkDurationMs = 0, ialCheck }: AuditedDecision,
+  mode: ConsentMode,
 ): void {
-  const level = entry.decision === 'deny' && entry.enforced ? 'warn' : 'info'
-  const withIal = entry.ialCheck !== undefined
-  const ial = entry.ialCheck ?? null
+  const { patientId, clientId, userId, resourceType, resourcePath, serverName, method } = request
+  const enforced = mode === 'enforce'
+  const withIal = ialCheck !== undefined
+  const ial = ialCheck ?? null
+  const entry = { decision, enforced, mode, consentId, patientId, clientId, resourceType, method, serverName, reason }
 
-  logger.consent[level](withIal ? 'Consent+IAL decision' : 'Consent decision', {
-    decision: entry.decision,
-    enforced: entry.enforced,
-    mode: entry.mode,
-    consentId: entry.consentId,
-    patientId: entry.patientId,
-    clientId: entry.clientId,
-    resourceType: entry.resourceType,
-    method: entry.method,
-    serverName: entry.serverName,
-    reason: entry.reason,
+  logger.consent[decision === 'deny' && enforced ? 'warn' : 'info'](withIal ? 'Consent+IAL decision' : 'Consent decision', {
+    ...entry,
     ...(withIal && {
       ial: ial && { allowed: ial.allowed, level: ial.actualLevel, required: ial.requiredLevel, sensitive: ial.isSensitiveResource },
     }),
@@ -149,21 +152,12 @@ export function logAuditEntry(
 
   consentMetricsLogger.logDecision({
     ...(withIal && { ial }),
-    decision: entry.decision,
-    enforced: entry.enforced,
-    mode: entry.mode,
-    consentId: entry.consentId,
-    patientId: entry.patientId,
-    clientId: entry.clientId,
-    userId: entry.userId,
+    ...entry,
+    userId,
     username: null,
-    resourceType: entry.resourceType,
-    resourcePath: entry.resourcePath,
-    serverName: entry.serverName,
-    method: entry.method,
-    reason: entry.reason,
-    cached: extra?.cached ?? false,
-    checkDurationMs: extra?.checkDurationMs ?? 0,
+    resourcePath,
+    cached,
+    checkDurationMs,
   }).catch((error: unknown) => logger.consent.error('Failed to record consent decision metrics', undefined, error))
 }
 
@@ -250,7 +244,7 @@ export async function checkConsentFor(
   startTime = performance.now(),
 ): Promise<ConsentCheckResult> {
   const consentConfig = configOverride ?? getConsentConfig()
-  const { serverName, userId } = context
+  const { serverName } = context
 
   const ownPatientOf: OwnPatientResolver = (fhirUser) =>
     resolveFhirUserForClient(fhirUser, true, serverUrl, serverName, authHeader).catch(() => undefined)
@@ -265,24 +259,7 @@ export async function checkConsentFor(
       context
     }
 
-    if (consentConfig.mode === 'audit-only') {
-      logAuditEntry({
-        timestamp: new Date().toISOString(),
-        decision: result.decision,
-        consentId: result.consentId,
-        patientId: context.patientId,
-        clientId: context.clientId,
-        userId,
-        resourceType: context.resourceType,
-        resourcePath: context.resourcePath,
-        serverName: context.serverName,
-        method: context.method,
-        scopes: context.scopes,
-        reason: result.reason,
-        mode: consentConfig.mode,
-        enforced: false
-      }, { cached: false, checkDurationMs: result.checkDurationMs })
-    }
+    if (consentConfig.mode === 'audit-only') logAuditEntry(context, result, consentConfig.mode)
 
     return result
   }
@@ -302,22 +279,7 @@ export async function checkConsentFor(
     ...(recordDecision && { perRecord: true }),
   }
 
-  logAuditEntry({
-    timestamp: new Date().toISOString(),
-    decision: result.decision,
-    consentId: result.consentId,
-    patientId: context.patientId,
-    clientId: context.clientId,
-    userId,
-    resourceType: context.resourceType,
-    resourcePath: context.resourcePath,
-    serverName: context.serverName,
-    method: context.method,
-    scopes: context.scopes,
-    reason: result.reason,
-    mode: consentConfig.mode,
-    enforced: consentConfig.mode === 'enforce'
-  }, { cached, checkDurationMs })
+  logAuditEntry(context, result, consentConfig.mode)
 
   return result
 }

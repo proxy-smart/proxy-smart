@@ -167,7 +167,7 @@ describe('handleIdentitySelect: hands over to the encounter step', () => {
     await store.set('k7', makeLaunchSession({
       ...SESSION,
       needsIdentityPicker: true,
-      identityOffered: ['Patient/p1', 'Practitioner/d1'],
+      identityOffered: [{ reference: 'Patient/p1', resourceType: 'Patient' }, { reference: 'Practitioner/d1', resourceType: 'Practitioner' }],
       needsEncounterPicker: true,
     }))
 

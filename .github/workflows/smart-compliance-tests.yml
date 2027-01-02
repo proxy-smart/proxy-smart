@@ -819,7 +819,7 @@ jobs:
         if: steps.config.outputs.mode == 'conformance'
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '26'
 
       - name: Install Playwright package
         if: steps.config.outputs.mode == 'conformance'

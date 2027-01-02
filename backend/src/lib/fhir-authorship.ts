@@ -137,7 +137,7 @@ async function signingKeys(): Promise<{ kid: string; signing: CryptoKey; verifyi
 export async function addedByProvenance(record: CreatedRecord, actor: string, who: Reference = fhirUserAgent(actor), now = new Date()): Promise<FhirResource> {
   const target = creationReference(record)
   const { kid, signing } = await signingKeys()
-  const jws = await new SignJWT({ tgt: target })
+  const jws = await new SignJWT({ tgt: target, ...(who.reference && { as: who.reference }) })
     .setProtectedHeader({ alg: PROXY_SIGNING_ALG, kid })
     .setIssuer(config.baseUrl)
     .setSubject(actor)
@@ -165,17 +165,25 @@ export async function addedByProvenance(record: CreatedRecord, actor: string, wh
   return provenance
 }
 
+interface SignedClaim {
+  creation: string
+  adder: string
+  /** The Patient or Practitioner a Person had signed in as. */
+  actedAs?: string
+}
+
 /** Every creation this Provenance carries a valid proxy signature for, with who added it. */
-async function signedClaims(provenance: FhirResource): Promise<Array<{ creation: string; adder: string }>> {
+async function signedClaims(provenance: FhirResource): Promise<SignedClaim[]> {
   if (!Array.isArray(provenance.policy) || !provenance.policy.includes(ADDED_BY_POLICY)) return []
   const { verifying } = await signingKeys()
-  const claims: Array<{ creation: string; adder: string }> = []
+  const claims: SignedClaim[] = []
   for (const signature of Array.isArray(provenance.signature) ? provenance.signature : []) {
     if (!isRecord(signature) || signature.sigFormat !== 'application/jose' || typeof signature.data !== 'string') continue
     try {
       const jws = Buffer.from(signature.data, 'base64').toString('utf8')
       const { payload } = await jwtVerify(jws, verifying, { issuer: config.baseUrl, algorithms: [PROXY_SIGNING_ALG] })
-      if (typeof payload.tgt === 'string' && typeof payload.sub === 'string') claims.push({ creation: payload.tgt, adder: payload.sub })
+      if (typeof payload.tgt !== 'string' || typeof payload.sub !== 'string') continue
+      claims.push({ creation: payload.tgt, adder: payload.sub, ...(typeof payload.as === 'string' && { actedAs: payload.as }) })
     } catch {
       continue
     }
@@ -183,9 +191,12 @@ async function signedClaims(provenance: FhirResource): Promise<Array<{ creation:
   return claims
 }
 
+/** Who the proxy signed as having added a record. */
+export type RecordAddition = Omit<SignedClaim, 'creation'>
+
 /** Who the proxy signed as having added `creation`, or undefined when this Provenance proves nothing. */
-export async function signedAdder(provenance: FhirResource, creation: string): Promise<string | undefined> {
-  return (await signedClaims(provenance)).find((claim) => claim.creation === creation)?.adder
+export async function signedAddition(provenance: FhirResource, creation: string): Promise<RecordAddition | undefined> {
+  return (await signedClaims(provenance)).find((claim) => claim.creation === creation)
 }
 
 function namesCreation(target: string, creation: string): boolean {
@@ -207,20 +218,32 @@ function versionNumber(resource: FhirResource): number {
   return Number.isFinite(version) ? version : Number.POSITIVE_INFINITY
 }
 
+function updatedAt(resource: FhirResource): number {
+  const updated = isRecord(resource.meta) && typeof resource.meta.lastUpdated === 'string' ? Date.parse(resource.meta.lastUpdated) : Number.NaN
+  return Number.isNaN(updated) ? 0 : updated
+}
+
+/** Oldest first, by version number, else by when each was written. */
+export function versionsInOrder(versions: FhirResource[]): FhirResource[] {
+  return [...versions].sort((a, b) => {
+    const [left, right] = [versionNumber(a), versionNumber(b)]
+    return left === right ? updatedAt(a) - updatedAt(b) : left - right
+  })
+}
+
 /** The version a record was created as: the oldest one its history still holds. */
 export function creationOf(versions: FhirResource[]): FhirResource | undefined {
-  if (versions.length === 0) return undefined
-  return versions.reduce((oldest, v) => (versionNumber(v) < versionNumber(oldest) ? v : oldest))
+  return versionsInOrder(versions).at(0)
 }
 
 /** Who the proxy signed as having added `type/id`, judged from its history and the Provenance pointing at it. */
-export async function recordAdder(type: string, id: string, versions: FhirResource[], provenance: FhirResource[]): Promise<string | undefined> {
+export async function recordAddition(type: string, id: string, versions: FhirResource[], provenance: FhirResource[]): Promise<RecordAddition | undefined> {
   const created = creationOf(versions)
   if (!created || !isRecord(created.meta) || typeof created.meta.versionId !== 'string') return undefined
   const creation = creationReference({ type, id, version: created.meta.versionId })
   for (const p of provenance) {
-    const adder = await signedAdder(p, creation)
-    if (adder) return adder
+    const addition = await signedAddition(p, creation)
+    if (addition) return addition
   }
   return undefined
 }

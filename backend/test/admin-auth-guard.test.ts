@@ -35,6 +35,7 @@ const ENV: Record<string, string> = {
   KEYCLOAK_REALM: REALM,
   KEYCLOAK_ADMIN_CLIENT_ID: ADMIN_CLIENT_ID,
   BASE_URL: 'http://localhost:8445',
+  FHIR_SERVER_BASE: 'http://localhost:1/fhir',
 }
 // ── Token fixtures (real, correctly-audienced RS256 JWTs) ─────────────────────
 function adminToken(): string {
