@@ -14,9 +14,11 @@ import { shlRoutes } from './shl'
 import { consentNotifyRoutes } from './consent-notify'
 import { consentAccessLogRoutes } from './consent-access-log'
 import { connectedAppsRoutes } from './connected-apps'
+import { recordInvitationRoutes } from './record-invitations'
 
 export const apiRoutes = new Elysia({ prefix: '/api' })
   .use(shlRoutes)
   .use(consentNotifyRoutes)
   .use(consentAccessLogRoutes)
   .use(connectedAppsRoutes)
+  .use(recordInvitationRoutes)

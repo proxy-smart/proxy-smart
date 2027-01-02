@@ -25,7 +25,8 @@ const relations = new TenantTtlCache<Relation>({ ttlMs: RELATION_TTL_MS, maxEntr
 /** Who decides over the chart's access: the patient, never someone acting for them. */
 const ACCESS_RECORDS: ReadonlySet<string> = new Set(['Consent', 'Person', 'RelatedPerson'])
 
-function relationOf(resource: Record<string, unknown>, serverUrl: string): Relation {
+/** Whether a stored RelatedPerson acts for a patient now, and for whom. */
+export function relationOf(resource: Record<string, unknown>, serverUrl: string): Relation {
   const period = isRecord(resource.period)
     ? { start: optionalString(resource.period.start), end: optionalString(resource.period.end) }
     : undefined
@@ -49,7 +50,8 @@ export function clearRelations(): void {
   relations.clear()
 }
 
-function nameOf(patient: Record<string, unknown>): string | undefined {
+/** A Patient's name as one line. */
+export function patientName(patient: Record<string, unknown>): string | undefined {
   const names: unknown[] = Array.isArray(patient.name) ? patient.name : []
   const name = names.find(isRecord)
   if (!name) return undefined
@@ -64,7 +66,7 @@ export async function relativeCandidate(ctx: StoredLookupContext, reference: str
   if (relation.status === 'unverifiable') throw new Error(`${reference} could not be read`)
   if (relation.status === 'ended') return null
   const patient = await lookupStored(ctx, 'Patient', relation.patientId, 'related patient name lookup')
-  const display = patient.status === 'found' ? nameOf(patient.resource) : undefined
+  const display = patient.status === 'found' ? patientName(patient.resource) : undefined
   return { reference, resourceType: 'RelatedPerson', patient: relation.patientId, ...(display && { display }) }
 }
 
