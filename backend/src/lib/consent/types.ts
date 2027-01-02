@@ -124,23 +124,6 @@ export interface ConsentCheckResult {
   perRecord?: boolean
 }
 
-export interface ConsentAuditEntry {
-  timestamp: string
-  decision: ConsentDecision
-  consentId: string | null
-  patientId: string | null
-  clientId: string
-  userId: string | null
-  resourceType: string | null
-  resourcePath: string
-  serverName: string
-  method: string
-  scopes: string[]
-  reason: string
-  mode: ConsentMode
-  enforced: boolean
-}
-
 export interface ConsentCacheKey {
   patientId: string
   clientId: string

@@ -3,7 +3,6 @@
 
 import { isDeepStrictEqual } from 'util'
 import type { Reference } from 'fhir/r4'
-import { parseTokenScopes } from '@proxy-smart/auth'
 import { addedByRequester } from './consent/added-by-requester'
 import { getConsentConfig, logAuditEntry, tokenIdentity } from './consent/consent-service'
 import { parseFhirPath } from './fhir-capabilities'
@@ -105,23 +104,19 @@ export async function authorRequest(ctx: AccessControlContext, body: string | un
 
 /** Put what an author did into the patient's access log, as the consent decisions are. */
 export function logAuthorAccess(ctx: AccessControlContext, patientId: string | null, resourceType: string | null, reason: string): void {
-  const config = getConsentConfig()
-  logAuditEntry({
-    timestamp: new Date().toISOString(),
-    decision: 'permit',
-    consentId: null,
-    patientId,
-    clientId: tokenClientId(ctx.tokenPayload) ?? '',
-    ...tokenIdentity(ctx.tokenPayload),
-    resourceType,
-    resourcePath: ctx.resourcePath,
-    serverName: ctx.serverName,
-    method: ctx.method,
-    scopes: [...parseTokenScopes(ctx.tokenPayload)],
-    reason,
-    mode: config.mode,
-    enforced: config.mode === 'enforce',
-  })
+  logAuditEntry(
+    {
+      patientId,
+      clientId: tokenClientId(ctx.tokenPayload) ?? '',
+      ...tokenIdentity(ctx.tokenPayload),
+      resourceType,
+      resourcePath: ctx.resourcePath,
+      serverName: ctx.serverName,
+      method: ctx.method,
+    },
+    { decision: 'permit', consentId: null, reason },
+    getConsentConfig().mode,
+  )
 }
 
 /** The Provenance search for an agent named by reference, or by identifier where no reference is allowed. */
