@@ -82,24 +82,32 @@ async function readUpstream(base: string, personId: string, scope: string): Prom
   return personFrom(await upstream(personUrl(base, personId), scope), 'Reading the Person')
 }
 
+async function findPersons(base: string, params: URLSearchParams): Promise<UpstreamPerson[]> {
+  params.set('_count', String(SEARCH_PAGE_SIZE))
+  const persons: UpstreamPerson[] = []
+  let url: string | null = `${base}/Person?${params}`
+  for (let page = 0; url && page < SEARCH_PAGES; page++) {
+    const res = await upstream(url, SHL_READ_SCOPE, { headers: { 'Cache-Control': 'no-cache' } })
+    if (!res.ok) throw new FhirPersonError(502, `Searching Persons failed upstream (HTTP ${res.status})`)
+    const bundle: unknown = await res.json()
+    persons.push(...bundleResources(bundle, isUpstreamPerson))
+    url = nextPageUrl(bundle, base)
+  }
+  return persons
+}
+
+export async function personsLinkedTo(serverName: string, resourceType: 'Patient' | 'RelatedPerson', id: string): Promise<string[]> {
+  const params = new URLSearchParams({ [resourceType.toLowerCase()]: `${resourceType}/${id}` })
+  return (await findPersons(await serverBase(serverName), params)).map((person) => person.id)
+}
+
 export async function searchPersons(serverName: string, query: FhirPersonSearchQueryType): Promise<AdminFhirPersonType[]> {
-  const base = await serverBase(serverName)
-  const params = new URLSearchParams({ _count: String(SEARCH_PAGE_SIZE) })
+  const params = new URLSearchParams()
   if (query._id) params.set('_id', query._id)
   if (query.name) params.set('name', query.name)
   if (query.identifier) params.set('identifier', query.identifier)
   if (query.email) params.set('telecom', `email|${query.email}`)
-
-  const persons: AdminFhirPersonType[] = []
-  let url: string | null = `${base}/Person?${params}`
-  for (let page = 0; url && page < SEARCH_PAGES; page++) {
-    const res = await upstream(url, SHL_READ_SCOPE)
-    if (!res.ok) throw new FhirPersonError(502, `Searching Persons failed upstream (HTTP ${res.status})`)
-    const bundle: unknown = await res.json()
-    persons.push(...bundleResources(bundle, isUpstreamPerson).map(adminView))
-    url = nextPageUrl(bundle, base)
-  }
-  return persons
+  return (await findPersons(await serverBase(serverName), params)).map(adminView)
 }
 
 export async function readPerson(serverName: string, personId: string): Promise<AdminFhirPersonType> {

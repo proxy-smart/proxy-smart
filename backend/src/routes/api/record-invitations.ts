@@ -8,7 +8,9 @@ import { escapeHtml } from '@maxhealth.tech/prefab'
 import { actionEmailHtml } from '@/lib/action-email'
 import { isConsentApp } from '@/lib/consent/consent-app-access'
 import { sendEmail } from '@/lib/email'
+import { serversBoundTo } from '@/lib/fhir-audience-binding'
 import { FhirPersonError } from '@/lib/fhir-person-admin'
+import { getAllServers } from '@/lib/fhir-server-store'
 import { tokenClientId } from '@/lib/jwt-claims'
 import { rateLimit } from '@/lib/rate-limit'
 import { InvitationError, acceptInvitation, endInvitation, openInvitation, receivedInvitations, sentInvitations } from '@/lib/record-invitations'
@@ -23,12 +25,19 @@ const ERRORS = { ...CommonErrorResponses, 409: ErrorResponse, 502: ErrorResponse
 const NOTICES_PER_HOUR = 20
 /** Tells the consent app to sign the reader in without asking for a patient's record, which they may not have. */
 const INVITATION_PARAM = 'invitation'
+const SERVER_PARAM = 'server'
 
-/** Only the consent app shows a user what they agree to, so no other app answers or sends an invitation for them. */
-function outsideConsentApp(payload: TokenPayload, set: Context['set']): Refusal | null {
-  if (isConsentApp(getRuntimeConsentConfig(), tokenClientId(payload) ?? '')) return null
-  set.status = 403
-  return { error: 'Invitations are managed in the consent app of this deployment' }
+/** Accounts belong to the first server: at another one, the same id is another patient. */
+async function refusal(payload: TokenPayload, set: Context['set']): Promise<Refusal | null> {
+  const refuse = (error: string): Refusal => {
+    set.status = 403
+    return { error }
+  }
+  if (!isConsentApp(getRuntimeConsentConfig(), tokenClientId(payload) ?? '')) return refuse('Invitations are managed in the consent app of this deployment')
+  const servers = await getAllServers()
+  const signedInAt = await serversBoundTo(payload.aud, servers)
+  if (signedInAt.length > 0 && !signedInAt.includes(servers[0])) return refuse('Invitations are only available for records on the first FHIR server of this deployment')
+  return null
 }
 
 async function answering<T>(set: Context['set'], answer: () => Promise<T>): Promise<T | Refusal> {
@@ -45,7 +54,7 @@ async function answering<T>(set: Context['set'], answer: () => Promise<T>): Prom
 async function accountHolder(headers: Record<string, string | undefined>, set: Context['set']): Promise<{ userId: string } | Refusal> {
   const caller = await authenticateCaller(headers, set)
   if ('error' in caller) return caller
-  const refused = outsideConsentApp(caller.payload, set)
+  const refused = await refusal(caller.payload, set)
   if (refused) return refused
   if (typeof caller.payload.sub === 'string' && caller.payload.sub) return { userId: caller.payload.sub }
   set.status = 403
@@ -54,15 +63,16 @@ async function accountHolder(headers: Record<string, string | undefined>, set: C
 
 async function recordOwner(headers: Record<string, string | undefined>, set: Context['set']): Promise<{ patientId: string } | Refusal> {
   const caller = await authenticateSelfPatient(headers, set, 'Record invitations')
-  return 'error' in caller ? caller : outsideConsentApp(caller.payload, set) ?? { patientId: caller.patientId }
+  return 'error' in caller ? caller : await refusal(caller.payload, set) ?? { patientId: caller.patientId }
 }
 
 async function notify(patientId: string, relatedPersonId: string) {
-  const { email, patientName = 'Someone' } = await openInvitation(patientId, relatedPersonId)
+  const { email, serverId, patientName = 'Someone' } = await openInvitation(patientId, relatedPersonId)
   const consentApp = await resolveConsentAppUrl()
   if (!consentApp) return { sent: false, link: null }
   const invitation = new URL(consentApp)
   invitation.searchParams.set(INVITATION_PARAM, relatedPersonId)
+  invitation.searchParams.set(SERVER_PARAM, serverId)
   const link = invitation.href
   const instruction = `Sign in with ${email} to accept or decline.`
   const sent = await sendEmail({

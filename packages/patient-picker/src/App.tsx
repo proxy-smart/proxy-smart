@@ -160,8 +160,7 @@ export default function App() {
         <main className="max-w-2xl mx-auto px-4 py-6">
           <div className="mb-6">
             <p className="text-muted-foreground text-sm">
-              You are both a patient and a clinician here. Choose which of your records this
-              application should be given access to.
+              This sign-in gives you more than one way to use this application. Choose the one to continue with.
             </p>
           </div>
 

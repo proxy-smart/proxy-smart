@@ -92,7 +92,7 @@ export async function fhirUserResolver(sessionAud: string | undefined, accessTok
   const linksRelative = async (fhirUser: string): Promise<boolean> => {
     if (!server) return false
     const authHeader = `Bearer ${accessToken}`
-    const ctx = { serverUrl: server.url, serverName: server.name, authHeader, upstreamFetch }
+    const ctx = { serverUrl: server.url, serverName: server.identifier, authHeader, upstreamFetch }
     const relatives = (await identitiesForPerson(fhirUser, server.url, server.identifier, authHeader)).filter(({ resourceType }) => resourceType === 'RelatedPerson')
     return (await Promise.all(relatives.map(({ reference }) => relativeCandidate(ctx, reference)))).some(Boolean)
   }

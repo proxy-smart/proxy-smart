@@ -127,7 +127,7 @@ async function admitsRelatives(clientId: string): Promise<boolean> {
 
 /** The patients these relatives still act for; one that cannot be read is left out unless nothing else remains to offer. */
 async function relativeCandidates(references: string[], server: FHIRServerInfo, hasOthers: boolean): Promise<IdentityCandidate[]> {
-  const ctx = { serverUrl: server.url, serverName: server.name, authHeader: '', upstreamFetch }
+  const ctx = { serverUrl: server.url, serverName: server.identifier, authHeader: '', upstreamFetch }
   const reads = await Promise.allSettled(references.map((reference) => relativeCandidate(ctx, reference)))
   const candidates = reads.flatMap((read) => (read.status === 'fulfilled' && read.value ? [read.value] : []))
   const failed = reads.find((read) => read.status === 'rejected')

@@ -48,12 +48,12 @@ A patient invites a relative, friend or caregiver to their record with two resou
 | Route | Caller | Purpose |
 |-------|--------|---------|
 | `GET /api/record-invitations/` | The invited person | Invitations to the verified email address of their account, each with the patient's name and whether it was accepted |
-| `POST /api/record-invitations/{relatedPersonId}/accept` | The invited person | Link the RelatedPerson to their account's `Person`. An account without a FHIR identity gets a `Person`; one tied directly to a `Patient` or `Practitioner` gets `409` |
+| `POST /api/record-invitations/{relatedPersonId}/accept` | The invited person | Link the RelatedPerson to their account's `Person`. An account without a FHIR identity gets a `Person`; one tied directly to a `Patient` gets one that links to that Patient too, so it keeps its own record. `409` for one tied to a `Practitioner`, and for a patient's while [IAL checks](environment-variables#identity-assurance-level-ial) are enabled, as an administrator sets the level of that link |
 | `POST /api/record-invitations/{relatedPersonId}/end` | The invited person | Decline, or stop later: the RelatedPerson becomes inactive |
 | `GET /api/record-invitations/sent` | The patient | Whom they invited, and who accepted |
-| `POST /api/record-invitations/{relatedPersonId}/notify` | The patient | Email the address in the Consent. The answer carries the link to pass on by hand, and `sent: false` without an email service. The link opens the consent app with `?invitation=`, where it signs in with `openid fhirUser` alone, as the invited person may have no record of their own |
+| `POST /api/record-invitations/{relatedPersonId}/notify` | The patient | Email the address in the Consent. The answer carries the link to pass on by hand, and `sent: false` without an email service. The link opens the consent app with `?invitation=` and the record's server as `&server=`, where it signs in with `openid fhirUser` alone, as the invited person may have no record of their own |
 
-Only the deployment's [consent app](environment-variables.md) may call these routes; any other app gets `403`. The address counts only from the Consent, which nobody but the patient writes, and only while the identity provider marks the account's address as verified. One account holds an invitation at a time. After accepting, the person chooses the record at their next sign-in, see [Acting for Someone Else](fhir-proxy.md#acting-for-someone-else).
+Only the deployment's [consent app](environment-variables.md) may call these routes; any other app gets `403`. So does a sign-in at any FHIR server but the deployment's first, the one its accounts belong to. The address counts only from the Consent, which nobody but the patient writes, and only while the identity provider marks the account's address as verified. One account holds an invitation at a time. After accepting, the person chooses the record at their next sign-in, see [Acting for Someone Else](fhir-proxy.md#acting-for-someone-else).
 
 ## Data Access Log
 
