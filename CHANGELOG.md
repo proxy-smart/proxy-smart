@@ -64,6 +64,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🔒 Security
 
+- **fhir**: a signed-in user's create, update or patch of a Person keeps or removes its links but adds none, except to the user's own record on a new Person, and raises no `assurance`; administrators and backend services manage them
 - **consent**: a Consent's `class` is matched against the type of the records a request returns: a compartment search is decided on the type it reads, and a read of several types (`$everything`, `_include`, `_revinclude`) is screened record by record
 - **shl**: only the patient mints a SMART Health Link (`fhirUser` is the Patient or a Person linked to it), and the token must grant, unconstrained, everything the link hands on: `patient/*.rs` for the whole record, `patient/ImagingStudy.rs` and `patient/Patient.rs` for one study, and `patient/ImagingStudy.cu` for uploads. A practitioner or backend service with a patient in context gets `403`
 - **launch**: a practitioner mints an EHR launch code for a patient only when that patient's consent lets them read the record through the app being launched, decided as a FHIR read would be

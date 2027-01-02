@@ -354,7 +354,7 @@ SMART requires a server that supports linking Patient records through `Patient.l
 - the R4 CompartmentDefinition puts the *linking* Patient in the linked patient's compartment, not the reverse; a write is judged by id only, and widening reads across links would let either side of a link read the other
 - the launch context names one patient; a client that needs a linked record asks for a launch with that patient
 
-A Person resource (`Person.link`) is used only to resolve a Person `fhirUser` to its Patient on the server, never to widen the compartment.
+A Person resource (`Person.link`) is used only to resolve a Person `fhirUser` to its Patient on the server, never to widen the compartment. Because those links decide whom an account signs in as, a signed-in user may keep or remove them but not add one or raise its `assurance`; an administrator or a backend service does that. A new Person may name the user's own record.
 
 A Person that links both a Patient and a Practitioner is filtered as the identity its token was issued for: the one picked at sign-in, or the one a patient-facing or clinician app resolves the Person to. Issued for the Practitioner, it is treated as a practitioner below; otherwise it is confined to its Patient, as when the token carries no issued identity.
 
