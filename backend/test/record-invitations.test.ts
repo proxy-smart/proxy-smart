@@ -159,6 +159,7 @@ describe('an invitation to a health record', () => {
   })
 
   it.serial('links to the consent app in the mode that needs no record of one\'s own', async () => {
-    expect(await readJson(await call(token('anna', 'Patient/anna'), '/r1/notify'))).toMatchObject({ link: expect.stringMatching(/\?invitation=r1$/) })
+    const { link } = requireRecord(await readJson(await call(token('anna', 'Patient/anna'), '/r1/notify')), 'notice')
+    expect(new URL(String(link)).searchParams.get('invitation')).toBe('r1')
   })
 })
