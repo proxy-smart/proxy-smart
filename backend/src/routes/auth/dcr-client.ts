@@ -18,14 +18,6 @@ const REFUSED_SCHEMES = new Set(['javascript:', 'data:', 'file:', 'vbscript:', '
 const MAX_PATTERN_INPUT = 2048
 const DAY_MS = 24 * 60 * 60 * 1000
 
-function parseUrl(uri: string): URL | null {
-  try {
-    return new URL(uri)
-  } catch {
-    return null
-  }
-}
-
 /**
  * SMART requires fixed, fully specified redirect URIs: no wildcard, no fragment, and https unless
  * the host is loopback (RFC 8252 §7.3). The operator's requireHttps setting governs the scheme rule.
@@ -34,7 +26,7 @@ export function redirectUriRejection(uris: readonly string[], requireHttps: bool
   for (const uri of uris) {
     if (uri.includes('*')) return `redirect_uri '${uri}' contains a wildcard; register every URI in full`
     if (uri.includes('#')) return `redirect_uri '${uri}' must not contain a fragment`
-    const url = parseUrl(uri)
+    const url = URL.parse(uri)
     if (!url) return `redirect_uri '${uri}' is not an absolute URI`
     if (REFUSED_SCHEMES.has(url.protocol)) return `redirect_uri '${uri}' uses the ${url.protocol} scheme, which cannot receive a redirect`
     const loopbackHttp = url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname)

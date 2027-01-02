@@ -6,7 +6,6 @@ export type {
   ConsentDecision,
   ConsentCheckContext,
   ConsentCheckResult,
-  ConsentAuditEntry,
   ConsentConfig,
   FhirConsent,
   FhirBundle,

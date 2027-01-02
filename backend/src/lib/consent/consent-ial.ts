@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 import type { ConsentCheckContextWithIal, ConsentCheckResultWithIal, SmartTokenPayload } from './types'
-import { buildConsentContext, checkConsent, getConsentConfig, logAuditEntry, tokenIdentity } from './consent-service'
+import { buildConsentContext, checkConsent, getConsentConfig, logAuditEntry } from './consent-service'
 import { checkIal, getIalConfig } from './person-resolver'
 
 /**
@@ -50,7 +50,6 @@ export async function checkConsentWithIal(
   const consentConfig = getConsentConfig()
   const ialConfig = getIalConfig()
   const context = await buildConsentContextWithIal(tokenPayload, serverName, resourcePath, method, paramNames)
-  const { userId } = tokenIdentity(tokenPayload)
 
   let ialCheckResult = null
   if (ialConfig.enabled) {
@@ -67,23 +66,7 @@ export async function checkConsentWithIal(
         ialCheck: ialCheckResult
       }
 
-      logAuditEntry({
-        timestamp: new Date().toISOString(),
-        decision: result.decision,
-        consentId: null,
-        patientId: context.patientId,
-        clientId: context.clientId,
-        userId,
-        resourceType: context.resourceType,
-        resourcePath: context.resourcePath,
-        serverName: context.serverName,
-        method: context.method,
-        scopes: context.scopes,
-        reason: result.reason,
-        mode: consentConfig.mode,
-        enforced: consentConfig.mode === 'enforce',
-        ialCheck: ialCheckResult
-      }, { cached: false, checkDurationMs: result.checkDurationMs })
+      logAuditEntry(context, result, consentConfig.mode)
 
       return result
     }

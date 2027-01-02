@@ -41,18 +41,9 @@ export interface CimdStandInDeps {
   now?: () => number
 }
 
-function originOf(url: string | null): string[] {
-  if (!url) return []
-  try {
-    return [new URL(url).origin]
-  } catch {
-    return []
-  }
-}
-
 /** Anything on the proxy's or Keycloak's origin, and every resource the realm issues tokens for. */
 export async function isPartyIdentifier(clientId: string): Promise<boolean> {
-  const ownOrigins = [config.baseUrl, config.oauthIssuer, config.keycloak.expectedIssuer].flatMap(originOf)
+  const ownOrigins = [config.baseUrl, config.oauthIssuer, config.keycloak.expectedIssuer].map((url) => url && URL.parse(url)?.origin)
   if (ownOrigins.includes(new URL(clientId).origin)) return true
   return (await resourceAudienceResolver.audienceFor(clientId)) !== null
 }
