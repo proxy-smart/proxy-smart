@@ -122,7 +122,7 @@ Description: "A patient-initiated data share represented as a Consent, backing a
 * category ^slicing.rules = #open
 * category ^slicing.description = "Sliced so the SMART Health Link marker is required on every share."
 * category contains shareMarker 1..1 MS
-* category[shareMarker] = ProxySmartConsentCategory#smart-health-link (exactly)
+* category[shareMarker] = ProxySmartConsentCategory#smart-health-link
 * category[shareMarker] ^short = "SMART Health Link share marker"
 
 * obeys mhc-share-permit
