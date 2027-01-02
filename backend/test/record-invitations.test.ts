@@ -20,16 +20,17 @@ import { isRecord, parseJson, requireRecord } from '../src/lib/type-guards'
 const KC = 'http://localhost:8080'
 const savedEnv = overrideEnv({
   KEYCLOAK_BASE_URL: KC, KEYCLOAK_PUBLIC_URL: KC, KEYCLOAK_REALM: 'proxy-smart', KEYCLOAK_ADMIN_CLIENT_ID: 'admin-ui', BASE_URL: 'http://localhost:8445',
-  SHL_EXCHANGE_CLIENT_ID: 'shl', SHL_EXCHANGE_CLIENT_SECRET: 'secret',
+  SHL_EXCHANGE_CLIENT_ID: 'shl', SHL_EXCHANGE_CLIENT_SECRET: 'secret', IAL_ENABLED: 'false',
 })
 const UPSTREAM = 'http://invitations.test/fhir'
-const SERVER = { name: 'hapi', identifier: 'hapi', url: UPSTREAM, lastUpdated: 0, metadata: { fhirVersion: '4.0.1', supported: true } }
+const SERVER = { name: 'HAPI FHIR Server', identifier: 'hapi', url: UPSTREAM, lastUpdated: 0, metadata: { fhirVersion: 'R4', supported: true } }
+const OTHER_SERVER = { ...SERVER, name: 'Archive', identifier: 'archive', url: 'http://archive.test/fhir' }
 
 const { admin } = fakeKcAdmin()
 mockKcAdminFactory(async () => admin)
 mockFhirServerStore({
-  ensureServersInitialized: async () => {}, getAllServers: async () => [SERVER],
-  getDefaultFhirServer: async () => SERVER, getDefaultFhirServerUrl: async () => UPSTREAM, getServerInfoByName: async () => SERVER,
+  ensureServersInitialized: async () => {}, getAllServers: async () => [SERVER, OTHER_SERVER],
+  getDefaultFhirServer: async () => SERVER, getDefaultFhirServerUrl: async () => UPSTREAM, getServerInfoByName: async (id: string) => (id === SERVER.identifier ? SERVER : null),
 })
 const { config } = await import('../src/config')
 const { __setConsentOverridesForTesting } = await import('../src/lib/runtime-config')
@@ -79,8 +80,8 @@ function answer(url: string, init?: RequestInit): Response {
   return jsonResponse({ resourceType: 'Bundle', type: 'searchset', entry })
 }
 
-const token = (sub: string, fhirUser?: string, azp = 'consent-app') => signTestToken({
-  iss: `${KC}/realms/proxy-smart`, aud: `${config.baseUrl}/${config.name}/hapi/R4`, azp, sub, extra: fhirUser ? { fhirUser } : {},
+const token = (sub: string, fhirUser?: string, azp = 'consent-app', server = SERVER.identifier) => signTestToken({
+  iss: `${KC}/realms/proxy-smart`, aud: `${config.baseUrl}/${config.name}/${server}/R4`, azp, sub, extra: fhirUser ? { fhirUser } : {},
 })
 const call = (bearer: string, path = '', method = 'POST') => new Elysia().use(recordInvitationRoutes)
   .handle(new Request(`http://localhost/record-invitations${path}`, { method, headers: { authorization: `Bearer ${bearer}` } }))
@@ -92,6 +93,7 @@ const account = (id: string, fhirUser?: string, email = `${id}@example.com`, ema
 beforeEach(() => {
   __setConsentOverridesForTesting({ appClientId: 'consent-app' })
   clearPersonCache()
+  process.env.IAL_ENABLED = 'false'
   store = new Map([person('ben', 'Patient/ben'), person('eve', 'Patient/eve'), person('anna', 'Patient/anna'), relative(), consent(),
     { resourceType: 'Patient', id: 'anna', name: [{ text: 'Anna Example' }] }].map((resource) => [key(resource), resource]))
   accounts = new Map()
@@ -121,10 +123,18 @@ describe('an invitation to a health record', () => {
     expect(linksOf('created')).toEqual(['RelatedPerson/r1'])
   })
 
+  it.serial('keeps a patient\'s own record next to the one they accept', async () => {
+    account('ben', 'Patient/ben')
+    expect((await call(token('ben', 'Patient/ben'), '/r1/accept')).status).toBe(200)
+    expect(accounts.get('ben')?.attributes.fhirUser).toEqual(['Person/created'])
+    expect(linksOf('created')).toEqual(['Patient/ben', 'RelatedPerson/r1'])
+  })
+
   const refusals: [string, () => void, string, number][] = [
     ['another address', () => {}, token('eve', 'Person/eve'), 404],
     ['an address nobody verified', () => account('ben', 'Person/ben', 'ben@example.com', false), token('ben', 'Person/ben'), 404],
     ['another app', () => {}, token('ben', 'Person/ben', 'some-app'), 403],
+    ['a sign-in at another server of this deployment', () => {}, token('ben', 'Person/ben', 'consent-app', OTHER_SERVER.identifier), 403],
     ['someone after it was accepted', () => store.set('Person/first', person('first', 'RelatedPerson/r1')), token('ben', 'Person/ben'), 404],
     ['a withdrawn Consent', () => store.set('Consent/c1', consent({ status: 'inactive' })), token('ben', 'Person/ben'), 404],
     ['a Consent that is over', () => store.set('Consent/c1', consent({}, { start: '2020-01-01', end: '2020-02-01' })), token('ben', 'Person/ben'), 404],
@@ -132,6 +142,8 @@ describe('an invitation to a health record', () => {
     ['a RelatedPerson whose contact address alone matches', () => store.set('Consent/c1', consent({ provision: { type: 'deny', actor: [{ role: {}, reference: { reference: 'RelatedPerson/r1' } }] } })), token('ben', 'Person/ben'), 404],
     ['a relation that ended', () => store.set('RelatedPerson/r1', relative({ active: false })), token('ben', 'Person/ben'), 404],
     ['the patient themself', () => account('anna', 'Person/anna', 'ben@example.com'), token('anna', 'Person/anna'), 409],
+    ['the patient themself, without a Person', () => account('anna', 'Patient/anna', 'ben@example.com'), token('anna', 'Patient/anna'), 409],
+    ['a patient while assurance levels are checked', () => { account('ben', 'Patient/ben'); process.env.IAL_ENABLED = 'true' }, token('ben', 'Patient/ben'), 409],
     ['an account tied to a clinician', () => account('ben', 'Practitioner/ben'), token('ben', 'Practitioner/ben'), 409],
   ]
   for (const [who, arrange, bearer, status] of refusals) {
@@ -158,8 +170,8 @@ describe('an invitation to a health record', () => {
     expect(await readJson(await call(token('anna', 'Patient/anna'), '/r1/notify'))).toMatchObject({ sent: false })
   })
 
-  it.serial('links to the consent app in the mode that needs no record of one\'s own', async () => {
+  it.serial('links to the consent app, naming the server the record is on', async () => {
     const { link } = requireRecord(await readJson(await call(token('anna', 'Patient/anna'), '/r1/notify')), 'notice')
-    expect(new URL(String(link)).searchParams.get('invitation')).toBe('r1')
+    expect(Object.fromEntries(new URL(String(link)).searchParams)).toEqual({ invitation: 'r1', server: 'hapi' })
   })
 })

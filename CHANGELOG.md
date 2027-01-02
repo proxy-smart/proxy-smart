@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### 🐛 Bug Fixes
 
+- **consent**: the email about an access request also reaches a patient whose account is a `Person` linked to their record
 - **fhir**: `$erase` lets a patient remove from their own chart what a caregiver or relative added there, and an import that arrived already marked verified ([Record Erasure](docs/fhir-proxy.md#record-erasure))
 - **fhir**: a patient's change to a record a clinician attested is kept as an unverified edit beside the original, and such a record is not deleted by a patient ([Records a Clinician Attested](docs/fhir-proxy.md#records-a-clinician-attested))
 - **fhir**: a record can be created under an id of the app's choice on servers that remark on a search with a warning, as Amazon HealthLake does; the proxy answered 502

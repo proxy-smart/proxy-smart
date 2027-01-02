@@ -10,13 +10,14 @@ import { setUserAttribute } from './admin-utils'
 import { isFhirConsent } from './consent/types'
 import { isR4Consent, periodSpan } from './consent/provision-rules'
 import { parseFhirPersons } from './fhir-person-associations'
-import { addPersonLink, createPerson } from './fhir-person-admin'
+import { addPersonLink, createPerson, personsLinkedTo } from './fhir-person-admin'
 import { UPSTREAM_PAGE_SIZE, bundleResources } from './fhir-bundle'
 import { getDefaultFhirServer, type FHIRServerInfo } from './fhir-server-store'
 import { upstreamFhirQuery } from './fhir-upstream-query'
 import { getAttr } from './keycloak-component-config'
 import { lookupStored, type StoredLookupContext } from './patient-compartment/stored-resource'
 import { normalizeFhirUser } from './patient-context'
+import { getRuntimeIalConfig } from './runtime-config'
 import { clearRelations, patientName, relationOf } from './related-person'
 import { SHL_WRITE_SCOPE, getServiceAccountToken, serviceAccountFhirHeaders } from './service-account'
 import { getServiceAccountAdmin } from './service-account-admin'
@@ -61,7 +62,7 @@ async function records(): Promise<Records> {
   const server = await getDefaultFhirServer()
   if (!server) throw new InvitationError(503, 'No FHIR server is configured')
   const token = await getServiceAccountToken(SHL_WRITE_SCOPE)
-  return { server, serverUrl: trimTrailingSlashes(server.url), serverName: server.name, authHeader: `Bearer ${token}`, upstreamFetch }
+  return { server, serverUrl: trimTrailingSlashes(server.url), serverName: server.identifier, authHeader: `Bearer ${token}`, upstreamFetch }
 }
 
 async function accountOf(userId: string): Promise<Account> {
@@ -117,8 +118,7 @@ async function invitationOf(ctx: Records, relative: Resource): Promise<Invitatio
   const consents = await search(ctx, 'Consent', { patient: `Patient/${patientId}`, status: 'active' })
   const email = consents.map((consent) => invitedEmail(consent, relative.id, patientId, ctx.serverUrl)).find((address) => address !== null)
   if (!email) return null
-  const holders = await search(ctx, 'Person', { relatedperson: `RelatedPerson/${relative.id}` })
-  return { relative, patientId, email, holders: holders.map(({ id }) => id) }
+  return { relative, patientId, email, holders: await personsLinkedTo(ctx.serverName, 'RelatedPerson', relative.id) }
 }
 
 async function invitationById(ctx: Records, relativeId: string): Promise<Invitation> {
@@ -162,14 +162,15 @@ export async function sentInvitations(patientId: string): Promise<SentInvitation
     : []))
 }
 
-/** The account's Person; an account that has no FHIR identity yet gets one. */
+/** With assurance checks on, a patient's account needs the level an administrator verified, so it is not converted. */
 async function ensurePerson(ctx: Records, account: Account): Promise<string> {
   const existing = personOf(account)
   if (existing) return existing
-  if (account.fhirUser) {
+  if (account.fhirUser && !(account.fhirUser.startsWith('Patient/') && !getRuntimeIalConfig().enabled)) {
     throw new InvitationError(409, 'This account is tied to a single record. An administrator has to connect it to a Person before it can act for someone else.')
   }
   const { id } = await createPerson(ctx.serverName, { ...account.names, ...(account.email && { email: account.email }) })
+  if (account.fhirUser) await addPersonLink(ctx.serverName, id, { reference: account.fhirUser, assurance: 'level1' })
   const admin = await getServiceAccountAdmin()
   const user = await admin.users.findOne({ id: account.userId })
   const persons = parseFhirPersons(getAttr(user?.attributes, 'fhir_persons'))
@@ -178,17 +179,22 @@ async function ensurePerson(ctx: Records, account: Account): Promise<string> {
   return id
 }
 
+async function ownsRecord(ctx: Records, account: Account, patient: string): Promise<boolean> {
+  if (account.fhirUser === patient) return true
+  const personId = personOf(account)
+  const link = personId === null ? undefined : (await stored(ctx, 'Person', personId))?.link
+  return Array.isArray(link) && link.some((entry: unknown) =>
+    isRecord(entry) && isRecord(entry.target) && normalizeFhirUser(optionalString(entry.target.reference) ?? '') === patient)
+}
+
 /** Links the invited RelatedPerson to the account; accepting twice changes nothing. */
 export async function acceptInvitation(userId: string, relativeId: string): Promise<void> {
   const [ctx, account] = await Promise.all([records(), accountOf(userId)])
   const invitation = await invitationById(ctx, relativeId)
   if (!isFor(invitation, account)) throw new InvitationError(404, NOT_FOUND)
   if (heldBy(invitation, personOf(account))) return
+  if (await ownsRecord(ctx, account, `Patient/${invitation.patientId}`)) throw new InvitationError(409, 'This is your own record')
   const personId = await ensurePerson(ctx, account)
-  const person = await stored(ctx, 'Person', personId)
-  const links: unknown[] = Array.isArray(person?.link) ? person.link : []
-  const own = links.some((link) => isRecord(link) && isRecord(link.target) && normalizeFhirUser(optionalString(link.target.reference) ?? '') === `Patient/${invitation.patientId}`)
-  if (own) throw new InvitationError(409, 'This is your own record')
   await addPersonLink(ctx.serverName, personId, { reference: `RelatedPerson/${relativeId}`, assurance: 'level1' })
   clearRelations()
 }
@@ -210,12 +216,12 @@ export async function endInvitation(userId: string, relativeId: string): Promise
   clearRelations()
 }
 
-/** The address and patient name of an invitation this patient sent and nobody accepted yet. */
-export async function openInvitation(patientId: string, relativeId: string): Promise<{ email: string; patientName?: string }> {
+/** The address, server and patient name of an invitation this patient sent and nobody accepted yet. */
+export async function openInvitation(patientId: string, relativeId: string): Promise<{ email: string; serverId: string; patientName?: string }> {
   const ctx = await records()
   const invitation = await invitationById(ctx, relativeId)
   if (invitation.patientId !== patientId || invitation.holders.length > 0) throw new InvitationError(404, NOT_FOUND)
   const patient = await stored(ctx, 'Patient', patientId)
   const name = patient ? patientName(patient) : undefined
-  return { email: invitation.email, ...(name && { patientName: name }) }
+  return { email: invitation.email, serverId: ctx.server.identifier, ...(name && { patientName: name }) }
 }

@@ -16,7 +16,11 @@ import { getServiceAccountAdmin } from '@/lib/service-account-admin'
 import { logger } from '@/lib/logger'
 import { config } from '@/config'
 import { validateToken } from '@/lib/auth'
-import { normalizeFhirUser } from '@/lib/patient-context'
+import { issuedFhirUser, normalizeFhirUser } from '@/lib/patient-context'
+import { getDefaultFhirServer } from '@/lib/fhir-server-store'
+import { personsLinkedTo } from '@/lib/fhir-person-admin'
+import { parseFhirReference } from '@proxy-smart/guards'
+import { optionalString } from '@/lib/type-guards'
 import { extractBearer } from '@maxhealth.tech/mcp-http/verify'
 import { sendEmail, isEmailConfigured } from '@/lib/email'
 import { actionEmailHtml } from '@/lib/action-email'
@@ -27,23 +31,28 @@ import { escapeHtml } from '@maxhealth.tech/prefab'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Find a Keycloak user whose fhirUser attribute matches a Patient/id reference */
+/** The Persons that are this patient on the default FHIR server. */
+async function personReferences(patientRef: string): Promise<string[]> {
+  const target = parseFhirReference(patientRef)
+  const server = await getDefaultFhirServer()
+  if (target?.type !== 'Patient' || !server) return []
+  return (await personsLinkedTo(server.identifier, 'Patient', target.id)).map((id) => `Person/${id}`)
+}
+
+/** The verified address of an account tied to the patient, directly or through a Person. */
 async function findUserEmailByFhirPatient(patientRef: string): Promise<string | null> {
   if (!config.keycloak.isConfigured) return null
 
   try {
     const admin = await getServiceAccountAdmin()
-    // Search by attribute: fhirUser = Patient/<id>
-    const users = await admin.users.find({
-      realm: admin.realmName,
-      q: `fhirUser:${patientRef}`,
-      max: 5,
-    })
-
-    for (const u of users) {
-      if (u.email && u.emailVerified) return u.email
+    const emailOf = async (fhirUser: string) =>
+      (await admin.users.find({ realm: admin.realmName, q: `fhirUser:${fhirUser}`, max: 5 })).find((user) => user.email && user.emailVerified)?.email
+    const direct = await emailOf(patientRef)
+    if (direct) return direct
+    for (const person of await personReferences(patientRef)) {
+      const email = await emailOf(person)
+      if (email) return email
     }
-
     return null
   } catch (err) {
     logger.server.error('Failed to look up patient email', { err, patientRef })
@@ -99,7 +108,7 @@ export const consentNotifyRoutes = new Elysia({ prefix: '/consent', tags: ['cons
       }
 
       // Only a practitioner asks a patient for access; any other caller could use this to email any patient.
-      const fhirUser = typeof caller.fhirUser === 'string' ? normalizeFhirUser(caller.fhirUser) : ''
+      const fhirUser = normalizeFhirUser(await issuedFhirUser(caller) ?? optionalString(caller.fhirUser) ?? '')
       if (!/^(Practitioner|PractitionerRole)\//.test(fhirUser)) {
         set.status = 403
         return { error: 'Forbidden', details: 'Only a practitioner can request access to a patient record' }
