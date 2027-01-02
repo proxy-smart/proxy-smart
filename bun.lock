@@ -10,7 +10,7 @@
       },
       "devDependencies": {
         "@eslint/js": "^10.0.1",
-        "@max-health-inc/config": "^5.6.1",
+        "@max-health-inc/config": "^5.9.0",
         "@max-health-inc/ig-tools": "^0.7.0",
         "@quotentiroler/guido-cli": "1.3.4",
         "@tailwindcss/vite": "^4.3.5",
@@ -150,7 +150,7 @@
       "version": "0.10.0",
       "dependencies": {
         "@fontsource-variable/geist": "^5.3.1",
-        "@max-health-inc/shared-ui": "^0.98.0",
+        "@max-health-inc/shared-ui": "^0.101.0",
         "@tailwindcss/vite": "^4.3.5",
         "@types/fhir": "^0.0.44",
         "brandc": "^0.10.0",
@@ -166,7 +166,7 @@
       },
       "devDependencies": {
         "@eslint/js": "^10.0.1",
-        "@max-health-inc/config": "^5.6.1",
+        "@max-health-inc/config": "^5.9.0",
         "@types/node": "^26.6.12",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
@@ -475,13 +475,13 @@
 
     "@loxjs/url-join": ["@loxjs/url-join@1.0.2", "", {}, "sha512-BqzK8+iHqxUbPRZV6NBum63CJzE0G6vGG3o+4dqeIzbywdoTg+xHJbksYDkk1P1w3Gj64U20Rgp44HHciLbRzg=="],
 
-    "@max-health-inc/config": ["@max-health-inc/config@5.6.1", "https://npm.pkg.github.com/download/@max-health-inc/config/5.6.1/8aff53e6790912f0f2cd2e50a817f62e45a95e25", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "^7.0.2", "@typescript/typescript-darwin-arm64": "^7.0.2", "@typescript/typescript-darwin-x64": "^7.0.2", "@typescript/typescript-freebsd-arm64": "^7.0.2", "@typescript/typescript-freebsd-x64": "^7.0.2", "@typescript/typescript-linux-arm": "^7.0.2", "@typescript/typescript-linux-arm64": "^7.0.2", "@typescript/typescript-linux-loong64": "^7.0.2", "@typescript/typescript-linux-mips64el": "^7.0.2", "@typescript/typescript-linux-ppc64": "^7.0.2", "@typescript/typescript-linux-riscv64": "^7.0.2", "@typescript/typescript-linux-s390x": "^7.0.2", "@typescript/typescript-linux-x64": "^7.0.2", "@typescript/typescript-netbsd-arm64": "^7.0.2", "@typescript/typescript-netbsd-x64": "^7.0.2", "@typescript/typescript-openbsd-arm64": "^7.0.2", "@typescript/typescript-openbsd-x64": "^7.0.2", "@typescript/typescript-sunos-x64": "^7.0.2", "@typescript/typescript-win32-arm64": "^7.0.2", "@typescript/typescript-win32-x64": "^7.0.2" }, "peerDependencies": { "@eslint/js": ">=9", "eslint": ">=9", "globals": ">=15", "typescript": ">=5", "typescript-eslint": ">=8" }, "bin": { "build-version": "vite/build-version-cli.js", "doccheck": "doccheck/cli.js", "release-tag": "vite/release-tag-cli.js", "release-version": "vite/release-cli.js", "run-parallel": "parallel/cli.js", "tsgo": "tsgo/cli.js", "workspace-check": "workspace-check/cli.js", "wrangler-check": "wrangler/check-cli.js" } }, "sha512-XRr7AOgOm2LThGywcjKVEg4YuW06L/A9/2ACrSOHt6r+nXvzgNS4Vr0wQ7EnPrfY8qLsrdHL+IORxVP+55p7jQ=="],
+    "@max-health-inc/config": ["@max-health-inc/config@5.9.0", "https://npm.pkg.github.com/download/@max-health-inc/config/5.9.0/3f84b98ab6c42c9dfd66ca72b51f5cd6f0a8bd27", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "^7.0.2", "@typescript/typescript-darwin-arm64": "^7.0.2", "@typescript/typescript-darwin-x64": "^7.0.2", "@typescript/typescript-freebsd-arm64": "^7.0.2", "@typescript/typescript-freebsd-x64": "^7.0.2", "@typescript/typescript-linux-arm": "^7.0.2", "@typescript/typescript-linux-arm64": "^7.0.2", "@typescript/typescript-linux-loong64": "^7.0.2", "@typescript/typescript-linux-mips64el": "^7.0.2", "@typescript/typescript-linux-ppc64": "^7.0.2", "@typescript/typescript-linux-riscv64": "^7.0.2", "@typescript/typescript-linux-s390x": "^7.0.2", "@typescript/typescript-linux-x64": "^7.0.2", "@typescript/typescript-netbsd-arm64": "^7.0.2", "@typescript/typescript-netbsd-x64": "^7.0.2", "@typescript/typescript-openbsd-arm64": "^7.0.2", "@typescript/typescript-openbsd-x64": "^7.0.2", "@typescript/typescript-sunos-x64": "^7.0.2", "@typescript/typescript-win32-arm64": "^7.0.2", "@typescript/typescript-win32-x64": "^7.0.2" }, "peerDependencies": { "@eslint/js": ">=9", "eslint": ">=9", "globals": ">=15", "typescript": ">=5", "typescript-eslint": ">=8" }, "bin": { "build-version": "vite/build-version-cli.js", "doccheck": "doccheck/cli.js", "release-tag": "vite/release-tag-cli.js", "release-version": "vite/release-cli.js", "run-parallel": "parallel/cli.js", "tsgo": "tsgo/cli.js", "workspace-check": "workspace-check/cli.js", "wrangler-check": "wrangler/check-cli.js" } }, "sha512-gvRu/Ey39UaeWNqchCpHh8WDzlwLz51dpS5WwcWkhR1kk84OX6+fr0EIkz/QG6dW0GhhMLXTqzWTUfskNQhrAg=="],
 
     "@max-health-inc/fhir-smart": ["@max-health-inc/fhir-smart@2.2.33", "https://npm.pkg.github.com/download/@max-health-inc/fhir-smart/2.2.33/b28a7b17ef2e6435b07001d24da6fb81774c40d3", { "dependencies": { "@types/fhir": ">=0.0.44 <0.1.0" }, "peerDependencies": { "@babelfhir-ts/client-r4": ">=0.9.0 <1.0.0", "@babelfhir-ts/smart-auth": ">=0.18.0 <1.0.0", "fhirpath": ">=5.2.0 <6.0.0" } }, "sha512-SSC107+6EVnIjPMhn42qvpDW2RS0vZhwyhlxUq3CwDD/0kmqGa9Q/acZQzDd86v8tfY55N6gmA5Cz8+XnlJJYg=="],
 
     "@max-health-inc/ig-tools": ["@max-health-inc/ig-tools@0.7.0", "https://npm.pkg.github.com/download/@max-health-inc/ig-tools/0.7.0/8cc6ef827021716e69d898ed2334676ec385ab45", { "bin": { "release-plan": "bin/release-plan.js", "resolve-babelfhir": "bin/resolve-babelfhir.js" } }, "sha512-9MSHfHNIF+ZqW6rENoqN4Vrsfe5wbmW71jQoIOR9HB5MktbODmzcnmqUUZNBUFQqDqfaeMMz6ri1bcI9dGJsHg=="],
 
-    "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.98.0", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.98.0/061d52949bc0205a7842f55771677a062d68fc02", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.9.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0" } }, "sha512-rWfFRxsQsjLZ7nnCmcuVBZg/tlj9qIutgkSg8hfZkZaUzehF7Od/0tRU2Q/VOYSeBLIUUIg3F0HMnfGCxn/rMw=="],
+    "@max-health-inc/shared-ui": ["@max-health-inc/shared-ui@0.101.1", "https://npm.pkg.github.com/download/@max-health-inc/shared-ui/0.101.1/ed2ae62ec21beb6bbd83e265bc9f7befd07bd839", { "dependencies": { "@radix-ui/react-slot": "^1.3.3", "brandc": "^0.10.0", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "jose": "^6.2.15", "radix-ui": "^1.8.1", "sonner": "^2.0.8", "tailwind-merge": "^3.7.0" }, "peerDependencies": { "i18next": "^26.0.0", "i18next-browser-languagedetector": "^8.0.0", "lucide-react": "^1.46.0", "react": "^19.2.5", "react-dom": "^19.2.5", "react-i18next": "^17.0.0" } }, "sha512-wd53U3jAgKiahZb5XjGwKPQMeeY4pj/c7IBCrzdiEwUUPMkchWaXu3oErfHdWSynvB8WBcaqL6AP27kzhfCRjA=="],
 
     "@maxhealth.tech/elysia-mcp": ["@maxhealth.tech/elysia-mcp@3.0.0", "", { "dependencies": { "@maxhealth.tech/mcp-http": "^0.8.0", "@toon-format/toon": "^4.1.1" }, "peerDependencies": { "@maxhealth.tech/prefab": ">=0.3.29", "@modelcontextprotocol/server": ">=2.0.0", "@sinclair/typebox": ">=0.34.0", "elysia": ">=1.2.0" }, "optionalPeers": ["@maxhealth.tech/prefab"] }, "sha512-BQ5Ph/31qu3nHy1LuWFnzo4gsMjgeBRAOyV9a9AzXvRQfqwSZW1bt4pLeVVswm/wZ/BqReuaSJYSosV5hNSulA=="],
 
@@ -1844,8 +1844,6 @@
     "@dotenvx/dotenvx/which": ["which@4.0.0", "", { "dependencies": { "isexe": "^3.1.1" }, "bin": { "node-which": "bin/which.js" } }, "sha512-GlaYyEb07DPxYCKhKzplCWBJtvxZcZMrL+4UkrTSJHHPyZU4mYYTv3qaOe77H7EODLSSopAUFAc6W8U4yqvscg=="],
 
     "@eslint-community/eslint-utils/eslint-visitor-keys": ["eslint-visitor-keys@3.4.3", "", {}, "sha512-wpc+LXeiyiisxPlEkUzU6svyS1frIO3Mgxj1fdy7Pm8Ygzguax2N3Fa/D/ag1WqbOprdI+uY6wMUl8/a2G+iag=="],
-
-    "@max-health-inc/shared-ui/brandc": ["brandc@0.9.0", "", {}, "sha512-AsEIjUFgpgpf/+bXnlEAycjXDM0vvAdstD7OTt2asOP5mIL64qSd9GWxZFayTxgHBNEuCRVea25YBbSdtouC8w=="],
 
     "@microsoft/kiota-http-fetchlibrary/@microsoft/kiota-abstractions": ["@microsoft/kiota-abstractions@1.0.0-preview.116", "", { "dependencies": { "@opentelemetry/api": "^1.10.0", "@std-uritemplate/std-uritemplate": "^2.0.0", "tinyduration": "^3.3.0", "tslib": "^2.9.1" } }, "sha512-ySWp8eQrxzXOdJhip7vlvIED5BH+2IWbIen0GiizcArrT0E1yYc5pXK8MpsrVGg9EqyZsClWRIc5/LvE1ZWP9g=="],
 
